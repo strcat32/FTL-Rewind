@@ -354,6 +354,27 @@ namespace Rewind
             return game.compare(0, 8, "FTL 1.6.") == 0 ? RULES : game;
         }
 
+        // A version as a decimal number ("0.47", "0.5"): Rewind's versions count up as decimals. -1: none.
+        static double VersionNumber(const std::string &version)
+        {
+            size_t dot = version.find('.');
+            if (dot == 0 || dot == std::string::npos || dot + 1 >= version.size()) return -1.;
+            size_t end = dot + 1;
+            while (end < version.size() && std::isdigit((unsigned char)version[end])) ++end;
+            for (size_t i = 0; i < dot; ++i)
+            {
+                if (!std::isdigit((unsigned char)version[i])) return -1.;
+            }
+            return end > dot + 1 ? std::atof(version.substr(0, end).c_str()) : -1.;
+        }
+
+        bool PlaysVersion(const std::string &rewind)
+        {
+            const double FIRST = 0.47;   // (the first version of this repository)
+            double theirs = VersionNumber(rewind), ours = VersionNumber(VERSION);
+            return rewind == VERSION || (theirs >= FIRST - 1e-9 && theirs <= ours + 1e-9);
+        }
+
         // The journal's next chunks: the events and hashes since the last ones.
         static void Journal()
         {

@@ -23,6 +23,7 @@
 //   profiles\<folder>\  a profile's folder: the game's own files only, in the game's formats and under its own
 //                     names (ae_prof.sav, continue.sav, settings.ini), as in FTL's own folder
 //   demos\<folder>\   a profile's demos
+//   external\         demos from elsewhere (downloaded, a friend's), any profile's to watch; subfolders too
 // A profile's folders are named after it (FolderName: as Windows allows). Renaming a profile renames them; the
 // active one's at the next start, as the game has its folder open. Numbered folders get their names at the next
 // start too.
@@ -59,6 +60,8 @@ namespace Rewind
         std::string Folder(const std::string &id) { return g_root + "profiles/" + id + "/"; }
         std::string DemosFolder() { return g_root + "demos/" + g_active + "/"; }
         std::string FragmentsFolder() { return DemosFolder() + "fragments/"; }
+        std::string DemosFolderOf(const std::string &id) { return g_root + "demos/" + id + "/"; }
+        std::string ExternalFolder() { return g_root + "external/"; }
 
         static Profile *Find(const std::string &id)
         {
@@ -73,6 +76,13 @@ namespace Rewind
         {
             Profile *p = Find(g_active);
             return p ? p->name : std::string();
+        }
+
+        std::vector<std::pair<std::string, std::string>> All()
+        {
+            std::vector<std::pair<std::string, std::string>> list;
+            for (const Profile &p : g_profiles) list.emplace_back(p.id, p.name);
+            return list;
         }
 
         static void Read()
@@ -313,6 +323,7 @@ namespace Rewind
                 Stop("the profile's folder " + user + " can't be made.");
                 return false;
             }
+            if (!MakeFolder(ExternalFolder())) Log("Profiles: %s can't be made", ExternalFolder().c_str());
             g_userFolder = user;
             size_t index = 0;
             while (index < g_profiles.size() && g_profiles[index].id != g_active) ++index;

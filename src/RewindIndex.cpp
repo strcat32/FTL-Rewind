@@ -12,7 +12,8 @@
 
 // What a demo's time line and log show, worked out from the game's state after every tick of a recording (and of a
 // playback, which keeps it to itself: the same work, so the game's memory is used the same way in both).
-// - Markers (INDX): sectors, beacons, fights, stores, event boxes, pauses, sessions, the outcome, the speedrun timer.
+// - Markers (INDX): sectors, beacons, dives (rebel-controlled beacons), fights, stores, event boxes, pauses, sessions,
+//   the outcome, the speedrun timer.
 // - The annotation log (LOGS): event choices, what was bought and sold, gained and lost (weapons, drones, augments,
 //   cargo, crew), and upgrades.
 // - The run's summary in META (summary=1), for the demo server, which then needn't read the rest of a demo: the
@@ -483,6 +484,9 @@ namespace Rewind
             if (now.beacon != was.beacon && now.beacon)
             {
                 AddMark(BEACON, (int)(std::find(map->locations.begin(), map->locations.end(), now.beacon) - map->locations.begin()));
+                // A dive: the beacon is the rebels' as the ship arrives (StarMap::GetNewLocation moved the fleet on
+                // first, so a beacon taken in this jump is one too). Caught by the fleet while waiting isn't a dive.
+                if (now.beacon->dangerZone) AddMark(DIVE, 1);
             }
             if (now.fight != was.fight) AddMark(FIGHT, now.fight ? 1 : 0);
             if (now.store != was.store) AddMark(STORE, now.store ? 1 : 0);
@@ -810,18 +814,31 @@ namespace Rewind
             // A run's and a session's first markers name its sector and beacon again: changes count, not those.
             int jumps = 0, fights = 0, stores = 0, events = 0, sector = 0, beacon = -2, fight = 0, store = 0;
             std::vector<std::string> sectorTicks;
-            std::vector<int> sectorJumps, sectorFights;
+            std::vector<int> sectorJumps, sectorFights, sectorDives;
             std::vector<std::pair<uint32_t, int>> sectorAt;   // tick, sector: the items'
             std::set<std::pair<int, int>> storesAt;           // sector, beacon
+            // Dives: how each ended (a fight there over before the ship left: won; left during it: fled; the run lost
+            // there: lost), and the longest run of dives one after another.
+            int dives = 0, divesWon = 0, divesFled = 0, divesLost = 0, streak = 0, longest = 0;
+            bool atDive = false, diveFight = false;
+            auto leave = [&]() {   // (the beacon is left: a jump, a new sector)
+                if (atDive && fight) ++divesFled;
+                else if (atDive && diveFight) ++divesWon;
+                if (!atDive) streak = 0;
+                atDive = diveFight = false;
+            };
             for (const Entry *m : marks)
             {
                 if (m->kind == SECTOR && m->value != sector)
                 {
+                    leave();
+                    streak = 0;
                     sector = m->value;
                     sectorTicks.push_back(std::to_string(m->tick > timer ? m->tick - timer : 0));
                     sectorAt.emplace_back(m->tick, sector);
                     sectorJumps.push_back(0);
                     sectorFights.push_back(0);
+                    sectorDives.push_back(0);
                     beacon = -2;
                 }
                 else if (m->kind == BEACON && m->value != beacon)
@@ -831,7 +848,16 @@ namespace Rewind
                         ++jumps;
                         if (!sectorJumps.empty()) ++sectorJumps.back();
                     }
+                    if (beacon != -2) leave();
                     beacon = m->value;
+                }
+                else if (m->kind == DIVE)
+                {
+                    ++dives;
+                    if (!sectorDives.empty()) ++sectorDives.back();
+                    longest = std::max(longest, ++streak);
+                    atDive = true;
+                    diveFight = fight != 0;   // (a fight already on as the ship arrived)
                 }
                 else if (m->kind == FIGHT)
                 {
@@ -839,8 +865,14 @@ namespace Rewind
                     {
                         ++fights;
                         if (!sectorFights.empty()) ++sectorFights.back();
+                        diveFight = diveFight || atDive;
                     }
                     fight = m->value;
+                }
+                else if (m->kind == OUTCOME && m->value == 0 && atDive)
+                {
+                    ++divesLost;
+                    atDive = diveFight = false;
                 }
                 else if (m->kind == STORE)
                 {
@@ -916,6 +948,11 @@ namespace Rewind
             }
             number("jumps", jumps);
             number("fights", fights);
+            number("dives", dives);
+            number("dives_won", divesWon);
+            number("dives_fled", divesFled);
+            number("dives_lost", divesLost);
+            number("dive_streak", longest);
             number("stores", stores);
             number("events", events);
             number("choices", choices);
@@ -928,6 +965,7 @@ namespace Rewind
             for (int list = SCRAP; list <= SALES; ++list) put(SECTOR_KEYS[list], Join(numbers[list]));
             put("sector_jumps", Join(counts(sectorJumps)));
             put("sector_fights", Join(counts(sectorFights)));
+            put("sector_dives", Join(counts(sectorDives)));
             put(SECTOR_KEYS[HULL], Join(numbers[HULL]));
             if (l.valid)
             {

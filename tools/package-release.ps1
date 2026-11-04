@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Packs a release bundle of FTL: Rewind: dist\FTL-Rewind-<version>-<build>.zip. Its root folder FTLRewind holds the
-    installer (installer\install.cmd), README, INSTALL, LICENSE, COPYRIGHT and SOURCE, and in rewind\ what the
+    installer (installer\install.cmd), README, INSTALL, CHANGELOG, the usage guide (docs\usage.md), LICENSE, COPYRIGHT
+    and SOURCE, and in rewind\ what the
     installer puts in place: FTLRewind.dll, its loader (dbghelp.dll, from loader\), the memory map
     it reads as it starts (rewind_memory.txt: its keyframes), and the installer's patch tool (bps-patch.exe, from
     installer\bps-patch.c). FTLRewind.dll and its memory map are FTL 1.6.9's in rewind\, and in rewind\1.6.14\ and
@@ -36,6 +37,8 @@ $files = [ordered]@{
     "install.cmd" = Join-Path $Repo "installer\install.cmd"
     "INSTALL.md" = Join-Path $Repo "installer\INSTALL.md"
     "README.md" = Join-Path $Repo "README.md"
+    "CHANGELOG.md" = Join-Path $Repo "CHANGELOG.md"
+    "docs\usage.md" = Join-Path $Repo "docs\usage.md"
     "LICENSE" = Join-Path $Repo "LICENSE"
     "COPYRIGHT.md" = Join-Path $Repo "COPYRIGHT.md"
     "rewind\FTLRewind.dll" = Join-Path $build "FTLRewind.dll"

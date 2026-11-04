@@ -25,7 +25,7 @@ namespace Rewind
 {
     const char *const BUILD = REWIND_BUILD;
 
-    // Rewind's version, small, at the top right of the loading screen: "Rewind-0.47 4e268e5"; and in the main menu's
+    // Rewind's version, small, at the top right of the loading screen: "Rewind-0.5 4e268e5"; and in the main menu's
     // version line (the TextLibrary::GetText hook below).
     void RenderVersion()
     {
@@ -391,7 +391,7 @@ HOOK_METHOD_PRIORITY(ResourceControl, RenderLoadingBar, -9000, (float initialPro
     super(initialProgress, finalProgress);
 }
 
-// FTL's version line in the main menu ("Steam 1.6.9"), in every language: "Steam 1.6.9 (Rewind 0.47)". And Rewind's own
+// FTL's version line in the main menu ("Steam 1.6.9"), in every language: "Steam 1.6.9 (Rewind 0.5)". And Rewind's own
 // texts in FTL's screens (English in every language, Rewind::OwnText).
 HOOK_METHOD_PRIORITY(TextLibrary, GetText, -9000, (const std::string &name, const std::string &lang) -> std::string)
 {

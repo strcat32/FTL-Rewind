@@ -5,9 +5,10 @@ exactly as it happened. Pause anywhere in a replay and take over with **REWIND**
 if", just for learning, which never counts toward your saves, scores, achievements or unlocks.
 
 - **Every run recorded:** automatically, in a small file of your inputs that the game replays exactly. A run you save
-  and continue later stays one demo.
+  and continue later stays one demo. F11 writes a note into the demo as you play, shown when it's watched.
 - **A demo browser** (DEMOS in the main menu): date, ship, result, sector, seed, play time, whether the demo holds the
-  whole run, your own comments and notes.
+  whole run, your own comments and notes. FROM shows another profile's demos, demos from elsewhere, or all of them:
+  put demos you download into the `external` folder (`Documents\My Games\FTL-Rewind\external`, subfolders too).
 - **A precise player:** pause, speed up, step single ticks, jump between beacons and seek anywhere. See the enemy ship
   with full sensors and the star map with full information (every beacon's store, ship, hazard and distress signal,
   the whole sector map). Look into the ship's screens and tooltips while paused. Skip stores, event boxes, pauses and
@@ -19,7 +20,9 @@ if", just for learning, which never counts toward your saves, scores, achievemen
 - **A run timer** for speedruns, to the millisecond, the same while playing and while watching.
 - **Cycle runs:** CYCLE CODE in the hangar takes a run's code from the demo server (ftlrewind.link) and sets the run
   up as it says: the ship, the difficulty, Advanced Edition and the seed.
-- **A summary of the run** in every demo, sector by sector: scrap gained and spent, jumps, fights, the hull.
+- **A summary of the run** in every demo, sector by sector: scrap gained and spent, jumps, fights, the hull, and dives
+  (jumps into beacons the rebels hold): how many, how they ended, the most in a row. The browser's DIVES column adds
+  them up over the demos it lists.
 - **Profiles** (PROFILES): import your progress from FTL, and export it back.
 
 The game plays and looks as vanilla FTL does, vanilla bugs included; a few that would hang or crash a run, or carry
@@ -35,7 +38,8 @@ or Epic.
 
 ### With the installer
 
-1. Download the latest release and unpack it.
+1. Download the latest release (`FTL-Rewind-<version>-<build>.zip` from
+   [Releases](https://github.com/strcat32/FTL-Rewind/releases)) and unpack it.
 2. Run `install.cmd` from the unpacked `FTLRewind` folder.
 
 The installer finds FTL, shows what it found (its version, and whether that installation is modded), sets up FTL:
@@ -96,6 +100,8 @@ you delete that folder too.
 
 ## More
 
+- [Using FTL: Rewind](docs/usage.md): recording, the demo browser, watching, REWIND, notes (F11), profiles
+- [Changelog](CHANGELOG.md)
 - [Installing, in detail](installer/INSTALL.md)
 - [The demo file format](docs/demo-format.md)
 

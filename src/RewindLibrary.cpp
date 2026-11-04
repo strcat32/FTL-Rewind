@@ -1,6 +1,7 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 
@@ -8,7 +9,8 @@
 #include <windows.h>
 #endif
 
-// The profile's demos, as the browser lists them, and its fragments (a folder of their own). Each
+// A folder's demos, as the browser lists them: a profile's, its fragments (a folder of their own), the external
+// folder's. Each
 // has a summary from the first chunks of its file: a finished demo begins with HEAD (what made it) and META (what the
 // browser shows), so the rest isn't read. The summaries are kept in a cache file in each folder (library.cache), by
 // each file's name, size and last write:
@@ -84,7 +86,8 @@ namespace Rewind
             std::string game = s.Head("game"), rewind = s.Head("rewind");
             // (Another FTL build of the same rules plays it alike: 1.6.9's demos play in 1.6.22.)
             if (Input::Rules(s.head) != Find(ours, "rules")) return "It was recorded with another game: " + game + ".";
-            if (rewind != Find(ours, "rewind")) return "It was recorded with FTL: Rewind " + rewind + "; this is " + Find(ours, "rewind") + ".";
+            // (An older version's demo plays: Rewind keeps playing them as they were. A newer one's may need more.)
+            if (!Input::PlaysVersion(rewind)) return "It was recorded with FTL: Rewind " + rewind + "; this is " + Find(ours, "rewind") + ".";
             return std::string();
         }
 
@@ -195,6 +198,24 @@ namespace Rewind
             Log("Library: %u demos in %s (%d read, %u from the cache) in %.0f ms", (unsigned)shown.size(), folder.c_str(), read,
                 (unsigned)(list.size() - read), RealMs() - started);
             return shown;
+        }
+
+        std::vector<std::string> Subfolders(const std::string &folder)
+        {
+            std::vector<std::string> names;
+#ifdef _WIN32
+            WIN32_FIND_DATAA found;
+            HANDLE search = FindFirstFileA((folder + "*").c_str(), &found);
+            if (search == INVALID_HANDLE_VALUE) return names;
+            do
+            {
+                std::string name = found.cFileName;
+                if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && name != "." && name != "..") names.push_back(name);
+            } while (FindNextFileA(search, &found));
+            FindClose(search);
+#endif
+            std::sort(names.begin(), names.end());
+            return names;
         }
     }
 }

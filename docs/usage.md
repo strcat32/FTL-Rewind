@@ -1,0 +1,161 @@
+# Using FTL: Rewind
+
+FTL: Rewind plays like FTL. This guide covers what it adds: recording, the demo browser, watching a demo, REWIND,
+notes, profiles and cycle runs. [The README](../README.md) says how to install it.
+
+## Recording
+
+Every run is recorded on its own. You don't need to start or stop anything.
+
+- **Where it starts:** a demo starts at the first beacon, once you have answered the mission briefing. That is also
+  where the run's time starts. Time in the hangar doesn't count.
+- **Saving and continuing:** if you leave a run with its save (Main Menu, Save and Quit, or by closing the game) and
+  carry on with Continue later, the run stays one demo. Until the run is over, its demo shows as one that goes on.
+- **The end of a run:** after a victory or a defeat, a window asks for your name and a comment for the demo. If you
+  give up a run by starting a new one, you're asked whether to keep its demo, with a name and a comment, or delete it.
+- **Notes:** press **F11** while you play to write a note into the demo, such as "should have bought the defense
+  drone here". A line opens at the bottom of the screen: type the note and press Enter to keep it, or Escape to drop
+  it. The game doesn't pause for it, so pause first if you want to. Each note shows at its moment when the demo is
+  watched, is marked on the time line, and can be searched for in the demo browser. The key is one of FTL's controls
+  (Options > Controls, "Write a demo note", on the second page). If F11 is already taken there, it is F10 or F12.
+- **The run timer:** OPTIONS in the demo browser can show the run's time at the top of the screen, to the
+  millisecond, for speedruns. It counts the same way while you play and while you watch.
+- **Turning recording off:** OPTIONS in the demo browser, "Record every run".
+
+Demos are saved in `Documents\My Games\FTL-Rewind\demos\<profile>\` as `.dem` files. The game writes them as it goes,
+so a crash loses little: at the next start, an unfinished demo is kept as far as it got.
+
+## The demo browser
+
+**DEMOS** in the main menu opens the browser. **F9** in the main menu watches your newest demo at once.
+
+- **The list:** each demo shows its date, play time, length, player, comment, ship, score, result, sector reached and
+  whether the run was paused. Click a column's heading to sort by it, and click again to reverse the order. The
+  checkboxes add more columns: the difficulty, the run's seed and its dives.
+- **Searching:** the search field finds text in one column or in all of them. That includes each demo's whole
+  comment, its notes and its file name.
+- **Watching:** click a row to pick it, then click WATCH, click the row again, or press Enter. A demo that can't be
+  watched here is grey and says why when you pick it: for example, one recorded with another version of FTL: Rewind.
+- **FROM:** shows the demos of another profile, the demos from elsewhere (EXTERNAL), or all of them (ALL). When the
+  list mixes them, a PROFILE column says where each demo is from.
+- **Demos from elsewhere:** put demos you download, or a friend's, into `Documents\My Games\FTL-Rewind\external`.
+  Subfolders work too, for example one per player: the PROFILE column then shows `External/<subfolder>`. These demos
+  belong to no profile, and any profile can watch them.
+- **Dives:** the DIVES column (one of the checkboxes) counts each demo's jumps into beacons the rebels held. With it
+  on, the line under the list adds them up over the demos it shows, so with FROM you can compare profiles, and
+  picking a demo shows how its dives went: won (the fight there was over before you left), fled (you jumped away
+  during the fight) or lost (the run ended there), the most dives in a row, and the dives in each sector.
+- **FRAGMENTS:** the second tab (Tab switches) lists the fragments you kept from REWIND, with the name and comment
+  you gave them, the demo they came from, and how long you played on.
+- **OPTIONS:** recording on or off, the run timer, and how demos start when you watch them: full sensors, the star
+  map's full information, the log panel, the input log, and quick seeks.
+
+A finished demo is never changed: nothing in the browser edits or rewrites it.
+
+## Watching a demo
+
+The demo plays exactly as the run was played, in real time. Your own mouse and keys don't reach the game while it
+plays. These keys steer it:
+
+| Key | What it does |
+|---|---|
+| Space | Pause or play |
+| + and - (or Up and Down) | Faster or slower: 1/4x, 1/2x, 1x, 2x, 4x, 8x, 16x |
+| . (period) | One tick on, while paused |
+| Ctrl+Right, Ctrl+Left | One second on, one second back |
+| Right, Left | The next or the previous beacon |
+| Home | Back to the start of the run |
+| S | Skip the store or event box that is open, a pause, or an idle stretch |
+| F | Switch between your view and full sensors |
+| M | Switch the star map's full information on or off |
+| H | Hide or show the controls |
+| Enter | REWIND: take over and play on from here |
+| Escape | Leave the demo (asked first) |
+
+- **The controls** sit along the bottom of the screen: the previous beacon, play/pause, the next beacon, one second
+  on, the speed, SKIP, and the **time line**. Click anywhere on the time line to go to that moment. Stretches where
+  nothing happened for ten seconds or more take almost no room on it; a thin mark stands for each. It also marks
+  the beacons (white), stores (green), fights (a red band along the top), dives (red) and notes.
+- **Seeking** runs the game ahead without drawing it, as fast as it goes, and shows how far it has got. It's silent
+  meanwhile. Seeking back starts from the nearest saved moment before the target, so it usually takes a moment, not
+  the whole run. With "Quick seeks" in OPTIONS, a demo runs through once as it opens (about a minute per hour of
+  play), and then every seek is quick.
+- **Full sensors:** the two buttons in the enemy window's header switch between what your sensors showed and the
+  enemy ship's whole interior: its crew, rooms and power. This changes only what's drawn.
+- **The star map:** FULL INFO shows every beacon's store, ship, hazard and distress signal. SECTOR MAP and BEACON MAP
+  switch between the two maps.
+- **Looking around:** while the demo is paused, your mouse and keys reach the game again. Open the ship's screens,
+  read tooltips, look at the crew. Everything you change that way is undone as soon as the demo plays on.
+- **Following the demo's input:** the game's cursor shows where the recorded mouse was, with a ring where it clicked.
+  Your own pointer is the small dot. The log panel lists the run's choices, store visits, equipment, crew, upgrades
+  and notes. With "Input log" in OPTIONS, it also lists every key, click and wheel turn as the demo plays them.
+- **The end:** at its last tick the demo stops, paused. Seek back, or press Escape to leave.
+
+## REWIND
+
+REWIND lets you take over a demo at any moment and play on from there yourself. It's for trying a "what if": a
+different choice at an event, another weapon, a jump you didn't take.
+
+1. Pause the demo where you want to take over, then press **Enter** or click the **REWIND** button at the top of the
+   screen.
+2. Play on as in a normal game.
+3. Press **Escape** or click REWIND again. You're asked what to do:
+   - **SAVE FRAGMENT** keeps what you played as a small demo of its own, with a name and a comment. It is listed
+     under FRAGMENTS in the demo browser.
+   - **RETURN** goes back to the demo, paused where you took over.
+   - **PLAY ON** keeps playing.
+
+Play after REWIND counts for nothing: it never changes your saves, scores, statistics, achievements or unlocked
+ships.
+
+## Profiles
+
+**PROFILES** in the main menu manages your profiles. Each one has its own progress (unlocked ships, achievements,
+scores), its own run in progress, its own settings and its own demos.
+
+- **NEW, RENAME, DUPLICATE, DELETE:** what they say. DUPLICATE copies the profile's progress, and its demos stay with
+  the original. DELETE asks first, moves the profile and its demos to the Recycle Bin, and can't delete the active
+  profile.
+- **SWITCH:** the game restarts with the picked profile.
+- **IMPORT:** copies your progress from FTL (unlocked ships, achievements, scores, a run in progress) into a new
+  profile. It only reads FTL's files and never changes them. FTL: Hyperspace's and Multiverse's saves are listed but
+  can't be imported: FTL can't read them.
+- **EXPORT:** writes the active profile's progress the way FTL writes it, into
+  `Documents\My Games\FTL-Rewind\exports\`. Copy it into FTL's own folder yourself if you want it there.
+- **OPEN FOLDER:** opens the profile's folder.
+
+The first start offers to import your progress from FTL, or to start fresh.
+
+Your profiles live in your Documents folder, not in the game's: if you install FTL: Rewind for another FTL build
+(say Steam updates you from 1.6.9 to 1.6.22), you go on with the same profiles and demos, and a run saved for Continue
+in one build continues in the other, in the same demo, which then plays on either build. Updating FTL: Rewind itself
+is different: a run saved for Continue goes on, but its demo is finished where it stands and the rest of the run gets
+a demo of its own.
+
+## Cycle runs
+
+**CYCLE CODE** in the hangar (left of the difficulty) takes a run's code from the demo server,
+[ftlrewind.link](https://ftlrewind.link), and sets the run up as the code says: the ship, the difficulty, Advanced
+Edition, the seed, and whether pausing is allowed. While you play a cycle run, FTL's menu (Escape) shows its code and
+rules at the top.
+
+## Sharing demos
+
+A demo is a single `.dem` file. Send it as it is: the other player puts it into their `external` folder and finds it
+under FROM EXTERNAL in the demo browser. A demo plays on FTL 1.6.9, 1.6.14 and 1.6.22 alike, whichever of them
+recorded it. It plays with the version of FTL: Rewind that recorded it or a newer one; a demo of a newer version than
+yours shows in the browser as one you can't watch until you update.
+
+## Where things are
+
+Everything FTL: Rewind writes is in `Documents\My Games\FTL-Rewind\`:
+
+| Folder | What's in it |
+|---|---|
+| `profiles\<profile>\` | A profile's progress, run in progress and settings, in FTL's own formats |
+| `demos\<profile>\` | A profile's demos; `fragments\` in it holds the fragments kept from REWIND |
+| `external\` | Demos from elsewhere, any profile's to watch |
+| `exports\` | Progress exported for FTL (EXPORT in PROFILES) |
+| `profiles.ini` | The active profile, each profile's name and its FTL: Rewind options |
+
+FTL's own folder (`Documents\My Games\FasterThanLight`) is never written to.

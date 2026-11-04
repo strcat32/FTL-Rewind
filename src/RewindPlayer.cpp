@@ -662,7 +662,8 @@ namespace Rewind
         }
 
         // The demo's time line in its frame: the sectors shaded in turn, the fights in red along the top, the beacons
-        // (white) and stores (green) as ticks along the bottom, a new session (white) or restart (purple) across it;
+        // (white; dives, the rebels' beacons, red) and stores (green) as ticks along the bottom, a new session (white) or
+        // restart (purple) across it;
         // the part played in gold, a mark where it is, and while a seek runs the way still to go in blue.
         static void RenderLine(float x, float w, uint32_t now, uint32_t length)
         {
@@ -696,6 +697,7 @@ namespace Rewind
                 switch (mark.kind)
                 {
                 case Index::BEACON: Rect(mx, bottom - 4.f, 1.f, 4.f, GL_Color(1.f, 1.f, 1.f, 0.6f)); break;
+                case Index::DIVE: Rect(mx - 1.f, bottom - 6.f, 3.f, 6.f, GL_Color(0.95f, 0.3f, 0.25f, 1.f)); break;
                 case Index::STORE:
                     if (mark.value) Rect(mx - 1.f, bottom - 4.f, 3.f, 4.f, GL_Color(0.45f, 0.95f, 0.45f, 1.f));
                     break;
@@ -2522,9 +2524,10 @@ namespace Rewind
             g_prepareBack = false;
             Keep player = Kept();
             Tick::Keep tick = Tick::Kept();
-            PauseSoundLoops();
+            Sound::Keep sound = Sound::Kept();   // (BASS plays on: Sound::PutBack)
             double started = RealMs();
             bool back = Memory::GoTo(g_runStart);
+            Sound::PutBack(sound);
             PutBack(player);
             Tick::PutBack(tick);
             if (!back || Input::RunTick() != g_runStart)
@@ -2552,8 +2555,9 @@ namespace Rewind
             g_lookUndo = false;
             Keep player = Kept();
             Tick::Keep tick = Tick::Kept();
-            PauseSoundLoops();
+            Sound::Keep sound = Sound::Kept();   // (BASS plays on: Sound::PutBack)
             bool back = Memory::GoTo(g_lookTick);
+            Sound::PutBack(sound);
             PutBack(player);
             Tick::PutBack(tick);
             if (back && Input::RunTick() == g_lookTick)
@@ -2621,8 +2625,9 @@ namespace Rewind
             if (!g_rewound) return;
             Keep player = Kept();
             Tick::Keep tick = Tick::Kept();
-            PauseSoundLoops();
+            Sound::Keep sound = Sound::Kept();   // (BASS plays on: Sound::PutBack)
             bool back = Memory::GoTo(g_rewindTick);
+            Sound::PutBack(sound);
             PutBack(player);
             Tick::PutBack(tick);
             g_rewound = false;
@@ -2654,9 +2659,10 @@ namespace Rewind
                 uint32_t from = Input::RunTick();
                 Keep player = Kept();
                 Tick::Keep tick = Tick::Kept();
-                // (The loops playing now pause: the game as it was may not know some of them, and never stops them.)
-                PauseSoundLoops();
+                // (The loops playing now pause; after the restore, the keyframe's silent ones start again and the later ones stop.)
+                Sound::Keep sound = Sound::Kept();   // (BASS plays on: Sound::PutBack)
                 bool back = Memory::GoTo(g_seekTarget);
+                Sound::PutBack(sound);
                 PutBack(player);
                 Tick::PutBack(tick);
                 if (back)

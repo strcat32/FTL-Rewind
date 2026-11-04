@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.47";   // in demos' HEAD
+    constexpr const char *VERSION = "0.5";   // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -114,7 +114,11 @@ namespace Rewind
         // same rules play alike in every build that has them. FTL 1.6.9, 1.6.14 and 1.6.22 play alike ("FTL 1.6"):
         // a demo of one plays in the others as it was recorded.
         std::string Rules(const std::vector<std::pair<std::string, std::string>> &head);
-        void NoteHangar();               // the hangar opens (the recorder's: it opens by itself)
+        // Whether a demo of that version of Rewind (HEAD "rewind") plays in this one: any from 0.47, the first of
+        // this repository, up to this one. A later change to how the game plays goes by the demo's version, so older
+        // demos keep playing; a newer one's may need what this version doesn't have.
+        bool PlaysVersion(const std::string &rewind);
+        void NoteHangar();             // the hangar opens (the recorder's: it opens by itself)
         // A demo's run saved and left (the main menu, or the game closing): a partial demo, which waits for Continue
         // to load the save (META continue_save, its CRC-32C) and the recording to go on in it. `closing`: the game
         // closes.
@@ -212,7 +216,8 @@ namespace Rewind
     // A demo's time line markers (INDX) and annotation log (LOGS), from the game's state (RewindIndex.cpp).
     namespace Index
     {
-        enum MarkKind { SECTOR, BEACON, FIGHT, STORE, EVENT, PAUSE, SESSION, OUTCOME, TIMER, RESTART, IDLE, MARK_KINDS };
+        // (DIVE: the beacon just reached is rebel-controlled; it follows that beacon's BEACON.)
+        enum MarkKind { SECTOR, BEACON, FIGHT, STORE, EVENT, PAUSE, SESSION, OUTCOME, TIMER, RESTART, IDLE, DIVE, MARK_KINDS };
         struct Mark
         {
             uint32_t tick;               // the ticks run when it was seen
@@ -256,6 +261,28 @@ namespace Rewind
         // The run's summary for META (summary=1, docs/demo-format.md): its counts, sectors, upgrades, items and the
         // ship as the run's last tick left it. The last run's, after FTL's Restart.
         std::vector<std::pair<std::string, std::string>> Summary();
+    }
+
+    // FTL's sound across a keyframe's restore (RewindSound.cpp): BASS plays on while the game's records of what it
+    // plays go back. Kept() before Memory::GoTo, PutBack() after it.
+    namespace Sound
+    {
+        struct Keep
+        {
+            static const int CHANNELS = 64, TRACKS = 24, NAME = 64;
+            bool known;                  // FTL's sound control, started with BASS
+            int channels;                // the loops' channels before the restore
+            uint32_t channel[CHANNELS];
+            bool music;                  // the music below (its names fit)
+            int currentMusic, tracks;
+            bool combatMusic;
+            float musicDelay;
+            uint32_t lastSync;
+            char fadingMusic[NAME], track[TRACKS][NAME];
+        };
+        Keep Kept();                     // the loops paused, as FTL's pause does
+        void PutBack(const Keep &keep);  // the keyframe's silent loops started again by the next tick, the later ones
+                                         // stopped, the music as it plays
     }
 
     // Watching a demo (RewindPlayer.cpp): a playback the player starts, steers and leaves.
@@ -327,6 +354,7 @@ namespace Rewind
         };
         std::vector<Summary> List();     // the demos folder's, from the cache where it is current
         std::vector<Summary> List(const std::string &folder);   // a folder's (its own cache)
+        std::vector<std::string> Subfolders(const std::string &folder);   // its folders' names, sorted
     }
 
     // Every run recorded (RewindRecorder.cpp): a demo per run, in the profile's demos folder.
@@ -606,8 +634,11 @@ namespace Rewind
         std::string ActiveId();
         std::string ActiveName();
         std::string Folder(const std::string &id);   // a profile's folder
+        std::vector<std::pair<std::string, std::string>> All();   // every profile: its id and name, in their order
         std::string DemosFolder();       // the active profile's demos
         std::string FragmentsFolder();   // the fragments kept from its REWIND plays (in its demos folder)
+        std::string DemosFolderOf(const std::string &id);   // a profile's demos
+        std::string ExternalFolder();    // demos from elsewhere, any profile's (subfolders too)
         void OpenManager();              // the PROFILES window (from the main menu)
         void AfterExit();                // the game has closed: a switch of profiles starts it again
         std::string Create(const std::string &name);   // a new profile: its id

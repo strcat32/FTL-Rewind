@@ -6,16 +6,20 @@
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
+#include <functional>
+#include <map>
 
 // The way in from FTL's title screen, and the demo browser.
 //
 // FTL's main menu gets DEMOS and PROFILES among its own buttons, after STATS: DEMOS opens the browser (F9 still plays
-// the newest demo at once), PROFILES the profile manager (RewindProfiles.cpp). The browser lists the profile's demos (Library::List), a row each, in
-// columns: the date, the play time (from the briefing's Continue, all of it as it was played, pauses too: a complete
+// the newest demo at once), PROFILES the profile manager (RewindProfiles.cpp). The browser lists the profile's demos (Library::List), a row each;
+// FROM picks another profile's, the external folder's (demos from elsewhere, subfolders too) or all of them, with the
+// profile (or the external folder) as a column. The columns: the date, the play time (from the briefing's Continue, all of it as it was played, pauses too: a complete
 // won run's is its speedrun time), the demo's length (its demo time: where the game stood still, cut short), the
 // player, the comment's start, the ship, the score, the result, the status (all of the run, part of it, or a run that
 // goes on), the sector reached, and whether the player paused; on request also the difficulty and the run's seed (a
-// handpicked one marked). A click on a column's head sorts by it (again: the
+// handpicked one marked) and its dives (beacons the rebels held as the ship arrived: shown, the list's dives in all,
+// how they ended and by sector, and the picked demo's). A click on a column's head sorts by it (again: the
 // other way round); the search field finds a text in one column or in all of them (the whole comment, the demo's
 // notes and the file's name too); a click on a row picks it, WATCH (or a second click on it, or Enter) watches it. Nothing here changes a
 // demo: a finished demo is final (its player and comment come from the end of its run). A demo that can't be
@@ -219,8 +223,8 @@ namespace Rewind
 
     namespace Browser
     {
-        enum Column { DATE, NAME, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS, SECTOR,
-                      PAUSED, DIFFICULTY, SEED, COLUMNS };
+        enum Column { DATE, PROFILE, NAME, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
+                      SECTOR, PAUSED, DIFFICULTY, SEED, DIVES, COLUMNS };
         enum Tab { DEMOS_TAB, FRAGMENTS_TAB, TABS };
         static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS"};
         static const char *const TAB_NAMES[TABS] = {"demos", "fragments"};   // (placed as "tab:<name>")
@@ -233,7 +237,8 @@ namespace Rewind
             int tabs;              // the tabs it is a column of
         };
         static const ColumnInfo INFO[COLUMNS] = {
-            {"DATE", "date", 116.f, true, false, D | F},           {"NAME", "name", 150.f, false, false, F},
+            {"DATE", "date", 116.f, true, false, D | F},           {"PROFILE", "profile", 110.f, false, false, D | F},
+            {"NAME", "name", 150.f, false, false, F},
             {"PLAY TIME", "playtime", 80.f, true, false, D},       {"DEMO", "demo", 62.f, true, false, D},
             {"PLAYER", "player", 96.f, false, false, D},           {"COMMENT", "comment", 0.f, false, false, D | F},
             {"FROM", "from", 116.f, false, false, F},              {"AT", "at", 62.f, true, false, F},
@@ -242,6 +247,7 @@ namespace Rewind
             {"RESULT", "result", 72.f, false, false, D},           {"STATUS", "status", 92.f, false, false, D},
             {"SECTOR", "sector", 62.f, true, false, D | F},        {"PAUSED", "paused", 64.f, false, false, D},
             {"DIFFICULTY", "difficulty", 72.f, true, true, D | F}, {"SEED", "seed", 128.f, true, true, D | F},
+            {"DIVES", "dives", 54.f, true, true, D},
         };
         static const float BX = 40.f, BY = 70.f, BW = 1200.f, BH = 600.f;
         static const float LX = BX + 30.f, LW = BW - 60.f, LIST_Y = BY + 104.f, ROW_H = 24.f;
@@ -403,11 +409,64 @@ namespace Rewind
 
         static double Number(const std::string &text) { return text.empty() ? -1.0 : std::atof(text.c_str()); }
 
-        static Row MakeRow(const Library::Summary &s)
+        // A demo's dives, from its summary (none: `dives` -1, a demo from before they were counted).
+        struct Dives
+        {
+            int dives = -1, won = 0, fled = 0, lost = 0, streak = 0;
+            std::map<int, int> sectors;   // sector: dives there
+        };
+
+        static Dives DivesOf(const Library::Summary &s)
+        {
+            Dives d;
+            std::string dives = s.Meta("dives");
+            if (dives.empty()) return d;
+            d.dives = std::atoi(dives.c_str());
+            d.won = std::atoi(s.Meta("dives_won").c_str());
+            d.fled = std::atoi(s.Meta("dives_fled").c_str());
+            d.lost = std::atoi(s.Meta("dives_lost").c_str());
+            d.streak = std::atoi(s.Meta("dive_streak").c_str());
+            // (The sector lists run from the demo's first sector to the one it reached.)
+            std::vector<int> counts;
+            std::string list = s.Meta("sector_dives");
+            for (size_t at = 0; !list.empty() && at <= list.size();)
+            {
+                size_t comma = std::min(list.find(',', at), list.size());
+                counts.push_back(std::atoi(list.substr(at, comma - at).c_str()));
+                at = comma + 1;
+            }
+            int reached = std::atoi(s.Meta("sector").c_str());
+            int first = reached >= (int)counts.size() ? reached - (int)counts.size() + 1 : 1;
+            for (size_t i = 0; i < counts.size(); ++i) d.sectors[first + (int)i] += counts[i];
+            return d;
+        }
+
+        // "12 dives (9 won, 2 fled, 1 lost), 3 in a row at most; by sector 0 2 1 3 2 4 0 0"
+        static std::string DivesText(const Dives &d)
+        {
+            if (d.dives <= 0) return d.dives == 0 ? "No dives." : std::string();
+            std::string text = std::to_string(d.dives) + (d.dives == 1 ? " dive (" : " dives (") + std::to_string(d.won) + " won, " +
+                               std::to_string(d.fled) + " fled, " + std::to_string(d.lost) + " lost)";
+            if (d.streak > 1) text += ", " + std::to_string(d.streak) + " in a row at most";
+            if (!d.sectors.empty())
+            {
+                text += "; by sector";
+                for (int sector = 1; sector <= d.sectors.rbegin()->first; ++sector)
+                {
+                    auto at = d.sectors.find(sector);
+                    text += " " + std::to_string(at == d.sectors.end() ? 0 : at->second);
+                }
+            }
+            return text + ".";
+        }
+
+        // `place`: the profile's name, or the external folder's ("External", "External/<subfolder>").
+        static Row MakeRow(const Library::Summary &s, const std::string &place)
         {
             Row r;
             r.s = s;
             for (double &key : r.keys) key = -1.0;
+            r.cells[PROFILE] = place;
             double start = UtcSeconds(s.Meta("start"));
             r.cells[DATE] = LocalDate(start);
             r.keys[DATE] = start;
@@ -443,6 +502,8 @@ namespace Rewind
             std::string seed = s.Meta("run_seed");
             r.cells[SEED] = seed.empty() ? std::string() : seed + (s.Meta("run_seed_picked") == "1" ? " picked" : "");
             r.keys[SEED] = Number(seed);
+            r.cells[DIVES] = s.Meta("dives");
+            r.keys[DIVES] = Number(r.cells[DIVES]);
             // A fragment's: its name, the demo it branched from (a run's by its date, from its file's name), the run's
             // time there, and how long the player played on from there.
             r.cells[NAME] = s.Meta("name");
@@ -756,6 +817,16 @@ namespace Rewind
 
         // ---- The window
 
+        static std::string g_source;   // FROM, as last picked (this game's)
+
+        // The external folder as Windows writes it.
+        static std::string ExternalPath()
+        {
+            std::string path = Profiles::ExternalFolder();
+            std::replace(path.begin(), path.end(), '/', '\\');
+            return path;
+        }
+
         struct Window : Windows::Window
         {
             std::vector<Row> all;
@@ -774,6 +845,15 @@ namespace Rewind
             int tab = DEMOS_TAB;
             std::vector<Row> other;        // the other tab's rows (`all` is the open one's)
             Style::Box tabs[TABS];
+            // Where the rows come from (FROM): the active profile, another one, the external folder, or all of them.
+            struct Source
+            {
+                std::string key, label;    // key: "profile:<id>", "external" or "all"
+            };
+            std::vector<Source> sources;
+            int source = 0;
+            Windows::Button from;
+            std::string diveTotals;        // the shown demos' dives (with the DIVES column)
 
             Window()
             {
@@ -788,6 +868,7 @@ namespace Rewind
                 close.label = "CLOSE";
                 options.name = "options";
                 options.label = "OPTIONS";
+                from.name = "from";
                 for (int c = 0; c < COLUMNS; ++c)
                 {
                     checks[c].name = std::string("show:") + INFO[c].name;
@@ -795,14 +876,58 @@ namespace Rewind
                     for (size_t i = 1; i < label.size(); ++i) label[i] = (char)std::tolower((unsigned char)label[i]);
                     checks[c].label = label;
                 }
-                // (A fragment in the demos folder is listed with the others.)
-                for (const Library::Summary &s : Library::List()) (s.Meta("result") == "fragment" ? other : all).push_back(MakeRow(s));
-                for (const Library::Summary &s : Library::List(Profiles::FragmentsFolder())) other.push_back(MakeRow(s));
-                Update("opened");
+                const std::string active = Profiles::ActiveId();
+                sources.push_back(Source{"profile:" + active, Profiles::ActiveName()});
+                for (const auto &p : Profiles::All())
+                {
+                    if (p.first != active) sources.push_back(Source{"profile:" + p.first, p.second});
+                }
+                sources.push_back(Source{"external", "EXTERNAL"});
+                sources.push_back(Source{"all", "ALL"});
+                for (size_t i = 0; i < sources.size(); ++i)
+                {
+                    if (sources[i].key == g_source) source = (int)i;
+                }
+                Load("opened");
             }
 
+            // The rows of the source picked. (A fragment in a demos folder is listed with the others.)
+            void Load(const char *why)
+            {
+                std::vector<Row> demos, fragments;
+                auto folder = [&](const std::string &path, const std::string &name, bool fragmentsFolder) {
+                    for (const Library::Summary &s : Library::List(path))
+                    {
+                        (fragmentsFolder || s.Meta("result") == "fragment" ? fragments : demos).push_back(MakeRow(s, name));
+                    }
+                };
+                std::function<void(const std::string &, const std::string &, int)> external =
+                    [&](const std::string &path, const std::string &name, int depth) {
+                        folder(path, name, false);
+                        if (depth >= 3) return;
+                        for (const std::string &sub : Library::Subfolders(path)) external(path + sub + "/", name + "/" + sub, depth + 1);
+                    };
+                const std::string &key = sources[source].key;
+                for (const auto &p : Profiles::All())
+                {
+                    if (key != "all" && key != "profile:" + p.first) continue;
+                    std::string demosFolder = Profiles::DemosFolderOf(p.first);
+                    folder(demosFolder, p.second, false);
+                    folder(demosFolder + "fragments/", p.second, true);
+                }
+                if (key == "all" || key == "external") external(Profiles::ExternalFolder(), "External", 0);
+                all.swap(tab == FRAGMENTS_TAB ? fragments : demos);
+                other.swap(tab == FRAGMENTS_TAB ? demos : fragments);
+                list.picked = -1;
+                list.first = 0;
+                Update(why);
+            }
+
+            // The profile column: with rows from more than one place.
+            bool Mixed() const { return sources[source].key == "all" || sources[source].key == "external"; }
+
             bool InTab(int c) const { return (INFO[c].tabs & (1 << tab)) != 0; }
-            bool On(int c) const { return InTab(c) && (!INFO[c].optional || optional[c]); }
+            bool On(int c) const { return InTab(c) && (!INFO[c].optional || optional[c]) && (c != PROFILE || Mixed()); }
             const char *Things() const { return tab == FRAGMENTS_TAB ? "fragments" : "demos"; }
 
             void SwitchTab(int to)
@@ -864,6 +989,19 @@ namespace Rewind
                 }
                 list.Show(list.picked);
                 searched = search.Get();
+                Dives totals;
+                for (int i : shown)
+                {
+                    Dives d = DivesOf(all[i].s);
+                    if (d.dives < 0) continue;
+                    totals.dives = std::max(totals.dives, 0) + d.dives;
+                    totals.won += d.won;
+                    totals.fled += d.fled;
+                    totals.lost += d.lost;
+                    totals.streak = std::max(totals.streak, d.streak);
+                    for (const auto &sector : d.sectors) totals.sectors[sector.first] += sector.second;
+                }
+                diveTotals = DivesText(totals);
                 Log("Browser: %s: %u of %u %s shown%s, by %s %s; first %s, last %s", why, (unsigned)shown.size(), (unsigned)all.size(), Things(),
                     needle.empty() ? "" : (" (\"" + needle + "\" in " + (searchIn < 0 ? std::string("all") : INFO[searchIn].name) + ")").c_str(),
                     INFO[sortColumn].name, descending ? "descending" : "ascending",
@@ -914,6 +1052,16 @@ namespace Rewind
                 search.Render(LX + 62.f, BY + 26.f, 280.f, 30.f, true);
                 in.label = searchIn < 0 ? std::string("IN ALL COLUMNS") : std::string("IN ") + INFO[searchIn].head;
                 in.Render(LX + 352.f, BY + 26.f, 190.f, 30.f);
+                std::string label = sources[source].label;
+                if (label.size() > 18)
+                {
+                    label.resize(16);
+                    while (!label.empty() && ((unsigned char)label.back() & 0xC0) == 0x80) label.pop_back();   // (whole UTF-8 characters)
+                    if (!label.empty() && (unsigned char)label.back() >= 0xC0) label.pop_back();
+                    label += "..";
+                }
+                from.label = "FROM " + label;
+                from.Render(LX + 552.f, BY + 26.f, 230.f, 30.f);
                 float cx = LX + LW;
                 for (int c = COLUMNS - 1; c >= 0; --c)
                 {
@@ -966,19 +1114,28 @@ namespace Rewind
                 float sy = LIST_Y + ROW_H * ROWS + 16.f;
                 bool fragments = tab == FRAGMENTS_TAB;
                 std::string things = fragments ? " fragments." : " demos.";
-                std::string count = all.empty() ? std::string(fragments ? "No fragments yet: pause a demo, REWIND to play on from there, KEEP it at RETURN."
-                                                                        : "No demos yet: every run you play is recorded here.")
+                const std::string &key = sources[source].key;
+                std::string none = key == "external" ? (fragments ? "No fragments here." : "No demos here yet: put demos from elsewhere into " + ExternalPath() + " (subfolders too).")
+                                 : key == "all"      ? (fragments ? "No fragments yet." : "No demos yet.")
+                                 : source != 0       ? (fragments ? "No fragments in this profile." : "No demos in this profile.")
+                                 : fragments         ? "No fragments yet: pause a demo, REWIND to play on from there, KEEP it at RETURN."
+                                                     : "No demos yet: every run you play is recorded here.";
+                std::string count = all.empty() ? none
                                   : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? (fragments ? " fragment." : " demo.") : things)
                                                                : std::to_string(shown.size()) + " of " + std::to_string(all.size()) + things;
-                Text(LX, sy, count, light);
+                if (!fragments && optional[DIVES] && !diveTotals.empty() && !shown.empty()) count += "  " + diveTotals;
+                Text(LX, sy, Fit(count, LW), light);
                 const Row *picked = Picked();
                 float by = BY + BH - 58.f;
                 std::string status = picked ? StatusNote(picked->s) : std::string();
+                std::string dives = picked && !fragments && optional[DIVES] ? DivesText(DivesOf(picked->s)) : std::string();
                 std::string note = !message.empty() ? message
                                  : picked ? (!picked->s.problem.empty() ? picked->s.problem
                                              : !status.empty()          ? status
+                                             : !dives.empty()           ? "This run: " + dives
                                                                         : "WATCH, a second click on it, or Enter watches it.")
-                                          : "A click on a row picks it; a click on a column's head sorts by it.";
+                                 : key == "external" ? "Demos from elsewhere: " + ExternalPath() + " (subfolders too)."
+                                                     : "A click on a row picks it; a click on a column's head sorts by it.";
                 Text(LX, by + 12.f, Fit(note, LW - 490.f), picked && !picked->s.problem.empty() ? red : soft);
                 options.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 138.f, by, 138.f, 34.f);
                 close.Render(BX + BW - 30.f - 160.f - 12.f - 130.f, by, 130.f, 34.f);
@@ -1008,6 +1165,15 @@ namespace Rewind
                         return;
                     }
                 }
+                if (from.Hit(x, y))
+                {
+                    source = (source + 1) % (int)sources.size();
+                    g_source = sources[source].key;
+                    if (!Mixed() && sortColumn == PROFILE) sortColumn = DATE;
+                    if (!Mixed() && searchIn == PROFILE) searchIn = -1;
+                    Load(("from " + g_source).c_str());
+                    return;
+                }
                 if (in.Hit(x, y))
                 {
                     // All columns, then each column shown in turn.
@@ -1025,7 +1191,7 @@ namespace Rewind
                         optional[c] = !optional[c];
                         if (!optional[c] && sortColumn == c) sortColumn = DATE;
                         if (!optional[c] && searchIn == c) searchIn = -1;
-                        Update(optional[c] ? "column shown" : "column hidden");
+                        Update((std::string("column ") + INFO[c].name + (optional[c] ? " shown" : " hidden")).c_str());
                         return;
                     }
                     if (heads[c].Contains(x, y))

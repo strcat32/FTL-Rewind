@@ -42,7 +42,7 @@ where each later session begins, between the chunks of the sessions.
 | `INIT` | Where the run, or a session of it, starts: the save it loads and the generators' seed | pairs |
 | `INPT` | The input, as it reached the game | events, usually compressed |
 | `SYNC` | State hashes, one every 120 ticks (none in an idle stretch once it is seen) | hashes |
-| `INDX` | The time line's markers: sectors, beacons, fights, stores, event boxes, pauses, sessions, the outcome, the speedrun timer | markers, usually compressed |
+| `INDX` | The time line's markers: sectors, beacons, dives, fights, stores, event boxes, pauses, sessions, the outcome, the speedrun timer | markers, usually compressed |
 | `LOGS` | The annotation log: event choices, what was bought, sold, gained and lost, upgrades, the player's notes | log entries, compressed |
 
 ### Numbers
@@ -209,6 +209,7 @@ A tick here is the number of ticks run when it was seen, as for `SYNC`.
 | 8 | `timer` | the speedrun timer: 1 starts, 0 stops |
 | 9 | `restart` | FTL's Restart began a new run with the same ship, in the same demo: the restart's number |
 | 10 | `idle` | an idle stretch: more than 0, it has been seen, and began that many ticks before; 0, it ends |
+| 11 | `dive` | 1: the beacon just reached (its `beacon` marker comes first) is rebel-controlled as the ship arrives, a beacon the fleet took in that jump included; being caught by the fleet while waiting isn't a dive |
 
 An idle stretch is at least 600 ticks (10 s) of a run without any of the player's input (keys, the mouse's moves
 and buttons, the wheel, text, the window's focus) and without a change in the game: the recorder compares the state
@@ -252,6 +253,9 @@ goes, or is the ship as the run's last tick left it.
 | `beacons_explored`, `ships_defeated`, `scrap_collected`, `crew_hired` | FTL's own counters for the run, as its game over screen shows them |
 | `jumps` | beacons reached after the run's first: `beacon` markers whose value changes, a sector's first beacon included but not the run's (a run's or session's first markers name its sector and beacon again, which isn't a change) |
 | `fights` | `fight` markers going from 0 to 1 |
+| `dives` | `dive` markers |
+| `dives_won`, `dives_fled`, `dives_lost` | how dives ended: a fight at the beacon (on as the ship arrived, or begun there) that was over when the ship left it (by a jump or into a new sector); the ship left during the fight; the run was lost there (`outcome` 0). A dive without a fight, or one the demo ends in, is none of them |
+| `dive_streak` | the most dives one after another: beacons reached in a row that were all dives (a new sector ends a streak) |
 | `stores` | store visits: a `store` marker going from 0 to 1 at a beacon (sector and beacon) where none was counted yet; opening the same store again doesn't count |
 | `events` | `event` markers (event boxes opened) |
 | `choices` | `choice` log entries |
@@ -264,7 +268,7 @@ goes, or is the ship as the run's last tick left it.
 | `sector_spent_systems`, `sector_spent_equipment`, `sector_spent_crew`, `sector_spent_supplies`, `sector_spent_repair` | the scrap paid in stores in each sector, by what a purchase brought: a new system; weapons, drones, augments (cargo included); crew; fuel, missiles and drone parts; hull repairs. Together they are `scrap_spent` |
 | `sector_spent_events` | the scrap gone in each sector while an event's box was open (an event's choice: paying pirates, say) |
 | `sector_sold` | the scrap from sales in each sector; together `scrap_sold` |
-| `sector_jumps`, `sector_fights` | `jumps` and `fights` by the sector they happened in (a jump to a new sector counts in that sector) |
+| `sector_jumps`, `sector_fights`, `sector_dives` | `jumps`, `fights` and `dives` by the sector they happened in (a jump to a new sector counts in that sector) |
 | `sector_hull` | the hull when each sector was left; for the last sector, at the end |
 | `hull`, `hull_max` | the hull at the end, and its maximum |
 | `scrap`, `fuel`, `missiles`, `drone_parts`, `reactor` | what the ship had at the end; the reactor's power |
