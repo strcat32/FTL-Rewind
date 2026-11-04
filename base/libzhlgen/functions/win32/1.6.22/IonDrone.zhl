@@ -1,0 +1,22 @@
+"@39a70":
+__thiscall void IonDrone::UpdateRepair(IonDrone *this); // 00437490 DWARF original prototype
+"@39a80":
+__thiscall int IonDrone::BlockRoom(IonDrone *this); // 004374a0 DWARF original prototype
+"@39a90":
+__thiscall Damage IonDrone::GetRoomDamage(IonDrone *this);
+"@39b10":
+__thiscall int IonDrone::GetMaxHealth(IonDrone *this); // 00437560 DWARF original prototype
+"@3a5d0":
+__thiscall void IonDrone::SetDeployed(IonDrone *this, bool deploy); // 00437da0 DWARF original prototype
+"@3f4e0":
+__thiscall void IonDrone::constructor(IonDrone *this, int iShipId, DroneBlueprint *blueprint);
+"@387480":
+__thiscall bool IonDrone::CanSabotage(IonDrone *this); // 007349e0 DWARF original prototype
+"@387490":
+__thiscall bool IonDrone::ReadyToFight(IonDrone *this); // 007349f0 DWARF original prototype
+"@3874a0":
+__thiscall bool IonDrone::CanFight(IonDrone *this); // 00734a00 DWARF original prototype
+"@3874b0":
+__thiscall void IonDrone::destructor(IonDrone *this); // 00734a10 DWARF original prototype
+"@387710":
+__thiscall void IonDrone::destructor1(IonDrone *this); // 00734be0 DWARF original prototype

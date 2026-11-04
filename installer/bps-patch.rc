@@ -1,0 +1,2 @@
+// The manifest (bps-patch.manifest) in bps-patch.exe: it runs as whoever starts it.
+1 24 "bps-patch.manifest"

@@ -1,0 +1,43 @@
+"@250290":
+__thiscall void TeleportSystem::SetHackingLevel(TeleportSystem *this, int hackingLevel);
+"@2502f0":
+__thiscall void TeleportSystem::OnRenderFloor(TeleportSystem *this);
+"@2506c0":
+__thiscall void TeleportSystem::constructor(TeleportSystem *this, int systemId, int roomId, int shipId, int startingPower);
+"@2507d0":
+__thiscall float TeleportSystem::GetChargedPercent(TeleportSystem *this);
+"@2507f0":
+__thiscall bool TeleportSystem::Charged(TeleportSystem *this);
+"@250820":
+__thiscall void TeleportSystem::ClearCrewLocations(TeleportSystem *this);
+"@250920":
+__thiscall void TeleportSystem::UpdateCrewLocation(TeleportSystem *this, int unk);
+"@250960":
+__thiscall int TeleportSystem::GetArmed(TeleportSystem *this); // 00620a80 DWARF original prototype
+"@250970":
+__thiscall void TeleportSystem::SetArmed(TeleportSystem *this, int armed);
+"@250b10":
+__thiscall void TeleportSystem::ForceReady(TeleportSystem *this);
+"@250b50":
+__thiscall bool TeleportSystem::CanSend(TeleportSystem *this);
+"@250c60":
+__thiscall bool TeleportSystem::CanReceive(TeleportSystem *this, bool countHacked);
+"@250cd0":
+__thiscall void TeleportSystem::SetCanSend(TeleportSystem *this, bool val); // 00620df0 DWARF original prototype
+"@250ce0":
+__thiscall void TeleportSystem::SetCanReceive(TeleportSystem *this, bool val); // 00620e00 DWARF original prototype
+"@250cf0":
+__thiscall void TeleportSystem::InitiateTeleport(TeleportSystem *this);
+"@250da0":
+__thiscall void TeleportSystem::SetCharge(TeleportSystem *this, float val); // 00620ec0 DWARF original prototype
+"@250dc0":
+__thiscall void TeleportSystem::OnLoop(TeleportSystem *this);
+"@250f10":
+__thiscall void TeleportSystem::Jump(TeleportSystem *this);
+"@37cc10":
+__thiscall void TeleportSystem::destructor(TeleportSystem *this); // 0072c570 DWARF original prototype
+"@37cc50":
+__thiscall void TeleportSystem::destructor1(TeleportSystem *this); // 0072c5b0 DWARF original prototype
+
+// (not in this build) "8d????0483e4f0ff????5589e5535183ec408b15????????a1????????":
+// noHook void TeleportSystem::__DO_NOT_HOOK();

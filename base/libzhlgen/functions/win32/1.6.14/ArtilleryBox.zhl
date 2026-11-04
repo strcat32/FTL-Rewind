@@ -1,0 +1,26 @@
+"@d8920":
+__thiscall GL_Color ArtilleryBox::GetCooldownColor(ArtilleryBox *this); // 004ca320 DWARF original prototype
+"@d8970":
+__thiscall int ArtilleryBox::GetCooldownLevel(ArtilleryBox *this); // 004ca370 DWARF original prototype
+"@d8980":
+__thiscall float ArtilleryBox::GetCooldownFraction(ArtilleryBox *this); // 004ca380 DWARF original prototype
+"@d9ec0":
+__thiscall void ArtilleryBox::OnRender(ArtilleryBox *this, bool ignoreStatus);
+"@df0f0":
+__thiscall void ArtilleryBox::constructor(ArtilleryBox *this, Point pos, ArtillerySystem* sys);
+"@35a0a0":
+__thiscall void ArtilleryBox::destructor(ArtilleryBox *this); // 00725440 DWARF original prototype
+"@35a0f0":
+__thiscall void ArtilleryBox::destructor1(ArtilleryBox *this); // 00725490 DWARF original prototype
+
+
+
+struct ArtilleryBox
+{{
+	ArtilleryBox(Point pos, ArtillerySystem* sys)
+	{
+		this->constructor(pos, sys);
+	}
+
+	int _HS_GetHeightModifier();
+}};

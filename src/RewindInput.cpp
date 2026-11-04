@@ -1,0 +1,1909 @@
+#include "Global.h"
+#include "Rewind.h"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <initializer_list>
+#include <sstream>
+#include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+// Input recording and playback at the level of CApp's input handlers. FTL's dispatcher (CEvent::OnEvent) turns the
+// platform's events into calls of these handlers, asking the live mouse for its buttons on the way, so the handlers'
+// arguments are what a recording must hold. Every event is stamped with the ticks run before it; playback calls the
+// same handlers with the same arguments before the same tick. What the game polls besides (Shift and Ctrl) is
+// recorded where it changes; the game's clock (time_now) runs on ticks.
+//
+// The text file: "<tick> <event> <arguments>" per line. Mouse positions are game coordinates (1280 x 720),
+// whatever the window's size was; the middle button's position is never used and stays as it came.
+namespace Rewind
+{
+    namespace Input
+    {
+        enum Kind
+        {
+            KEY_DOWN, KEY_UP, MOUSE_MOVE, L_DOWN, L_UP, R_DOWN, R_UP, M_DOWN, M_UP, WHEEL, TEXT_INPUT, TEXT_EVENT,
+            FOCUS, BLUR, MODIFIERS, SEED, HANGAR, START_RUN, END, OPTIONS, HOTKEY, LOAD, LEAVE, SCROLL, FOCUS_PAUSE,
+            CONSOLE, FREEZE, KIND_COUNT
+        };
+        static const char *const KIND_NAMES[KIND_COUNT] = {
+            "KD", "KU", "MM", "LD", "LU", "RD", "RU", "MD", "MU", "WH", "TI", "TE",
+            "FO", "BL", "MOD", "SEED", "HANGAR", "START", "END", "OPT", "HK", "LOAD", "LEAVE", "SCROLL", "FPAUSE", "CON", "FRZ"};
+
+        // The options that change how a run plays, kept with the recording ("OPT <difficulty> <advanced edition>
+        // <dialog keys> <language>", "HK <list> <index> <key>" per hotkey, "CON <console>") and in force while it plays:
+        // the hangar starts from the difficulty and Advanced Edition, the dialog keys decide what a number key does to an
+        // event, the recorded keys mean what the hotkeys say, the language decides the texts' widths, so where things
+        // are, and FTL's debug console (closed: CON 0) decides what its key does. The player's own come back when the
+        // playback stops.
+        static const char *const LANGUAGES[] = {"en", "de", "es", "fr", "it", "pl", "pt", "ru", "ja", "zh-Hans"};
+        struct Options
+        {
+            bool kept = false;
+            int difficulty = 0;
+            bool advanced = false;
+            int dialogKeys = 0;
+            std::array<std::vector<HotkeyDesc>, 4> hotkeys;
+        };
+        static Options g_players;
+
+        struct Event
+        {
+            uint32_t tick;
+            int kind;
+            int args[7];
+            int count;
+        };
+
+        static Mode g_mode = Mode::Off;
+        // The world (and its game over screen) is a watched demo's, from its playback's start to the next recording: what
+        // FTL saves of it isn't the player's (CApp::OnRequestExit's ScoreKeeper::Save, below).
+        static bool g_worldFromPlayback = false;
+        static uint32_t g_origin = 0;            // Tick::Count() when the recording (playback) began
+        static std::vector<Event> g_events;
+        static size_t g_next = 0;                // playback: the next event due
+        static std::string g_path;
+        static bool g_ended = false;
+        static bool g_skipped = false;           // playback: the rest of the input left out (a seek leaves the run)
+        static bool g_frozen = false;            // an idle stretch frozen (FREEZE): the game's loop stands still
+        static bool g_clockStarted = false;
+        static int g_dispatchDepth = 0;          // in CEvent::OnEvent: the player's input
+        static int g_injectedDepth = 0;          // in Rewind's own calls of the handlers (a playback's)
+        static int g_playedDepth = 0;            // in the playback's: the demo's own input
+        static int g_handlerDepth = 0;           // in one of the input handlers
+        static int g_focusCheckDepth = 0;        // in CApp::GenInputEvents, which checks the window's focus
+        static bool g_shift = false;             // the modifiers as last seen (recorded, played)
+        static bool g_ctrl = false;
+        static int g_lastX = 0;
+        static int g_lastY = 0;
+        static uint32_t g_handled = 0;
+
+        // A recording into a demo (a path ending in ".dem"; others get the text format): its journal, how
+        // much of it is written, and the state hashes (taken every SYNC_EVERY ticks; in a playback, the demo's, checked).
+        static const uint32_t SYNC_EVERY = 120;
+        static const uint32_t FREEZE_RUNNING = 3600;   // ticks idle while running before the stretch is frozen (a minute)
+        static const uint32_t JOURNAL_EVERY = 600;   // ticks between the journal's chunks: what a crash can lose
+        static bool g_demo = false;
+        static Demo::Journal g_journal;
+        static size_t g_journaledEvents = 0;
+        static std::vector<std::pair<uint32_t, uint64_t>> g_sync;
+        static size_t g_journaledSync = 0;
+        static uint32_t g_journaledAt = 0;
+
+        // REWIND: a playback taken over at the branch tick; the player's input since (TakeOver).
+        static bool g_takenOver = false;
+        static uint32_t g_branchTick = 0;
+        static size_t g_branchEvent = 0;             // the demo's first event not played
+        static std::vector<Event> g_taken;           // the player's, ticks as the demo's
+        static std::vector<std::pair<uint32_t, uint64_t>> g_takenSync;
+
+        static size_t g_syncNext = 0;
+        static bool g_desynced = false;
+        static uint32_t g_seed = 0;
+        static std::string g_startUtc;
+        static std::vector<std::pair<std::string, std::string>> g_meta;   // what the recorder adds to META
+
+        // Continue: a recording holds each save it loaded (INIT chunks, in order), a LOAD event names one by its index;
+        // the sessions a run was played in are the times its recording began or resumed.
+        static int g_saveCount = 0;
+        static int g_sessions = 0;
+        static std::vector<std::string> g_saves;     // a playback's: the demo's saves
+        static std::string g_lastSave;               // a recording's: its last save (the next one's dictionary)
+        static uint32_t g_loadSeed = 0;              // a playback's: the seed of the LOAD under way
+        static std::string g_profile;                // a playback's: the profile file as the recording began
+        static bool g_timerAtStart = false;           // a playback's demo began with its run's time (META timer_start 0)
+        static void LoadDemoProfile();
+        static int g_loadIndex = 0;                  // and its save
+
+        Mode GetMode() { return g_mode; }
+        bool WorldFromPlayback() { return g_worldFromPlayback; }
+        uint32_t Handled() { return g_handled; }
+        uint32_t RunTick() { return Tick::Count() - g_origin; }
+        bool PlaybackEnded() { return g_mode == Mode::Play && g_ended && !g_takenOver; }
+        bool Frozen() { return g_frozen; }
+        uint32_t NextEventTick() { return g_mode == Mode::Play && g_next < g_events.size() ? g_events[g_next].tick : NO_ACTION; }
+        uint32_t PlaybackLength() { return g_events.empty() ? 0 : g_events.back().tick; }
+        bool ClockStarted() { return g_clockStarted; }
+
+        static void Add(int kind, std::initializer_list<int> args)
+        {
+            Event event{RunTick(), kind, {0}, 0};
+            for (int arg : args)
+            {
+                if (event.count < 7) event.args[event.count++] = arg;
+            }
+            g_events.push_back(event);
+        }
+
+        static bool IsAction(int kind)
+        {
+            return kind == KEY_DOWN || kind == L_DOWN || kind == R_DOWN || kind == M_DOWN || kind == WHEEL || kind == SCROLL || kind == TEXT_INPUT;
+        }
+
+        static void Take(int kind, std::initializer_list<int> args);
+        static bool IsInput(int kind);
+
+        static void Record(int kind, std::initializer_list<int> args)
+        {
+            // (The player's input ends a frozen idle stretch, AfterTick's: recorded, or played on after REWIND.)
+            if (IsInput(kind) && (g_mode == Mode::Record || g_takenOver)) g_frozen = false;
+            if (g_mode == Mode::Play && g_takenOver) Take(kind, args);
+            if (g_mode != Mode::Record) return;
+            Add(kind, args);
+            Index::NoteInput();
+        }
+
+        uint32_t NextAction(uint32_t tick)
+        {
+            // (From the next event due: the ones before it are at or before the tick played.)
+            for (size_t i = g_next > 0 ? g_next - 1 : 0; i < g_events.size(); ++i)
+            {
+                if (g_events[i].tick >= tick && IsAction(g_events[i].kind)) return g_events[i].tick;
+            }
+            return NO_ACTION;
+        }
+
+        uint32_t LastAction(uint32_t tick)
+        {
+            for (size_t i = std::min(g_next + 1, g_events.size()); i-- > 0;)
+            {
+                if (g_events[i].tick <= tick && IsAction(g_events[i].kind)) return g_events[i].tick;
+            }
+            return NO_ACTION;
+        }
+
+        // ---- The demo's chunks (docs/demo-format.md)
+
+        // INPT: its first event's tick (varint), then per event: the ticks since the event before (varint), the kind
+        // (a byte, KIND_NAMES' order), the argument count (varint) and the arguments (zigzag varints). A mouse move's
+        // position is its distance from the chunk's move before (from 0, 0), its relative motion the difference from
+        // that distance: mostly small, mostly zero.
+        static std::string EncodeEvents(size_t from, size_t to)
+        {
+            std::string out;
+            uint32_t tick = from < to ? g_events[from].tick : 0;
+            Demo::PutVarint(out, tick);
+            int x = 0, y = 0;
+            for (size_t i = from; i < to; ++i)
+            {
+                const Event &e = g_events[i];
+                Demo::PutVarint(out, e.tick - tick);
+                tick = e.tick;
+                out += (char)e.kind;
+                Demo::PutVarint(out, (uint64_t)e.count);
+                bool move = e.kind == MOUSE_MOVE && e.count >= 4;
+                for (int k = 0; k < e.count; ++k)
+                {
+                    int64_t v = e.args[k];
+                    if (move && k == 0) v -= x;
+                    else if (move && k == 1) v -= y;
+                    else if (move && k == 2) v -= e.args[0] - x;
+                    else if (move && k == 3) v -= e.args[1] - y;
+                    Demo::PutSigned(out, v);
+                }
+                if (move)
+                {
+                    x = e.args[0];
+                    y = e.args[1];
+                }
+            }
+            return out;
+        }
+
+        static bool DecodeEvents(const std::string &data, std::vector<Event> &events)
+        {
+            size_t at = 0;
+            uint64_t v;
+            if (!Demo::GetVarint(data, at, v)) return data.empty();
+            uint32_t tick = (uint32_t)v;
+            int x = 0, y = 0;
+            while (at < data.size())
+            {
+                Event e{0, 0, {0}, 0};
+                uint64_t delta, count;
+                if (!Demo::GetVarint(data, at, delta) || at >= data.size()) return false;
+                tick += (uint32_t)delta;
+                e.tick = tick;
+                e.kind = (uint8_t)data[at++];
+                if (e.kind >= KIND_COUNT || !Demo::GetVarint(data, at, count) || count > 7) return false;
+                e.count = (int)count;
+                for (int k = 0; k < e.count; ++k)
+                {
+                    int64_t arg;
+                    if (!Demo::GetSigned(data, at, arg)) return false;
+                    e.args[k] = (int)arg;
+                }
+                if (e.kind == MOUSE_MOVE && e.count >= 4)
+                {
+                    int dx = e.args[0], dy = e.args[1];
+                    e.args[0] = x + dx;
+                    e.args[1] = y + dy;
+                    e.args[2] += dx;
+                    e.args[3] += dy;
+                    x = e.args[0];
+                    y = e.args[1];
+                }
+                events.push_back(e);
+            }
+            return true;
+        }
+
+        // SYNC: the first hash's tick (varint), then per hash: the ticks since the one before (varint) and the hash
+        // (u64, little-endian).
+        static std::string EncodeSync(size_t from, size_t to)
+        {
+            std::string out;
+            uint32_t tick = from < to ? g_sync[from].first : 0;
+            Demo::PutVarint(out, tick);
+            for (size_t i = from; i < to; ++i)
+            {
+                Demo::PutVarint(out, g_sync[i].first - tick);
+                tick = g_sync[i].first;
+                Demo::PutU32(out, (uint32_t)g_sync[i].second);
+                Demo::PutU32(out, (uint32_t)(g_sync[i].second >> 32));
+            }
+            return out;
+        }
+
+        static bool DecodeSync(const std::string &data, std::vector<std::pair<uint32_t, uint64_t>> &sync)
+        {
+            size_t at = 0;
+            uint64_t v;
+            if (!Demo::GetVarint(data, at, v)) return data.empty();
+            uint32_t tick = (uint32_t)v;
+            while (at < data.size())
+            {
+                uint64_t delta;
+                if (!Demo::GetVarint(data, at, delta) || data.size() - at < 8) return false;
+                tick += (uint32_t)delta;
+                uint64_t hash = 0;
+                for (int i = 7; i >= 0; --i) hash = hash << 8 | (uint8_t)data[at + i];
+                at += 8;
+                sync.emplace_back(tick, hash);
+            }
+            return true;
+        }
+
+        static std::string UtcNow()
+        {
+            std::time_t now = std::time(nullptr);
+            char text[32];
+            std::strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
+            return text;
+        }
+
+        // The game itself, so a demo says what played it.
+        static std::string ExeChecksum()
+        {
+            static std::string checksum;
+            if (!checksum.empty()) return checksum;
+            FILE *f = nullptr;
+#ifdef _WIN32
+            char path[MAX_PATH] = "";
+            GetModuleFileNameA(nullptr, path, MAX_PATH);
+            f = std::fopen(path, "rb");
+#endif
+            uint32_t crc = 0;
+            if (f)
+            {
+                char buffer[65536];
+                size_t n;
+                while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0) crc = Demo::Crc32c(buffer, n, crc);
+                std::fclose(f);
+            }
+            char text[16];
+            std::snprintf(text, sizeof(text), "%08x", crc);
+            checksum = text;
+            return checksum;
+        }
+
+        // (What every FTL build Rewind supports plays by: the game's code differs between them in what doesn't touch
+        // a run, the store's achievements, the sound's backends, the options screen.)
+        static const char *const RULES = "FTL 1.6";
+
+        std::vector<std::pair<std::string, std::string>> Head()
+        {
+            return {{"format", "1"},
+                    {"rewind", VERSION},
+                    {"build", BUILD},   // (which commit: for the record, not checked)
+                    {"game", std::string("FTL ") + REWIND_FTL_VERSION + " (FTLGame.exe " + ExeChecksum() + ")"},   // (for the record)
+                    {"rules", RULES},   // (checked: what a demo needs of the game)
+                    {"platform", "windows-x86"},
+                    {"tick_rate", std::to_string(Tick::RATE)}};
+        }
+
+        std::string Rules(const std::vector<std::pair<std::string, std::string>> &head)
+        {
+            std::string rules, game;
+            for (const auto &p : head)
+            {
+                if (p.first == "rules") rules = p.second;
+                else if (p.first == "game") game = p.second;
+            }
+            if (!rules.empty()) return rules;
+            // (A demo without its rules in HEAD is one of FTL 1.6.9's.)
+            return game.compare(0, 8, "FTL 1.6.") == 0 ? RULES : game;
+        }
+
+        // The journal's next chunks: the events and hashes since the last ones.
+        static void Journal()
+        {
+            if (!g_demo) return;
+            if (g_journaledEvents < g_events.size())
+            {
+                g_journal.Append(Demo::Chunk{"INPT", EncodeEvents(g_journaledEvents, g_events.size())}, true);
+                g_journaledEvents = g_events.size();
+            }
+            if (g_journaledSync < g_sync.size())
+            {
+                g_journal.Append(Demo::Chunk{"SYNC", EncodeSync(g_journaledSync, g_sync.size())}, false);
+                g_journaledSync = g_sync.size();
+            }
+            std::string markers = Index::TakeMarkers();
+            if (!markers.empty()) g_journal.Append(Demo::Chunk{"INDX", markers}, true);
+            std::string log = Index::TakeLog();
+            if (!log.empty()) g_journal.Append(Demo::Chunk{"LOGS", log}, true);
+            g_journaledAt = RunTick();
+        }
+
+        // While one of Rewind's windows is open, it takes the input (RewindWindows.cpp): before the game, the player
+        // of a demo and the recorder. Focus and blur stay the game's.
+        static bool TakenByWindows(int kind, const int *a)
+        {
+            switch (kind)
+            {
+            case MOUSE_MOVE: return Windows::MouseMove(a[0], a[1]);
+            case L_DOWN: case L_UP: case R_DOWN: case R_UP:
+                if (kind == L_DOWN && Menu::Click(a[0], a[1])) return true;   // (Rewind's panel on the title screen)
+                if (kind == L_DOWN && Cycle::HangarClick(a[0], a[1])) return true;   // (the hangar's CYCLE CODE)
+                return Windows::MouseButton(a[0], a[1], kind == R_DOWN || kind == R_UP, kind == L_DOWN || kind == R_DOWN);
+            case KEY_DOWN: case KEY_UP: return Windows::Key(a[0], kind == KEY_DOWN);
+            case WHEEL: return Windows::Wheel(a[0] ? -3 : a[1] ? 3 : 0);
+            case SCROLL: return Windows::Wheel(a[0] < 0 ? -3 : a[0] > 0 ? 3 : 0);   // (up: less than 0)
+            case TEXT_INPUT: return Windows::Text(a[0]);
+            case M_DOWN: case M_UP: case TEXT_EVENT: return Windows::OtherInput();
+            default: return false;
+            }
+        }
+
+        // Whether a handler's call goes on into the game. The player's input (from FTL's dispatcher) and Rewind's own
+        // calls are recorded; calls nested in a handler are the game's own business and pass. Rewind's windows
+        // take theirs first. While a recording plays, the player's input doesn't reach the game, and the demo's own
+        // always does: nothing of Rewind's takes it. (The browser, closing as WATCH starts a demo, takes the input of
+        // the next frame drawn: the hangar before the run, which runs unseen with a frame drawn now and then, lost
+        // its clicks to it and went out of step.)
+        bool Allow(int kind, std::initializer_list<int> args)
+        {
+            if (g_handlerDepth > 0 || (g_dispatchDepth == 0 && g_injectedDepth == 0)) return true;
+            if (g_playedDepth > 0)
+            {
+                ++g_handled;
+                if (Tick::Fixed()) Tick::EnforceFpu();
+                return true;
+            }
+            if (TakenByWindows(kind, args.begin())) return false;
+            if (g_mode == Mode::Play && g_takenOver && g_injectedDepth == 0)
+            {
+                // (Taken over: the player plays; Rewind's keys while doing so first, the rest recorded as a run's is.
+                // Not the pause menu's ways out of the run.)
+                if (kind == KEY_DOWN && Player::Key(*args.begin())) return false;
+                if (kind == KEY_UP) Player::KeyUp(*args.begin());
+                if (kind == MOUSE_MOVE) Player::Mouse(args.begin()[0], args.begin()[1]);
+                if (kind == L_DOWN && Player::Press(args.begin()[0], args.begin()[1])) return false;
+                if ((kind == L_DOWN || kind == L_UP) && Player::MenuBlocks(args.begin()[0], args.begin()[1])) return false;
+            }
+            else if (g_mode == Mode::Play && g_injectedDepth == 0)
+            {
+                // (The player's keys and mouse steer a demo they watch: its keys, its time line. What they don't take
+                // goes into the game while the demo is paused, to look around: Player::Look, which undoes it all
+                // before the demo goes on. It isn't recorded, nor counted as the demo's.)
+                const int *a = args.begin();
+                if (kind == KEY_DOWN && Player::Key(a[0])) return false;
+                if (kind == KEY_UP) Player::KeyUp(a[0]);
+                if (kind == MOUSE_MOVE) Player::Mouse(a[0], a[1]);
+                if (kind == L_DOWN && Player::Press(a[0], a[1])) return false;
+                bool key = kind == KEY_DOWN || kind == KEY_UP;
+                bool button = kind == L_DOWN || kind == R_DOWN || kind == M_DOWN || kind == L_UP || kind == R_UP || kind == M_UP;
+                if ((key || button) && !Player::LookAllows(key, kind == KEY_DOWN || kind == L_DOWN || kind == R_DOWN || kind == M_DOWN,
+                                                           kind == L_DOWN, a[0], button ? a[1] : 0))
+                    return false;   // (not one to look with: Player::LookAllows)
+                bool begins = kind == KEY_DOWN || kind == MOUSE_MOVE || kind == L_DOWN || kind == R_DOWN || kind == M_DOWN;
+                bool atPointer = kind == MOUSE_MOVE || kind == L_DOWN || kind == R_DOWN || kind == M_DOWN || kind == WHEEL ||
+                                 kind == SCROLL;
+                if (kind == FOCUS || kind == BLUR || !Player::Look(begins, atPointer)) return false;
+                if (Tick::Fixed()) Tick::EnforceFpu();
+                return true;
+            }
+            if (g_mode != Mode::Play && Recorder::Reloading()) return false;   // (the main menu, for a moment: not the player's)
+            if (g_mode == Mode::Off && kind == KEY_DOWN && Player::MenuKey(*args.begin())) return false;   // (F9: a demo)
+            if (kind == KEY_DOWN && Cycle::PauseKey(*args.begin())) return false;   // (a no-pause cycle run, pausing off)
+            if (kind == KEY_DOWN && Notes::Key(*args.begin())) return false;   // (a demo note: its box opens)
+            ++g_handled;
+            if (Tick::Fixed()) Tick::EnforceFpu();   // input changes the game too: same floating point state as ticks
+            Record(kind, args);
+            return true;
+        }
+
+        struct Handler
+        {
+            Handler() { ++g_handlerDepth; }
+            ~Handler() { --g_handlerDepth; }
+        };
+
+        struct Dispatch
+        {
+            Dispatch() { ++g_dispatchDepth; }
+            ~Dispatch() { --g_dispatchDepth; }
+        };
+
+        struct Injected
+        {
+            Injected() { ++g_injectedDepth; }
+            ~Injected() { --g_injectedDepth; }
+        };
+
+        struct Played
+        {
+            Played() { ++g_playedDepth; }
+            ~Played() { --g_playedDepth; }
+        };
+
+        struct FocusCheck
+        {
+            FocusCheck() { ++g_focusCheckDepth; }
+            ~FocusCheck() { --g_focusCheckDepth; }
+        };
+
+        // A pause the window's focus makes (see CApp::GenInputEvents below) that the game shouldn't take: a playback
+        // acts as if the window had kept its focus, and so does a no-pause cycle run whose player switched pausing off
+        // (FTL's pause there is the player's, and would fail the run).
+        bool IgnoreFocusPause()
+        {
+            if (g_focusCheckDepth == 0) return false;
+            if (g_mode == Mode::Play && !g_takenOver) return true;
+            if (g_mode == Mode::Play || !Cycle::PausingOff()) return false;
+            Log("Input: the window's focus changed at tick %u: no pause, pausing is off for this cycle run", RunTick());
+            return true;
+        }
+
+        // One the game takes while recording: it is part of the run (FOCUS_PAUSE, played back as the same call).
+        void NoteFocusPause(bool paused, bool autoPause)
+        {
+            if (g_focusCheckDepth > 0 && (g_mode == Mode::Record || g_takenOver)) Record(FOCUS_PAUSE, {paused ? 1 : 0, autoPause ? 1 : 0});
+        }
+
+        void NoteMouse(int x, int y)
+        {
+            g_lastX = x;
+            g_lastY = y;
+        }
+
+        // FTL's mouse handlers turn window coordinates into game coordinates (CApp::TranslateMouse, from the window's
+        // offset and scale, which drawing keeps up to date). Recordings hold game coordinates, so a demo plays the same
+        // in any window size. While it plays, the translation is the identity.
+        struct GameCoordinates
+        {
+            CApp *app;
+            int xBar, yBar, modifierX, modifierY;
+            float scaleX, scaleY;
+
+            explicit GameCoordinates(CApp *a)
+                : app(a), xBar(a->x_bar), yBar(a->y_bar), modifierX(a->modifier_x), modifierY(a->modifier_y),
+                  scaleX(a->mouseModifier_x), scaleY(a->mouseModifier_y)
+            {
+                app->x_bar = app->y_bar = 0;
+                app->modifier_x = app->modifier_y = 0;
+                app->mouseModifier_x = app->mouseModifier_y = 1.f;
+            }
+
+            ~GameCoordinates()
+            {
+                app->x_bar = xBar;
+                app->y_bar = yBar;
+                app->modifier_x = modifierX;
+                app->modifier_y = modifierY;
+                app->mouseModifier_x = scaleX;
+                app->mouseModifier_y = scaleY;
+            }
+        };
+
+        // Shift or Ctrl as the game sees it: recorded where it changes; while a recording plays, as recorded.
+        bool Modifier(bool shift, bool live)
+        {
+            bool &value = shift ? g_shift : g_ctrl;
+            if (g_mode == Mode::Play && !g_takenOver) return value;
+            if (value != live)
+            {
+                value = live;
+                Record(MODIFIERS, {g_shift ? 1 : 0, g_ctrl ? 1 : 0});
+            }
+            return live;
+        }
+
+        double VirtualTime()
+        {
+            uint32_t ticks = g_mode == Mode::Off ? Tick::Count() : RunTick();
+            return 1000.0 + ticks / (double)Tick::RATE;
+        }
+
+        static void LogWindowTranslation()
+        {
+            CApp *app = G_->GetCApp();
+            Log("Input: window to game coordinates: offset %d,%d, scale %.4f,%.4f, then %d,%d", app->x_bar, app->y_bar,
+                app->mouseModifier_x, app->mouseModifier_y, app->modifier_x, app->modifier_y);
+        }
+
+        // What a session's input means, at its start: the modifiers held, the options, the hotkeys.
+        static void RecordSettings()
+        {
+            Add(MODIFIERS, {g_shift ? 1 : 0, g_ctrl ? 1 : 0});
+            SettingValues *settings = G_->GetSettings();
+            int language = -1;
+            for (int i = 0; i < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0])); ++i)
+            {
+                if (settings->language == LANGUAGES[i]) language = i;
+            }
+            Add(OPTIONS, {settings->difficulty, settings->bDlcEnabled ? 1 : 0, settings->dialogKeys, language});
+            for (int list = 0; list < (int)settings->hotkeys.size(); ++list)
+            {
+                for (int i = 0; i < (int)settings->hotkeys[list].size(); ++i) Add(HOTKEY, {list, i, settings->hotkeys[list][i].key});
+            }
+            Add(CONSOLE, {0});
+        }
+
+        bool StartRecording(const std::string &path)
+        {
+            LogWindowTranslation();
+            g_mode = Mode::Record;
+            g_frozen = false;
+            g_worldFromPlayback = false;
+            g_origin = Tick::Count();
+            g_events.clear();
+            g_lastSave.clear();   // (each recording's first save whole)
+            g_path = path;
+            g_ended = false;
+            g_sync.clear();
+            g_journaledEvents = g_journaledSync = 0;
+            g_journaledAt = 0;
+            g_startUtc = UtcNow();
+            g_meta.clear();
+            g_saveCount = 0;
+            g_sessions = 1;
+            g_seed = 0;
+            Index::Reset();
+            g_demo = path.size() > 4 && path.compare(path.size() - 4, 4, ".dem") == 0;
+            if (g_demo)
+            {
+                if (!g_journal.Open(path + ".part"))
+                {
+                    Log("Input: can't write %s.part", path.c_str());
+                    g_demo = false;
+                }
+                else
+                {
+                    g_journal.Append(Demo::Chunk{"HEAD", Demo::Pairs(Head())}, false);
+                    // (No profile: a demo begins at its run's first beacon, with a save. Demos that begin with the
+                    // hangar, whose offer depends on the profile, carry it ("INIT profile") and play on it: ReadDemo.)
+                }
+            }
+            RecordSettings();
+            Log("Input: recording to %s (tick %u of the game)", path.c_str(), g_origin);
+            return true;
+        }
+
+        // The player's options back, after a playback.
+        static void RestoreOptions()
+        {
+            if (!g_players.kept) return;
+            SettingValues *settings = G_->GetSettings();
+            settings->difficulty = g_players.difficulty;
+            settings->bDlcEnabled = g_players.advanced;
+            settings->dialogKeys = g_players.dialogKeys;
+            settings->hotkeys = g_players.hotkeys;
+            g_players.kept = false;
+        }
+
+        static void KeepOptions()
+        {
+            if (g_players.kept) return;
+            SettingValues *settings = G_->GetSettings();
+            g_players.difficulty = settings->difficulty;
+            g_players.advanced = settings->bDlcEnabled;
+            g_players.dialogKeys = settings->dialogKeys;
+            g_players.hotkeys = settings->hotkeys;
+            g_players.kept = true;
+        }
+
+        // (An empty value takes the entry out.)
+        void SetMeta(const std::string &key, const std::string &value)
+        {
+            for (auto pair = g_meta.begin(); pair != g_meta.end(); ++pair)
+            {
+                if (pair->first != key) continue;
+                if (value.empty()) g_meta.erase(pair);
+                else pair->second = value;
+                return;
+            }
+            if (!value.empty()) g_meta.emplace_back(key, value);
+        }
+
+        std::string GetMeta(const std::string &key)
+        {
+            for (const auto &pair : g_meta)
+            {
+                if (pair.first == key) return pair.second;
+            }
+            return "";
+        }
+
+        // A recording that holds nothing worth keeping (a hangar left without a run): no demo, no journal.
+        void DiscardRecording()
+        {
+            if (g_mode != Mode::Record) return;
+            if (g_demo)
+            {
+                g_journal.Close();
+                std::remove((g_path + ".part").c_str());
+            }
+            Log("Input: recording to %s discarded", g_path.c_str());
+            g_mode = Mode::Off;
+            g_demo = false;
+        }
+
+        void NoteHangar() { Record(HANGAR, {}); }
+
+        // A seek backwards re-simulates from the demo's start: the events from the first again, its ticks counted from
+        // now. The game is at the main menu again, as when the playback began; what carries over between runs is put
+        // back at the demo's seed.
+        void RestartPlayback()
+        {
+            if (g_mode != Mode::Play) return;
+            g_next = 0;
+            g_origin = Tick::Count();
+            g_ended = false;
+            g_skipped = false;
+            g_frozen = false;
+            g_syncNext = 0;
+            g_shift = g_ctrl = false;
+            Index::Reset();
+            if (g_timerAtStart) Index::StartTimer();
+            LoadDemoProfile();   // (the replayed run changed it)
+        }
+
+        void SkipRest()
+        {
+            if (g_mode != Mode::Play) return;
+            g_next = g_events.size();
+            g_ended = true;
+            g_skipped = true;
+        }
+
+        void StopPlayback()
+        {
+            if (g_mode != Mode::Play) return;
+            Player::RestoreProfile();   // (while the playback's sandbox still holds)
+            std::remove(PlaybackSaveFile().c_str());   // the playback's own continue file, if its run saved
+            RestoreOptions();
+            g_mode = Mode::Off;
+            Log("Input: playback stopped at tick %u; the player's options are back", RunTick());
+        }
+
+        typedef std::vector<std::pair<std::string, std::string>> PairList;
+
+        // META: the run as the recorder saw it last (`meta`, which wins), over what the recording knows itself.
+        static Demo::Chunk MetaChunk(const std::string &start, const std::string &end, uint32_t seed, uint32_t ticks,
+                                     int sessions, const std::string &result, const PairList &meta)
+        {
+            PairList pairs = {{"start", start},
+                              {"end", end},
+                              {"seed", std::to_string(seed)},
+                              {"ticks", std::to_string(ticks)},
+                              {"sessions", std::to_string(sessions)},
+                              {"result", result}};
+            for (const auto &extra : meta)
+            {
+                auto same = [&](const std::pair<std::string, std::string> &p) { return p.first == extra.first; };
+                auto at = std::find_if(pairs.begin(), pairs.end(), same);
+                if (at != pairs.end()) at->second = extra.second;
+                else pairs.push_back(extra);
+            }
+            return Demo::Chunk{"META", Demo::Pairs(pairs)};
+        }
+
+        void StopRecording()
+        {
+            if (g_mode != Mode::Record) return;
+            // The demo's end, where its playback ends: the ticks after the last input (a game over screen) play too.
+            if (g_events.empty() || g_events.back().kind != END) Add(END, {});
+            if (g_demo)
+            {
+                Journal();
+                g_journal.Close();
+                Demo::Chunk meta = MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, g_ended ? "ended" : "stopped", g_meta);
+                std::string error;
+                bool written = Demo::Finish(g_path + ".part", g_path, meta, error);
+                if (written) std::remove((g_path + ".part").c_str());
+                Log("Input: recording stopped at tick %u, %u events, demo %s %s%s", RunTick(), (unsigned)g_events.size(),
+                    written ? "written to" : "NOT written to", g_path.c_str(), written ? "" : (" (" + error + ")").c_str());
+                g_mode = Mode::Off;
+                g_demo = false;
+                return;
+            }
+            FILE *out = fopen(g_path.c_str(), "w");
+            if (out)
+            {
+                fprintf(out, "# FTL: Rewind input recording. <tick> <event> <arguments>; ticks since it began\n");
+                for (const Event &event : g_events)
+                {
+                    fprintf(out, "%u %s", event.tick, KIND_NAMES[event.kind]);
+                    for (int i = 0; i < event.count; ++i) fprintf(out, " %d", event.args[i]);
+                    fputc('\n', out);
+                }
+                fclose(out);
+            }
+            Log("Input: recording stopped at tick %u, %u events %s %s", RunTick(), (unsigned)g_events.size(),
+                out ? "written to" : "NOT written to", g_path.c_str());
+            g_mode = Mode::Off;
+        }
+
+        // ---- A run played in several sessions: Save and Quit (or the Main Menu), then Continue
+
+        // A run saved for Continue is a partial demo (META result "partial"): to watch, and to give away, as any demo.
+        // Its META also says what Continue needs to go on with it: the save it waits for (continue_save, the save
+        // file's CRC-32C) and how many saves it holds (saves). Continue makes it a journal again (without its END
+        // event and META) and records on; the demo is written again when the run ends, or is given up.
+        struct Waiting
+        {
+            bool ok = false;
+            uint32_t tick = 0;
+            std::string save, start, end;
+            uint32_t seed = 0;
+            int saves = 0, sessions = 1;
+            PairList meta;               // the rest of META: the run as the recorder saw it
+        };
+
+        static Waiting ReadWaiting(const std::string &demo)
+        {
+            Waiting w;
+            std::vector<Demo::Chunk> chunks;
+            std::string error;
+            if (!Demo::ReadStart(demo, chunks, error)) return w;
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                PairList pairs;
+                if (chunk.tag != "META" || !Demo::ParsePairs(chunk.data, pairs)) continue;
+                for (const auto &p : pairs)
+                {
+                    if (p.first == "ticks") w.tick = (uint32_t)std::strtoul(p.second.c_str(), nullptr, 10);
+                    else if (p.first == "continue_save") w.save = p.second;
+                    else if (p.first == "start") w.start = p.second;
+                    else if (p.first == "end") w.end = p.second;
+                    else if (p.first == "seed") w.seed = (uint32_t)std::strtoul(p.second.c_str(), nullptr, 10);
+                    else if (p.first == "saves") w.saves = std::atoi(p.second.c_str());
+                    else if (p.first == "sessions") w.sessions = std::atoi(p.second.c_str());
+                    else if (p.first != "result") w.meta.push_back(p);
+                }
+                w.ok = !w.save.empty();
+            }
+            return w;
+        }
+
+        // INPT with the END event alone, at a tick: where the playback of a partial demo ends.
+        static Demo::Chunk EndChunk(uint32_t tick)
+        {
+            std::string data;
+            Demo::PutVarint(data, tick);   // the chunk's first event's tick
+            Demo::PutVarint(data, 0);      // its ticks since the one before
+            data += (char)END;
+            Demo::PutVarint(data, 0);      // no arguments
+            return Demo::Chunk{"INPT", data};
+        }
+
+        // The run was saved and left: the partial demo, from the journal (which goes). Leaving by closing the game is
+        // recorded (LEAVE): a playback, which never closes the game, goes to the main menu there.
+        bool SuspendRecording(const std::string &saveCrc, bool closing)
+        {
+            if (g_mode != Mode::Record || !g_demo) return false;
+            if (closing) Add(LEAVE, {});
+            g_lastSave.clear();   // (a session after this one begins with its save whole)
+            Journal();
+            g_journal.Close();
+            PairList meta = g_meta;
+            meta.emplace_back("continue_save", saveCrc);
+            meta.emplace_back("saves", std::to_string(g_saveCount));
+            std::string error;
+            bool written = Demo::Finish(g_path + ".part", g_path, MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, "partial", meta),
+                                        error, {EndChunk(RunTick())});
+            if (written) std::remove((g_path + ".part").c_str());
+            Log("Input: recording to %s suspended at tick %u: the run is saved (%s) for Continue; %s", g_path.c_str(), RunTick(),
+                saveCrc.c_str(), written ? "a partial demo" : ("NOT written as a partial demo (" + error + "), its journal kept").c_str());
+            g_mode = Mode::Off;
+            g_demo = false;
+            return written;
+        }
+
+        // Continue, in CApp::OnLoop (WorldManager::LoadGame's hook): the partial demo takes the next session, a journal
+        // again. Its ticks go on from the last: the load is the input before the tick after the one the recording
+        // stopped at, which is when a playback, at the main menu by then, chooses Continue.
+        bool ResumeRecording(const std::string &demo)
+        {
+            Waiting w = ReadWaiting(demo);
+            std::vector<Demo::Chunk> chunks;
+            bool complete = false;
+            std::string error;
+            if (!w.ok || !Demo::Read(demo, chunks, complete, error) || !complete)
+            {
+                Log("Input: %s is no partial demo to go on with (%s)", demo.c_str(), w.ok ? error.c_str() : "no continue_save");
+                return false;
+            }
+            // (A demo another version of Rewind began, or a game of other rules, can't go on in this one: it plays
+            // as that build played, and a demo of two builds plays as neither. It is finished as it stands, and the
+            // run goes on in a demo of its own. Another FTL build of the same rules goes on: 1.6.9's run continued in
+            // 1.6.22 plays alike in either.)
+            PairList head, ours = Head();
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                if (chunk.tag == "HEAD") Demo::ParsePairs(chunk.data, head);
+            }
+            for (const char *key : {"rewind", "rules"})
+            {
+                std::string theirs, mine;
+                for (const auto &p : head) if (p.first == key) theirs = p.second;
+                for (const auto &p : ours) if (p.first == key) mine = p.second;
+                if (std::string(key) == "rules") theirs = Rules(head);
+                if (theirs == mine) continue;
+                Log("Input: %s was begun with %s %s, this is %s: it is finished as it stands, the run goes on in a demo of its own",
+                    demo.c_str(), key, theirs.c_str(), mine.c_str());
+                FinishWaiting(demo, "partial");
+                return false;
+            }
+            // The journal: the demo's chunks without its META and its END event (the last chunk, as Suspend wrote it).
+            if (!chunks.empty() && chunks.back().tag == "INPT" && chunks.back().data == EndChunk(w.tick).data) chunks.pop_back();
+            if (!g_journal.Open(demo + ".part"))
+            {
+                Log("Input: can't write the journal of %s", demo.c_str());
+                return false;
+            }
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                if (chunk.tag == "META") continue;
+                bool compress = chunk.tag == "INPT" || chunk.tag == "LOGS" || chunk.tag == "INDX" || chunk.tag == "INIT";
+                g_journal.Append(chunk, compress);
+            }
+            g_mode = Mode::Record;
+            g_frozen = false;
+            g_worldFromPlayback = false;
+            g_demo = true;
+            g_path = demo;
+            g_events.clear();
+            g_sync.clear();
+            g_journaledEvents = g_journaledSync = 0;
+            g_ended = false;
+            g_origin = Tick::Count() - (w.tick + 1);
+            g_journaledAt = RunTick();
+            g_startUtc = w.start;
+            g_seed = w.seed;
+            g_saveCount = w.saves;
+            g_sessions = w.sessions + 1;
+            g_meta = w.meta;
+            Index::Reset();
+            Index::Prior(chunks);   // (the summary is the whole run's)
+            RecordSettings();
+            Log("Input: recording to %s resumed at tick %u (session %d)", demo.c_str(), RunTick(), g_sessions);
+            return true;
+        }
+
+        std::string WaitingFor(const std::string &demo) { return ReadWaiting(demo).save; }
+
+        // A partial demo whose run was given up (a new run, or another save): written once more, as finished.
+        bool FinishWaiting(const std::string &demo, const std::string &result)
+        {
+            Waiting w = ReadWaiting(demo);
+            std::string error = "it is no partial demo";
+            bool written = w.ok && Demo::Finish(demo, demo, MetaChunk(w.start, w.end, w.seed, w.tick, w.sessions, result, w.meta), error);
+            Log("Input: the partial demo %s %s (%s)%s", demo.c_str(), written ? "finished" : "NOT finished", result.c_str(),
+                written ? "" : (": " + error).c_str());
+            return written;
+        }
+
+        std::string RecordingPath() { return g_mode == Mode::Record && g_demo ? g_path : std::string(); }
+
+        bool SetDemoMeta(const std::string &demo, const PairList &entries)
+        {
+            std::vector<Demo::Chunk> chunks;
+            std::string error;
+            PairList meta;
+            bool read = Demo::ReadStart(demo, chunks, error);
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                if (chunk.tag == "META") read = Demo::ParsePairs(chunk.data, meta);
+            }
+            if (!read || meta.empty())
+            {
+                Log("Input: can't set the META of %s (%s)", demo.c_str(), error.empty() ? "it has none" : error.c_str());
+                return false;
+            }
+            for (const auto &entry : entries)
+            {
+                auto same = [&](const std::pair<std::string, std::string> &p) { return p.first == entry.first; };
+                auto at = std::find_if(meta.begin(), meta.end(), same);
+                if (at != meta.end()) at->second = entry.second;
+                else meta.push_back(entry);
+            }
+            bool written = Demo::Finish(demo, demo, Demo::Chunk{"META", Demo::Pairs(meta)}, error);
+            if (!written) Log("Input: can't write %s (%s)", demo.c_str(), error.c_str());
+            return written;
+        }
+
+        static bool WriteFile(const std::string &path, const std::string &bytes)
+        {
+            FILE *f = std::fopen(path.c_str(), "wb");
+            if (!f) return false;
+            bool written = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+            return std::fclose(f) == 0 && written;
+        }
+
+        // The continue file of a playback: its saves (the run's autosaves, Save and Quit) go there and its Continue
+        // loads from there, so the player's own save stays as it was (FileHelper::getSaveFile's hook).
+        std::string PlaybackSaveFile() { return FileHelper::getUserFolder() + "rewind_playback.sav"; }
+
+        // Continue, in WorldManager::LoadGame's hook: the run goes on from the save as at a seed, with what carries over
+        // between runs put back and the generators seeded (LoadGame itself runs the ships for a moment and draws
+        // numbers). A recording records the seed and the save (LOAD, and INIT with the file); a playback has them
+        // from its LOAD.
+        static bool g_reloading = false;   // a playback between a checkpoint's LEAVE and its load (Reloading)
+
+
+        void BeforeLoad(const std::string &file)
+        {
+            if (!Tick::Fixed()) return;
+            uint32_t seed = g_mode == Mode::Play ? g_loadSeed : Random::FreshSeed();
+            // (A checkpoint's load is no new session: no mark on the time line.)
+            if (g_mode != Mode::Off) Index::NoteSession(g_mode == Mode::Play ? g_loadIndex : g_saveCount, !Recorder::CheckpointLoad());
+            if (g_mode == Mode::Record)
+            {
+                std::string save;
+                if (!Demo::ReadFile(file, save)) Log("Input: can't read the save %s to record it", file.c_str());
+                int index = g_saveCount++;
+                if (!g_seed) g_seed = seed;   // (a demo that begins with this load: its seed)
+                Add(LOAD, {index, (int)seed});
+                if (g_demo)
+                {
+                    // A save after another in this recording (a checkpoint's, mostly): zlib with the one before as its
+                    // dictionary, 250 bytes or so instead of 1.5 KB (save_delta, save_from, save_size).
+                    std::string delta = index > 0 && !g_lastSave.empty() ? Demo::DeflateWith(save, g_lastSave) : std::string();
+                    PairList pairs = {{"tick", std::to_string(RunTick())}, {"seed", std::to_string(seed)}, {"load", std::to_string(index)}};
+                    if (!delta.empty())
+                    {
+                        pairs.emplace_back("save_from", std::to_string(index - 1));
+                        pairs.emplace_back("save_size", std::to_string(save.size()));
+                        pairs.emplace_back("save_delta", delta);
+                    }
+                    else pairs.emplace_back("save", save);
+                    g_journal.Append(Demo::Chunk{"INIT", Demo::Pairs(pairs)}, delta.empty());
+                }
+                g_lastSave = save;
+                Log("Input: Continue at tick %u: save %d recorded (%u bytes), seed %u", RunTick(), index, (unsigned)save.size(), seed);
+            }
+            CarryOver::Restore();
+            Random::SeedAll(seed);
+        }
+
+        void AfterLoad() { g_reloading = false; }
+
+        static std::string Described(const Event &event);
+
+        // The player's own input after REWIND, kept for a fragment; the input log shows it as it shows the demo's.
+        static void Take(int kind, std::initializer_list<int> args)
+        {
+            Event event{RunTick(), kind, {0}, 0};
+            for (int arg : args)
+            {
+                if (event.count < 7) event.args[event.count++] = arg;
+            }
+            g_taken.push_back(event);
+            if (Player::InputLogShown())
+            {
+                std::string text = Described(event);
+                if (!text.empty()) Player::NoteInput(text);
+            }
+        }
+
+        bool TakenOver() { return g_mode == Mode::Play && g_takenOver; }
+        uint32_t BranchTick() { return g_branchTick; }
+
+        // (Called between ticks, by the player: the tick's events, if any, were played before it ran; the game is FTL-
+        // paused at once, recorded, so the fragment begins as the player found it.)
+        bool TakeOver()
+        {
+            if (g_mode != Mode::Play || g_takenOver || g_reloading) return false;
+            bool loaded = false;
+            for (size_t i = 0; i < g_next && i < g_events.size(); ++i) loaded = loaded || g_events[i].kind == LOAD;
+            if (!loaded) return false;   // (a demo's hangar, before any load: nothing to go from)
+            g_takenOver = true;
+            g_ended = false;
+            g_skipped = false;
+            // (g_frozen as it is: taken over in a frozen idle stretch, the game stands still until the player's first input, as the fragment plays it)
+            g_branchTick = RunTick();
+            g_branchEvent = g_next;
+            g_taken.clear();
+            g_takenSync.clear();
+            CApp *app = G_->GetCApp();
+            if (app->gui && !app->gui->bPaused)
+            {
+                Take(FOCUS_PAUSE, {1, 0});
+                app->gui->SetPaused(true, false);
+            }
+            Log("Input: taken over at tick %u (REWIND): the demo's input stops, the player's is kept", g_branchTick);
+            return true;
+        }
+
+        bool WriteFragment(const std::string &path, const PairList &meta)
+        {
+            if (!TakenOver()) return false;
+            // The demo's last load at or before the branch: where the fragment begins.
+            size_t load = g_events.size();
+            for (size_t i = 0; i < g_branchEvent && i < g_events.size(); ++i)
+            {
+                if (g_events[i].kind == LOAD) load = i;
+            }
+            if (load >= g_events.size()) return false;
+            const Event &from = g_events[load];
+            int save = from.args[0];
+            if (save < 0 || save >= (int)g_saves.size()) return false;
+            uint32_t base = from.tick;
+            // Its input: the options and hotkeys the demo plays with, the modifiers as they stand at that load, the load
+            // (as the fragment's save 0), the demo's input to the branch, the player's.
+            std::vector<Event> events;
+            bool shift = false, ctrl = false;
+            for (size_t i = 0; i < load; ++i)
+            {
+                const Event &e = g_events[i];
+                if (e.kind == OPTIONS || e.kind == HOTKEY || e.kind == CONSOLE)
+                    events.push_back(Event{0, e.kind, {e.args[0], e.args[1], e.args[2], e.args[3]}, e.count});
+                if (e.kind == MODIFIERS) shift = e.args[0] != 0, ctrl = e.args[1] != 0;
+            }
+            events.push_back(Event{0, MODIFIERS, {shift ? 1 : 0, ctrl ? 1 : 0}, 2});
+            events.push_back(Event{0, LOAD, {0, from.args[1]}, 2});
+            for (size_t i = load + 1; i < g_branchEvent && i < g_events.size(); ++i)
+            {
+                Event e = g_events[i];
+                if (e.kind == END) continue;
+                e.tick -= base;
+                events.push_back(e);
+            }
+            for (Event e : g_taken)
+            {
+                e.tick -= base;
+                events.push_back(e);
+            }
+            uint32_t ticks = RunTick() - base;
+            events.push_back(Event{ticks, END, {0}, 0});
+            std::vector<std::pair<uint32_t, uint64_t>> sync;
+            for (const auto &s : g_sync)
+            {
+                if (s.first > base && s.first <= g_branchTick) sync.emplace_back(s.first - base, s.second);
+            }
+            for (const auto &s : g_takenSync) sync.emplace_back(s.first - base, s.second);
+            // Written as a recording is: its journal, then the demo (the encoders work on g_events and g_sync).
+            std::vector<Event> keptEvents;
+            std::vector<std::pair<uint32_t, uint64_t>> keptSync;
+            keptEvents.swap(g_events);
+            keptSync.swap(g_sync);
+            g_events.swap(events);
+            g_sync.swap(sync);
+            Demo::Journal journal;
+            bool ok = journal.Open(path + ".part");
+            if (ok)
+            {
+                journal.Append(Demo::Chunk{"HEAD", Demo::Pairs(Head())}, false);
+                journal.Append(Demo::Chunk{"INIT", Demo::Pairs({{"tick", "0"}, {"seed", std::to_string((uint32_t)from.args[1])},
+                                                                 {"load", "0"}, {"save", g_saves[save]}})},
+                               true);
+                journal.Append(Demo::Chunk{"INPT", EncodeEvents(0, g_events.size())}, true);
+                if (!g_sync.empty()) journal.Append(Demo::Chunk{"SYNC", EncodeSync(0, g_sync.size())}, false);
+                journal.Close();
+            }
+            g_events.swap(events);
+            g_sync.swap(sync);
+            g_events.swap(keptEvents);
+            g_sync.swap(keptSync);
+            if (!ok) return false;
+            PairList pairs = meta;
+            pairs.emplace_back("fragment_from", std::to_string(base));
+            pairs.emplace_back("fragment_branch", std::to_string(g_branchTick - base));
+            pairs.emplace_back("timer_start", "0");
+            std::string error;
+            bool written = Demo::Finish(path + ".part", path, MetaChunk(UtcNow(), UtcNow(), (uint32_t)from.args[1], ticks, 1, "fragment", pairs), error);
+            std::remove((path + ".part").c_str());
+            Log("Input: the fragment (ticks %u to %u of the demo, %u of them played) %s %s%s", base, RunTick(), RunTick() - g_branchTick,
+                written ? "written to" : "NOT written to", path.c_str(), written ? "" : (" (" + error + ")").c_str());
+            return written;
+        }
+        bool Reloading() { return g_mode == Mode::Play && g_reloading; }
+
+        // A checkpoint (the recorder's): the run saved and loaded again in place, as FTL's Main Menu and Continue do it.
+        // LEAVE 1 where the recorder takes the Main Menu command: a playback takes it there too, and loads the same
+        // save at the LOAD that follows (whatever its own save was).
+        void RecordCheckpointLeave()
+        {
+            if (g_mode == Mode::Record) Add(LEAVE, {1});
+        }
+
+        std::vector<std::pair<uint32_t, size_t>> Checkpoints()
+        {
+            std::vector<std::pair<uint32_t, size_t>> out;
+            if (g_mode != Mode::Play) return out;
+            for (size_t i = 0; i < g_events.size(); ++i)
+            {
+                if (g_events[i].kind == LOAD) out.emplace_back(g_events[i].tick, i);
+            }
+            return out;
+        }
+
+        // The playback on from one of its loads (the game in the main menu by now, as it is there in the recording):
+        // its ticks counted from there, the state hashes and the modifiers as they stand there.
+        void RestartPlaybackAt(size_t event)
+        {
+            if (g_mode != Mode::Play || event >= g_events.size()) return;
+            g_next = event;
+            g_origin = Tick::Count() - g_events[event].tick;
+            g_ended = false;
+            g_skipped = false;
+            g_frozen = false;
+            g_syncNext = 0;
+            g_shift = g_ctrl = false;
+            for (size_t i = 0; i < event; ++i)
+            {
+                if (g_events[i].kind == MODIFIERS)
+                {
+                    g_shift = g_events[i].args[0] != 0;
+                    g_ctrl = g_events[i].args[1] != 0;
+                }
+            }
+            g_reloading = false;
+            Index::Reset();
+        }
+
+        // A playback's Continue: the save where its game loads from, and the main menu's choice (9), which CApp::OnLoop
+        // takes in this tick, as it does a player's click.
+        static void Load(int index, uint32_t seed)
+        {
+            CApp *app = G_->GetCApp();
+            const char *problem = index < 0 || index >= (int)g_saves.size() ? "the demo doesn't hold that save"
+                                  : !app->menu.bOpen                        ? "the main menu isn't open"
+                                  : !WriteFile(PlaybackSaveFile(), g_saves[index]) ? "it can't be written"
+                                                                                   : nullptr;
+            if (problem)
+            {
+                Log("Input: Continue (save %d) at tick %u: %s; the playback ends here", index, RunTick(), problem);
+                g_next = g_events.size();
+                g_ended = true;
+                return;
+            }
+            g_loadSeed = seed;
+            g_loadIndex = index;
+            app->menu.finalChoice = 9;
+            Log("Input: Continue at tick %u: save %d", RunTick(), index);
+        }
+
+        // Where the game was closed during the run: FTL's Main Menu command (5), as the run's Save and Quit becomes one.
+        static void Leave(bool checkpoint)
+        {
+            CApp *app = G_->GetCApp();
+            if (app->menu.bOpen || !app->world || !app->world->commandGui) return;
+            app->world->commandGui->menuBox.command = 5;
+            if (checkpoint) g_reloading = true;   // (to the LOAD that follows: not drawn, silent)
+            else Log("Input: the game was closed at tick %u; the playback goes to the main menu", RunTick());
+        }
+
+        // The demo's profile, in memory for the playback (the player's own comes back from its file as it stops).
+        static void LoadDemoProfile()
+        {
+            // ("demo_profile off" in rewind.cfg: the watching player's profile instead, to show what the demo's does.)
+            if (g_profile.empty() || Config("demo_profile") == "off") return;
+            std::string path = FileHelper::getUserFolder() + "rewind_playback_prof.sav";
+            bool loaded = WriteFile(path, g_profile) && Player::LoadProfile(path);
+            std::remove(path.c_str());
+            Log("Input: the demo's profile %s (%s)", loaded ? "is loaded for the playback" : "can't be loaded; the player's stays",
+                Player::ProfileSummary().c_str());
+            if (!loaded) Player::RestoreProfile();
+        }
+
+        static bool BeginPlayback(const std::string &path, std::vector<Event> &events);
+
+        // A demo's input and state hashes.
+        static bool ReadDemo(const std::string &path, std::vector<Event> &events)
+        {
+            std::vector<Demo::Chunk> chunks;
+            bool complete;
+            std::string error;
+            if (!Demo::Read(path, chunks, complete, error))
+            {
+                Log("Input: %s: %s", path.c_str(), error.c_str());
+                return false;
+            }
+            if (!complete) Log("Input: %s is unfinished or damaged (%s); playing what it holds", path.c_str(), error.c_str());
+            g_sync.clear();
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                bool ok = true;
+                PairList pairs;
+                if (chunk.tag == "INPT") ok = DecodeEvents(chunk.data, events);
+                else if (chunk.tag == "SYNC") ok = DecodeSync(chunk.data, g_sync);
+                else if (chunk.tag == "META" && (ok = Demo::ParsePairs(chunk.data, pairs)))
+                {
+                    for (const auto &p : pairs) g_timerAtStart = g_timerAtStart || (p.first == "timer_start" && p.second == "0");
+                }
+                else if (chunk.tag == "INIT" && (ok = Demo::ParsePairs(chunk.data, pairs)))
+                {
+                    std::string *save = nullptr, *delta = nullptr;
+                    int index = -1, from = -1;
+                    size_t size = 0;
+                    for (auto &p : pairs)
+                    {
+                        if (p.first == "load") index = std::atoi(p.second.c_str());
+                        else if (p.first == "save") save = &p.second;
+                        else if (p.first == "save_delta") delta = &p.second;
+                        else if (p.first == "save_from") from = std::atoi(p.second.c_str());
+                        else if (p.first == "save_size") size = (size_t)std::strtoul(p.second.c_str(), nullptr, 10);
+                        else if (p.first == "profile" && g_profile.empty()) g_profile.swap(p.second);
+                    }
+                    std::string unpacked;
+                    if (delta && index >= 0)
+                    {
+                        if (from < 0 || from >= (int)g_saves.size() || !Demo::InflateWith(*delta, g_saves[from], size, unpacked))
+                        {
+                            Log("Input: %s: save %d doesn't unpack (from save %d)", path.c_str(), index, from);
+                            return false;
+                        }
+                        save = &unpacked;
+                    }
+                    if (save && index >= 0)
+                    {
+                        if (index >= (int)g_saves.size()) g_saves.resize(index + 1);
+                        g_saves[index].swap(*save);
+                    }
+                }
+                if (!ok)
+                {
+                    Log("Input: %s: a %s chunk doesn't decode", path.c_str(), chunk.tag.c_str());
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool StartPlayback(const std::string &path)
+        {
+            std::vector<Event> events;
+            g_sync.clear();
+            g_syncNext = 0;
+            g_desynced = false;
+            g_saves.clear();
+            g_profile.clear();
+            g_timerAtStart = false;
+            if (Demo::IsDemo(path))
+            {
+                if (!ReadDemo(path, events)) return false;
+                return BeginPlayback(path, events);
+            }
+            std::ifstream in(path);
+            if (!in)
+            {
+                Log("Input: can't read the recording %s", path.c_str());
+                return false;
+            }
+            std::string line;
+            while (std::getline(in, line))
+            {
+                if (line.empty() || line[0] == '#') continue;
+                std::istringstream words(line);
+                Event event{0, -1, {0}, 0};
+                std::string name;
+                if (!(words >> event.tick >> name)) continue;
+                for (int kind = 0; kind < KIND_COUNT; ++kind)
+                {
+                    if (name == KIND_NAMES[kind]) event.kind = kind;
+                }
+                if (event.kind < 0)
+                {
+                    Log("Input: unknown event '%s' in %s", name.c_str(), path.c_str());
+                    return false;
+                }
+                int arg;
+                while (event.count < 7 && (words >> arg)) event.args[event.count++] = arg;
+                events.push_back(event);
+            }
+            return BeginPlayback(path, events);
+        }
+
+        static bool BeginPlayback(const std::string &path, std::vector<Event> &events)
+        {
+            g_events.swap(events);
+            g_next = 0;
+            LogWindowTranslation();
+            g_mode = Mode::Play;
+            g_worldFromPlayback = true;
+            g_meta.clear();
+            Index::Reset();
+            LoadDemoProfile();
+            g_origin = Tick::Count();
+            if (g_timerAtStart) Index::StartTimer();   // (as the recording's: the markers worked out again are the demo's)
+            g_ended = false;
+            g_skipped = false;
+            g_frozen = false;
+            g_shift = g_ctrl = false;
+            Log("Input: playing %s, %u events to tick %u%s%s", path.c_str(), (unsigned)g_events.size(),
+                g_events.empty() ? 0u : g_events.back().tick,
+                g_sync.empty() ? "" : (", " + std::to_string(g_sync.size()) + " state hashes to check").c_str(),
+                g_saves.empty() ? "" : (", " + std::to_string(g_saves.size()) + " saves").c_str());
+            return true;
+        }
+
+        // After every tick: a recording takes the state's hash every SYNC_EVERY ticks and journals what is new every
+        // JOURNAL_EVERY; a playback checks the demo's hashes and reports the first that differs (the desync report).
+        void AfterTick()
+        {
+            if (g_mode == Mode::Record && g_demo)
+            {
+                // (Not once the game is closing: a playback goes to the main menu there instead. Nor while the run is
+                // idle, nothing changing: an idle hour costs the demo nothing.)
+                if (RunTick() % SYNC_EVERY == 0 && G_->GetCApp()->Running && !Index::Idle()) g_sync.emplace_back(RunTick(), Hash::Now());
+                if (RunTick() - g_journaledAt >= JOURNAL_EVERY) Journal();
+                // Idle stretches frozen (two idle hours must be quick to seek through): once the
+                // run is idle (Index) and paused, or idle FREEZE_RUNNING ticks while it runs, the game's loop stands
+                // still (Tick) until the player's next input, and the demo says where it began (FREEZE). The ticks go
+                // on, so the run's time, the timer and the time line stay as they were; a playback stands still there
+                // too, and a seek goes through such a stretch at once. Paused, nothing of it shows (FTL's pause holds
+                // everything already); running, the crew's and the ship's animations hold too, until the player is back.
+                // (Not while a checkpoint is under way: it needs the game's loop.)
+                CommandGui *gui = G_->GetCApp()->gui;
+                if (!g_frozen && Index::Idle() && !Recorder::CheckpointPending() && G_->GetCApp()->Running && gui &&
+                    (gui->bPaused || Index::IdleFor() >= FREEZE_RUNNING))
+                {
+                    Add(FREEZE, {});
+                    g_frozen = true;
+                    Log("Input: the idle stretch is frozen from tick %u (%s)", RunTick(), gui->bPaused ? "paused" : "running");
+                }
+            }
+            else if (g_mode == Mode::Play && g_takenOver)
+            {
+                if (RunTick() % SYNC_EVERY == 0) g_takenSync.emplace_back(RunTick(), Hash::Now());
+            }
+            else if (g_mode == Mode::Play && !g_skipped)
+            {
+                // (Not once the rest of the input is left out: a seek leaves the run over a few ticks without it, and
+                // a state hash due then is no longer the recording's. The playback starts again after.)
+                while (g_syncNext < g_sync.size() && g_sync[g_syncNext].first < RunTick()) ++g_syncNext;
+                if (g_syncNext < g_sync.size() && g_sync[g_syncNext].first == RunTick())
+                {
+                    uint64_t now = Hash::Now();
+                    if (now != g_sync[g_syncNext].second && !g_desynced)
+                    {
+                        g_desynced = true;
+                        Log("Input: DESYNC at tick %u: the recording's state was %016llx, the playback's is %016llx",
+                            RunTick(), (unsigned long long)g_sync[g_syncNext].second, (unsigned long long)now);
+                    }
+                    ++g_syncNext;
+                }
+            }
+        }
+
+        bool Desynced() { return g_desynced; }
+
+        // (The player seeks again from further back, where it went out of step after a checkpoint's load.)
+        void ClearDesync() { g_desynced = false; }
+
+        // The player's input (keys, the mouse, text, the window's focus), not what the recorder put in the demo.
+        static bool IsInput(int kind) { return kind <= MODIFIERS || kind == SCROLL || kind == FOCUS_PAUSE; }
+
+        // The tick of the playback's last input of the player's (NO_ACTION: none).
+        uint32_t LastInputTick()
+        {
+            for (auto e = g_events.rbegin(); e != g_events.rend(); ++e)
+            {
+                if (IsInput(e->kind)) return e->tick;
+            }
+            return NO_ACTION;
+        }
+
+        // The stretches from `from` to `to` without any of the player's input for at least `length` ticks.
+        std::vector<std::pair<uint32_t, uint32_t>> QuietStretches(uint32_t from, uint32_t to, uint32_t length)
+        {
+            std::vector<std::pair<uint32_t, uint32_t>> out;
+            uint32_t since = from;
+            auto quiet = [&](uint32_t until) {
+                if (until > since && until - since >= length) out.emplace_back(since, until);
+            };
+            for (const Event &e : g_events)
+            {
+                if (e.tick < from || !IsInput(e.kind)) continue;
+                if (e.tick >= to) break;
+                quiet(e.tick);
+                since = e.tick + 1;
+            }
+            quiet(to);
+            return out;
+        }
+
+        // A key's name, as FTL's controls list them, and the control it is FTL's key for (the recording's hotkeys are
+        // the ones in force): for the input log.
+        static std::string KeyName(int key)
+        {
+            static const std::pair<int, const char *> NAMES[] = {
+                {8, "Backspace"}, {9, "Tab"}, {13, "Enter"}, {27, "Escape"}, {32, "Space"}, {127, "Delete"}, {266, "Keypad ."},
+                {267, "Keypad /"}, {268, "Keypad *"}, {269, "Keypad -"}, {270, "Keypad +"}, {271, "Keypad Enter"}, {273, "Up"},
+                {274, "Down"}, {275, "Right"}, {276, "Left"}, {277, "Insert"}, {278, "Home"}, {279, "End"}, {280, "Page Up"},
+                {281, "Page Down"}, {303, "Shift"}, {304, "Shift"}, {305, "Ctrl"}, {306, "Ctrl"}, {307, "Alt"}, {308, "Alt"}};
+            std::string name;
+            for (const auto &n : NAMES)
+            {
+                if (n.first == key) name = n.second;
+            }
+            if (name.empty() && key > 32 && key < 127) name = std::string(1, (char)std::toupper(key));
+            if (name.empty() && key >= 256 && key <= 265) name = "Keypad " + std::to_string(key - 256);
+            if (name.empty() && key >= 282 && key <= 296) name = "F" + std::to_string(key - 281);
+            if (name.empty()) name = "key " + std::to_string(key);
+            for (const auto &list : G_->GetSettings()->hotkeys)
+            {
+                for (const HotkeyDesc &hotkey : list)
+                {
+                    if (hotkey.key != key || hotkey.name.empty()) continue;
+                    std::string control = hotkey.name;
+                    std::replace(control.begin(), control.end(), '_', ' ');
+                    return name + " (" + control + ")";
+                }
+            }
+            return name;
+        }
+
+        static std::string Described(const Event &event)
+        {
+            const int *a = event.args;
+            switch (event.kind)
+            {
+            case KEY_DOWN: return "Key " + KeyName(a[0]);
+            case L_DOWN: return "Left click at " + std::to_string(a[0]) + "," + std::to_string(a[1]);
+            case R_DOWN: return "Right click at " + std::to_string(a[0]) + "," + std::to_string(a[1]);
+            case M_DOWN: return "Middle click at " + std::to_string(a[0]) + "," + std::to_string(a[1]);
+            case WHEEL: return a[0] ? "Wheel up" : "Wheel down";
+            case SCROLL: return a[0] < 0 ? "Wheel up" : "Wheel down";
+            default: return std::string();
+            }
+        }
+
+        static void Apply(const Event &event)
+        {
+            if (IsInput(event.kind)) g_frozen = false;   // (a frozen idle stretch ends with the player's input)
+            CApp *app = G_->GetCApp();
+            const int *a = event.args;
+            if (Player::InputLogShown())
+            {
+                std::string text = Described(event);
+                if (!text.empty()) Player::NoteInput(text);
+            }
+            Injected injected;
+            Played played;
+            GameCoordinates gameCoordinates(app);
+            switch (event.kind)
+            {
+            case KEY_DOWN: app->OnKeyDown((SDLKey)a[0]); break;
+            case KEY_UP: app->OnKeyUp((SDLKey)a[0]); break;
+            case MOUSE_MOVE: app->OnMouseMove(a[0], a[1], a[2], a[3], a[4] != 0, a[5] != 0, a[6] != 0); break;
+            case L_DOWN:
+                Player::RecordedClick(a[0], a[1], false);
+                app->OnLButtonDown(a[0], a[1]);
+                break;
+            case L_UP: app->OnLButtonUp(a[0], a[1]); break;
+            case R_DOWN:
+                Player::RecordedClick(a[0], a[1], true);
+                app->OnRButtonDown(a[0], a[1]);
+                break;
+            case R_UP: app->OnRButtonUp(a[0], a[1]); break;
+            case M_DOWN: app->OnMButtonDown(a[0], a[1]); break;
+            case M_UP: app->OnMButtonUp(a[0], a[1]); break;
+            case WHEEL: app->OnMouseWheel(a[0] != 0, a[1] != 0); break;
+            case SCROLL: break;   // (the game takes no mouse wheel: only Rewind's windows do, which a playback leaves be)
+            case FOCUS_PAUSE:
+                if (app->gui) app->gui->SetPaused(a[0] != 0, a[1] != 0);
+                break;
+            case TEXT_INPUT: app->OnTextInput(a[0]); break;
+            case TEXT_EVENT: app->OnTextEvent((CEvent::TextEvent)a[0]); break;
+            case FOCUS: app->OnInputFocus(); break;
+            case BLUR: app->OnInputBlur(); break;
+            case MODIFIERS:
+                g_shift = a[0] != 0;
+                g_ctrl = a[1] != 0;
+                break;
+            case SEED:
+                CarryOver::Restore();
+                Random::SeedAll((uint32_t)a[0]);
+                break;
+            case HANGAR: app->menu.shipBuilder.Open(); break;
+            case START_RUN: app->menu.shipBuilder.Finish(); break;
+            case END: g_ended = true; break;
+            case LOAD: Load(a[0], (uint32_t)a[1]); break;
+            case LEAVE: Leave(event.count > 0 && a[0] == 1); break;
+            case OPTIONS:
+            {
+                KeepOptions();
+                SettingValues *settings = G_->GetSettings();
+                settings->difficulty = a[0];
+                settings->bDlcEnabled = a[1] != 0;
+                settings->dialogKeys = a[2];
+                const char *language = a[3] >= 0 && a[3] < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0])) ? LANGUAGES[a[3]] : "?";
+                if (settings->language != language)
+                {
+                    Log("Input: the recording was made in language %s, the game is in %s: texts, and what sits beside "
+                        "them, may differ", language, settings->language.c_str());
+                }
+                break;
+            }
+            case HOTKEY:
+            {
+                KeepOptions();
+                SettingValues *settings = G_->GetSettings();
+                if (a[0] >= 0 && a[0] < (int)settings->hotkeys.size() && a[1] >= 0 && a[1] < (int)settings->hotkeys[a[0]].size())
+                {
+                    settings->hotkeys[a[0]][a[1]].key = a[2];
+                }
+                break;
+            }
+            case CONSOLE:
+                KeepOptions();
+                break;
+            case FREEZE: g_frozen = true; break;
+            default: break;
+            }
+        }
+
+        // The game's mouse where the recording's was when its run reached one of its loads (`event`, a LOAD's index;
+        // the run's first load if there is none), with no button held: a seek that goes to that load from somewhere
+        // else (through the main menu) moves it there before it leaves the run. What FTL keeps from one run to the
+        // next and sets as the mouse moves over it (the weapon boxes' hover, which a release of the button goes by) is
+        // then as the recording had it, not as the seek's starting point left it (otherwise a release right after a
+        // checkpoint, its press before it, arms the weapon the seek's start had the mouse on).
+        void MouseAsRecorded(long event)
+        {
+            if (g_mode != Mode::Play || g_events.empty()) return;
+            size_t at = event >= 0 ? (size_t)event : g_events.size();
+            for (size_t i = 0; i < g_events.size() && event < 0; ++i)
+            {
+                if (g_events[i].kind != LOAD) continue;
+                at = i;
+                break;
+            }
+            if (at >= g_events.size()) return;   // (a demo that begins in the hangar: no load)
+            for (size_t i = std::min(at, g_events.size()); i-- > 0;)
+            {
+                const Event &e = g_events[i];
+                if (e.kind != MOUSE_MOVE && e.kind != L_DOWN && e.kind != L_UP && e.kind != R_DOWN && e.kind != R_UP &&
+                    e.kind != M_DOWN && e.kind != M_UP)
+                    continue;
+                Apply(Event{e.tick, MOUSE_MOVE, {e.args[0], e.args[1], 0, 0, 0, 0, 0}, 7});
+                return;
+            }
+        }
+
+        void BeforeTick()
+        {
+            g_clockStarted = true;
+            if (g_mode != Mode::Play || g_takenOver) return;
+            uint32_t now = RunTick();
+            // A demo a crash cut short has no END: it is over once its input is.
+            if (g_next >= g_events.size() && (g_events.empty() || now > g_events.back().tick)) g_ended = true;
+            while (g_next < g_events.size() && g_events[g_next].tick <= now)
+            {
+                const Event &event = g_events[g_next++];
+                if (event.tick < now)
+                {
+                    static int late = 0;
+                    if (++late <= 5) Log("Input: event %s of tick %u played late, at tick %u", KIND_NAMES[event.kind], event.tick, now);
+                }
+                Apply(event);
+            }
+        }
+
+        // A new run's seed.
+        void Seed(uint32_t seed)
+        {
+            Record(SEED, {(int)seed});
+            if (g_mode == Mode::Record)
+            {
+                g_seed = seed;
+                if (g_demo)
+                {
+                    g_journal.Append(Demo::Chunk{"INIT", Demo::Pairs({{"tick", std::to_string(RunTick())}, {"seed", std::to_string(seed)}})},
+                                     false);
+                }
+            }
+            CarryOver::Restore();
+            Random::SeedAll(seed);
+        }
+
+    }
+}
+
+// FTL's debug console (its cheat commands) stays closed.
+HOOK_STATIC(Settings, GetCommandConsole, () -> char)
+{
+    LOG_HOOK("HOOK_STATIC -> Settings::GetCommandConsole -> Begin (RewindInput.cpp)\n")
+    return 0;
+}
+
+using Rewind::Input::Allow;
+using Rewind::Input::Handler;
+
+// The player's input: FTL's platform layer hands each event to SILEventHandler, which would call CApp::OnEvent through
+// the virtual table, but when the table holds CApp's own (it always does) it runs CApp::OnEvent's body itself: a call
+// of CEvent::OnEvent. A hook on CApp::OnEvent never sees an event, the one on CEvent::OnEvent sees them all.
+//
+// The mouse wheel: FTL has no use for it (it never calls CApp::OnMouseWheel for it). Only Rewind's windows take it,
+// and the event goes on into the game without it (its position still moves the mouse). Demos hold no SCROLL.
+HOOK_METHOD_PRIORITY(CEvent, OnEvent, -9000, (const InputEvent *event) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CEvent::OnEvent -> Begin (RewindInput.cpp)\n")
+    Rewind::Input::Dispatch dispatch;
+    if (event->type == InputEventType::INPUT_EVENT_MOUSE && ((const MouseInputEvent *)&event->event)->scroll != 0.f)
+    {
+        float scroll = ((const MouseInputEvent *)&event->event)->scroll;
+        const int steps[] = {scroll < 0.f ? -1000 : 1000};
+        Rewind::Input::TakenByWindows(Rewind::Input::SCROLL, steps);
+        InputEvent without = *event;
+        ((MouseInputEvent *)&without.event)->scroll = 0.f;
+        super(&without);
+        return;
+    }
+    super(event);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnKeyDown, -9000, (SDLKey key) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnKeyDown -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::KEY_DOWN, {(int)key})) return;
+    Handler handler;
+    super(key);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnKeyUp, -9000, (SDLKey key) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnKeyUp -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::KEY_UP, {(int)key})) return;
+    Handler handler;
+    super(key);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnMouseMove, -9000, (int x, int y, int xdiff, int ydiff, bool holdingLMB, bool holdingRMB, bool holdingMMB) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnMouseMove -> Begin (RewindInput.cpp)\n")
+    Point at = TranslateMouse(x, y);
+    if (!Allow(Rewind::Input::MOUSE_MOVE, {at.x, at.y, xdiff, ydiff, holdingLMB ? 1 : 0, holdingRMB ? 1 : 0, holdingMMB ? 1 : 0})) return;
+    Rewind::Input::NoteMouse(at.x, at.y);
+    Handler handler;
+    super(x, y, xdiff, ydiff, holdingLMB, holdingRMB, holdingMMB);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnLButtonDown, -9000, (int x, int y) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnLButtonDown -> Begin (RewindInput.cpp)\n")
+    Point at = TranslateMouse(x, y);
+    if (!Allow(Rewind::Input::L_DOWN, {at.x, at.y})) return;
+    Handler handler;
+    super(x, y);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnLButtonUp, -9000, (int x, int y) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnLButtonUp -> Begin (RewindInput.cpp)\n")
+    Point at = TranslateMouse(x, y);
+    if (!Allow(Rewind::Input::L_UP, {at.x, at.y})) return;
+    Handler handler;
+    super(x, y);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnRButtonDown, -9000, (int x, int y) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnRButtonDown -> Begin (RewindInput.cpp)\n")
+    Point at = TranslateMouse(x, y);
+    if (!Allow(Rewind::Input::R_DOWN, {at.x, at.y})) return;
+    Handler handler;
+    super(x, y);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnRButtonUp, -9000, (int x, int y) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnRButtonUp -> Begin (RewindInput.cpp)\n")
+    Point at = TranslateMouse(x, y);
+    if (!Allow(Rewind::Input::R_UP, {at.x, at.y})) return;
+    Handler handler;
+    super(x, y);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnMButtonDown, -9000, (int x, int y) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnMButtonDown -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::M_DOWN, {x, y})) return;
+    Handler handler;
+    super(x, y);
+}
+
+// CApp doesn't override these two: they are CEvent's.
+HOOK_METHOD_PRIORITY(CEvent, OnMButtonUp, -9000, (int x, int y) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CEvent::OnMButtonUp -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::M_UP, {x, y})) return;
+    Handler handler;
+    super(x, y);
+}
+
+HOOK_METHOD_PRIORITY(CEvent, OnMouseWheel, -9000, (bool up, bool down) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CEvent::OnMouseWheel -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::WHEEL, {up ? 1 : 0, down ? 1 : 0})) return;
+    Handler handler;
+    super(up, down);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnTextInput, -9000, (int ch) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnTextInput -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::TEXT_INPUT, {ch})) return;
+    Handler handler;
+    super(ch);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnTextEvent, -9000, (CEvent::TextEvent textEvent) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnTextEvent -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::TEXT_EVENT, {(int)textEvent})) return;
+    Handler handler;
+    super(textEvent);
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnInputFocus, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnInputFocus -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::FOCUS, {})) return;
+    Handler handler;
+    super();
+}
+
+HOOK_METHOD_PRIORITY(CApp, OnInputBlur, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnInputBlur -> Begin (RewindInput.cpp)\n")
+    if (!Allow(Rewind::Input::BLUR, {})) return;
+    Handler handler;
+    super();
+}
+
+HOOK_STATIC_PRIORITY(CEvent, GetShiftState, -9000, () -> bool)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> CEvent::GetShiftState -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play) return Rewind::Input::Modifier(true, false);
+    return Rewind::Input::Modifier(true, super());
+}
+
+HOOK_STATIC_PRIORITY(CEvent, GetCtrlState, -9000, () -> bool)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> CEvent::GetCtrlState -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play) return Rewind::Input::Modifier(false, false);
+    return Rewind::Input::Modifier(false, super());
+}
+
+// The game's clock on the main thread counts ticks, once the main loop runs (other threads, like the sound's, keep
+// real time).
+HOOK_GLOBAL_PRIORITY(time_now, -9000, () -> double)
+{
+    LOG_HOOK("HOOK_GLOBAL_PRIORITY -> time_now -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Tick::Fixed() && Rewind::Input::ClockStarted() && Rewind::MainThread()) return Rewind::Input::VirtualTime();
+    return super();
+}
+
+// FTL pauses when its window loses focus, and puts the pause back as it was when it gets it again: CApp::GenInputEvents
+// asks the platform layer about the focus once a frame (WM_ACTIVATE sets it) and runs OnInputBlur or OnInputFocus
+// inlined, where their hooks don't see it. Of what they do, only CommandGui::SetPaused(paused, false) reaches the game
+// (the rest is the mouse pointer's). Recording, that call is recorded (FOCUS_PAUSE) and a playback makes it at the same
+// tick; the watching player's own focus is ignored.
+HOOK_METHOD_PRIORITY(CApp, GenInputEvents, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::GenInputEvents -> Begin (RewindInput.cpp)\n")
+    Rewind::Input::FocusCheck check;
+    super();
+}
+
+HOOK_METHOD_PRIORITY(CommandGui, SetPaused, -9000, (bool val, bool isAutoPause) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CommandGui::SetPaused -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::IgnoreFocusPause()) return;
+    Rewind::Input::NoteFocusPause(val, isAutoPause);
+    super(val, isAutoPause);
+}
+
+// While a recording plays, the options in force are the recording's: none of them may reach settings.ini.
+HOOK_STATIC_PRIORITY(Settings, SaveSettings, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::SaveSettings -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play) return;
+    super();
+}
+
+// While a recording plays, nothing reaches the player's profile (scores, achievements, unlocks): ScoreKeeper::Save
+// writes it all.
+HOOK_METHOD_PRIORITY(ScoreKeeper, Save, -9000, (bool newHighScore) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> ScoreKeeper::Save -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play) return;
+    if (newHighScore && Rewind::Input::WorldFromPlayback())
+    {
+        // (Quitting the game: FTL saves the profile with a high score when its game over screen is up. After a demo
+        // that ended in a game over, that screen is the demo's: its score isn't the player's.)
+        Rewind::Log("Input: the profile saved without the watched demo's score (its game over is still on screen)");
+        newHighScore = false;
+    }
+    super(newHighScore);
+}
+
+// Continue (CApp::OnLoop, the main menu's choice 9, is LoadGame's only caller): the recorder resumes the run's demo,
+// then the load is seeded and recorded, or played.
+HOOK_METHOD_PRIORITY(WorldManager, LoadGame, -9000, (const std::string &fileName) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::LoadGame -> Begin (RewindInput.cpp)\n")
+    Rewind::Recorder::BeforeLoad(fileName);
+    Rewind::Input::BeforeLoad(fileName);
+    super(fileName);
+    Rewind::Input::AfterLoad();
+    Rewind::Recorder::AfterLoad();
+}
+
+// A playback's run saves, loads and deletes its own continue file, never the player's (WorldManager::SaveGame,
+// Continue and FileHelper::deleteAllSaveFiles all ask this for the file).
+HOOK_STATIC_PRIORITY(FileHelper, getSaveFile, -9000, () -> std::string)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> FileHelper::getSaveFile -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play) return Rewind::Input::PlaybackSaveFile();
+    return super();
+}
+
+// A playback never closes the game: where the recording's player chose Save and Quit (8) or Quit (2), the playback
+// takes FTL's Main Menu command (5) instead, and goes on from the main menu (in CApp::OnLoop's switch).
+HOOK_METHOD_PRIORITY(CommandGui, GetCommand, -9000, () -> int)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CommandGui::GetCommand -> Begin (RewindInput.cpp)\n")
+    int command = super();
+    if ((command == 8 || command == 2) && Rewind::Input::GetMode() == Rewind::Input::Mode::Play)
+    {
+        Rewind::Log("Input: the recording quits the game at tick %u; the playback goes to the main menu", Rewind::Input::RunTick());
+        return 5;
+    }
+    return command;
+}

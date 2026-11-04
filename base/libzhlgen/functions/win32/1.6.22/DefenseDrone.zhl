@@ -1,0 +1,28 @@
+"@212d0":
+__thiscall bool DefenseDrone::ValidTargetObject(DefenseDrone *this, Targetable *target);
+"@21170":
+__thiscall bool DefenseDrone::HasTarget(DefenseDrone *this); // 0041e810 DWARF original prototype
+"@22f20":
+__thiscall void DefenseDrone::RenderDrone(DefenseDrone *this); // 0041fbe0 DWARF original prototype
+"@21380":
+__thiscall void DefenseDrone::SetWeaponTarget(DefenseDrone *this, Targetable *target);
+"@270e0":
+__thiscall void DefenseDrone::PickDestination(DefenseDrone *this); // 00421090 DWARF original prototype
+"@221f0":
+__thiscall void DefenseDrone::SetMovementTarget(DefenseDrone *this, Targetable *target); // 00421870 DWARF original prototype
+"@274c0":
+__thiscall void DefenseDrone::SetDeployed(DefenseDrone *this, bool deployed); // 00421a10 DWARF original prototype
+"@27140":
+__thiscall void DefenseDrone::SetPowered(DefenseDrone *this, bool powered); // 00421f70 DWARF original prototype
+"@23790":
+__thiscall std::string DefenseDrone::GetTooltip(DefenseDrone *this);
+"@27990":
+__thiscall void DefenseDrone::PickTarget(DefenseDrone *this);
+"@2a9b0":
+__thiscall void DefenseDrone::constructor(DefenseDrone *this, int iShipId, int selfId, DroneBlueprint *blueprint); // 00424820 DWARF original prototype
+"@281f0":
+__thiscall void DefenseDrone::OnLoop(DefenseDrone *this);
+"@375720":
+__thiscall void DefenseDrone::destructor(DefenseDrone *this); // 007261d0 DWARF original prototype
+"@375b80":
+__thiscall void DefenseDrone::destructor1(DefenseDrone *this); // 00726580 DWARF original prototype

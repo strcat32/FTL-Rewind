@@ -1,0 +1,23 @@
+"@371680":
+__thiscall TextString *TextString::add_assign(TextString *this, const std::string &other); // 00722860
+"@395b20":
+__thiscall bool TextString::empty(TextString *this); // 007426d0 DWARF original prototype
+"@395bb0":
+__thiscall std::string TextString::GetText(TextString *this);
+
+
+
+struct TextString depends (TextLibrary)
+{{
+	TextString() : TextString("", true)
+	{
+
+	}
+
+	TextString(const std::string& str, bool literal) : data(str), isLiteral(literal)
+	{
+
+	}
+
+	void operator+=(const std::string &other);
+}};

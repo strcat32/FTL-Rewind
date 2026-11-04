@@ -1,0 +1,43 @@
+"@18ea20":
+noHook void Button::__STRUCT_OVERRIDE_ANCHOR_3();
+//"5589e55389cb83e4f083ec108b4154c701????????890424e8????????8b4358890424e8????????8b435c890424e8????????8b5dfcc9c3908d":  // unique sig
+// __thiscall void Button::destructor(Button *this); // 00573ac0 DWARF original prototype
+"@18ea60":
+__thiscall void Button::ResetPrimitives(Button *this); // 00573b00 DWARF original prototype
+"@18eb90":
+__thiscall void Button::destructor1(Button *this); // 00573c20 DWARF original prototype
+"@18ec40":
+__thiscall void Button::OnRender(Button *this);
+"@18ef20":
+__thiscall void Button::OnInit(Button *this, const std::string& img, Point pos);
+"@18f400":
+__thiscall void Button::constructor(Button *this);
+"@18f4f0":
+__thiscall void Button::InitPrimitives(Button *this); // 005745e0 DWARF original prototype
+"@18f5b0":
+__thiscall void Button::OnInit(Button *this, const std::string &imageBase, Globals::Rect *imageStats, Globals::Rect *hitStats, bool alwaysActive); // 005746a0 DWARF original prototype
+"@18f990":
+__thiscall void Button::SetImageBase(Button *this, const std::string& imageBase);
+"@18fcd0":
+__thiscall void Button::SetInactiveImage(Button *this, GL_Texture *texture);
+"@18fd30":
+__thiscall void Button::SetActiveImage(Button *this, GL_Texture *texture);
+"@385b70":
+__thiscall void Button::SetLocation(Button *this, const Point pos);
+
+
+
+struct Button depends (CSurface)
+{{
+	Button()
+	{
+		this->constructor();
+	}
+
+	~Button()
+	{
+		CSurface::GL_DestroyPrimitive(primitives[0]);
+		CSurface::GL_DestroyPrimitive(primitives[1]);
+		CSurface::GL_DestroyPrimitive(primitives[2]);
+	}
+}};

@@ -1,0 +1,12 @@
+"@1a6450":
+__thiscall Animation AnimationControl::GetAnimation(AnimationControl *this, const std::string& animName);
+"@1a9730":
+__thiscall void AnimationControl::RenderWeaponIcon(AnimationControl *this, const std::string &weapon); // 00588180 DWARF original prototype
+"@1a7d30":
+__thiscall WeaponAnimation AnimationControl::GetWeapon(AnimationControl *this, const std::string &weapon); // 00588340 DWARF original prototype
+"@1a98e0":
+__thiscall void AnimationControl::ImportAnimations(AnimationControl *this, const std::string &filename); // 00589de0 DWARF original prototype
+
+
+"@519140":
+AnimationControl* Global_AnimationControl_Animations;

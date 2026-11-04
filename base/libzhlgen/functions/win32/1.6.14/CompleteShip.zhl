@@ -1,0 +1,64 @@
+"@80a0":
+virtual __thiscall void CompleteShip::PauseLoop(CompleteShip *this);
+"@80b0":
+virtual __thiscall void CompleteShip::Restart(CompleteShip *this);
+"@8100":
+__thiscall void CompleteShip::constructor(CompleteShip *this, SpaceManager *space, bool unk, int unk2);
+"@81a0":
+__thiscall void CompleteShip::SetShip(CompleteShip *this, ShipManager *ship);
+"@81e0":
+__thiscall void CompleteShip::OnInit(CompleteShip *this, const ShipBlueprint* blueprint, int unk);
+"@8260":
+__thiscall void CompleteShip::AddBoarders(CompleteShip *this, int amount, const std::string& race, bool unk2);
+"@85d0":
+__thiscall CrewMember *CompleteShip::AddCrewMember(CompleteShip *this, const CrewBlueprint* blueprint, bool hostile);
+"@95f0":
+__thiscall CrewMember *CompleteShip::AddCrewMember(CompleteShip *this, const std::string& race, const std::string& name, bool hostile);
+"@9910":
+__thiscall Drone *CompleteShip::AddDrone(CompleteShip *this, const DroneBlueprint *blueprint, int unk);
+"@9950":
+__thiscall void *CompleteShip::AddCrewMember(CompleteShip *this, CrewMember *member, int unk);
+"@99a0":
+__thiscall void CompleteShip::SaveState(CompleteShip *this, int unk);
+"@99d0":
+__thiscall void CompleteShip::LoadState(CompleteShip *this, int unk);
+"@9ae0":
+__thiscall void CompleteShip::InitiateTeleport(CompleteShip *this, int targetRoom, int command);
+"@9ee0":
+virtual __thiscall void CompleteShip::OnLoop(CompleteShip *this);
+"@a120":
+__thiscall std::vector<CrewMember*> CompleteShip::GetTeleportingParty(CompleteShip *this);
+"@a230":
+__thiscall void CompleteShip::KillRandomCrew(CompleteShip *this);
+"@a240":
+__thiscall int CompleteShip::CountCrew(CompleteShip *this, bool boarders);
+"@a270":
+__thiscall void CompleteShip::Jump(CompleteShip *this);
+"@a290":
+__thiscall void CompleteShip::SetEnemyShip(CompleteShip *this, CompleteShip *other);
+"@a2f0":
+__thiscall bool CompleteShip::DeadCrew(CompleteShip *this);
+"@a380":
+__thiscall std::vector<CrewMember*> CompleteShip::TeleportCrew(CompleteShip *this, int roomId, bool intruders);
+"@a3d0":
+__thiscall void CompleteShip::OnRender(CompleteShip *this);
+"@a440":
+__thiscall void CompleteShip::OnRenderSpace(CompleteShip *this);
+"@a480":
+__thiscall void CompleteShip::OnRenderShip(CompleteShip *this, bool unk1, bool unk2);
+"@a500":
+__thiscall void CompleteShip::OnCleanup(CompleteShip *this); // 00409b40 DWARF original prototype
+"@a510":
+__thiscall void CompleteShip::destructor(CompleteShip *this); // 00409b50 DWARF original prototype
+"@a670":
+__thiscall void CompleteShip::destructor1(CompleteShip *this); // 00409c90 DWARF original prototype
+"@35a630":
+__thiscall bool CompleteShip::IncomingFire(CompleteShip *this); // 007258c0 DWARF original prototype
+"@35a640":
+__thiscall bool CompleteShip::IsBoss(CompleteShip *this); // 007258d0 DWARF original prototype
+
+
+struct CompleteShip
+{{
+	void CheckTeleportMovement();
+}};

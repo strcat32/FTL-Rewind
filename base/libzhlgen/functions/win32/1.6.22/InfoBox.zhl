@@ -1,0 +1,71 @@
+"@15e350":
+__thiscall void InfoBox::CreateTipBox(InfoBox *this); // 00546980 DWARF original prototype
+"@15e4c0":
+__thiscall void InfoBox::constructor(InfoBox *this);
+"@15e660":
+__thiscall void InfoBox::CreateCustomWindow(InfoBox *this, bool primary, int height, int width); // 00546c90 DWARF original prototype
+"@15e750":
+__thiscall void InfoBox::ClearCustomBoxes(InfoBox *this); // 00546d80 DWARF original prototype
+"@15e7b0":
+static cleanup __cdecl int InfoBox::CalcCenterCountForSystem(int systemId, int maxPower); // 00546de0
+"@15ee60":
+static cleanup __cdecl int InfoBox::CalcWidthForSystem(int systemId, int maxPower); // 005474d0
+"@15eec0":
+__thiscall void InfoBox::SetBlueprint(InfoBox *this, const WeaponBlueprint* bp, int status, bool hasWeaponSystem, int yShift);
+"@15f4d0":
+__thiscall void InfoBox::CreateTipBox1(InfoBox *this); // 005479c0 DWARF original prototype
+"@15f650":
+__thiscall void InfoBox::SetBlueprint(InfoBox *this, const DroneBlueprint* bp, int status, bool hasDroneSystem, int yShift);
+"@1612c0":
+__thiscall void InfoBox::SetBlueprint(InfoBox *this, const ItemBlueprint* bp);
+"@161480":
+__thiscall void InfoBox::SetBlueprint(InfoBox *this, const CrewBlueprint* bp, int yShift, bool detailedCrew);
+"@162d60":
+__thiscall void InfoBox::SetBlueprint(InfoBox *this, const AugmentBlueprint* bp);
+"@162f20":
+__thiscall void InfoBox::Clear(InfoBox *this);
+"@163070":
+__thiscall bool InfoBox::IsEmpty(InfoBox *this);
+"@163190":
+__thiscall int InfoBox::CalcBoxHeight(InfoBox *this);
+"@163be0":
+__thiscall void InfoBox::SetSystem(InfoBox *this, int systemId, int maxPower, int currentLevel, int upgrade, int yShift, int forceSystemWidth);
+"@164010":
+__thiscall void InfoBox::SetSystem(InfoBox *this, ShipSystem *system, int upgrade, int yShift, int forceSystemWidth);
+"@164250":
+__thiscall void InfoBox::SetDescription(InfoBox *this, Description *desc, int width, int height, InfoBox::ExpandDir dir);
+"@164480":
+__thiscall void InfoBox::SetText(InfoBox *this, const std::string& title, const std::string& text, int width, int height, InfoBox::ExpandDir dir);
+"@164d80":
+__thiscall void InfoBox::SetWarning(InfoBox *this, const std::string &text); // 0054c6b0 DWARF original prototype
+"@164db0":
+__thiscall void InfoBox::AddDroneIcon(InfoBox *this, const std::string &icon); // 0054c6e0 DWARF original prototype
+"@164de0":
+__thiscall void InfoBox::OnRender(InfoBox *this);
+"@167940":
+__thiscall void InfoBox::destructor(InfoBox *this); // 0054efc0 DWARF original prototype
+
+
+
+
+"@536500":
+GL_Color *Global_InfoBox_detailsBarOn;
+"@536510":
+GL_Color *Global_InfoBox_detailsBarOff;
+
+
+struct InfoBox
+{{
+	InfoBox()
+	{
+		this->constructor();
+	}
+
+	enum ExpandDir
+	{
+	  EXPAND_UP = -1,
+	  EXPAND_NONE = 0,
+	  EXPAND_DOWN = 1,
+	};
+
+}};

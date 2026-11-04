@@ -1,0 +1,39 @@
+"@202c0":
+__thiscall bool CombatDrone::CanBeDeployed(CombatDrone *this); // 0041d900 DWARF original prototype
+"@202d0":
+__thiscall bool CombatDrone::HasTarget(CombatDrone *this); // 0041d910 DWARF original prototype
+"@21f60":
+__thiscall bool CombatDrone::ValidTargetObject(CombatDrone *this, Targetable *target); // 0041d9b0 DWARF original prototype
+"@20690":
+__thiscall void CombatDrone::SaveState(CombatDrone *this, int fd); // 0041ddc0 DWARF original prototype
+"@209c0":
+__thiscall void CombatDrone::LoadState(CombatDrone *this, int fd); // 0041e0f0 DWARF original prototype
+"@21fa0":
+__thiscall void CombatDrone::SetWeaponTarget(CombatDrone *this, Targetable *target);
+"@22ff0":
+__thiscall void CombatDrone::PickTarget(CombatDrone *this);
+"@228a0":
+__thiscall void CombatDrone::RenderDrone(CombatDrone *this); // 0041f8a0 DWARF original prototype
+"@22b80":
+__thiscall void CombatDrone::RenderDrone1(CombatDrone *this); // 0041fbb0 DWARF original prototype
+"@270e0":
+__thiscall void CombatDrone::PickDestination(CombatDrone *this); // 00421260 DWARF original prototype
+"@23610":
+__thiscall std::string CombatDrone::GetTooltip(CombatDrone *this); // 00421ec0 DWARF original prototype
+"@29270":
+__thiscall void CombatDrone::constructor(CombatDrone *this, int iShipId, int selfId, const DroneBlueprint* bp);
+"@285b0":
+__thiscall void CombatDrone::OnLoop(CombatDrone *this); // 004271d0 DWARF original prototype
+"@3579a0":
+__thiscall void CombatDrone::destructor(CombatDrone *this); // 007231d0 DWARF original prototype
+"@357df0":
+__thiscall void CombatDrone::destructor1(CombatDrone *this); // 00723550 DWARF original prototype
+
+
+struct CombatDrone depends (DroneBlueprint)
+{{
+	CombatDrone(int shipId, int self, const DroneBlueprint* bp)
+	{
+		this->constructor(shipId, self, bp);
+	}
+}};

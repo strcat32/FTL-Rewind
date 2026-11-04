@@ -1,0 +1,40 @@
+"@520e0":
+__thiscall bool HackingDrone::RecallOnJump(HackingDrone *this); // 0044bab0 DWARF original prototype
+"@520f0":
+__thiscall void HackingDrone::SetCurrentLocation(HackingDrone *this, Pointf loc); // 0044bac0 DWARF original prototype
+"@52110":
+__thiscall void HackingDrone::SetMovementTarget(HackingDrone *this, Targetable *target);
+"@52220":
+__thiscall bool HackingDrone::CanBeDeployed(HackingDrone *this); // 0044bbf0 DWARF original prototype
+"@52290":
+__thiscall void HackingDrone::RenderDrone(HackingDrone *this); // 0044bc60 DWARF original prototype
+"@53660":
+__thiscall void HackingDrone::destructor(HackingDrone *this); // 0044c250 DWARF original prototype
+"@539d0":
+__thiscall void HackingDrone::destructor1(HackingDrone *this); // 0044c520 DWARF original prototype
+"@53d40":
+__thiscall std::string HackingDrone::GetTooltip(HackingDrone *this); // 0044c7f0 DWARF original prototype
+"@53e00":
+__thiscall void HackingDrone::constructor(HackingDrone *this, int iShipId, int selfId); // 0044c8b0 DWARF original prototype
+"@55410":
+__thiscall Pointf HackingDrone::CheckAxis(HackingDrone *this, Pointf p1, Pointf p2); // 0044daa0 DWARF original prototype
+"@55580":
+__thiscall void HackingDrone::PickDestination(HackingDrone *this); // 0044dbf0 DWARF original prototype
+"@55a60":
+__thiscall void HackingDrone::SaveState(HackingDrone *this, int fd); // 0044e180 DWARF original prototype
+"@55b10":
+__thiscall void HackingDrone::LoadState(HackingDrone *this, int fd); // 0044e230 DWARF original prototype
+"@55bb0":
+__thiscall CollisionResponse HackingDrone::CollisionMoving(HackingDrone *this, Pointf start, Pointf finish, Damage damage, bool raytrace);
+"@55d60":
+__thiscall void HackingDrone::SetDestroyed(HackingDrone *this, bool dead, bool rebuildRequired); // 0044e470 DWARF original prototype
+"@55da0":
+__thiscall void HackingDrone::OnLoop(HackingDrone *this);
+"@563e0":
+__thiscall void HackingDrone::SetDeployed(HackingDrone *this, bool newDeployed); // 0044eaf0 DWARF original prototype
+"@35b950":
+__thiscall bool HackingDrone::CanBeRecovered(HackingDrone *this); // 00726d10 DWARF original prototype
+"@35b960":
+__thiscall bool HackingDrone::HideUnderOwner(HackingDrone *this); // 00726d20 DWARF original prototype
+"@35b970":
+__thiscall void HackingDrone::RandomizeStartingPosition(HackingDrone *this); // 00726d30 DWARF original prototype

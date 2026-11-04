@@ -1,0 +1,54 @@
+"@667f0":
+__thiscall void CrewMemberFactory::destructor(CrewMemberFactory *this);
+"@66870":
+__thiscall void CrewMemberFactory::Restart(CrewMemberFactory *this);
+"@668e0":
+__thiscall int CrewMemberFactory::CountCloneReadyCrew(CrewMemberFactory *this, bool player);
+"@66990":
+__thiscall int CrewMemberFactory::GetPlayerCrewCount(CrewMemberFactory *this);
+"@669a0":
+__thiscall int CrewMemberFactory::GetEnemyCloneCount(CrewMemberFactory *this);
+"@669b0":
+__thiscall int CrewMemberFactory::GetCrewCount(CrewMemberFactory *this, bool enemy);
+"@669c0":
+__thiscall int CrewMemberFactory::GetEnemyCrewCount(CrewMemberFactory *this);
+"@669d0":
+static cleanup __cdecl bool CrewMemberFactory::IsRace(const std::string& species);
+"@67720":
+__thiscall std::pair<std::string, bool> CrewMemberFactory::GetRandomFriendlyName(CrewMemberFactory *this, const std::string& race);
+"@67c90":
+__thiscall std::vector<std::string> CrewMemberFactory::GetCrewNames(CrewMemberFactory *this);
+"@67450":
+__thiscall RepairDrone* CrewMemberFactory::CreateRepairDrone(CrewMemberFactory *this, int shipId, const DroneBlueprint* bp);
+"@67360":
+__thiscall void CrewMemberFactory::GetCrewPortraitList(CrewMemberFactory *this, std::vector<CrewMember*>* vec, int teamId);
+"@67090":
+__thiscall void CrewMemberFactory::GetCloneReadyList(CrewMemberFactory *this, std::vector<CrewMember*>& vec, bool player);
+"@66d60":
+__thiscall BattleDrone* CrewMemberFactory::CreateBattleDrone(CrewMemberFactory *this, int shipId, const DroneBlueprint* bp);
+"@67250":
+__thiscall void CrewMemberFactory::GetCrewList(CrewMemberFactory *this, std::vector<CrewMember*>* vec, int unk, bool unk2);
+"@66ab0":
+__thiscall BoarderDrone* CrewMemberFactory::CreateBoarderDrone(CrewMemberFactory *this, int shipId, const DroneBlueprint* bp);
+"@67dd0":
+__thiscall void CrewMemberFactory::OnLoop(CrewMemberFactory *this);
+"@684d0":
+__thiscall void CrewMemberFactory::RemoveExcessCrew(CrewMemberFactory *this);
+"@685a0":
+__thiscall CrewMember* CrewMemberFactory::CreateCrewmember(CrewMemberFactory *this, CrewBlueprint* bp, int shipId, bool intruder);
+
+
+"@514e40":
+CrewMemberFactory* Global_CrewMemberFactory_Factory;
+
+
+struct CrewMemberFactory
+{{
+	void SwapCrewMembers(CrewMember *_first, CrewMember *_second);
+	void MoveCrewMemberToEnd(CrewMember *crew);
+	void MoveCrewMemberBefore(CrewMember *crew, CrewMember *other);
+	void MoveCrewMemberAfter(CrewMember *crew, CrewMember *other);
+	void MoveCrewMemberToSpot(CrewMember *crew, CrewMember *other);
+	
+	float GetCrewCapacityUsed();
+}};

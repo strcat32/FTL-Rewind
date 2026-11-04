@@ -1,0 +1,59 @@
+"@2bf90":
+__thiscall void AchievementTracker::constructor(AchievementTracker *this); // 0042a600 DWARF original prototype
+"@2c1d0":
+__thiscall void AchievementTracker::OnLanguageChange(AchievementTracker *this);
+"@2ecc0":
+__thiscall void AchievementTracker::SaveGame(AchievementTracker *this, int fd); // 0042cfa0 DWARF original prototype
+"@2ed60":
+__thiscall void AchievementTracker::SaveProfile(AchievementTracker *this, int file);
+"@2eea0":
+__thiscall void AchievementTracker::WipeProfile(AchievementTracker *this); // 0042d190 DWARF original prototype
+"@2eee0":
+__thiscall void AchievementTracker::SetTooltip(AchievementTracker *this, CAchievement *ach);
+"@2fda0":
+__thiscall void AchievementTracker::SetInfoBox(AchievementTracker *this, CAchievement *ach, InfoBox &infoBox); // 0042de60 DWARF original prototype
+"@30270":
+__thiscall int AchievementTracker::GetShipMarker(AchievementTracker *this, const std::string& baseName, const std::string& thisName);
+"@30500":
+__thiscall bool AchievementTracker::CheckCrystalUnlock(AchievementTracker *this); // 0042e520 DWARF original prototype
+"@30840":
+__thiscall void AchievementTracker::OnLoop(AchievementTracker *this);
+"@30b80":
+__thiscall void AchievementTracker::OnRender(AchievementTracker *this); // 0042e7c0 DWARF original prototype
+"@310c0":
+__thiscall CAchievement *AchievementTracker::GetAchievement(AchievementTracker *this, const std::string &achievement); // 0042ec00 DWARF original prototype
+"@31220":
+__thiscall void AchievementTracker::destructor(AchievementTracker *this); // 0042eca0 DWARF original prototype
+"@31160":
+__thiscall void AchievementTracker::ResetFlags(AchievementTracker *this);
+"@30a20":
+__thiscall void AchievementTracker::UnlockShip(AchievementTracker *this, int shipId, int shipType);
+"@314d0":
+__thiscall std::vector<CAchievement*> AchievementTracker::GetShipAchievements(AchievementTracker *this, const std::string& ship);
+"@31930":
+__thiscall void AchievementTracker::CheckShipAchievements(AchievementTracker *this, int shipId, bool hidePopups);
+"@31d10":
+__thiscall void AchievementTracker::ForceUnlock(AchievementTracker *this, const std::string &achievement, int difficulty, int shipMarker); // 0042f720 DWARF original prototype
+"@31f30":
+__thiscall void AchievementTracker::LoadProfile(AchievementTracker *this, int file, int version);
+"@32200":
+__thiscall void AchievementTracker::SetAchievement(AchievementTracker *this, const std::string& achievement, bool noPopup, bool sendToServer);
+"@326b0":
+__thiscall void AchievementTracker::SetVictoryAchievement(AchievementTracker *this);
+"@32920":
+__thiscall void AchievementTracker::LoadAchievementDescriptions(AchievementTracker *this);
+"@36770":
+__thiscall void AchievementTracker::LoadGame(AchievementTracker *this, int fd); // 00433930 DWARF original prototype
+"@375d0":
+__thiscall void AchievementTracker::SetFlag(AchievementTracker *this, const std::string& flagName);
+"@37410":
+__thiscall int AchievementTracker::GetFlagValue(AchievementTracker *this, const std::string& flagName);
+"@36910":
+__thiscall bool AchievementTracker::GetFlag(AchievementTracker *this, const std::string& flagName);
+"@36ad0":
+__thiscall void AchievementTracker::SetSectorEight(AchievementTracker *this);
+
+
+
+"@533780":
+AchievementTracker* Global_AchievementTracker_Tracker;

@@ -1,0 +1,167 @@
+"@1f2870":
+__thiscall void StarMap::SetPosition(StarMap *this, Point unk0);
+"@1f2ae0":
+__thiscall void StarMap::KeyDown(StarMap *this, int unk0);
+"@1f2a20":
+__thiscall int StarMap::GetNextDangerMove(StarMap *this);
+"@1f28e0":
+__thiscall void StarMap::Open(StarMap *this);
+"@1f2cd0":
+__thiscall void StarMap::Close(StarMap *this);
+"@1f2f30":
+__thiscall void StarMap::SetOpen(StarMap *this, bool unk0);
+"@1f3660":
+__thiscall void StarMap::InitMapTitle(StarMap *this);
+"@1f3a10":
+__thiscall void StarMap::InitNoFuelText(StarMap *this);
+"@1f3d40":
+__thiscall void StarMap::InitBossMessageBox(StarMap *this);
+"@1f3e70":
+__thiscall void StarMap::OnLanguageChange(StarMap *this);
+"@1f3f00":
+__thiscall int StarMap::GetRandomSectorChoice(StarMap *this);
+"@1f3f60":
+__thiscall bool StarMap::NeighboringSector(StarMap *this, int potentialSector);
+"@1f3fc0":
+__thiscall void StarMap::GetSelectedSector(StarMap *this, int unk0, int unk1, int unk2);
+"@1f4150":
+__thiscall void StarMap::StartSecretSector(StarMap *this);
+"@1f41e0":
+__thiscall void StarMap::ReachSector(StarMap *this, Sector * unk0);
+"@1f4300":
+__thiscall void StarMap::UpdateSectorMap(StarMap *this, Sector * unk0);
+"@1f5b00":
+__thiscall void StarMap::SaveGame(StarMap *this, int file);
+"@1f6130":
+__thiscall void StarMap::InitStatistics(StarMap *this);
+"@1f6140":
+__thiscall void StarMap::PrintStatistics(StarMap *this);
+"@1f6150":
+__thiscall void StarMap::AnalyzeMap(StarMap *this);
+"@1f6160":
+__thiscall void StarMap::ModifyPursuit(StarMap *this, int unk0);
+"@1f6170":
+__thiscall int StarMap::GetNextDangerMove1(StarMap *this);
+"@1f61e0":
+__thiscall bool StarMap::AtBeacon(StarMap *this); // 005c8610 DWARF original prototype
+"@1f61f0":
+__thiscall void StarMap::GetWaitLocation(StarMap *this);
+"@1f6220":
+__thiscall void StarMap::StartBeacon(StarMap *this);
+"@1f6270":
+__thiscall void StarMap::LocationsConnected(StarMap *this, Location * unk0, Location * unk1);
+"@1f62b0":
+__thiscall Point StarMap::PointToGrid(StarMap *this, float x, float y);
+"@1f6340":
+__thiscall void StarMap::TravelToLocation(StarMap *this, Location * unk0);
+"@1f6380":
+__thiscall void StarMap::ForceExitBeacon(StarMap *this);
+"@1f6390":
+__thiscall void StarMap::OnRenderFogEffect(StarMap *this);
+"@1f63a0":
+__thiscall void StarMap::LocationHasBoss(StarMap *this, Location * unk0);
+"@1f63d0":
+__thiscall void StarMap::LocationHasStore(StarMap *this, Location * unk0);
+"@1f6420":
+__thiscall void StarMap::LocationHasShip(StarMap *this, Location * unk0);
+"@1f6440":
+__thiscall void StarMap::AdvanceWorldLevel(StarMap *this);
+"@1f7250":
+__thiscall void StarMap::ReverseBossPath(StarMap *this);
+"@1f72b0":
+__thiscall void StarMap::ForceBossJump(StarMap *this);
+"@1f7300":
+__thiscall void StarMap::ClearBoss(StarMap *this);
+"@1f73a0":
+__thiscall void StarMap::SetBossStage(StarMap *this, int stage);
+"@1f73b0":
+__thiscall void StarMap::CheckGameOver(StarMap *this);
+"@1f7400":
+__thiscall std::string StarMap::GetPotentialSectorChoiceName(StarMap *this);
+"@1f75c0":
+__thiscall void StarMap::RenderLabels(StarMap *this);
+"@1f68e0":
+__thiscall std::string StarMap::GetLocationText(StarMap *this, const Location* loc);
+"@1f81f0":
+__thiscall void StarMap::DeleteMap(StarMap *this);
+"@1f83e0":
+__thiscall void StarMap::MouseClick(StarMap *this, int unk0, int unk1);
+"@1f8700":
+__thiscall void StarMap::AddSectorColumn(StarMap *this);
+"@1f9380":
+__thiscall void StarMap::PushSectorColumn(StarMap *this);
+"@1f9460":
+__thiscall void StarMap::SelectNewSector(StarMap *this, int unk0);
+"@1f94e0":
+__thiscall void StarMap::GenerateSectorMap(StarMap *this);
+"@1f9c00":
+__thiscall void StarMap::DrawConnection(StarMap *this, const Pointf& pos1, const Pointf& pos2, const GL_Color& color);
+"@1fa310":
+__thiscall void StarMap::constructor(StarMap *this);
+"@1f4490":
+__thiscall void StarMap::RenderSectorName(StarMap *this, Sector * unk0, GL_Color unk1);
+"@1f5070":
+__thiscall void StarMap::RenderSectorMap(StarMap *this); // 005cf7d0 DWARF original prototype
+"@1fcb00":
+__thiscall void StarMap::SetupNoFuel(StarMap *this, int seed, const std::string& forceEscape);
+"@1fd290":
+__thiscall void StarMap::TurnIntoFleetLocation(StarMap *this, Location *loc);
+"@1fd4c0":
+__thiscall void StarMap::UpdateBoss(StarMap *this);
+"@1fd870":
+__thiscall void StarMap::UpdateDangerZone(StarMap *this);
+"@1fdc70":
+__thiscall Location* StarMap::GetNewLocation(StarMap *this);
+"@1fdd00":
+__thiscall void StarMap::OnLoop(StarMap *this);
+"@1fd840":
+__thiscall void StarMap::UpdateBoss1(StarMap *this); // 005d17c0 DWARF original prototype
+"@1fe150":
+__thiscall void StarMap::GenerateNebulas(StarMap *this, const std::vector<std::string>& names);
+"@1feb60":
+__thiscall void StarMap::GenerateEvents(StarMap *this, bool tutorial);
+"@1ffa70":
+__thiscall void StarMap::AddConnections(StarMap *this, Location * unk0);
+"@1ffbd0":
+__thiscall bool StarMap::MapConnected(StarMap *this);
+"@1ffea0":
+__thiscall void StarMap::ConnectLocations(StarMap *this, Point unk0, Point unk1);
+"@2000f0":
+__thiscall void StarMap::PopulateGrid(StarMap *this, Point unk0);
+"@1f7e40":
+__thiscall Location *StarMap::PopClosestLoc(StarMap *this, std::vector<Location*>& vec, std::map<Location*, int>& map);
+"@2007f0":
+__thiscall std::vector<Location*> StarMap::Dijkstra1(StarMap *this, Location *start, Location *finish, bool include_unknown); // 005d3920 DWARF original prototype
+"@200f40":
+__thiscall bool StarMap::AddQuest(StarMap *this, const std::string& questEvent, bool force);
+"@2012c0":
+__thiscall Location* StarMap::GenerateMap(StarMap *this, bool tutorial, bool seed);
+"@202430":
+__thiscall Location* StarMap::NewGame(StarMap *this, bool unk0);
+"@2027f0":
+__thiscall std::vector<Location*> StarMap::Dijkstra(StarMap *this, Location * start, Location * finish, bool include_unknown);
+"@203840":
+__thiscall void StarMap::MouseMove(StarMap *this, int x, int y);
+"@202f60":
+__thiscall void StarMap::OnTouch(StarMap *this, TouchAction unk0, int unk1, int unk2, int unk3, int unk4, int unk5);
+"@203fd0":
+__thiscall Location* StarMap::LoadGame(StarMap *this, int fileHelper);
+"@205690":
+__thiscall void StarMap::RenderLeftInsetButton(StarMap *this, float unk0, float unk1, bool unk2);
+"@2059f0":
+__thiscall void StarMap::RenderDistressButtons(StarMap *this);
+"@206220":
+__thiscall void StarMap::OnRender(StarMap *this);
+"@209700":
+__thiscall void StarMap::OnRender1(StarMap *this); // 005dd100 DWARF original prototype
+"@209720":
+__thiscall void StarMap::destructor(StarMap *this); // 005dd120 DWARF original prototype
+"@209c50":
+__thiscall void StarMap::destructor1(StarMap *this); // 005dd630 DWARF original prototype
+
+
+
+struct StarMap
+{{
+    bool WillBeOvertaken(Location* loc);
+}};

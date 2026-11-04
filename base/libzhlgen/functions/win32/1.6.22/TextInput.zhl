@@ -1,0 +1,43 @@
+"@ff420":
+__thiscall void TextInput::constructor(TextInput *this, int maxChars, TextInput::AllowedCharType allowedCharType, const std::string& prompt);
+"@ff570":
+__thiscall std::string TextInput::GetUTF8(TextInput *this, int start, int end); // 004eeae0 DWARF original prototype
+"@ff8e0":
+__thiscall void TextInput::OnRender(TextInput *this, int font, Point pos);
+"@ffe10":
+__thiscall void TextInput::OnLoop(TextInput *this);
+"@ffe40":
+__thiscall void TextInput::OnTextEvent(TextInput *this, CEvent::TextEvent event);
+"@fff90":
+__thiscall bool TextInput::GetActive(TextInput *this);
+"@fffa0":
+__thiscall std::string TextInput::GetText(TextInput *this);
+"@1002f0":
+__thiscall void TextInput::Start(TextInput *this);
+"@1006d0":
+__thiscall void TextInput::Stop(TextInput *this);
+"@1006f0":
+__thiscall int TextInput::SetText(TextInput *this, const std::string& text);
+"@100780":
+__thiscall void TextInput::OnTextInput(TextInput *this, int asciiChar);
+
+
+
+struct TextInput depends (CEvent)
+{{
+	enum AllowedCharType
+	{
+	  ALLOW_ASCII = 0x0,
+	  ALLOW_LANGUAGE = 0x1,
+	  ALLOW_ANY = 0x2,
+	};
+
+	TextInput()
+	{
+	}
+
+	TextInput(int maxChars, TextInput::AllowedCharType allowedCharType, const std::string& prompt)
+	{
+		this->constructor(maxChars, allowedCharType, prompt);
+	};
+}};

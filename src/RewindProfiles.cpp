@@ -1,0 +1,897 @@
+#include "Global.h"
+#include "Rewind.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#endif
+
+// Profiles. Rewind's folder (Documents\My Games\FTL-Rewind\; a development copy's
+// "rewind_folder" in rewind.cfg, relative to the game folder) holds:
+//   profiles.ini      the active profile, each profile's name and Rewind's own settings for it ("key value" lines,
+//                     a profile's after its "[<folder>]")
+//   profiles\<folder>\  a profile's folder: the game's own files only, in the game's formats and under its own
+//                     names (ae_prof.sav, continue.sav, settings.ini), as in FTL's own folder
+//   demos\<folder>\   a profile's demos
+// A profile's folders are named after it (FolderName: as Windows allows). Renaming a profile renames them; the
+// active one's at the next start, as the game has its folder open. Numbered folders get their names at the next
+// start too.
+// At start-up, before FTL reads anything, the active profile's folder becomes the game's user folder
+// (the hook on FileHelper::getUserFolder below): the game never reaches FTL's own folder. The first start makes a profile. If
+// Rewind's folder can't be used, Rewind stops with a message instead.
+//
+// The PROFILES window (from FTL's main menu) lists them: the name, the last play, the ships unlocked, a run in
+// progress. NEW, RENAME, DUPLICATE (the profile's files; its demos stay with it), DELETE (the profile and its demos,
+// to the Recycle Bin, asked first; not the active one), OPEN FOLDER, IMPORT (the player's progress from FTL's own
+// folder, RewindImport.cpp), EXPORT (the active profile's progress as vanilla FTL writes it, into exports\ in Rewind's
+// folder: ExportVanilla), and SWITCH: the game starts again with the
+// picked profile (FTL reads its settings and profile only as it starts).
+namespace Rewind
+{
+    namespace Profiles
+    {
+        struct Profile
+        {
+            std::string id, name;
+            std::vector<std::pair<std::string, std::string>> settings;
+        };
+
+        static std::string g_root;                  // Rewind's folder, with '/' at the end
+        static std::vector<Profile> g_profiles;
+        static std::string g_active;
+        static bool g_firstStart = false;           // Rewind's folder was new: its first profile made now
+        static std::string g_userFolder;            // the game's user folder: the active profile's (with '/')
+
+        bool FirstStart() { return g_firstStart; }
+
+        std::string Root() { return g_root; }
+        std::string ActiveId() { return g_active; }
+        std::string Folder(const std::string &id) { return g_root + "profiles/" + id + "/"; }
+        std::string DemosFolder() { return g_root + "demos/" + g_active + "/"; }
+        std::string FragmentsFolder() { return DemosFolder() + "fragments/"; }
+
+        static Profile *Find(const std::string &id)
+        {
+            for (Profile &p : g_profiles)
+            {
+                if (p.id == id) return &p;
+            }
+            return nullptr;
+        }
+
+        std::string ActiveName()
+        {
+            Profile *p = Find(g_active);
+            return p ? p->name : std::string();
+        }
+
+        static void Read()
+        {
+            g_profiles.clear();
+            g_active.clear();
+            std::ifstream in(g_root + "profiles.ini");
+            std::string line;
+            Profile *current = nullptr;
+            while (std::getline(in, line))
+            {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty() || line[0] == '#') continue;
+                if (line[0] == '[' && line.back() == ']')
+                {
+                    g_profiles.push_back(Profile{line.substr(1, line.size() - 2), std::string(), {}});
+                    current = &g_profiles.back();
+                    continue;
+                }
+                std::istringstream words(line);
+                std::string key, value;
+                words >> key;
+                std::getline(words >> std::ws, value);
+                if (!current)
+                {
+                    if (key == "active") g_active = value;
+                }
+                else if (key == "name") current->name = value;
+                else current->settings.emplace_back(key, value);
+            }
+        }
+
+        static bool Write()
+        {
+            std::string path = g_root + "profiles.ini", temporary = path + ".tmp";
+            {
+                std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+                if (!out) return false;
+                out << "# FTL: Rewind's profiles: the active one; each one's name and Rewind's settings for it\n";
+                out << "active " << g_active << "\n";
+                for (const Profile &p : g_profiles)
+                {
+                    out << "\n[" << p.id << "]\nname " << p.name << "\n";
+                    for (const auto &s : p.settings) out << s.first << " " << s.second << "\n";
+                }
+                if (!out) return false;
+            }
+            std::remove(path.c_str());
+            return std::rename(temporary.c_str(), path.c_str()) == 0;
+        }
+
+        static bool MakeFolder(const std::string &path)
+        {
+#ifdef _WIN32
+            // Each level in turn (CreateDirectoryA makes one).
+            for (size_t at = path.find('/', 3); at != std::string::npos; at = path.find('/', at + 1))
+            {
+                CreateDirectoryA(path.substr(0, at).c_str(), nullptr);
+            }
+            DWORD attributes = GetFileAttributesA(path.c_str());
+            return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+#else
+            return false;
+#endif
+        }
+
+        static bool IsFolder(const std::string &path)
+        {
+#ifdef _WIN32
+            DWORD attributes = GetFileAttributesA(path.c_str());
+            return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+#else
+            return false;
+#endif
+        }
+
+        static std::string Lower(std::string text)
+        {
+            for (char &c : text) c = (char)std::tolower((unsigned char)c);
+            return text;
+        }
+
+        // A profile's folder name (in profiles\ and in demos\; also its id in profiles.ini), from its name, as Windows
+        // allows one: ASCII only (FTL opens its files in the system's code page: ä, ö, ü and ß become ae, oe, ue and
+        // ss, Ä, Ö and Ü Ae, Oe and Ue, any other character "_"), "_" for < > : " / \ | ? * and control characters,
+        // no space or dot at either end, not a device's name (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9, with
+        // or without an extension: "_" after it), at most 40 characters (the paths stay far below Windows' 260), and
+        // not another profile's or another folder's there, in any case (" (2)", " (3)" after it). `self`: the
+        // profile's own folder now, which doesn't count as taken.
+        static std::string FolderName(const std::string &name, const std::string &self)
+        {
+            std::string base;
+            for (size_t i = 0; i < name.size();)
+            {
+                unsigned char c = (unsigned char)name[i];
+                if (c < 0x80)
+                {
+                    base += c < 32 || std::strchr("<>:\"/\\|?*", c) ? '_' : (char)c;
+                    ++i;
+                    continue;
+                }
+                static const struct { unsigned char second; const char *ascii; } UMLAUTS[] = {
+                    {0xA4, "ae"}, {0xB6, "oe"}, {0xBC, "ue"}, {0x84, "Ae"}, {0x96, "Oe"}, {0x9C, "Ue"}, {0x9F, "ss"}};
+                const char *ascii = nullptr;
+                for (const auto &u : UMLAUTS)
+                {
+                    if (c == 0xC3 && i + 1 < name.size() && (unsigned char)name[i + 1] == u.second) ascii = u.ascii;
+                }
+                base += ascii ? ascii : "_";
+                i += ascii ? 2 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 1;
+            }
+            auto trim = [](std::string &text) {
+                size_t first = text.find_first_not_of(" ."), last = text.find_last_not_of(" .");
+                text = first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
+            };
+            trim(base);
+            if (base.size() > 40)
+            {
+                base.resize(40);
+                trim(base);
+            }
+            if (base.empty()) base = "Profile";
+            std::string stem = Lower(base.substr(0, base.find('.')));
+            stem.erase(stem.find_last_not_of(' ') + 1);
+            bool device = stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" ||
+                          (stem.size() == 4 && (stem.compare(0, 3, "com") == 0 || stem.compare(0, 3, "lpt") == 0) && stem[3] >= '1' && stem[3] <= '9');
+            if (device) base += "_";
+            auto taken = [&](const std::string &folder) {
+                if (Lower(folder) == Lower(self)) return false;
+                for (const Profile &p : g_profiles)
+                {
+                    if (Lower(p.id) == Lower(folder)) return true;
+                }
+                return IsFolder(g_root + "profiles/" + folder) || IsFolder(g_root + "demos/" + folder);
+            };
+            std::string folder = base;
+            for (int n = 2; taken(folder); ++n) folder = base + " (" + std::to_string(n) + ")";
+            return folder;
+        }
+
+        // A profile's folders under its name's: renamed when its name changed, or when numbered. Never the
+        // active profile's while the game runs (its folder is the game's): Startup does those.
+        static bool Reconcile(Profile &p)
+        {
+#ifdef _WIN32
+            const std::string wanted = FolderName(p.name, p.id);
+            if (wanted == p.id) return false;
+            const std::string profiles = g_root + "profiles/", demos = g_root + "demos/";
+            if (IsFolder(profiles + p.id) && !MoveFileA((profiles + p.id).c_str(), (profiles + wanted).c_str()))
+            {
+                Log("Profiles: \"%s\": its folder %s%s can't be renamed \"%s\" (%lu)", p.name.c_str(), profiles.c_str(), p.id.c_str(),
+                    wanted.c_str(), (unsigned long)GetLastError());
+                return false;
+            }
+            if (IsFolder(demos + p.id) && !MoveFileA((demos + p.id).c_str(), (demos + wanted).c_str()))
+            {
+                Log("Profiles: \"%s\": its demos' folder %s%s can't be renamed \"%s\" (%lu)", p.name.c_str(), demos.c_str(), p.id.c_str(),
+                    wanted.c_str(), (unsigned long)GetLastError());
+                MoveFileA((profiles + wanted).c_str(), (profiles + p.id).c_str());   // (the two stay together)
+                return false;
+            }
+            Log("Profiles: \"%s\": its folders are \"%s\" now (were \"%s\")", p.name.c_str(), wanted.c_str(), p.id.c_str());
+            if (g_active == p.id) g_active = wanted;
+            p.id = wanted;
+            return true;
+#else
+            return false;
+#endif
+        }
+
+        static void Stop(const std::string &why)
+        {
+            Log("Profiles: %s", why.c_str());
+#ifdef _WIN32
+            MessageBoxA(nullptr, ("FTL: Rewind can't start: " + why + "\n\nThe game's own folder is never used instead.").c_str(), "FTL: Rewind",
+                        MB_OK | MB_ICONERROR);
+            ExitProcess(1);
+#endif
+        }
+
+        bool Startup()
+        {
+#ifdef _WIN32
+            std::string folder = Config("rewind_folder");
+            if (folder.empty()) folder = Config("user_folder");   // (the same setting, by its other name)
+            if (!folder.empty())
+            {
+                if (!(folder.size() > 1 && folder[1] == ':'))
+                {
+                    char cwd[MAX_PATH] = {};
+                    GetCurrentDirectoryA(MAX_PATH, cwd);
+                    folder = std::string(cwd) + "/" + folder;
+                }
+            }
+            else
+            {
+                char documents[MAX_PATH] = {};
+                if (SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents) != S_OK)
+                {
+                    Stop("the Documents folder can't be found.");
+                    return false;
+                }
+                folder = std::string(documents) + "/My Games/FTL-Rewind";
+            }
+            for (char &c : folder)
+            {
+                if (c == '\\') c = '/';
+            }
+            if (folder.back() != '/') folder += '/';
+            g_root = folder;
+            if (!MakeFolder(g_root))
+            {
+                Stop("its folder " + g_root + " can't be made.");
+                return false;
+            }
+            Read();
+            bool changed = false;
+            for (Profile &p : g_profiles) changed = Reconcile(p) || changed;   // (nothing is open yet)
+            if (g_profiles.empty())
+            {
+                g_profiles.push_back(Profile{FolderName("Profile 1", std::string()), "Profile 1", {}});
+                changed = true;
+                g_firstStart = true;
+            }
+            if (!Find(g_active))
+            {
+                g_active = g_profiles.front().id;
+                changed = true;
+            }
+            if (changed && !Write())
+            {
+                Stop("its list of profiles " + g_root + "profiles.ini can't be written.");
+                return false;
+            }
+            std::string user = Folder(g_active);
+            if (!MakeFolder(user) || !MakeFolder(DemosFolder()))
+            {
+                Stop("the profile's folder " + user + " can't be made.");
+                return false;
+            }
+            g_userFolder = user;
+            size_t index = 0;
+            while (index < g_profiles.size() && g_profiles[index].id != g_active) ++index;
+            Log("Profiles: \"%s\" (%u of %u), in %s", ActiveName().c_str(), (unsigned)index + 1, (unsigned)g_profiles.size(), user.c_str());
+#endif
+            return true;
+        }
+    }
+
+    namespace Profiles
+    {
+        // ---- The actions
+
+        struct Info
+        {
+            std::string id, name;
+            bool active = false;
+            std::string lastPlay;        // "YYYY-MM-DD HH:MM", or "never"
+            int ships = -1;              // layouts unlocked (-1: not known, as for a profile never played)
+            bool runSaved = false;       // a run waiting for Continue
+        };
+
+        static bool Exists(const std::string &path)
+        {
+#ifdef _WIN32
+            return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+#else
+            return false;
+#endif
+        }
+
+        // The newest write of the profile's files, the profile file present.
+        static std::string LastPlay(const std::string &id)
+        {
+#ifdef _WIN32
+            std::string folder = Folder(id);
+            if (!Exists(folder + "ae_prof.sav")) return "never";
+            FILETIME newest = {0, 0};
+            WIN32_FIND_DATAA found;
+            HANDLE search = FindFirstFileA((folder + "*").c_str(), &found);
+            if (search != INVALID_HANDLE_VALUE)
+            {
+                do
+                {
+                    if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && CompareFileTime(&found.ftLastWriteTime, &newest) > 0) newest = found.ftLastWriteTime;
+                } while (FindNextFileA(search, &found));
+                FindClose(search);
+            }
+            FILETIME local;
+            SYSTEMTIME time;
+            if (!FileTimeToLocalFileTime(&newest, &local) || !FileTimeToSystemTime(&local, &time)) return "?";
+            char text[32];
+            std::snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute);
+            return text;
+#else
+            return "?";
+#endif
+        }
+
+        static int UnlockedNow()
+        {
+            int unlocked = 0;
+            for (const auto &ship : G_->GetScoreKeeper()->unlocked)
+            {
+                for (bool layout : ship) unlocked += layout ? 1 : 0;
+            }
+            return unlocked;
+        }
+
+        static std::vector<Info> List()
+        {
+            std::vector<Info> list;
+            // Another profile's unlocks: its file read into the game's memory (as a demo's profile is), then the active
+            // one's put back from its own file (saved first, so nothing of it is lost).
+            bool loaded = false;
+            int active = UnlockedNow();
+            for (const Profile &p : g_profiles)
+            {
+                Info info;
+                info.id = p.id;
+                info.name = p.name;
+                info.active = p.id == g_active;
+                info.lastPlay = LastPlay(p.id);
+                info.runSaved = Exists(Folder(p.id) + "continue.sav");
+                if (info.active) info.ships = active;
+                else if (info.lastPlay != "never")
+                {
+                    if (!loaded) G_->GetScoreKeeper()->Save(false);
+                    loaded = true;
+                    if (Player::LoadProfile(Folder(p.id) + "ae_prof.sav")) info.ships = UnlockedNow();
+                }
+                list.push_back(info);   // (never played: no unlocks to tell yet)
+            }
+            if (loaded) Player::RestoreProfile();
+            return list;
+        }
+
+        std::string Create(const std::string &name)
+        {
+            Profile p{FolderName(name, std::string()), name, {}};
+            g_profiles.push_back(p);
+            MakeFolder(Folder(p.id));
+            Write();
+            Log("Profiles: \"%s\" made, in \"%s\"", name.c_str(), p.id.c_str());
+            return p.id;
+        }
+
+        // The profile's id afterwards (its folder's name).
+        static std::string Rename(const std::string &id, const std::string &name)
+        {
+            Profile *p = Find(id);
+            if (!p) return id;
+            Log("Profiles: \"%s\" renamed \"%s\"", p->name.c_str(), name.c_str());
+            p->name = name;
+            if (id != g_active) Reconcile(*p);
+            else if (FolderName(name, id) != id) Log("Profiles: its folders take the name at the next start (the game has them open)");
+            Write();
+            return p->id;
+        }
+
+        // The profile's files (its progress, a run saved for Continue), not its demos.
+        static std::string Duplicate(const std::string &id, const std::string &name)
+        {
+            Profile *from = Find(id);
+            if (!from) return std::string();
+            Profile copy = *from;
+            const std::string fromName = from->name;   // (the list may move as it grows)
+            copy.id = FolderName(name, std::string());
+            copy.name = name;
+            g_profiles.push_back(copy);
+            MakeFolder(Folder(copy.id));
+#ifdef _WIN32
+            WIN32_FIND_DATAA found;
+            HANDLE search = FindFirstFileA((Folder(id) + "*").c_str(), &found);
+            if (search != INVALID_HANDLE_VALUE)
+            {
+                do
+                {
+                    if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                    CopyFileA((Folder(id) + found.cFileName).c_str(), (Folder(copy.id) + found.cFileName).c_str(), TRUE);
+                } while (FindNextFileA(search, &found));
+                FindClose(search);
+            }
+#endif
+            Write();
+            Log("Profiles: \"%s\" duplicated as \"%s\", in \"%s\"", fromName.c_str(), name.c_str(), copy.id.c_str());
+            return copy.id;
+        }
+
+        // A folder to the Recycle Bin.
+        static bool Remove(const std::string &folder, const std::string &id, const char *what)
+        {
+#ifdef _WIN32
+            if (!Exists(folder)) return true;
+            std::string path = folder.substr(0, folder.size() - 1);
+            for (char &c : path)
+            {
+                if (c == '/') c = '\\';
+            }
+            std::string from = path + std::string(1, '\0');   // (SHFileOperation's list: double NUL at the end)
+            SHFILEOPSTRUCTA op = {};
+            op.wFunc = FO_DELETE;
+            op.pFrom = from.c_str();
+            op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+            return SHFileOperationA(&op) == 0 && !op.fAnyOperationsAborted;
+#else
+            return false;
+#endif
+        }
+
+        static bool Delete(const std::string &id)
+        {
+            Profile *p = Find(id);
+            if (!p || id == g_active) return false;
+            std::string name = p->name;
+            bool removed = Remove(Folder(id), id, "profile") && Remove(g_root + "demos/" + id + "/", id, "demos");
+            if (removed)
+            {
+                g_profiles.erase(std::remove_if(g_profiles.begin(), g_profiles.end(), [&](const Profile &q) { return q.id == id; }), g_profiles.end());
+                Write();
+            }
+            const char *where = "deleted (to the Recycle Bin)";
+            Log("Profiles: \"%s\" %s", name.c_str(), removed ? where : "NOT deleted");
+            return removed;
+        }
+
+        static void OpenPath(std::string path)
+        {
+#ifdef _WIN32
+            for (char &c : path)
+            {
+                if (c == '/') c = '\\';
+            }
+            Log("Profiles: the folder %s opened", path.c_str());
+            ShellExecuteA(nullptr, "explore", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#else
+            (void)path;
+#endif
+        }
+
+        static void OpenFolder(const std::string &id) { OpenPath(Folder(id)); }
+
+        static bool g_restart = false;
+
+        void Switch(const std::string &id)
+        {
+            Profile *p = Find(id);
+            if (!p || id == g_active) return;
+            g_active = id;
+            Write();
+            Log("Profiles: switched to \"%s\": the game starts again", p->name.c_str());
+            g_restart = true;
+            G_->GetCApp()->Running = false;
+        }
+
+        void AfterExit()
+        {
+#ifdef _WIN32
+            if (!g_restart) return;
+            char exe[MAX_PATH] = {}, cwd[MAX_PATH] = {};
+            GetModuleFileNameA(nullptr, exe, MAX_PATH);
+            GetCurrentDirectoryA(MAX_PATH, cwd);
+            std::string command = GetCommandLineA();
+            STARTUPINFOA startup = {};
+            startup.cb = sizeof(startup);
+            PROCESS_INFORMATION process = {};
+            if (CreateProcessA(exe, &command[0], nullptr, nullptr, FALSE, 0, nullptr, cwd, &startup, &process))
+            {
+                CloseHandle(process.hThread);
+                CloseHandle(process.hProcess);
+            }
+            else
+            {
+                Log("Profiles: the game can't be started again (%lu)", (unsigned long)GetLastError());
+            }
+#endif
+        }
+
+        // ---- Export for vanilla FTL
+
+        // The profile the game plays now, as vanilla FTL 1.6.9 writes its ae_prof.sav: the order of FTL's
+        // ScoreKeeper::Save, AchievementTracker::SaveProfile and ScoreKeeper::SaveScores, read in its machine
+        // code. Integers are 32-bit little-endian, a string its length and its bytes:
+        //   9 (the format); the settings' openedList (Settings::settings + 0x90, which FTL writes there);
+        //   the unlocked achievements: their count, then each one's id and difficulty, and for a ship's victory
+        //     ("_VICTORY" in its id) the difficulties won at with layouts A, B and C;
+        //   the 12 ships' layout A and layout C unlocked (layout B isn't saved: FTL unlocks it from achievements);
+        //   the top scores: their count, then each one's name, ship, score, sector, victory, difficulty and AE;
+        //   the ships' bests: their count over all 12 ships' 3 layouts, then the lists in that order, as above;
+        //   the 4 statistics' most and total; games played; victories; the 5 crew records: value, name, species, male.
+        // Into a new folder under Rewind's own (exports\<profile> <date>\), never FTL's: putting it over vanilla's own
+        // progress is the player's step, which the notice explains. A run in progress isn't in it.
+        static std::string ExportVanilla(const std::string &name, std::string &error)
+        {
+            ScoreKeeper *scores = G_->GetScoreKeeper();
+            AchievementTracker *tracker = G_->GetAchievementTracker();
+            if (!scores || !tracker || !Global_Settings_Settings)
+            {
+                error = "the game's profile isn't there";
+                return std::string();
+            }
+            std::string out;
+            auto i32 = [&out](int v) {
+                for (int b = 0; b < 4; ++b) out += (char)((uint32_t)v >> (8 * b) & 0xff);
+            };
+            auto text = [&](const std::string &s) {
+                i32((int)s.size());
+                out += s;
+            };
+            auto topScores = [&](const std::vector<TopScore> &list) {
+                for (const TopScore &t : list)
+                {
+                    text(t.name);
+                    text(t.blueprint);
+                    i32(t.score);
+                    i32(t.sector);
+                    i32(t.victory ? 1 : 0);
+                    i32(t.difficulty);
+                    i32(t.advancedContent ? 1 : 0);
+                }
+            };
+            i32(9);
+            i32(Global_Settings_Settings->openedList);
+            int unlocked = 0;
+            for (CAchievement *a : tracker->achievements) unlocked += a && a->unlocked ? 1 : 0;
+            i32(unlocked);
+            for (CAchievement *a : tracker->achievements)
+            {
+                if (!a || !a->unlocked) continue;
+                text(a->name_id);
+                i32(a->difficulty);
+                if (a->name_id.find("_VICTORY") != std::string::npos)
+                {
+                    for (int layout = 0; layout < 3; ++layout) i32(a->shipDifficulties[layout]);
+                }
+            }
+            const int SHIPS = 12;
+            for (int ship = 0; ship < SHIPS; ++ship)
+            {
+                bool has = ship < (int)scores->unlocked.size();
+                i32(has && scores->unlocked[ship].size() > 0 && scores->unlocked[ship][0] ? 1 : 0);
+                i32(has && scores->unlocked[ship].size() > 2 && scores->unlocked[ship][2] ? 1 : 0);
+            }
+            i32((int)scores->topScores.size());
+            topScores(scores->topScores);
+            int bests = 0;
+            for (int ship = 0; ship < SHIPS && ship < (int)scores->shipScores.size(); ++ship)
+            {
+                for (int layout = 0; layout < 3 && layout < (int)scores->shipScores[ship].size(); ++layout)
+                    bests += (int)scores->shipScores[ship][layout].size();
+            }
+            i32(bests);
+            for (int ship = 0; ship < SHIPS && ship < (int)scores->shipScores.size(); ++ship)
+            {
+                for (int layout = 0; layout < 3 && layout < (int)scores->shipScores[ship].size(); ++layout)
+                    topScores(scores->shipScores[ship][layout]);
+            }
+            for (const StatTracker &stat : scores->stats)
+            {
+                i32(stat.max);
+                i32(stat.total);
+            }
+            i32(scores->gamesPlayed);
+            i32(scores->victories);
+            for (const CrewStatTracker &crew : scores->crewStats)
+            {
+                i32(crew.max);
+                text(crew.name);
+                text(crew.species);
+                i32(crew.male ? 1 : 0);
+            }
+
+            char date[32];
+            std::time_t now = std::time(nullptr);
+            std::strftime(date, sizeof(date), "%Y-%m-%d %H-%M-%S", std::localtime(&now));
+            std::string folder = g_root + "exports/" + g_active + " " + date + "/";   // (the profile's folder name: Windows allows it)
+            if (!MakeFolder(folder))
+            {
+                error = "its folder couldn't be made";
+                return std::string();
+            }
+            std::ofstream file(folder + "ae_prof.sav", std::ios::binary);
+            file.write(out.data(), (std::streamsize)out.size());
+            file.close();
+            if (!file)
+            {
+                error = "the file couldn't be written";
+                return std::string();
+            }
+            Log("Profiles: \"%s\" exported for vanilla FTL to %sae_prof.sav (%u bytes: %d achievements, %d top scores, %d ship bests)",
+                name.c_str(), folder.c_str(), (unsigned)out.size(), unlocked, (int)scores->topScores.size(), bests);
+            return folder;
+        }
+
+        // ---- The window
+
+        struct Manager : Windows::Window
+        {
+            std::vector<Info> profiles;
+            Windows::List list;
+            Windows::Button create, rename, duplicate, remove, folder, import, exporting, close, change;
+            std::string message;
+
+            Manager()
+            {
+                list.name = "profile";
+                list.rowHeight = 30.f;
+                create.name = "new";
+                create.label = "NEW";
+                rename.name = "rename";
+                rename.label = "RENAME";
+                duplicate.name = "duplicate";
+                duplicate.label = "DUPLICATE";
+                remove.name = "delete";
+                remove.label = "DELETE";
+                folder.name = "folder";
+                folder.label = "OPEN FOLDER";
+                import.name = "import";
+                import.label = "IMPORT";
+                exporting.name = "export";
+                exporting.label = "EXPORT";
+                close.name = "close";
+                close.label = "CLOSE";
+                change.name = "switch";
+                change.label = "SWITCH";
+                Refresh(g_active);
+            }
+
+            std::string Name() const override { return "profiles"; }
+
+            const Info *Picked() const { return list.picked >= 0 && list.picked < (int)profiles.size() ? &profiles[list.picked] : nullptr; }
+
+            void Refresh(const std::string &pick)
+            {
+                profiles = List();
+                list.count = (int)profiles.size();
+                list.picked = -1;
+                for (size_t i = 0; i < profiles.size(); ++i)
+                {
+                    if (profiles[i].id == pick) list.picked = (int)i;
+                }
+                list.Show(list.picked);
+                std::string all;
+                for (const Info &i : profiles)
+                {
+                    all += std::string(all.empty() ? "" : "; ") + "\"" + i.name + "\"" + (i.active ? " active" : "") + ", " + i.lastPlay + ", " +
+                           std::to_string(i.ships) + " ships" + (i.runSaved ? ", a run saved" : "");
+                }
+                Log("Profiles: %s", all.c_str());
+            }
+
+            void Render() override
+            {
+                const float w = 940.f, h = 520.f, x = (1280.f - w) / 2.f, y = 110.f;
+                const float lx = x + 30.f, lw = w - 60.f, ly = y + 64.f;
+                Style::Dialog(x, y, w, h, "PROFILES");
+                const GL_Color soft(0.7f, 0.73f, 0.77f, 1.f), white(1.f, 1.f, 1.f, 1.f), gold(1.f, 0.88f, 0.55f, 1.f);
+                const float cols[4] = {12.f, 380.f, 560.f, 700.f};
+                const char *heads[4] = {"PROFILE", "LAST PLAYED", "SHIPS UNLOCKED", "RUN IN PROGRESS"};
+                for (int c = 0; c < 4; ++c)
+                {
+                    CSurface::GL_SetColor(soft);
+                    freetype::easy_print(10, lx + cols[c], ly - 20.f, heads[c]);
+                }
+                list.Render(lx, ly, lw, 30.f * 9 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
+                    const Info &i = profiles[index];
+                    CSurface::GL_SetColor(i.active ? gold : white);
+                    freetype::easy_print(12, lx + cols[0], ry + 8.f, i.name + (i.active ? "   (playing now)" : ""));
+                    CSurface::GL_SetColor(white);
+                    freetype::easy_print(10, lx + cols[1], ry + 9.f, i.lastPlay);
+                    freetype::easy_print(10, lx + cols[2], ry + 9.f, i.ships < 0 ? std::string("-") : std::to_string(i.ships));
+                    freetype::easy_print(10, lx + cols[3], ry + 9.f, i.runSaved ? "yes" : "");
+                    (void)rx;
+                    (void)rw;
+                    (void)rh;
+                });
+                const Info *picked = Picked();
+                float by = y + h - 112.f;
+                create.Render(lx, by, 90.f, 34.f);
+                rename.enabled = duplicate.enabled = folder.enabled = picked != nullptr;
+                remove.enabled = picked && !picked->active;
+                exporting.enabled = picked && picked->active;   // (the game holds only the active one's progress)
+                rename.Render(lx + 102.f, by, 110.f, 34.f);
+                duplicate.Render(lx + 224.f, by, 130.f, 34.f);
+                remove.Render(lx + 366.f, by, 110.f, 34.f);
+                folder.Render(lx + 488.f, by, 150.f, 34.f);
+                import.Render(lx + 650.f, by, 110.f, 34.f);
+                exporting.Render(lx + 772.f, by, 108.f, 34.f);
+                float bottom = y + h - 60.f;
+                std::string note = !message.empty() ? message
+                                 : !picked ? "A click on a profile picks it."
+                                 : picked->active ? "The game plays this profile now. EXPORT writes its progress for vanilla FTL."
+                                                  : "SWITCH starts the game again with this profile.";
+                CSurface::GL_SetColor(soft);
+                freetype::easy_print(10, lx, bottom + 12.f, note);
+                close.Render(x + w - 30.f - 160.f - 12.f - 130.f, bottom, 130.f, 34.f);
+                change.enabled = picked && !picked->active;
+                change.Render(x + w - 30.f - 160.f, bottom, 160.f, 34.f);
+                CSurface::GL_SetColor(white);
+            }
+
+            void Click(int x, int y) override
+            {
+                message.clear();
+                if (list.Click(x, y) >= 0) return;
+                const Info *picked = Picked();
+                std::string id = picked ? picked->id : std::string(), name = picked ? picked->name : std::string();
+                if (create.Hit(x, y))
+                {
+                    Windows::ShowPrompt("NEW PROFILE", "Its name:", "Profile " + std::to_string(profiles.size() + 1), 32,
+                                        [this](const std::string &value) {
+                                            if (!value.empty()) Refresh(Create(value));
+                                        });
+                }
+                else if (rename.Hit(x, y))
+                {
+                    Windows::ShowPrompt("RENAME", "The profile's new name:", name, 32, [this, id](const std::string &value) {
+                        Refresh(value.empty() ? id : Rename(id, value));
+                    });
+                }
+                else if (duplicate.Hit(x, y))
+                {
+                    Windows::ShowPrompt("DUPLICATE", "The copy's name (it gets the progress and the saved run, not the demos):",
+                                        name + " (copy)", 32, [this](const std::string &value) {
+                                            if (!value.empty()) Refresh(Duplicate(Picked() ? Picked()->id : std::string(), value));
+                                        });
+                }
+                else if (remove.Hit(x, y))
+                {
+                    Windows::ShowNotice("DELETE PROFILE", "\"" + name + "\" and its demos go to the Recycle Bin.", {"DELETE", "CANCEL"},
+                                        [this, id](int choice) {
+                                            if (choice == 0 && !Delete(id)) message = "It couldn't be deleted (see the log).";
+                                            Refresh(g_active);
+                                        });
+                }
+                else if (folder.Hit(x, y)) OpenFolder(id);
+                else if (import.Hit(x, y)) Import::Open([this]() { Refresh(g_active); });
+                else if (exporting.Hit(x, y))
+                {
+                    std::string error, folder = ExportVanilla(name, error);
+                    if (folder.empty())
+                    {
+                        message = "It couldn't be exported: " + error + ".";
+                        return;
+                    }
+                    std::string shown = folder;
+                    std::replace(shown.begin(), shown.end(), '/', '\\');
+                    Windows::ShowNotice("EXPORTED FOR VANILLA FTL",
+                                        "The progress of \"" + name + "\" (unlocked ships, achievements, scores and statistics) is in " + shown +
+                                            "ae_prof.sav, as vanilla FTL writes it. A run in progress isn't in it. To play it in vanilla FTL: close FTL; copy FTL's own ae_prof.sav aside first "
+                                            "(Documents\\My Games\\FasterThanLight); then copy the export over it. That replaces the progress "
+                                            "there. Rewind never writes FTL's folder.",
+                                        {"OPEN FOLDER", "OK"}, [folder](int choice) {
+                                            if (choice == 0) OpenPath(folder);
+                                        });
+                }
+                else if (close.Hit(x, y)) Close();
+                else if (change.Hit(x, y))
+                {
+                    Windows::ShowNotice("SWITCH PROFILE", "The game starts again with \"" + name + "\".", {"RESTART", "CANCEL"},
+                                        [this, id](int choice) {
+                                            if (choice != 0) return;
+                                            Switch(id);
+                                            Close();
+                                        });
+                }
+            }
+
+            void Wheel(int steps) override { list.Wheel(steps); }
+
+            void Key(int key) override
+            {
+                if (key == 27) Close();
+                else list.Key(key);
+            }
+        };
+
+        void OpenManager() { Windows::Open(new Manager()); }
+    }
+
+    std::string Setting(const std::string &key)
+    {
+        Profiles::Profile *p = Profiles::Find(Profiles::g_active);
+        if (!p) return std::string();
+        for (const auto &s : p->settings)
+        {
+            if (s.first == key) return s.second;
+        }
+        return std::string();
+    }
+
+    void SetSetting(const std::string &key, const std::string &value)
+    {
+        Profiles::Profile *p = Profiles::Find(Profiles::g_active);
+        if (!p) return;
+        std::string line = value;
+        for (char &c : line)
+        {
+            if (c == '\n' || c == '\r') c = ' ';
+        }
+        bool set = false;
+        for (auto &s : p->settings)
+        {
+            if (s.first == key)
+            {
+                s.second = line;
+                set = true;
+            }
+        }
+        if (!set) p->settings.emplace_back(key, line);
+        if (!Profiles::Write()) Log("Profiles: can't write %sprofiles.ini", Profiles::g_root.c_str());
+    }
+}
+
+// The game's user folder (its settings, profile and run save): the active profile's (Profiles::Start), once there is
+// one. From FTL: Hyperspace (overrides/FileHelper.cpp, commit 1b05a07a), GPL-3.0-or-later.
+HOOK_STATIC(FileHelper, getUserFolder, () -> std::string)
+{
+    LOG_HOOK("HOOK_STATIC -> FileHelper::getUserFolder -> Begin (RewindProfiles.cpp)\n")
+    if (!Rewind::Profiles::g_userFolder.empty()) return Rewind::Profiles::g_userFolder;
+    return super();
+}

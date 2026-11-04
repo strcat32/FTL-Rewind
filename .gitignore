@@ -1,0 +1,10 @@
+# FTL's own files are (c) Subset Games and are never committed; game copies live outside this repository.
+/game*/
+*.dat
+FTLGame*.exe
+
+# Build output.
+/build/
+/dist/
+*.log
+__pycache__/

@@ -1,0 +1,41 @@
+// Excluded unresolved signature: "578d7c240883e4f0ff77fc5589e557565389c68d":  // unique sig
+// Excluded unresolved prototype: static cleanup __cdecl Pointf freetype::renderCacheItem(TextCacheItem *item, float x, float y); // 0057a010
+"@1946f0":
+static cleanup __cdecl void freetype::ageCache(); // 0057a2e0
+"@194820":
+static cleanup __cdecl void freetype::clearCache(); // 0057a420
+"@194c40":
+static cleanup __cdecl std::vector<std::string> freetype::formatLines(freetype::font_data *font, char *string, float maxWidth, freetype::font_data *font_1); // 0057a740 DWARF original prototype
+"@195dc0":
+static cleanup __cdecl Pointf freetype::measurePrintLines(freetype::font_data *font, int maxWidth, const std::string &text); // 0057b360
+"@195f30":
+static cleanup __cdecl Pointf freetype::easy_measurePrintLines(int fontSize, float x, float y, int line_length, const std::string& text);
+"@196040":
+static cleanup __cdecl int freetype::easy_measureWidth(int fontSize, const std::string& text);
+"@196150":
+static cleanup __cdecl Pointf freetype::print(freetype::font_data *font, float x, float y, int maxWidth, FontAlignment align, const std::string &text); // 0057b710
+"@1969c0":
+static cleanup __cdecl Pointf freetype::easy_print(int fontSize, float x, float y, const std::string& text);
+"@196b00":
+static cleanup __cdecl Pointf freetype::easy_printRightAlign(int fontSize, float x, float y, const std::string& text);
+"@196c40":
+static cleanup __cdecl Pointf freetype::easy_printNewlinesCentered(int fontSize, float x, float y, int line_length, const std::string& text);
+"@196d90":
+static cleanup __cdecl Pointf freetype::easy_printAutoNewlines(int fontSize, float x, float y, int line_length, const std::string& text);
+"@196ee0":
+static cleanup __cdecl Pointf freetype::easy_printCenter(int fontSize, float x, float y, const std::string& text);
+"@197020":
+static cleanup __cdecl void freetype::easy_printAutoShrink(int fontId, float x, float y, int maxWidth, bool centered, const std::string& text);
+
+
+"@249960":
+cleanup __cdecl float font_baseline(int font_id, float size);
+"@249880":
+cleanup __cdecl float font_height(int font_id, float size);
+
+"@51ac80":
+float *Global_freetype_sil_freetype_outline;
+
+struct freetype
+{{
+}};

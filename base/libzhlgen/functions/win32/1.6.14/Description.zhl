@@ -1,0 +1,10 @@
+"@357f10":
+__thiscall void Description::constructor(Description *this, Description *param_1); // 007238c0 DWARF original prototype
+"@358020":
+__thiscall void Description::constructor(Description *this);
+"@3580d0":
+__thiscall void Description::destructor(Description *this);
+"@358140":
+__thiscall Description& Description::copy_assign_1(Description *this, Description& other);
+"@3581f0":
+__thiscall Description& Description::copy_assign_2(Description *this, const Description& other);

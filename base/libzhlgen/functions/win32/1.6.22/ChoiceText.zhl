@@ -1,0 +1,13 @@
+"@36f190":
+__thiscall void ChoiceText::constructor(ChoiceText *this, ChoiceText *param_1); // 007201c0 DWARF original prototype
+"@36f8d0":
+__thiscall void ChoiceText::destructor(ChoiceText *this); // 00720930 DWARF original prototype
+
+struct ChoiceText
+{{
+	inline ChoiceText() : type(0), text(""), rewards() {};
+	ChoiceText(int _type, const std::string& _text, ResourceEvent _rewards) :
+	type(_type), text(_text), rewards(_rewards)
+	{
+	}
+}};

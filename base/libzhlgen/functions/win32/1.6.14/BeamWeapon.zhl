@@ -1,0 +1,39 @@
+"@37670":
+__thiscall void BeamWeapon::SetMovingTarget(BeamWeapon *this, Targetable *target); // 00434ac0 DWARF original prototype
+"@376a0":
+__thiscall void BeamWeapon::SaveProjectile(BeamWeapon *this, int fd); // 00434af0 DWARF original prototype
+"@378f0":
+__thiscall void BeamWeapon::LoadProjectile(BeamWeapon *this, int fd); // 00434d40 DWARF original prototype
+"@37b10":
+__thiscall bool BeamWeapon::Dead(BeamWeapon *this); // 00434f60 DWARF original prototype
+"@37b50":
+__thiscall void BeamWeapon::OnRenderSpecific(BeamWeapon *this, int spaceId);
+"@383b0":
+__thiscall void BeamWeapon::constructor(BeamWeapon *this, Pointf _position, int _ownerId, int _targetId, Pointf _target, Pointf _target2, int _length, Targetable *_targetable, float heading);
+"@38720":
+__thiscall void BeamWeapon::constructor(BeamWeapon *this, BeamWeapon *beam); // 00435b30 DWARF original prototype
+"@38880":
+__thiscall void BeamWeapon::OnUpdate(BeamWeapon *this);
+"@38c30":
+__thiscall void BeamWeapon::CollisionCheck(BeamWeapon *this, Collideable *other);
+"@353d60":
+__thiscall CollisionResponse BeamWeapon::CollisionMoving(BeamWeapon *this, Pointf start, Pointf finish, Damage damage, bool raytrace); // 0071f870 DWARF original prototype
+"@353dc0":
+__thiscall void BeamWeapon::SetWeaponAnimation(BeamWeapon *this, WeaponAnimation *animation); // 0071f8d0 DWARF original prototype
+"@353dd0":
+__thiscall void BeamWeapon::EnterDestinationSpace(BeamWeapon *this); // 0071f8e0 DWARF original prototype
+"@353de0":
+__thiscall int BeamWeapon::GetType(BeamWeapon *this); // 0071f8f0 DWARF original prototype
+"@353df0":
+__thiscall void BeamWeapon::destructor(BeamWeapon *this); // 0071f900 DWARF original prototype
+"@3543e0":
+__thiscall void BeamWeapon::destructor1(BeamWeapon *this); // 0071fd40 DWARF original prototype
+
+
+struct BeamWeapon
+{{
+	BeamWeapon(Pointf _position, int _ownerId, int _targetId, Pointf _target, Pointf _target2, int _length, Targetable *_targetable, float _heading = 0.0f)
+	{
+		this->constructor(_position, _ownerId, _targetId, _target, _target2, _length, _targetable, _heading);
+	}
+}};

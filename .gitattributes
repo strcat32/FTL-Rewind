@@ -1,0 +1,14 @@
+* text=auto eol=lf
+
+# cmd.exe needs Windows line endings, and PowerShell 5.1 reads a BOM-less script as ANSI more reliably with CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.dll binary
+*.exe binary
+*.ftl binary
+*.zip binary
+*.png binary
+*.bin binary
+*.zst binary

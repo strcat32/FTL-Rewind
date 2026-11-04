@@ -1,0 +1,24 @@
+"@69340":
+__thiscall int ShipInfo::GetAugmentationCount(ShipInfo *this); // 0045f280 DWARF original prototype
+"@695b0":
+__thiscall void ShipInfo::Clear(ShipInfo *this); // 0045f480 DWARF original prototype
+"@696b0":
+__thiscall std::vector<std::string> ShipInfo::GetAugmentationList(ShipInfo *this); // 0045f560 DWARF original prototype
+"@69d40":
+__thiscall void ShipInfo::SetEquipmentLevel(ShipInfo *this, const std::string &blueName, int level); // 0045fe20 DWARF original prototype
+"@6a1d0":
+__thiscall int ShipInfo::HasEquipment(ShipInfo *this, const std::string &blueName); // 00460150 DWARF original prototype
+"@6a020":
+__thiscall bool ShipInfo::HasAugmentation(ShipInfo *this, const std::string& augment);
+"@6b710":
+__thiscall float ShipInfo::GetAugmentationValue(ShipInfo *this, const std::string& augment);
+"@6a590":
+__thiscall void ShipInfo::AddEquipment(ShipInfo *this, const std::string &blueName); // 00461460 DWARF original prototype
+"@6d190":
+__thiscall void ShipInfo::RemoveEquipment(ShipInfo *this, const std::string &blueName, bool completely); // 00461b70 DWARF original prototype
+"@6ab20":
+__thiscall bool ShipInfo::AddAugmentation(ShipInfo *this, const std::string& augment);
+"@6bbf0":
+__thiscall bool ShipInfo::AddAugmentation1(ShipInfo *this, const std::string &augId); // 004625e0 DWARF original prototype
+"@6c0d0":
+__thiscall void ShipInfo::RemoveAugmentation(ShipInfo *this, const std::string &augId); // 004637f0 DWARF original prototype

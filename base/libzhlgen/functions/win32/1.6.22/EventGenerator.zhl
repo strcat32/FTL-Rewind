@@ -1,0 +1,61 @@
+"@1e0870":
+__thiscall void EventGenerator::PrintStatistics(EventGenerator *this, int sectors); // 005b4c70 DWARF original prototype
+"@1e0880":
+__thiscall void EventGenerator::ClearSectorData(EventGenerator *this); // 005b4c80 DWARF original prototype
+"@1e0f10":
+__thiscall void EventGenerator::Cleanup(EventGenerator *this); // 005b5190 DWARF original prototype
+"@1e2160":
+__thiscall std::vector<SectorDescription> EventGenerator::GetSectorDescriptions(EventGenerator *this); // 005b5f50 DWARF original prototype
+"@1e2350":
+__thiscall TextString EventGenerator::GetTextFromList(EventGenerator *this, const std::string &listName); // 005b6140 DWARF original prototype
+"@1e2470":
+__thiscall std::string EventGenerator::GetImageFromList(EventGenerator *this, const std::string& listName);
+"@1e2560":
+__thiscall SectorDescription EventGenerator::GetSectorDescription(EventGenerator *this, const std::string& type, int level);
+"@1e2e60":
+__thiscall SectorDescription EventGenerator::GetSpecificSector(EventGenerator *this, const std::string& name);
+"@1e3570":
+__thiscall void EventGenerator::Clear(EventGenerator *this);
+"@1e3920":
+__thiscall ShipEvent EventGenerator::GetShipEvent(EventGenerator *this, const std::string& event);
+"@1e53e0":
+__thiscall LocationEvent *EventGenerator::CreateEvent(EventGenerator *this, const std::string& name, int worldLevel, bool ignoreUnique);
+"@1e7a00":
+__thiscall LocationEvent *EventGenerator::GenerateEvent(EventGenerator *this); // 005bb090 DWARF original prototype
+"@1e7ad0":
+__thiscall LocationEvent *EventGenerator::GetEvent(EventGenerator *this, const std::string &eventName, int worldLevel, bool ignoreUnique); // 005bb140 DWARF original prototype
+"@1e7be0":
+__thiscall LocationEvent *EventGenerator::GetBaseEvent(EventGenerator *this, const std::string& name, int worldLevel, bool ignoreUnique, int seed);
+"@1e7d30":
+__thiscall void EventGenerator::InitStatistics(EventGenerator *this); // 005bb380 DWARF original prototype
+
+"@539900":
+EventGenerator* Global_EventGenerator_Generator;
+
+
+struct EventGenerator depends (SectorDescription, Sector, LocationEvent)
+{{
+    SectorDescription GetSectorDescriptionCustom(const std::string& type, int level);
+
+	void ClearUsedEvent(const std::string& name)
+	{
+		auto it = usedEvents.find(name);
+		if (it != usedEvents.end())
+		{
+			events[name] = it->second;
+			usedEvents.erase(it);
+		}
+	}
+
+	void ClearUsedEvent(LocationEvent *locEvent)
+	{
+		if (locEvent)
+		{
+			ClearUsedEvent(locEvent->eventName);
+			for (auto& choice : locEvent->choices)
+			{
+				ClearUsedEvent(choice.event);
+			}
+		}
+	}
+}};

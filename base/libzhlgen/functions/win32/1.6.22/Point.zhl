@@ -1,0 +1,58 @@
+"@1a51d0":
+noHook void Point::__STRUCT_OVERRIDE_ANCHOR_15();
+//"c70101000080":  // unique sig
+// __thiscall void Point::constructor(Point *this); // 00585e50 DWARF original prototype
+"@1a51e0":
+__thiscall void Point::constructor(Point *this, int x, int y); // 00585e60 DWARF original prototype
+"@1a51f0":
+__thiscall int Point::RelativeDistance(Point *this, Point other);
+"@1a5210":
+__thiscall int Point::Distance(Point *this, Point other);
+"@1a5270":
+__thiscall float Point::Slope(Point *this, Point p); // 00585ee0 DWARF original prototype
+"@1a52b0":
+static cleanup __cdecl int Point::DistancePath(std::vector<Point> *path); // 00585f20
+"@1a5390":
+__thiscall bool Point::equals(Point *this, Point p); // 00585fd0 DWARF original prototype
+"@1a53b0":
+__thiscall Point Point::RotatePoint(Point *this, float angle); // 00585ff0 DWARF original prototype
+"@1a5460":
+__thiscall Point Point::RotatePoint(Point *this, float angle, Point p); // 005860a0 DWARF original prototype
+
+
+
+struct Point
+{{
+	Point(int xx, int yy) : x(xx), y(yy)  { }
+	Point() { }
+
+	Point operator+(const Point& other)
+	{
+		return Point(x + other.x, y + other.y);
+	}
+
+	Point operator-(const Point& other)
+	{
+		return Point(x - other.x, y - other.y);
+	}
+
+	Point operator/(int amount)
+	{
+		return Point(x / amount, y / amount);
+	}
+
+	Point operator*(int amount)
+	{
+		return Point(x * amount, y * amount);
+	}
+
+	//Required for std::map with Point keys to function properly
+    bool operator<(const Point& other) const
+    {
+        if (x == other.x) return y < other.y;
+        return x < other.x;
+    }
+
+	friend bool operator==(const Point &a, const Point &b) {return a.x==b.x && a.y==b.y;}
+	friend bool operator!=(const Point &a, const Point &b) {return a.x!=b.x || a.y!=b.y;}
+}};

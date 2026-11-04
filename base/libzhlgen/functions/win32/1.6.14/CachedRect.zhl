@@ -1,0 +1,18 @@
+"@1ada60":
+__thiscall void CachedRect::CreatePrimitive(CachedRect *this); // 0058d720 DWARF original prototype
+"@1adaf0":
+__thiscall void CachedRect::constructor(CachedRect *this); // 0058d7b0 DWARF original prototype
+"@1adb10":
+__thiscall void CachedRect::constructor(CachedRect *this, int x, int y, int w, int h); // 0058d7d0 DWARF original prototype
+"@1adb40":
+__thiscall void CachedRect::constructor(CachedRect *this, CachedRect *source); // 0058d810 DWARF original prototype
+"@1adb70":
+__thiscall CachedRect *CachedRect::copy_assign_1(CachedRect *this, CachedRect *rhs); // 0058d840
+"@1adbb0":
+__thiscall void CachedRect::SetPosition(CachedRect *this, int x, int y);
+"@1adbf0":
+__thiscall void CachedRect::SetSize(CachedRect *this, int w, int h);
+"@3549c0":
+__thiscall void CachedRect::destructor(CachedRect *this); // 00720170 DWARF original prototype
+"@3549f0":
+__thiscall void CachedRect::destructor1(CachedRect *this); // 007201a0 DWARF original prototype

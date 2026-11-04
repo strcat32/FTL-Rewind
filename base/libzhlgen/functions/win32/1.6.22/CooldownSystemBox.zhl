@@ -1,0 +1,30 @@
+"@d8ca0":
+__thiscall int CooldownSystemBox::GetCooldownBarHeight(CooldownSystemBox *this); // 004ca2f0 DWARF original prototype
+"@d9940":
+__thiscall void CooldownSystemBox::OnRender(CooldownSystemBox *this, bool ignoreStatus);
+"@d9f80":
+__thiscall void CooldownSystemBox::destructor(CooldownSystemBox *this); // 004cb490 DWARF original prototype
+"@d9fc0":
+__thiscall void CooldownSystemBox::destructor1(CooldownSystemBox *this); // 004cb4d0 DWARF original prototype
+"@ddde0":
+__thiscall void CooldownSystemBox::constructor(CooldownSystemBox *this, Point pos, ShipSystem *sys, bool roundDown);
+"@def20":
+__thiscall void CooldownSystemBox::DrawCooldownBoxStencil(CooldownSystemBox *this, int stencilBit); // 004cf9d0 DWARF original prototype
+"@381110":
+__thiscall GL_Color CooldownSystemBox::GetCooldownColor(CooldownSystemBox *this); // 0072ff90 DWARF original prototype
+"@381140":
+__thiscall int CooldownSystemBox::GetCooldownLevel(CooldownSystemBox *this); // 0072ffc0 DWARF original prototype
+"@381150":
+__thiscall float CooldownSystemBox::GetCooldownFraction(CooldownSystemBox *this); // 0072ffd0 DWARF original prototype
+
+
+
+struct CooldownSystemBox
+{{
+	CooldownSystemBox(Point pos, ShipSystem *sys, bool roundDown)
+	{
+		this->constructor(pos, sys, roundDown);
+	}
+
+	CooldownSystemBox() { }
+}};

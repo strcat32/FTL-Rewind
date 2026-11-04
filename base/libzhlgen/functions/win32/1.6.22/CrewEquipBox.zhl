@@ -1,0 +1,70 @@
+"@140230":
+__thiscall void CrewEquipBox::SetShipManager(CrewEquipBox *this, ShipManager *ship); // 0052ab00 DWARF original prototype
+"@1402b0":
+__thiscall void CrewEquipBox::AddItem(CrewEquipBox *this, EquipmentBoxItem item); // 0052ab80 DWARF original prototype
+"@140320":
+__thiscall void CrewEquipBox::RemoveItem(CrewEquipBox *this);
+"@140390":
+__thiscall void CrewEquipBox::CheckContents(CrewEquipBox *this); // 0052ac70 DWARF original prototype
+"@142bf0":
+__thiscall bool CrewEquipBox::GetConfirmDelete(CrewEquipBox *this);
+"@142c00":
+__thiscall void CrewEquipBox::CloseRename(CrewEquipBox *this);
+"@142c30":
+__thiscall void CrewEquipBox::RenderLabels(CrewEquipBox *this, bool dragging, bool isNew);
+"@1432b0":
+__thiscall void CrewEquipBox::MouseClick(CrewEquipBox *this);
+// Excluded unresolved signature: ".c20400908db6000000008dbf00000000c20400908db6000000008dbf0000000057":  // unique sig
+// Excluded unresolved prototype: static cleanup __cdecl undefined CrewEquipBox::OnKeyDown(int param_1); // 0052d650
+"@1434d0":
+__thiscall void CrewEquipBox::OnKeyUp(CrewEquipBox *this, SDLKey sym); // 0052d660 DWARF original prototype
+"@1434e0":
+__thiscall void CrewEquipBox::OnTextInput(CrewEquipBox *this, SDLKey key);
+"@143530":
+__thiscall void CrewEquipBox::OnTextEvent(CrewEquipBox *this, CEvent::TextEvent event);
+"@144310":
+__thiscall void CrewEquipBox::constructor(CrewEquipBox *this, Point pos, ShipManager *ship, int slot);
+"@144e00":
+__thiscall void CrewEquipBox::destructor(CrewEquipBox *this); // 0052ef30 DWARF original prototype
+"@144ee0":
+__thiscall void CrewEquipBox::destructor1(CrewEquipBox *this); // 0052f010 DWARF original prototype
+"@144fc0":
+__thiscall void CrewEquipBox::SetPosition(CrewEquipBox *this, Point p); // 0052f0f0 DWARF original prototype
+"@1452d0":
+__thiscall void CrewEquipBox::OnRender(CrewEquipBox *this, bool unk);
+"@1454f0":
+__thiscall void CrewEquipBox::MouseMove(CrewEquipBox *this, int mX, int mY); // 0052f610 DWARF original prototype
+"@145850":
+__thiscall void CrewEquipBox::OnTouch(CrewEquipBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 0052fe80 DWARF original prototype
+"@374dd0":
+__thiscall bool CrewEquipBox::IsCargoBox(CrewEquipBox *this); // 007258e0 DWARF original prototype
+"@374de0":
+__thiscall bool CrewEquipBox::CanHoldCrew(CrewEquipBox *this); // 007258f0 DWARF original prototype
+"@374df0":
+__thiscall bool CrewEquipBox::CanHoldDrone(CrewEquipBox *this); // 00725900 DWARF original prototype
+"@374e00":
+__thiscall void CrewEquipBox::RenderLabels(CrewEquipBox *this, bool dragging); // 00725910 DWARF original prototype
+"@374e40":
+__thiscall bool CrewEquipBox::CanHoldWeapon(CrewEquipBox *this); // 00725950 DWARF original prototype
+"@374e50":
+__thiscall bool CrewEquipBox::CanHoldAugment(CrewEquipBox *this); // 00725960 DWARF original prototype
+"@374e60":
+noHook void CrewEquipBox::__STRUCT_OVERRIDE_ANCHOR_6();
+//".b802000000c2040090":  // unique sig
+// __thiscall int CrewEquipBox::GetType(CrewEquipBox *this, bool forcedEmpty); // 00725970 DWARF original prototype
+
+
+
+struct CrewEquipBox depends (TextInput)
+{{
+	CrewEquipBox()
+	{
+	}
+
+	CrewEquipBox(Point pos_, ShipManager *ship_, int slot_)
+	{
+		this->constructor(pos_, ship_, slot_);
+	}
+
+	int GetType(bool forcedEmpty) { return 2;}
+}};

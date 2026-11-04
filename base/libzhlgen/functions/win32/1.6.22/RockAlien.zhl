@@ -1,0 +1,16 @@
+"@3924e0":
+__thiscall int RockAlien::GetMaxHealth(RockAlien *this); // 0073ef50 DWARF original prototype
+"@3924f0":
+__thiscall std::string RockAlien::GetUniqueRepairing(RockAlien *this); // 0073ef60 DWARF original prototype
+"@392510":
+__thiscall float RockAlien::GetMoveSpeedMultipler(RockAlien *this); // 0073ef80 DWARF original prototype
+"@392520":
+__thiscall bool RockAlien::FireFightingSoundEffect(RockAlien *this); // 0073ef90 DWARF original prototype
+"@392530":
+__thiscall float RockAlien::GetFireRepairMultiplier(RockAlien *this); // 0073efa0 DWARF original prototype
+"@392540":
+__thiscall bool RockAlien::CanBurn(RockAlien *this); // 0073efb0 DWARF original prototype
+"@392550":
+__thiscall void RockAlien::destructor(RockAlien *this); // 0073efc0 DWARF original prototype
+"@392580":
+__thiscall void RockAlien::destructor1(RockAlien *this); // 0073eff0 DWARF original prototype

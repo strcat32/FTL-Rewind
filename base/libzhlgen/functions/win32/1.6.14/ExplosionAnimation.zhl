@@ -1,0 +1,20 @@
+"@88e80":
+__thiscall void ExplosionAnimation::OnRender(ExplosionAnimation *this, Globals::Rect *shipRect, ImageDesc shipImage, GL_Primitive *shipImagePrimitive);
+"@8c7d0":
+__thiscall void ExplosionAnimation::Restart(ExplosionAnimation *this); // 00481620 DWARF original prototype
+"@8c8a0":
+__thiscall void ExplosionAnimation::SetJumpOut(ExplosionAnimation *this, bool val); // 004816f0 DWARF original prototype
+"@8c930":
+__thiscall void ExplosionAnimation::LoadGibs(ExplosionAnimation *this);
+"@8c9a0":
+__thiscall ImageDesc ExplosionAnimation::GetFinalGib(ExplosionAnimation *this);
+"@8ca50":
+__thiscall void ExplosionAnimation::OnRender1(ExplosionAnimation *this, Globals::Rect *shipRect, ImageDesc shipImage, GL_Primitive *shipImagePrimitive); // 004818c0 DWARF original prototype
+"@927a0":
+__thiscall void ExplosionAnimation::OnInit(ExplosionAnimation *this, rapidxml::xml_node<char>* node, const std::string& name, Point glowOffset);
+"@93f70":
+__thiscall void ExplosionAnimation::Update(ExplosionAnimation *this); // 00489930 DWARF original prototype
+"@369480":
+__thiscall void ExplosionAnimation::destructor(ExplosionAnimation *this); // 007325a0 DWARF original prototype
+"@3694a0":
+__thiscall void ExplosionAnimation::destructor1(ExplosionAnimation *this); // 007325c0 DWARF original prototype

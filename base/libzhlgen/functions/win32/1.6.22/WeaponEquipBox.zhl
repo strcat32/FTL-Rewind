@@ -1,0 +1,51 @@
+"@1403d0":
+__thiscall void WeaponEquipBox::AddItem(WeaponEquipBox *this, EquipmentBoxItem newItem); // 0052acb0 DWARF original prototype
+"@140420":
+__thiscall void WeaponEquipBox::RemoveItem(WeaponEquipBox *this); // 0052ad00 DWARF original prototype
+"@140470":
+__thiscall void WeaponEquipBox::CheckContents(WeaponEquipBox *this); // 0052ad60 DWARF original prototype
+"@1405d0":
+__thiscall void WeaponEquipBox::SetShipManager(WeaponEquipBox *this, ShipManager *ship); // 0052af60 DWARF original prototype
+"@143cb0":
+__thiscall void WeaponEquipBox::constructor(WeaponEquipBox *this, Point location, WeaponSystem *sys, int slot); // 0052ddf0
+"@37cda0":
+__thiscall bool WeaponEquipBox::IsCargoBox(WeaponEquipBox *this); // 0072c700 DWARF original prototype
+"@37cdb0":
+__thiscall bool WeaponEquipBox::CanHoldDrone(WeaponEquipBox *this); // 0072c710 DWARF original prototype
+"@37cdc0":
+__thiscall bool WeaponEquipBox::CanHoldWeapon(WeaponEquipBox *this); // 0072c720 DWARF original prototype
+"@37cdd0":
+__thiscall bool WeaponEquipBox::CanHoldAugment(WeaponEquipBox *this); // 0072c730 DWARF original prototype
+"@37cde0":
+noHook void WeaponEquipBox::__STRUCT_OVERRIDE_ANCHOR_35();
+//".31c0c2040090909090909090909090908b":  // unique sig
+// __thiscall int WeaponEquipBox::GetType(WeaponEquipBox *this, bool forcedEmpty); // 0072c740 DWARF original prototype
+"@37cdf0":
+__thiscall bool WeaponEquipBox::CanDoJob(WeaponEquipBox *this); // 0072c750 DWARF original prototype
+"@37ce00":
+__thiscall void WeaponEquipBox::destructor(WeaponEquipBox *this); // 0072c760 DWARF original prototype
+"@37ce70":
+__thiscall void WeaponEquipBox::destructor1(WeaponEquipBox *this); // 0072c7d0 DWARF original prototype
+
+
+
+
+struct WeaponEquipBox
+{{
+	WeaponEquipBox(Point location, WeaponSystem *sys, int slot)
+	{
+		this->constructor(location, sys, slot);
+	}
+
+	int GetType(bool forcedEmpty) { return 0;}
+}};
+
+struct DroneEquipBox
+{{
+	DroneEquipBox(Point location, DroneSystem *sys, int slot)
+	{
+		this->constructor(location, sys, slot);
+	}
+
+	int GetType(bool forcedEmpty) { return 1;}
+}};

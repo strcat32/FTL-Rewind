@@ -1,0 +1,28 @@
+"@dacd0":
+__thiscall bool TeleportBox::MouseClick(TeleportBox *this, bool force); // 004cc160 DWARF original prototype
+"@dd3e0":
+__thiscall void TeleportBox::KeyDown(TeleportBox *this, SDLKey key_sym, bool shift); // 004ce2d0 DWARF original prototype
+"@df710":
+__thiscall void TeleportBox::constructor(TeleportBox *this, Point pos, TeleportSystem* sys);
+"@e5400":
+__thiscall void TeleportBox::OnTouch(TeleportBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004d5c20 DWARF original prototype
+"@e5890":
+__thiscall void TeleportBox::OnRender(TeleportBox *this, bool ignoreStatus); // 004d6080 DWARF original prototype
+"@e5c70":
+__thiscall void TeleportBox::MouseMove(TeleportBox *this, int mX, int mY); // 004d6480 DWARF original prototype
+"@373180":
+__thiscall bool TeleportBox::HasButton(TeleportBox *this); // 007242e0 DWARF original prototype
+"@373190":
+__thiscall void TeleportBox::destructor(TeleportBox *this); // 007242f0 DWARF original prototype
+"@373250":
+__thiscall void TeleportBox::destructor1(TeleportBox *this); // 007243b0 DWARF original prototype
+
+
+
+struct TeleportBox
+{{
+	TeleportBox(Point pos, TeleportSystem* sys)
+	{
+		this->constructor(pos, sys);
+	}
+}};

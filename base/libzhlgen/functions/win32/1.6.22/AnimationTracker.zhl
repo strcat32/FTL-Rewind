@@ -1,0 +1,40 @@
+"@1ca400":
+__thiscall void AnimationTracker::Update(AnimationTracker *this);
+"@1cba00":
+__thiscall void AnimationTracker::SetLoop(AnimationTracker *this, bool loop, float loopDelay);
+"@1cba20":
+__thiscall void AnimationTracker::Stop(AnimationTracker *this, bool resetTime);
+"@1cba40":
+__thiscall void AnimationTracker::Start(AnimationTracker *this, float time);
+"@1cba60":
+__thiscall void AnimationTracker::StartReverse(AnimationTracker *this, float time);
+"@1cba90":
+__thiscall float AnimationTracker::Progress(AnimationTracker *this, float speed);
+"@1cbb10":
+__thiscall void AnimationTracker::SetProgress(AnimationTracker *this, float time);
+"@1cbb30":
+__thiscall float AnimationTracker::GetAlphaLevel(AnimationTracker *this, bool reverse);
+"@37ef10":
+__thiscall void AnimationTracker::destructor(AnimationTracker *this); // 0072e260 DWARF original prototype
+"@37ef30":
+__thiscall void AnimationTracker::destructor1(AnimationTracker *this); // 0072e280 DWARF original prototype
+
+
+
+struct AnimationTracker
+{{
+	AnimationTracker()
+	{
+
+	}
+	void LoadState(int fd);
+	void SaveState(int fd);
+
+	//Restored inlined vanilla method
+	inline void SetCurrentTime(float newTime)
+	{
+		newTime = std::max(newTime, 0.f);
+		newTime = std::min(newTime, time);
+		current_time = newTime;
+	}
+}};

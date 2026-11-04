@@ -1,0 +1,43 @@
+"@119430":
+__thiscall int SystemStoreBox::GetExtraData(SystemStoreBox *this); // 00506250 DWARF original prototype
+"@1196d0":
+__thiscall bool SystemStoreBox::CanHold(SystemStoreBox *this);
+"@119830":
+__thiscall void SystemStoreBox::SetExtraData(SystemStoreBox *this, int droneChoice);
+"@119a10":
+__thiscall void SystemStoreBox::Activate(SystemStoreBox *this);
+"@119dc0":
+__thiscall int SystemStoreBox::SetInfoBox(SystemStoreBox *this, InfoBox &box, int forceSystemInfoWidth);
+"@11d5e0":
+__thiscall void SystemStoreBox::constructor(SystemStoreBox *this, ShipManager *shopper, Equipment *equip, int sys);
+"@11eec0":
+__thiscall void SystemStoreBox::Purchase(SystemStoreBox *this);
+"@11f0d0":
+__thiscall void SystemStoreBox::Confirm(SystemStoreBox *this, bool val); // 0050bc20 DWARF original prototype
+"@11f3a0":
+__thiscall void SystemStoreBox::OnLoop(SystemStoreBox *this); // 0050bf00 DWARF original prototype
+"@122570":
+__thiscall void SystemStoreBox::MouseMove(SystemStoreBox *this, int mX, int mY);
+"@37c950":
+__thiscall TextString SystemStoreBox::GetConfirmText(SystemStoreBox *this);
+"@37ca10":
+__thiscall bool SystemStoreBox::RequiresConfirm(SystemStoreBox *this); // 0072c370 DWARF original prototype
+"@37ca20":
+__thiscall void SystemStoreBox::destructor(SystemStoreBox *this); // 0072c380 DWARF original prototype
+"@37cb20":
+__thiscall void SystemStoreBox::destructor1(SystemStoreBox *this); // 0072c480 DWARF original prototype
+
+
+
+struct SystemStoreBox
+{{
+	SystemStoreBox(ShipManager *_shopper, Equipment *_equip, int _sys)
+	{
+		this->constructor(_shopper, _equip, _sys);
+	}
+
+	SystemStoreBox()
+	{
+		StoreBox::constructor("storeUI/store_buy_crew", nullptr, nullptr);
+	}
+}};

@@ -1,0 +1,104 @@
+"@20a220":
+__thiscall void BlueprintManager::constructor(BlueprintManager *this); // 005ddd30 DWARF original prototype
+"@20a400":
+__thiscall int BlueprintManager::ChooseRarityValue(BlueprintManager *this); // 005ddf10 DWARF original prototype
+"@20a4b0":
+static cleanup __cdecl void BlueprintManager::DumpTextData(); // 005ddfc0
+"@20a4c0":
+__thiscall bool BlueprintManager::LockedInDemo(BlueprintManager *this, const std::string &name); // 005ddfd0 DWARF original prototype
+"@20a4d0":
+__thiscall std::string BlueprintManager::GetCrewName(BlueprintManager* this, bool* isMale_ret);
+"@20a660":
+__thiscall Description BlueprintManager::ProcessDescription(BlueprintManager *this, rapidxml::xml_node<char>* node);
+"@20aa60":
+__thiscall AugmentBlueprint BlueprintManager::ProcessAugmentBlueprint(BlueprintManager *this, rapidxml::xml_node<char> *node); // 005de560 DWARF original prototype
+"@20ac90":
+__thiscall DroneBlueprint BlueprintManager::ProcessDroneBlueprint(BlueprintManager* this, rapidxml::xml_node<char>* node);
+"@20b1e0":
+__thiscall ItemBlueprint BlueprintManager::ProcessItemBlueprint(BlueprintManager *this, rapidxml::xml_node<char> *node); // 005decd0 DWARF original prototype
+"@20b3a0":
+static cleanup __cdecl std::string BlueprintManager::GetChanceString(int rating); // 005dee90
+"@20c650":
+static cleanup __cdecl GL_Texture* BlueprintManager::GetSkillIcon(int skill, bool outline);
+"@20d4f0":
+__thiscall void BlueprintManager::SetUsedCrewNames(BlueprintManager *this, std::vector<std::string> *names); // 005e1850 DWARF original prototype
+"@20ddb0":
+__thiscall std::string BlueprintManager::GetUnusedCrewName(BlueprintManager* this, bool* isMale_ret);
+"@20ffb0":
+static cleanup __cdecl std::vector<std::string> *BlueprintManager::ProcessStringList(rapidxml::xml_node<char> *node); // 005e3e20
+"@2100c0":
+__thiscall std::vector<std::string> BlueprintManager::ProcessSoundList(BlueprintManager *this, rapidxml::xml_node<char> *node); // 005e3ee0 DWARF original prototype
+"@2101e0":
+__thiscall EffectsBlueprint BlueprintManager::ProcessEffectsBlueprint(BlueprintManager *this, rapidxml::xml_node<char>* node);
+"@210450":
+__thiscall WeaponBlueprint BlueprintManager::ProcessWeaponBlueprint(BlueprintManager *this, rapidxml::xml_node<char>* node);
+"@20da90":
+__thiscall SystemBlueprint BlueprintManager::ProcessSystemBlueprint(BlueprintManager *this, rapidxml::xml_node<char> *node); // 005e5470 DWARF original prototype
+"@211f60":
+__thiscall SystemBlueprint* BlueprintManager::GetSystemBlueprint(BlueprintManager *this, const std::string& name);
+"@212110":
+__thiscall SystemBlueprint *BlueprintManager::GetRandomSystem(BlueprintManager *this); // 005e5960 DWARF original prototype
+"@212210":
+__thiscall std::vector<std::string> BlueprintManager::GetBlueprintList(BlueprintManager *this, const std::string& name);
+"@212650":
+__thiscall std::string BlueprintManager::GetPresetShort(BlueprintManager *this, const std::string &name); // 005e5d80 DWARF original prototype
+"@213000":
+__thiscall WeaponBlueprint* BlueprintManager::GetWeaponBlueprint(BlueprintManager *this, const std::string& name);
+"@2132b0":
+__thiscall ShipBlueprint* BlueprintManager::GetShipBlueprint(BlueprintManager *this, const std::string& name, int sector);
+"@213620":
+__thiscall DroneBlueprint* BlueprintManager::GetDroneBlueprint(BlueprintManager *this, const std::string& name);
+"@213a00":
+__thiscall ItemBlueprint* BlueprintManager::GetItemBlueprint(BlueprintManager *this, const std::string& name);
+"@213b80":
+__thiscall ItemBlueprint *BlueprintManager::GetRandomItem(BlueprintManager *this); // 005e6dc0 DWARF original prototype
+"@213c80":
+__thiscall float BlueprintManager::GetAugmentValue(BlueprintManager *this, const std::string& name);
+"@213ce0":
+__thiscall AugmentBlueprint* BlueprintManager::GetAugmentBlueprint(BlueprintManager *this, const std::string& name);
+"@213eb0":
+__thiscall void BlueprintManager::SetRarity1(BlueprintManager *this, const std::string &name, int rarity); // 005e70f0 DWARF original prototype
+"@213f50":
+__thiscall void BlueprintManager::SetRarity(BlueprintManager *this, const std::string& name, int rarity);
+"@214020":
+__thiscall void BlueprintManager::SetRarity2(BlueprintManager *this, const std::string &name, int rarity); // 005e7250 DWARF original prototype
+"@2140d0":
+__thiscall void BlueprintManager::ResetRarities(BlueprintManager *this);
+"@214e10":
+__thiscall ShipBlueprint BlueprintManager::ProcessShipBlueprint(BlueprintManager* this, rapidxml::xml_node<char>* node);
+"@216350":
+__thiscall std::map<std::string, ShipBlueprint*> BlueprintManager::GetShipBlueprints(BlueprintManager *this); // 005e8d70 DWARF original prototype
+"@216550":
+__thiscall std::vector<WeaponBlueprint*> BlueprintManager::GetRandomWeapon(BlueprintManager* this, int count, bool demo_lock);
+"@2165a0":
+__thiscall std::vector<CrewBlueprint*> BlueprintManager::GetRandomCrew(BlueprintManager *this, int count, bool demo_lock); // 005e8fa0 DWARF original prototype
+"@2165f0":
+__thiscall std::vector<AugmentBlueprint*> BlueprintManager::GetRandomAugment(BlueprintManager* this, int count, bool demo_lock);
+"@216640":
+__thiscall std::vector<DroneBlueprint*> BlueprintManager::GetRandomDrone(BlueprintManager* this, int count, bool demo_lock);
+"@214660":
+__thiscall CrewBlueprint BlueprintManager::ProcessCrewBlueprint(BlueprintManager *this, rapidxml::xml_node<char> *node); // 005e9090 DWARF original prototype
+"@216690":
+__thiscall CrewBlueprint BlueprintManager::GetCrewBlueprint(BlueprintManager *this, const std::string& name);
+"@216920":
+__thiscall void BlueprintManager::ProcessBaseNode(BlueprintManager *this, rapidxml::xml_node<char> *node); // 005e9860 DWARF original prototype
+"@217da0":
+__thiscall void BlueprintManager::LoadBlueprints(BlueprintManager *this, const std::string &filename); // 005eaae0 DWARF original prototype
+"@37efc0":
+__thiscall std::vector<CrewBlueprint*> *BlueprintManager::RandomItems<CrewBlueprint>(BlueprintManager *this, std::map<std::string, CrewBlueprint> *blueprints, int count, bool demo_lock); // 0072e310
+"@37f4c0":
+__thiscall std::vector<DroneBlueprint*> *BlueprintManager::RandomItems<DroneBlueprint>(BlueprintManager *this, std::map<std::string, DroneBlueprint> *blueprints, int count, bool demo_lock); // 0072e7a0
+"@37f940":
+__thiscall std::vector<WeaponBlueprint*> *BlueprintManager::RandomItems<WeaponBlueprint>(BlueprintManager *this, std::map<std::string, WeaponBlueprint> *blueprints, int count, bool demo_lock); // 0072ec30
+"@37fe40":
+__thiscall std::vector<AugmentBlueprint*> *BlueprintManager::RandomItems<AugmentBlueprint>(BlueprintManager *this, std::map<std::string, AugmentBlueprint> *blueprints, int count, bool demo_lock); // 0072f0c0
+
+
+"@539d40":
+BlueprintManager* Global_BlueprintManager_Blueprints;
+
+
+struct BlueprintManager
+{{
+}};
+

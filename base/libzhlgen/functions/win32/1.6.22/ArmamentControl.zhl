@@ -1,0 +1,78 @@
+"@16f660":
+__thiscall void ArmamentControl::Restart(ArmamentControl *this); // 00556560 DWARF original prototype
+// (not in this build) ".5789c88d7c240883e4f0ff77fc5589e55783":  // unique sig
+// __thiscall void ArmamentControl::RenderTouchTooltips(ArmamentControl *this); // 005565d0 DWARF original prototype
+"@16f710":
+__thiscall void ArmamentControl::RenderDragging(ArmamentControl *this); // 00556600 DWARF original prototype
+"@16f9f0":
+__thiscall bool ArmamentControl::OnTouch(ArmamentControl *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 005566e0 DWARF original prototype
+"@16f870":
+__thiscall bool ArmamentControl::KeyDown(ArmamentControl *this, SDLKey key);
+"@16f960":
+__thiscall bool ArmamentControl::LButton(ArmamentControl *this, int mX, int mY, bool shift); // 00556c90 DWARF original prototype
+"@16f7f0":
+__thiscall void ArmamentControl::RButton(ArmamentControl *this, int mX, int mY, bool shift); // 00556d20 DWARF original prototype
+"@16fee0":
+__thiscall void ArmamentControl::destructor(ArmamentControl *this); // 00556da0 DWARF original prototype
+"@170150":
+__thiscall void ArmamentControl::destructor1(ArmamentControl *this); // 00556f80 DWARF original prototype
+"@1703d0":
+__thiscall void ArmamentControl::RenderLabels(ArmamentControl *this); // 00556fa0 DWARF original prototype
+"@1704d0":
+__thiscall bool ArmamentControl::LButtonUp(ArmamentControl *this, int mX, int mY, bool shift); // 005570a0 DWARF original prototype
+"@170170":
+__thiscall void ArmamentControl::MouseMove(ArmamentControl *this, int mX, int mY); // 00557160 DWARF original prototype
+"@170920":
+__thiscall void ArmamentControl::OnLoop(ArmamentControl *this); // 005573f0 DWARF original prototype
+"@170590":
+__thiscall void ArmamentControl::OnRender(ArmamentControl *this, bool front); // 005584b0 DWARF original prototype
+"@171d40":
+__thiscall void ArmamentControl::constructor(ArmamentControl *this, int systemId); // 00558850 DWARF original prototype
+"@171e70":
+__thiscall bool ArmamentControl::Dragging(ArmamentControl *this);
+"@171ed0":
+__thiscall bool ArmamentControl::IsTouchInHitBox(ArmamentControl *this, int x, int y); // 005589e0 DWARF original prototype
+"@172060":
+__thiscall int ArmamentControl::GetSelectedSlot(ArmamentControl *this); // 00558b80 DWARF original prototype
+"@172120":
+__thiscall void ArmamentControl::ClearArmamentBoxes(ArmamentControl *this); // 00558c50 DWARF original prototype
+"@172180":
+__thiscall void ArmamentControl::CreateHolderTab(ArmamentControl *this);
+"@172660":
+__thiscall void ArmamentControl::OnLanguageChange(ArmamentControl *this); // 005591a0 DWARF original prototype
+"@1726a0":
+__thiscall void ArmamentControl::CreateSmallBoxes(ArmamentControl *this); // 005591e0 DWARF original prototype
+"@1726f0":
+__thiscall void ArmamentControl::SetPosition(ArmamentControl *this, Point loc);
+"@172750":
+__thiscall bool ArmamentControl::IsAnyTouchTooltipOpen(ArmamentControl *this); // 005592a0 DWARF original prototype
+"@172790":
+__thiscall bool ArmamentControl::IsAnyTouchTooltipActive(ArmamentControl *this); // 005592e0 DWARF original prototype
+"@1727e0":
+__thiscall void ArmamentControl::LinkShip(ArmamentControl *this, ShipManager *ship);
+"@37d050":
+__thiscall bool ArmamentControl::IsDragging(ArmamentControl *this); // 0072c9b0 DWARF original prototype
+"@37d060":
+__thiscall TextString ArmamentControl::HolderLabel(ArmamentControl *this); // 0072c9c0 DWARF original prototype
+"@37d080":
+__thiscall void ArmamentControl::SwapArmaments(ArmamentControl *this, unsigned int a, unsigned int b); // 0072c9e0 DWARF original prototype
+"@37d090":
+__thiscall SDLKey ArmamentControl::ArmamentHotkey(ArmamentControl *this, unsigned int i); // 0072c9f0 DWARF original prototype
+"@37d0a0":
+__thiscall void ArmamentControl::RenderWarnings(ArmamentControl *this); // 0072ca00 DWARF original prototype
+"@37d0b0":
+__thiscall void ArmamentControl::SelectArmament(ArmamentControl *this, unsigned int i); // 0072ca10 DWARF original prototype
+"@37d0c0":
+__thiscall void ArmamentControl::DeselectArmament(ArmamentControl *this, unsigned int i); // 0072ca20 DWARF original prototype
+"@37d0d0":
+__thiscall int ArmamentControl::NumArmamentSlots(ArmamentControl *this); // 0072ca30 DWARF original prototype
+"@37d0e0":
+__thiscall Point ArmamentControl::ArmamentBoxOrigin(ArmamentControl *this); // 0072ca40 DWARF original prototype
+"@37d120":
+__thiscall ArmamentBox *ArmamentControl::CreateArmamentBox(ArmamentControl *this, Point loc); // 0072ca80 DWARF original prototype
+"@37d1b0":
+__thiscall void ArmamentControl::Close(ArmamentControl *this); // 0072cb10 DWARF original prototype
+"@37d1c0":
+__thiscall void ArmamentControl::SetOpen(ArmamentControl *this, bool open); // 0072cb20 DWARF original prototype
+"@37d1d0":
+__thiscall void ArmamentControl::OnCleanup(ArmamentControl *this); // 0072cb30 DWARF original prototype

@@ -1,0 +1,28 @@
+"@6120":
+__thiscall void BossShip::Restart(BossShip *this);
+"@6140":
+__thiscall bool BossShip::IncomingFire(BossShip *this);
+"@61d0":
+__thiscall void BossShip::destructor(BossShip *this); // 00405ce0 DWARF original prototype
+"@6210":
+__thiscall void BossShip::destructor1(BossShip *this); // 00405d20 DWARF original prototype
+"@6250":
+__thiscall void BossShip::constructor(BossShip *this, SpaceManager *space);
+"@6330":
+__thiscall void BossShip::SaveBoss(BossShip *this, int file);
+"@6410":
+__thiscall void BossShip::LoadBoss(BossShip *this, int file);
+"@6660":
+__thiscall void BossShip::ClearLocation(BossShip *this);
+"@6690":
+__thiscall bool BossShip::Defeated(BossShip *this);
+"@66d0":
+__thiscall LocationEvent* BossShip::GetSubEvent(BossShip *this);
+"@6980":
+__thiscall void BossShip::StartStage(BossShip *this);
+"@7580":
+__thiscall LocationEvent* BossShip::GetEvent(BossShip *this);
+"@7d40":
+__thiscall void BossShip::OnLoop(BossShip *this);
+"@36bc60":
+__thiscall bool BossShip::IsBoss(BossShip *this); // 007345b0 DWARF original prototype

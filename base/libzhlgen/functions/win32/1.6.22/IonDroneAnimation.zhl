@@ -1,0 +1,29 @@
+"@39be0":
+__thiscall void IonDroneAnimation::Restart(IonDroneAnimation *this); // 00437660 DWARF original prototype
+"@39db0":
+__thiscall void IonDroneAnimation::OnRenderProps(IonDroneAnimation *this); // 00437860 DWARF original prototype
+"@39e50":
+__thiscall void IonDroneAnimation::OnRender(IonDroneAnimation *this, float scale, int selectedState, bool outlineOnly); // 00437900 DWARF original prototype
+"@39f40":
+__thiscall void IonDroneAnimation::OnUpdateEffects(IonDroneAnimation *this); // 004379d0 DWARF original prototype
+"@3a6b0":
+__thiscall bool IonDroneAnimation::FireShot(IonDroneAnimation *this); // 00437e80 DWARF original prototype
+"@3c230":
+__thiscall void IonDroneAnimation::constructor(IonDroneAnimation *this, int iShipId, Pointf position, bool enemy);
+"@40680":
+__thiscall void IonDroneAnimation::UpdateShooting(IonDroneAnimation *this);
+"@381160":
+__thiscall int IonDroneAnimation::GetFiringFrame(IonDroneAnimation *this); // 0072ffe0 DWARF original prototype
+"@381170":
+__thiscall void IonDroneAnimation::destructor(IonDroneAnimation *this); // 0072fff0 DWARF original prototype
+"@381a10":
+__thiscall void IonDroneAnimation::destructor1(IonDroneAnimation *this); // 007305e0 DWARF original prototype
+
+
+struct IonDroneAnimation
+{{
+	IonDroneAnimation(int _shipId, Pointf _position, bool _hostile)
+	{
+		this->constructor(_shipId, _position, _hostile);
+	}
+}};

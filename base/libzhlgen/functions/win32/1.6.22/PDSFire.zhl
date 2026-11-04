@@ -1,0 +1,31 @@
+"@566e0":
+__thiscall int PDSFire::ForceRenderLayer(PDSFire *this); // 0044ebe0 DWARF original prototype
+"@56e80":
+__thiscall void PDSFire::OnUpdate(PDSFire *this);
+"@570c0":
+__thiscall void PDSFire::CollisionCheck(PDSFire *this, Collideable *other);
+"@585e0":
+__thiscall void PDSFire::LoadProjectile(PDSFire *this, int fd); // 004503a0 DWARF original prototype
+"@58e00":
+__thiscall void PDSFire::OnRenderSpecific(PDSFire *this, int spaceId); // 00450ee0 DWARF original prototype
+"@596c0":
+__thiscall void PDSFire::SaveProjectile(PDSFire *this, int fd); // 00451780 DWARF original prototype
+"@5d590":
+__thiscall void PDSFire::constructor(PDSFire *this, Point pos, int destinationSpace, Pointf destination);
+"@3862a0":
+__thiscall CollisionResponse PDSFire::CollisionMoving(PDSFire *this, Pointf start, Pointf finish, Damage damage, bool raytrace); // 00733b10 DWARF original prototype
+"@386300":
+__thiscall int PDSFire::GetType(PDSFire *this); // 00733b70 DWARF original prototype
+"@386310":
+__thiscall void PDSFire::destructor(PDSFire *this); // 00733b80 DWARF original prototype
+"@3866e0":
+__thiscall void PDSFire::destructor1(PDSFire *this); // 00733e80 DWARF original prototype
+
+
+struct PDSFire
+{{
+	PDSFire(Point pos, int destinationSpace, Pointf destination) : LaserBlast(Pointf(pos.x, pos.y), 0, destinationSpace, destination)
+	{
+		this->constructor(pos, destinationSpace, destination);
+	}
+}};

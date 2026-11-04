@@ -1,0 +1,392 @@
+#include "Global.h"
+#include "Rewind.h"
+#include "RewindSeeds.h"
+
+#include <cctype>
+#include <cstring>
+#include <string>
+
+// Cycle codes (the demo server's; docs/demo-format.md, "Cycle codes"): a cycle is 28 wins in a row, one with each
+// ship. Before each run the player asks the server for its code, which names the run: the ship (its layout too), the
+// seed, the difficulty, Advanced Edition, and whether pausing is allowed. In the hangar, CYCLE CODE takes the code and
+// sets the run up as it says, the seed in the hangar's seed box (RewindSeeds.cpp). If the run starts as the code says, its demo keeps
+// the code (META cycle_code, as the server writes it) and the server checks the demo against it; while a run of a
+// code's run is played, FTL's menu (Escape) shows the code and its rules at the top; the run itself looks as FTL's does.
+//
+// The code (version 1): 13 characters of Crockford's base32, shown as XXXX-XXXX-XXXXX: 65 bits, 8 bytes from the most
+// significant bit, then a 0 bit. Byte 0: the version in bits 7-5 (001), no pause (bit 4), the difficulty (bits 3-2: 0
+// easy, 1 normal, 2 hard), Advanced Edition (bit 1), 0. Byte 1: the ship, 0-27 in the order of SHIPS. Bytes 2-5: the
+// seed, big-endian. Bytes 6-7: the low 16 bits of the CRC-32C of bytes 0-5, big-endian (against typing errors).
+namespace Rewind
+{
+    namespace Cycle
+    {
+        // The code's ships: FTL's ship (as its hangar numbers them) and layout, the blueprint, the name.
+        struct Ship
+        {
+            int id, layout;
+            const char *blueprint, *name;
+        };
+        static const Ship SHIPS[] = {
+            {0, 0, "PLAYER_SHIP_HARD", "Kestrel A"},        {0, 1, "PLAYER_SHIP_HARD_2", "Kestrel B"},
+            {0, 2, "PLAYER_SHIP_HARD_3", "Kestrel C"},      {3, 0, "PLAYER_SHIP_CIRCLE", "Engi A"},
+            {3, 1, "PLAYER_SHIP_CIRCLE_2", "Engi B"},       {3, 2, "PLAYER_SHIP_CIRCLE_3", "Engi C"},
+            {4, 0, "PLAYER_SHIP_FED", "Federation A"},      {4, 1, "PLAYER_SHIP_FED_2", "Federation B"},
+            {4, 2, "PLAYER_SHIP_FED_3", "Federation C"},    {7, 0, "PLAYER_SHIP_ENERGY", "Zoltan A"},
+            {7, 1, "PLAYER_SHIP_ENERGY_2", "Zoltan B"},     {7, 2, "PLAYER_SHIP_ENERGY_3", "Zoltan C"},
+            {2, 0, "PLAYER_SHIP_MANTIS", "Mantis A"},       {2, 1, "PLAYER_SHIP_MANTIS_2", "Mantis B"},
+            {2, 2, "PLAYER_SHIP_MANTIS_3", "Mantis C"},     {5, 0, "PLAYER_SHIP_JELLY", "Slug A"},
+            {5, 1, "PLAYER_SHIP_JELLY_2", "Slug B"},        {5, 2, "PLAYER_SHIP_JELLY_3", "Slug C"},
+            {6, 0, "PLAYER_SHIP_ROCK", "Rock A"},           {6, 1, "PLAYER_SHIP_ROCK_2", "Rock B"},
+            {6, 2, "PLAYER_SHIP_ROCK_3", "Rock C"},         {1, 0, "PLAYER_SHIP_STEALTH", "Stealth A"},
+            {1, 1, "PLAYER_SHIP_STEALTH_2", "Stealth B"},   {1, 2, "PLAYER_SHIP_STEALTH_3", "Stealth C"},
+            {9, 0, "PLAYER_SHIP_ANAEROBIC", "Lanius A"},    {9, 1, "PLAYER_SHIP_ANAEROBIC_2", "Lanius B"},
+            {8, 0, "PLAYER_SHIP_CRYSTAL", "Crystal A"},     {8, 1, "PLAYER_SHIP_CRYSTAL_2", "Crystal B"}};
+        static const int SHIP_COUNT = (int)(sizeof(SHIPS) / sizeof(SHIPS[0]));
+        static const char DIGITS[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // (Crockford's: no I, L, O, U)
+        static const char *const DIFFICULTIES[] = {"Easy", "Normal", "Hard"};
+
+        // Left of the hangar's difficulty, START and seed box (under the seed box, UNLOCKS DISABLED shows once there
+        // is a seed); what it set under it.
+        static const float BUTTON_X = 812.f, BUTTON_Y = 14.f, BUTTON_W = 156.f, BUTTON_H = 30.f;
+        static Style::Box g_button;
+        static Code g_code;
+        static std::string g_text;               // the code, as the server writes it
+        static bool g_set = false;               // the hangar was set up from g_code
+        static bool g_pauseOff = false;          // ...and the player switched pausing off for its run
+        static bool g_armed = false;             // the run began as g_code says (until its demo takes it)
+        static bool g_armedPauseOff = false;
+
+        bool Decode(const std::string &typed, Code &code, std::string &text, std::string &problem)
+        {
+            std::string s;
+            for (char c : typed)
+            {
+                c = (char)std::toupper((unsigned char)c);
+                if (c == '-' || std::isspace((unsigned char)c)) continue;
+                s += c == 'O' ? '0' : c == 'I' || c == 'L' ? '1' : c;
+            }
+            if (s.size() != 13)
+            {
+                problem = "A cycle code has 13 letters and digits (XXXX-XXXX-XXXXX); this one has " + std::to_string(s.size()) + ".";
+                return false;
+            }
+            uint8_t b[8] = {};
+            for (int i = 0; i < 13; ++i)
+            {
+                const char *at = s[i] ? std::strchr(DIGITS, s[i]) : nullptr;
+                if (!at)
+                {
+                    problem = std::string("\"") + s[i] + "\" isn't in cycle codes: a typing error?";
+                    return false;
+                }
+                int v = (int)(at - DIGITS);
+                for (int k = 0; k < 5; ++k)
+                {
+                    int bit = i * 5 + k;   // (the 65th is the padding)
+                    if (bit < 64 && (v >> (4 - k) & 1)) b[bit / 8] |= (uint8_t)(0x80 >> bit % 8);
+                }
+            }
+            if (b[0] >> 5 != 1)
+            {
+                problem = "This code is of a version this build of Rewind doesn't know: a newer one does.";
+                return false;
+            }
+            if ((b[0] & 1) || (b[0] >> 2 & 3) > 2 || b[1] >= SHIP_COUNT ||
+                (uint16_t)(b[6] << 8 | b[7]) != (Demo::Crc32c(b, 6, 0) & 0xFFFF))
+            {
+                problem = "This code doesn't check out: a typing error?";
+                return false;
+            }
+            code.noPause = (b[0] & 0x10) != 0;
+            code.difficulty = b[0] >> 2 & 3;
+            code.advanced = (b[0] & 2) != 0;
+            code.ship = b[1];
+            code.seed = (uint32_t)b[2] << 24 | (uint32_t)b[3] << 16 | (uint32_t)b[4] << 8 | b[5];
+            // (Written again from its bytes: as the server wrote it, whatever the padding bit was typed as.)
+            text.clear();
+            for (int i = 0; i < 13; ++i)
+            {
+                int v = 0;
+                for (int k = 0; k < 5; ++k)
+                {
+                    int bit = i * 5 + k;
+                    v = v << 1 | (bit < 64 ? b[bit / 8] >> (7 - bit % 8) & 1 : 0);
+                }
+                text += DIGITS[v];
+                if (i == 3 || i == 7) text += '-';
+            }
+            return true;
+        }
+
+        std::string Describe(const Code &code)
+        {
+            return std::string(SHIPS[code.ship].name) + ", " + DIFFICULTIES[code.difficulty] + ", " + (code.advanced ? "AE" : "no AE") +
+                   ", seed " + std::to_string(code.seed) + ", " + (code.noPause ? "no pause" : "pausing allowed");
+        }
+
+        // What of the hangar isn't as the code says ("" if all is).
+        static std::string Differs(ShipBuilder &hangar, const Code &code)
+        {
+            SettingValues *settings = G_->GetSettings();
+            if (!hangar.currentShip || hangar.currentShip->myBlueprint.blueprintName != SHIPS[code.ship].blueprint) return "ship";
+            if (settings->difficulty != code.difficulty) return "difficulty";
+            if (settings->bDlcEnabled != code.advanced) return "Advanced Edition";
+            if (!SeedInputBox::seedInput || SeedInputBox::seedInput->GetText() != std::to_string(code.seed)) return "seed";
+            return "";
+        }
+
+        static bool Unlocked(const Code &code)
+        {
+            return G_->GetScoreKeeper()->GetShipUnlocked(SHIPS[code.ship].id, SHIPS[code.ship].layout);
+        }
+
+        // The hangar set up as the code says: its ship (as FTL's RANDOM SHIP picks one: a ship the profile hasn't
+        // unlocked too, which only the profile's unlocks keep from the hangar), difficulty, Advanced Edition (as their
+        // buttons set them) and the seed in the seed box.
+        static bool Apply(const Code &code, std::string &problem)
+        {
+            ShipBuilder &hangar = G_->GetCApp()->menu.shipBuilder;
+            const Ship &ship = SHIPS[code.ship];
+            if (!hangar.currentShip || hangar.currentShip->myBlueprint.blueprintName != ship.blueprint)
+            {
+                if (hangar.currentShip) hangar.currentShip->destructor2();
+                hangar.currentShipId = ship.id;
+                hangar.SwitchShip(ship.id, ship.layout);
+            }
+            SettingValues *settings = G_->GetSettings();
+            settings->difficulty = code.difficulty;
+            hangar.easyButton.SetActive(code.difficulty != 0);   // (FTL's: the one chosen can't be clicked)
+            hangar.normalButton.SetActive(code.difficulty != 1);
+            hangar.hardButton.SetActive(code.difficulty != 2);
+            settings->bDlcEnabled = code.advanced;
+            if (hangar.currentShip) hangar.currentShip->CheckDlcEnabled();
+            hangar.advancedOffButton.SetActive(code.advanced);
+            hangar.advancedOnButton.SetActive(!code.advanced);
+            SeedInputBox::seedInput->SetText(std::to_string(code.seed));
+            SeedInputBox::seedInput->prompt = "";   // (as a click into the box leaves it)
+            SeedInputBox::firstClick = false;
+            std::string differs = Differs(hangar, code);
+            if (!differs.empty())
+            {
+                problem = "The hangar didn't take the code's " + differs + ".";
+                Log("Cycle: the hangar didn't take the code's %s (ship %s)", differs.c_str(),
+                    hangar.currentShip ? hangar.currentShip->myBlueprint.blueprintName.c_str() : "none");
+                return false;
+            }
+            return true;
+        }
+
+        static void Ask(const std::string &typed);
+        static void SetUp(const Code &code, const std::string &text);
+
+        static void Enter(const std::string &typed)
+        {
+            Code code;
+            std::string text, problem;
+            if (!Decode(typed, code, text, problem))
+            {
+                Log("Cycle: \"%s\" isn't a code: %s", typed.c_str(), problem.c_str());
+                Windows::ShowNotice("CYCLE CODE", problem, {"TRY AGAIN", "CANCEL"}, [typed](int button) {
+                    if (button == 0) Ask(typed);
+                });
+                return;
+            }
+            if (!Unlocked(code))
+            {
+                // (The run starts with it all the same, but the profile doesn't get it: nothing here unlocks, and
+                // nothing unlocks in a run with a typed seed: RewindSeeds.cpp.)
+                std::string ship = SHIPS[code.ship].name;
+                Log("Cycle: the code %s is for the %s, which the profile hasn't unlocked: asked", text.c_str(), ship.c_str());
+                Windows::ShowNotice("CYCLE CODE",
+                                    "This cycle run is with the " + ship + ", which this profile hasn't unlocked.\n\n"
+                                    "The run starts with it all the same, for this cycle run only: the " + ship +
+                                    " stays locked in your profile, and the hangar won't offer it again afterwards.",
+                                    {"START WITH IT", "CANCEL"}, [code, text](int button) {
+                                        if (button == 0) SetUp(code, text);
+                                        else Log("Cycle: the code %s not set up (the ship isn't unlocked)", text.c_str());
+                                    });
+                return;
+            }
+            SetUp(code, text);
+        }
+
+        static void SetUp(const Code &code, const std::string &text)
+        {
+            std::string problem;
+            if (!Apply(code, problem))
+            {
+                Log("Cycle: the code %s can't be set up: %s", text.c_str(), problem.c_str());
+                Windows::ShowNotice("CYCLE CODE", problem, {"OK"});
+                return;
+            }
+            g_code = code;
+            g_text = text;
+            g_set = true;
+            g_pauseOff = false;
+            Log("Cycle: the code %s set up the hangar: %s", text.c_str(), Describe(code).c_str());
+            std::string notice = "Cycle run " + text + ": " + Describe(code) + ".\n\n";
+            notice += "The run's demo keeps the code: upload the demo to ftlrewind.link when the run is over.";
+            if (!Recorder::Enabled()) notice += "\n\nRewind's recording is off (OPTIONS): this run would have no demo.";
+            if (!code.noPause)
+            {
+                Windows::ShowNotice("CYCLE RUN", "Pausing is allowed. " + notice, {"OK"});
+                return;
+            }
+            // A no-pause run: pausing makes it fail its cycle, the pause FTL makes when its window loses the focus too.
+            notice += "\n\nNo pause: a pause makes the run fail its cycle, the game's own when its window loses the "
+                      "focus too. Switch pausing off for this run? The pause key then does nothing, and the game runs on "
+                      "while its window isn't in front. (The menu, Escape, still stops the game; it isn't a pause.)";
+            Windows::ShowNotice("CYCLE RUN", notice, {"PAUSING OFF", "KEEP PAUSING"}, [](int button) {
+                g_pauseOff = button == 0;
+                Log("Cycle: pausing %s for the run", g_pauseOff ? "off" : "kept");
+            });
+        }
+
+        static void Ask(const std::string &typed)
+        {
+            Windows::ShowPrompt("CYCLE CODE", "The run's code from ftlrewind.link (XXXX-XXXX-XXXXX):", typed, 24, Enter);
+        }
+
+        // The hangar as a player uses it: no demo watched, nothing else of the hangar's open, the seed box there.
+        static bool Visible()
+        {
+            CApp *app = G_->GetCApp();
+            if (!app || !app->menu.bOpen || Player::Watching() || Input::GetMode() != Input::Mode::Off)
+                return false;
+            ShipBuilder &hangar = app->menu.shipBuilder;
+            return hangar.bOpen && !hangar.introScreen.bOpen && !hangar.shipSelect.bOpen && !hangar.bRenaming &&
+                   SeedInputBox::seedInput && SeedInputBox::seedsEnabled;
+        }
+
+        void HangarOpens()
+        {
+            g_set = false;   // (the hangar empties the seed box)
+            g_armed = false;
+        }
+
+        void HangarOpened()
+        {
+            // (FTL's hangar keeps the last ship it showed. Not in a demo's own hangar: that is the demo's.)
+            ShipBuilder &hangar = G_->GetCApp()->menu.shipBuilder;
+            if (Input::GetMode() != Input::Mode::Off || Player::Watching() || hangar.currentShipId < 0 || hangar.currentShipId >= 10 ||
+                G_->GetScoreKeeper()->GetShipUnlocked(hangar.currentShipId, hangar.currentType))
+                return;
+            Log("Cycle: the hangar opened on a ship the profile hasn't unlocked (%d, layout %d): the Kestrel A instead",
+                hangar.currentShipId, hangar.currentType);
+            if (hangar.currentShip) hangar.currentShip->destructor2();
+            hangar.currentShipId = 0;
+            hangar.SwitchShip(0, 0);
+        }
+
+        void RenderHangar()
+        {
+            if (!Visible())
+            {
+                g_button = Style::Box();
+                return;
+            }
+            g_button = Style::Box(BUTTON_X, BUTTON_Y, BUTTON_W, BUTTON_H);
+            bool hover = Windows::Hover(g_button) && !Windows::IsOpen();
+            Style::Button(BUTTON_X, BUTTON_Y, BUTTON_W, BUTTON_H, "CYCLE CODE", 12,
+                          hover ? Style::Look::Hover : g_set ? Style::Look::Pressed : Style::Look::Idle);
+            if (g_set)
+            {
+                // What it set, while the hangar is still so (otherwise what changed: the run won't be the cycle's).
+                std::string differs = Differs(G_->GetCApp()->menu.shipBuilder, g_code);
+                std::string text = !differs.empty() ? "Not the cycle run: the " + differs + " changed"
+                                   : "Cycle run: " + Describe(g_code) + (g_pauseOff ? " (pausing off)" : "") +
+                                         (Unlocked(g_code) ? "" : "; the ship isn't unlocked");
+                float w = (float)freetype::easy_measureWidth(10, text) + 12.f;
+                Style::Label(BUTTON_X + BUTTON_W - w, BUTTON_Y + BUTTON_H + 4.f, 16.f, text, 10,
+                             differs.empty() ? GL_Color(1.f, 0.84f, 0.3f, 1.f) : GL_Color(1.f, 0.45f, 0.35f, 1.f));
+            }
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        bool HangarClick(int x, int y)
+        {
+            if (Windows::IsOpen() || !Visible() || !g_button.Contains(x, y)) return false;
+            Ask(std::string());
+            return true;
+        }
+
+        void RunBegins()
+        {
+            g_armed = false;
+            if (!g_set) return;
+            g_set = false;
+            WorldManager *world = G_->GetWorld();
+            ShipManager *ship = world && world->playerShip ? world->playerShip->shipManager : nullptr;
+            SettingValues *settings = G_->GetSettings();
+            const char *differs = !ship || ship->myBlueprint.blueprintName != SHIPS[g_code.ship].blueprint ? "ship"
+                                  : settings->difficulty != g_code.difficulty                             ? "difficulty"
+                                  : settings->bDlcEnabled != g_code.advanced                              ? "Advanced Edition"
+                                  : !Global::isCustomSeed || Global::currentSeed != g_code.seed          ? "seed"
+                                                                                                          : nullptr;
+            g_armed = !differs;
+            g_armedPauseOff = g_armed && g_pauseOff;
+            if (g_armed)
+            {
+                Log("Cycle: the run is the cycle run of %s (%s)%s", g_text.c_str(), Describe(g_code).c_str(),
+                    g_armedPauseOff ? ", pausing off" : "");
+            }
+            else Log("Cycle: the run isn't set up as %s says (its %s): its demo won't have the code", g_text.c_str(), differs);
+        }
+
+        void DemoBegins()
+        {
+            if (!g_armed) return;
+            Input::SetMeta("cycle_code", g_text);
+            if (g_armedPauseOff) Input::SetMeta("pausing_off", "1");
+            g_armed = false;   // (the demo's META has it from now on)
+        }
+
+        // The run's code ("" if none): its demo's, or (before the demo begins, or without one) the hangar's.
+        static std::string RunCode(bool &pauseOff)
+        {
+            CApp *app = G_->GetCApp();
+            pauseOff = false;
+            if (!app || app->menu.bOpen || !app->world || !app->world->bStartedGame || Player::Watching()) return "";
+            if (Input::GetMode() == Input::Mode::Record)
+            {
+                pauseOff = Input::GetMeta("pausing_off") == "1";
+                return Input::GetMeta("cycle_code");
+            }
+            pauseOff = g_armedPauseOff;
+            return Input::GetMode() == Input::Mode::Off && g_armed ? g_text : "";
+        }
+
+        bool PausingOff()
+        {
+            bool off;
+            Code code;
+            std::string typed = RunCode(off), text, problem;
+            return off && Decode(typed, code, text, problem) && code.noPause;
+        }
+
+        bool PauseKey(int key)
+        {
+            if (key != (int)Settings::GetHotkey("pause") || !PausingOff()) return false;
+            Log("Cycle: the pause key at tick %u: pausing is off for this run", Input::RunTick());
+            return true;
+        }
+
+        // Over the top of the screen, where the run's timer is (under it, if it is shown).
+        // Only in FTL's menu (Escape): the run itself looks as FTL's does.
+        void Render()
+        {
+            CApp *app = G_->GetCApp();
+            bool recording = Input::GetMode() == Input::Mode::Record, off;
+            std::string typed = RunCode(off), text, problem;
+            Code code;
+            if (typed.empty() || !app->gui || !app->gui->menuBox.bOpen || !Decode(typed, code, text, problem)) return;
+            bool paused = code.noPause && recording && Input::GetMeta("paused") == "1";
+            std::string label = "CYCLE RUN " + text + ": " + Describe(code) + (off ? " (pausing off)" : "") +
+                                (paused ? ". PAUSED: THIS RUN FAILS ITS CYCLE" : "");
+            float w = (float)freetype::easy_measureWidth(10, label) + 12.f;
+            Style::Label(640.f - w / 2.f, 1.f, 16.f, label, 10, paused ? GL_Color(1.f, 0.45f, 0.35f, 1.f) : GL_Color(1.f, 0.84f, 0.3f, 1.f));
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+    }
+}

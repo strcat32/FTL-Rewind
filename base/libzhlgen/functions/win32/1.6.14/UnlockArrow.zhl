@@ -1,0 +1,6 @@
+"@125df0":
+__thiscall void UnlockArrow::constructor(UnlockArrow *this, Point pos, int unk1, int unk2);
+"@1260e0":
+__thiscall bool UnlockArrow::MouseMove(UnlockArrow *this, int x, int y);
+"@126110":
+__thiscall void UnlockArrow::OnRender(UnlockArrow *this);

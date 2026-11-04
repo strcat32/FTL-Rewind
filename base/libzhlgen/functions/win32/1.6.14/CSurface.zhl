@@ -1,0 +1,195 @@
+"@1b1800":
+static cleanup __cdecl void CSurface::GL_Rotate2(float angle, float x, float y, float z=1.f);
+"@1b0e40":
+__thiscall void CSurface::constructor(CSurface *this); // 00590ec0 DWARF original prototype
+"@1b0e50":
+static cleanup __cdecl bool CSurface::IsFrameBufferSupported();
+"@1b0e70":
+static cleanup __cdecl void CSurface::StartFrame();
+"@1b0e90":
+static cleanup __cdecl void CSurface::FinishFrame();
+"@1b0ea0":
+static cleanup __cdecl void CSurface::GL_ClearAll();
+"@1b0ee0":
+static cleanup __cdecl void CSurface::GL_ClearColor();
+"@1b0f10":
+static cleanup __cdecl bool CSurface::GL_SetViewPort(int left, int bottom, int h, int w);
+"@1b0f40":
+static cleanup __cdecl void CSurface::GL_PopScissor();
+"@1b0fd0":
+static cleanup __cdecl void CSurface::GL_SetStencilMode(GL_StencilMode stencilMode, int ref, int mask);
+"@1b12a0":
+static cleanup __cdecl void CSurface::GL_PopStencilMode();
+"@1b1430":
+static cleanup __cdecl int CSurface::GL_OrthoProjection(float mx1, float mx2, float mx3, float mx4, float mx5, float mx6);
+"@1b1490":
+static cleanup __cdecl int CSurface::GL_LoadIdentity();
+"@1b14e0":
+static cleanup __cdecl int CSurface::GL_PushMatrix();
+"@1b1560":
+static cleanup __cdecl int CSurface::GL_PopMatrix();
+"@1b1800":
+static cleanup __cdecl void CSurface::GL_Rotate(float angle, float x, float y, float z=1.f);
+"@1b1df0":
+static cleanup __cdecl void CSurface::GL_Scale(float x, float y, float z);
+"@1b1ea0":
+static cleanup __cdecl bool CSurface::GL_Translate(float x, float y, float z=0.f);
+"@1b2030":
+static cleanup __cdecl int CSurface::GL_SetColor(GL_Color color);
+"@1b20a0":
+static cleanup __cdecl GL_Color CSurface::GL_GetColor();
+"@1b20d0":
+static cleanup __cdecl void CSurface::GL_RemoveColorTint();
+"@1b20f0":
+static cleanup __cdecl GL_Color CSurface::GetColorTint();
+"@1b2140":
+static cleanup __cdecl bool CSurface::GL_EnableBlend();
+"@1b2170":
+static cleanup __cdecl bool CSurface::GL_DisableBlend();
+"@1b21a0":
+static cleanup __cdecl void CSurface::GL_ForceAntialias(bool on);
+"@1b21b0":
+static cleanup __cdecl bool CSurface::GL_DrawLine(float x1, float y1, float x2, float y2, float lineWidth, GL_Color color);
+"@1b2560":
+static cleanup __cdecl bool CSurface::GL_DrawTriangle(Point vertex1, Point vertex2, Point vertex3, GL_Color color);
+"@1b26e0":
+static cleanup __cdecl bool CSurface::GL_DrawRect(float x1, float y1, float x2, float y2, GL_Color color);
+"@1b2830":
+static cleanup __cdecl bool CSurface::GL_DrawRectOutline(int x1, int y1, int x2, int y2, GL_Color color, float lineWidth);
+"@1b2cb0":
+static cleanup __cdecl bool CSurface::GL_BlitImage(GL_Texture *tex, float x, float y, float x2, float y2, float rotation, GL_Color color, bool mirror);
+"@1b31a0":
+static cleanup __cdecl bool CSurface::GL_BlitPixelImage(GL_Texture *tex, float x, float y, float x2, float y2, float rotation, GL_Color color, bool mirror);
+"@1b36a0":
+static cleanup __cdecl bool CSurface::GL_BlitImagePartial(GL_Texture *tex, float x, float y, float size_x, float size_y, float start_x, float end_x, float start_y, float end_y, float alpha, GL_Color color, bool mirror);
+"@1b3920":
+static cleanup __cdecl bool CSurface::GL_BlitPixelImageWide(GL_Texture *tex, float x, float y, int x2, int y2, float opacity, GL_Color color, bool mirror);
+"@1b4150":
+static cleanup __cdecl bool CSurface::GL_TilePixelImage(GL_Texture *tex, float x, float y, float size_x, float size_y, float sub_size_x, float sub_size_y, float scroll, GL_Color color); // 005946a0
+"@1b4590":
+static cleanup __cdecl void CSurface::GL_BlitMultiImage(GL_Texture *tex, const std::vector<GL_TexVertex>& texVertices, bool antialias);
+"@1b4820":
+static cleanup __cdecl void CSurface::GL_BlitMultiColorImage(GL_Texture *tex, const std::vector<GL_ColorTexVertex>& texVertices, bool antialias);
+"@1b4b70":
+static cleanup __cdecl GL_FrameBuffer *CSurface::GL_CreateFrameBuffer(int w, int h); // 00595130
+"@1b4bd0":
+static cleanup __cdecl void CSurface::GL_BindFrameBuffer(GL_FrameBuffer *fb); // 00595180
+"@1b4bf0":
+static cleanup __cdecl void CSurface::GL_BlitFrameBuffer(GL_FrameBuffer *fb, float size_x, float size_y, bool aa); // 005951b0
+"@1b4cd0":
+static cleanup __cdecl void CSurface::GL_SetPrimitiveAntialias(GL_Primitive *primitive, bool on); // 00595290
+"@1b4cf0":
+static cleanup __cdecl void CSurface::GL_RenderPrimitive(GL_Primitive *primitive);
+"@1b4e20":
+static cleanup __cdecl void CSurface::GL_RenderPrimitiveWithAlpha(GL_Primitive *primitive, float alpha);
+"@1b4f40":
+static cleanup __cdecl void CSurface::GL_RenderPrimitiveWithColor(GL_Primitive *primitive, GL_Color color);
+"@1b5050":
+static cleanup __cdecl void CSurface::GL_DestroyPrimitive(GL_Primitive *primitive);
+"@1b5080":
+static cleanup __cdecl GL_Primitive *CSurface::GL_CreateTrianglePrimitive(Point p1, Point p2, Point p3, GL_Color color); // 00595690
+"@1b51c0":
+static cleanup __cdecl GL_Primitive *CSurface::GL_CreateMultiTrianglePrimitive(std::vector<Pointf> *points, GL_Color color); // 005957d0
+"@1b53a0":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreateRectPrimitive(float x, float y, float w, float h, GL_Color color);
+"@1b54d0":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreateMultiRectPrimitive(std::vector<Globals::Rect>& vec, GL_Color color);
+"@1b58a0":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreateRectOutlinePrimitive(int x, int y, int w, int h, GL_Color color, float lineWidth);
+"@1b5ac0":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreateMultiLinePrimitive(std::vector<GL_Line>& vec, GL_Color color, float thickness);
+"@1b5f70":
+static cleanup __cdecl GL_Primitive *CSurface::GL_CreateCirclePrimitive(int x, int y, float radius, GL_Color color); // 00596530
+"@1b6160":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreatePiePartialPrimitive(int x, int y, float radius, float deg1, float deg2, float thickness, GL_Color color);
+"@1b6370":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreateMultiImagePrimitive(GL_Texture* tex, std::vector<GL_TexVertex>* vec, GL_Color color);
+"@1b65f0":
+static cleanup __cdecl GL_Primitive *CSurface::GL_CreateMultiImageColorPrimitive(GL_Texture *tex, std::vector<GL_ColorTexVertex> *vertices); // 00596da0
+"@1b1120":
+static cleanup __cdecl void CSurface::GL_PushStencilMode();
+"@1b67b0":
+static cleanup __cdecl void CSurface::GL_SetColorTint(GL_Color color);
+"@1b6820":
+static cleanup __cdecl bool CSurface::GL_DrawFadingDottedLine(int x1, int y1, int x2, int y2, float thickness, float r, float g, float b, float a1, float a2); // 00597050
+"@1b7070":
+static cleanup __cdecl bool CSurface::GL_DrawDottedLine(int x1, int y1, int x2, int y2, float thickness, float r, float g, float b); // 005978e0
+"@1b70e0":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreateImagePartialPrimitive(GL_Texture *tex, float x, float y, float size_x, float size_y, float start_x, float end_x, float start_y, float end_y, float alpha, GL_Color color, bool mirror);
+"@1b7430":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreatePixelImagePrimitive(GL_Texture *tex, float x, float y, float size_x, float size_y, float rotate, GL_Color color, bool unk);
+"@1b7940":
+static cleanup __cdecl void CSurface::AddTexVertices(std::vector<GL_TexVertex>* vec, float x1, float y1, float u1, float v1, float x2, float y2, float u2, float v2);
+"@1b7a80":
+static cleanup __cdecl GL_Primitive* CSurface::GL_CreateImagePrimitive(GL_Texture *tex, float x, float y, float size_x, float size_y, float rotate, GL_Color color);
+"@1b7f70":
+static cleanup __cdecl void CSurface::AddColorTexVertices(std::vector<GL_ColorTexVertex> *vertices, float x, float y, float size_x, float size_y, float start_x, float end_x, float start_y, float end_y, GL_Color color); // 005983f0
+"@1b8150":
+static cleanup __cdecl bool CSurface::GL_DrawCompleteShield(int x, int y, float a1, float b1); // 005985d0
+"@1b8530":
+static cleanup __cdecl bool CSurface::GL_DrawEllipse(int x, int y, int a1, int b1, GL_Color color);
+"@1b8970":
+static cleanup __cdecl bool CSurface::GL_DrawCircle(int x, int y, float radius, GL_Color color);
+"@1b8c80":
+static cleanup __cdecl bool CSurface::GL_DrawPiePartial(int x, int y, float radius, float deg1, float deg2, float thickness, GL_Color color); // 00599160
+"@1b8fd0":
+static cleanup __cdecl bool CSurface::GL_DrawShield(int x, int y, float a1, float b1, int angle1, int angle2, GL_Color color, float thickness);
+"@1b93c0":
+static cleanup __cdecl bool CSurface::GL_DrawLaser(int x, int y, int w, int h, GL_Color color);
+"@1b9d80":
+static cleanup __cdecl void CSurface::GL_PushScissor(int x, int y, int w, int h); // 0059a250
+"@1b9e80":
+static cleanup __cdecl void CSurface::GL_SetScissor(int x, int y, int w, int h); // 0059a340
+
+
+
+
+
+
+
+
+
+
+
+/* Could cause OpenGL issues
+"5531c089e5565383e4f083ec208b75088b5d0c8b551083fe0177??85d274??85db74??803b0074??":
+static cleanup __cdecl int CSurface::shader_create_from_source(ShaderType type, const char* source, int length);
+".5589e557565383e4f083ec208b5d088b7d0c85db7e??a1????????39c38944241c7d??0fb605????????8b15????????84c08844241b75??89d18b0c9985c974??85ff7e??":
+static cleanup __cdecl int CSurface::shader_pipeline_create(int vertex_shader, int fragment_shader);
+".5589e557565383e4f083ec108b5d0885db7e??3b1d????????":
+static cleanup __cdecl void CSurface::shader_pipeline_destroy(int pipeline);
+".5589e5565383e4f083ec108b4d0883f90074??7e??3b0d????????7d??803d??????????":
+static cleanup __cdecl void CSurface::shader_pipeline_apply(int pipeline);
+"55b8????????89e557565383e4f0e8????????29c48b752085f674??8b5d1c85db0f84????????8d5c2420be????????31ff89d88b4d1085c97e??":
+static cleanup __cdecl char* CSurface::generate_fragment_shader_source(GraphicsPrimitiveType primitive_type, int position_count, int texcoord_count, GraphicsTextureColorType texcolor_type, int tex_offset, int color_count, int color_uniform, int fog, int alpha_test, GraphicsComparisonType alpha_comparison);
+"8d4c240483e4f0ff71fc5589e55756535181ec????????8b79088b018b5104897dcc8b790c897dc88b7910897dc48b7914897dc08b7918":
+static cleanup __cdecl int CSurface::opengl_select_shader(const void *primitive, const void *texture, int tex_offset, int color_uniform, int fog, int alpha_test, GraphicsComparisonType alpha_comparison);
+*/
+
+
+
+struct CSurface
+{{
+	/*
+	static void GL_ApplyShader(int pipeline)
+	{
+		shader_pipeline_apply(pipeline);
+	}
+
+	static void GL_DestroyShader(int pipeline)
+	{
+		shader_pipeline_destroy(pipeline);
+	}
+
+	static int GL_CreateShaderPipeline(int vertex_shader, int fragment_shader)
+	{
+		return shader_pipeline_create(vertex_shader, fragment_shader);
+	}
+
+	static int GL_CreateShader(ShaderType type, const char* source)
+	{
+		return shader_create_from_source(type, source, -1);
+	}
+	*/
+
+}};

@@ -1,0 +1,34 @@
+"@183190":
+__thiscall void OptionsScreen::MouseUp(OptionsScreen *this, int mX, int mY); // 00568650 DWARF original prototype
+"@1831b0":
+__thiscall void OptionsScreen::MouseRightClick(OptionsScreen *this, int mX, int mY); // 00568670 DWARF original prototype
+"@1833b0":
+__thiscall void OptionsScreen::Close(OptionsScreen *this); // 00568830 DWARF original prototype
+"@183f30":
+__thiscall void OptionsScreen::constructor(OptionsScreen *this); // 00569330 DWARF original prototype
+"@184560":
+__thiscall bool OptionsScreen::IsNativeFullScreenChanged(OptionsScreen *this); // 005699f0 DWARF original prototype
+"@1853b0":
+__thiscall void OptionsScreen::OnLanguageChange(OptionsScreen *this); // 0056a8e0 DWARF original prototype
+"@1859b0":
+__thiscall void OptionsScreen::Open(OptionsScreen *this, bool mainMenu);
+"@189c20":
+__thiscall void OptionsScreen::OnLoop(OptionsScreen *this);
+"@18a130":
+__thiscall void OptionsScreen::CheckSelection(OptionsScreen *this); // 0056f2c0 DWARF original prototype
+"@18aff0":
+__thiscall void OptionsScreen::OnInit(OptionsScreen *this);
+"@18b9e0":
+__thiscall bool OptionsScreen::KeyDown(OptionsScreen *this, SDLKey sym); // 00570c20 DWARF original prototype
+"@18c9d0":
+__thiscall void OptionsScreen::OnRender(OptionsScreen *this); // 00571ad0 DWARF original prototype
+"@18cf90":
+__thiscall void OptionsScreen::MouseMove(OptionsScreen *this, int mX, int mY); // 005720d0 DWARF original prototype
+"@18d500":
+__thiscall void OptionsScreen::MouseClick(OptionsScreen *this, int mX, int mY); // 005726c0 DWARF original prototype
+"@18dfd0":
+__thiscall void OptionsScreen::OnTouch(OptionsScreen *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00573100 DWARF original prototype
+"@379260":
+__thiscall void OptionsScreen::destructor(OptionsScreen *this); // 00729090 DWARF original prototype
+"@379330":
+__thiscall void OptionsScreen::destructor1(OptionsScreen *this); // 00729160 DWARF original prototype

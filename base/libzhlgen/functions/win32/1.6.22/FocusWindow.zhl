@@ -1,0 +1,45 @@
+"@16f420":
+__thiscall void FocusWindow::SetPosition(FocusWindow *this, Point p);
+"@16f440":
+__thiscall void FocusWindow::Close(FocusWindow *this);
+"@16f450":
+__thiscall void FocusWindow::OnRender(FocusWindow *this); // 00556340 DWARF original prototype
+"@16f460":
+__thiscall void FocusWindow::Open(FocusWindow *this);
+"@16f470":
+__thiscall void FocusWindow::MouseMove(FocusWindow *this, int x, int y);
+"@16f540":
+__thiscall void FocusWindow::OnTouch(FocusWindow *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 005563e0 DWARF original prototype
+"@16f4f0":
+__thiscall void FocusWindow::SetOpen(FocusWindow *this, bool open); // 00556470 DWARF original prototype
+"@16f5c0":
+__thiscall void FocusWindow::MouseClick(FocusWindow *this, int x, int y);
+"@16f600":
+__thiscall void FocusWindow::constructor(FocusWindow *this);
+"@372a90":
+__thiscall bool FocusWindow::LockWindow(FocusWindow *this); // 00723cf0 DWARF original prototype
+"@372aa0":
+__thiscall bool FocusWindow::PriorityPopup(FocusWindow *this); // 00723d00 DWARF original prototype
+"@372ab0":
+__thiscall void FocusWindow::MouseRightClick(FocusWindow *this, int mX, int mY); // 00723d10 DWARF original prototype
+"@372ac0":
+__thiscall bool FocusWindow::KeyUp(FocusWindow *this, SDLKey sym); // 00723d20 DWARF original prototype
+"@372ad0":
+__thiscall void FocusWindow::OnLoop(FocusWindow *this); // 00723d30 DWARF original prototype
+"@372ae0":
+__thiscall bool FocusWindow::KeyDown(FocusWindow *this, SDLKey sym); // 00723d40 DWARF original prototype
+"@372af0":
+__thiscall void FocusWindow::MouseUp(FocusWindow *this, int mX, int mY); // 00723d50 DWARF original prototype
+"@372b00":
+__thiscall void FocusWindow::destructor(FocusWindow *this); // 00723d60 DWARF original prototype
+"@372b20":
+__thiscall void FocusWindow::destructor1(FocusWindow *this); // 00723d80 DWARF original prototype
+
+
+struct FocusWindow
+{{
+	FocusWindow()
+	{
+		this->constructor();
+	}
+}};

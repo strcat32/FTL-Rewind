@@ -1,0 +1,56 @@
+"@192b10":
+__thiscall void CEvent::destructor(CEvent *this); // 00578610 DWARF original prototype
+"@192b30":
+__thiscall void CEvent::OnTextInput(CEvent *this, int ch); // 00578620 DWARF original prototype
+"@192b40":
+__thiscall void CEvent::OnTextEvent(CEvent *this, CEvent::TextEvent event); // 00578630 DWARF original prototype
+"@192b50":
+__thiscall void CEvent::OnMouseMove(CEvent *this, int mX, int mY, int relX, int relY, bool Left, bool Right, bool Middle); // 00578640 DWARF original prototype
+"@192b60":
+__thiscall void CEvent::OnMouseWheel(CEvent *this, bool Up, bool Down); // 00578650 DWARF original prototype
+"@192b70":
+__thiscall void CEvent::OnMButtonUp(CEvent *this, int mX, int mY); // 00578660 DWARF original prototype
+"@192b80":
+__thiscall void CEvent::OnTouchDown(CEvent *this, int id, int x, int y); // 00578670 DWARF original prototype
+"@192b90":
+__thiscall void CEvent::OnTouchCancel(CEvent *this, int id, int x, int y, int initialX, int initialY); // 00578680 DWARF original prototype
+"@192b20":
+__thiscall void CEvent::OnExit(CEvent *this); // 00578690 DWARF original prototype
+"@192ba0":
+__thiscall void CEvent::destructor1(CEvent *this); // 005786a0 DWARF original prototype
+"@192bc0":
+__thiscall void CEvent::OnEvent(CEvent *this, const InputEvent* event);
+"@1930b0":
+static cleanup __cdecl bool CEvent::IsKeyboardPresent(); // 00578bc0
+"@1930d0":
+static cleanup __cdecl bool CEvent::GetShiftState(); // 00578be0
+"@193110":
+static cleanup __cdecl bool CEvent::GetCtrlState(); // 00578c20
+"@193150":
+static cleanup __cdecl bool CEvent::IsTouchActive(int id); // 00578c60
+"@193170":
+__thiscall void CEvent::constructor(CEvent *this); // 00578c80 DWARF original prototype
+"@36a810":
+__thiscall void CEvent::OnRequestExit(CEvent *this); // 00733540 DWARF original prototype
+"@36a820":
+__thiscall void CEvent::OnWindowResize(CEvent *this, int new_x, int new_y); // 00733550 DWARF original prototype
+"@36a830":
+__thiscall void CEvent::OnLanguageChange(CEvent *this); // 00733560 DWARF original prototype
+
+
+
+struct CEvent
+{{
+	enum TextEvent
+	{
+	  TEXT_CONFIRM = 0x0,
+	  TEXT_CANCEL = 0x1,
+	  TEXT_CLEAR = 0x2,
+	  TEXT_BACKSPACE = 0x3,
+	  TEXT_DELETE = 0x4,
+	  TEXT_LEFT = 0x5,
+	  TEXT_RIGHT = 0x6,
+	  TEXT_HOME = 0x7,
+	  TEXT_END = 0x8,
+	};
+}};

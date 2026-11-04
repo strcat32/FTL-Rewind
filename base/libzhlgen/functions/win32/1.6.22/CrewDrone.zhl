@@ -1,0 +1,119 @@
+"@39b20":
+__thiscall float CrewDrone::GetMoveSpeedMultipler(CrewDrone *this); // 00437570 DWARF original prototype
+"@39b30":
+__thiscall bool CrewDrone::Destroyed(CrewDrone *this); // 00437580 DWARF original prototype
+"@39b40":
+__thiscall Point CrewDrone::GetWorldLocation(CrewDrone *this); // 004375a0 DWARF original prototype
+"@39b80":
+__thiscall void CrewDrone::SetInstantPowered(CrewDrone *this); // 004375f0 DWARF original prototype
+"@39c40":
+__thiscall void CrewDrone::BlowUp(CrewDrone *this, bool silent); // 004376c0 DWARF original prototype
+"@39c70":
+__thiscall void CrewDrone::SetWorldLocation(CrewDrone *this, Point p); // 00437700 DWARF original prototype
+"@39cd0":
+__thiscall void CrewDrone::SetDeployed(CrewDrone *this, bool deploy); // 00437770 DWARF original prototype
+"@39d60":
+__thiscall bool CrewDrone::ShipDamage(CrewDrone *this, float amount);
+"@39fa0":
+__thiscall void CrewDrone::SetPowered(CrewDrone *this, bool powered); // 00437a30 DWARF original prototype
+"@3a950":
+__thiscall void CrewDrone::constructor(CrewDrone *this, const std::string& type, const std::string& name, int shipId, const DroneBlueprint* blueprint, CrewAnimation *anim);
+"@40f50":
+virtual __thiscall void CrewDrone::OnLoop(CrewDrone *this);
+"@412a0":
+__thiscall void CrewDrone::OnRender(CrewDrone *this, bool outlineOnly); // 0043d1a0 DWARF original prototype
+"@390ed0":
+__thiscall bool CrewDrone::Functional(CrewDrone *this); // 0073dd70 DWARF original prototype
+"@390f10":
+__thiscall bool CrewDrone::CanSabotage(CrewDrone *this); // 0073ddb0 DWARF original prototype
+"@390f20":
+__thiscall bool CrewDrone::CanTeleport(CrewDrone *this); // 0073ddc0 DWARF original prototype
+"@390f30":
+__thiscall bool CrewDrone::GetIntruder(CrewDrone *this); // 0073ddd0 DWARF original prototype
+"@390f60":
+__thiscall bool CrewDrone::CanSuffocate(CrewDrone *this); // 0073de00 DWARF original prototype
+"@390f70":
+__thiscall Slot CrewDrone::GetDroneSlot(CrewDrone *this); // 0073de10 DWARF original prototype
+"@390fa0":
+__thiscall int CrewDrone::GetMaxHealth(CrewDrone *this); // 0073de40 DWARF original prototype
+"@390fb0":
+__thiscall bool CrewDrone::ReadyToFight(CrewDrone *this); // 0073de50 DWARF original prototype
+"@390fc0":
+__thiscall int CrewDrone::GetDroneHealth(CrewDrone *this); // 0073de60 DWARF original prototype
+"@390fd0":
+__thiscall bool CrewDrone::PermanentDeath(CrewDrone *this); // 0073de70 DWARF original prototype
+"@390fe0":
+virtual __thiscall bool CrewDrone::ProvidesVision(CrewDrone *this);
+"@391020":
+__thiscall void CrewDrone::SetCurrentShip(CrewDrone *this, int shipId);
+"@391050":
+__thiscall bool CrewDrone::CountForVictory(CrewDrone *this); // 0073def0 DWARF original prototype
+"@391060":
+__thiscall bool CrewDrone::GetControllable(CrewDrone *this); // 0073df00 DWARF original prototype
+"@391070":
+__thiscall void CrewDrone::Jump(CrewDrone *this); // 0073df10 DWARF original prototype
+"@391080":
+__thiscall bool CrewDrone::CanMan(CrewDrone *this); // 0073df20 DWARF original prototype
+"@391090":
+__thiscall bool CrewDrone::CanBurn(CrewDrone *this); // 0073df30 DWARF original prototype
+"@3910a0":
+__thiscall bool CrewDrone::CanStim(CrewDrone *this); // 0073df40 DWARF original prototype
+"@3910b0":
+__thiscall bool CrewDrone::IsDrone(CrewDrone *this); // 0073df50 DWARF original prototype
+"@3910c0":
+__thiscall bool CrewDrone::CanFight(CrewDrone *this); // 0073df60 DWARF original prototype
+"@3910d0":
+__thiscall void CrewDrone::OnDestoy(CrewDrone *this); // 0073df70 DWARF original prototype
+"@3910e0":
+__thiscall bool CrewDrone::CanRepair(CrewDrone *this); // 0073df80 DWARF original prototype
+"@3910f0":
+__thiscall void CrewDrone::LoadState(CrewDrone *this, int fd); // 0073df90 DWARF original prototype
+"@391100":
+__thiscall bool CrewDrone::NeedsRoom(CrewDrone *this); // 0073dfa0 DWARF original prototype
+"@391110":
+__thiscall void CrewDrone::SaveState(CrewDrone *this, int fd); // 0073dfb0 DWARF original prototype
+"@391120":
+__thiscall void CrewDrone::destructor(CrewDrone *this);
+"@391380":
+__thiscall void CrewDrone::destructor1(CrewDrone *this); // 0073e190 DWARF original prototype
+
+
+
+struct CrewDrone depends (CrewMember, DroneBlueprint)
+{{
+	virtual ~CrewDrone()
+	{
+		this->destructor();
+	}
+
+	CrewDrone()
+	{
+	}
+
+	CrewDrone(const std::string& type, const std::string& name, int shipId, const DroneBlueprint* blueprint, CrewAnimation *anim)
+	{
+		this->constructor(type, name, shipId, blueprint, anim);
+	}
+
+	inline std::string& GetRace();
+
+	bool _HS_ValidTarget(int shipId);
+	bool _HS_GetControllable();
+	bool _HS_CanFight();
+	bool _HS_CanRepair();
+	bool _HS_CanSabotage();
+	bool _HS_CanMan();
+	bool _HS_CanSuffocate();
+	bool _HS_CanBurn();
+	float _HS_GetMoveSpeedMultiplier();
+	float _HS_GetRepairSpeed();
+	int _HS_GetMaxHealth();
+	float _HS_GetDamageMultiplier();
+	bool _HS_ProvidesPower();
+	float _HS_GetFireRepairMultiplier();
+	bool _HS_IsTelepathic();
+	float _HS_GetSuffocationModifier();
+	bool _HS_IsAnaerobic();
+	int _HS_BlockRoom();
+
+}};

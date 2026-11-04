@@ -1,0 +1,22 @@
+"@126a50":
+__thiscall void ShipButton::constructor(ShipButton *this, int shipType, int shipVariant);
+"@127e50":
+__thiscall void ShipButton::OnInit(ShipButton *this, const std::string& imgName, Point pos);
+"@127eb0":
+__thiscall void ShipButton::MouseMove(ShipButton *this, int x, int y);
+"@12c4b0":
+__thiscall void ShipButton::OnRender(ShipButton *this);
+"@370f30":
+__thiscall void ShipButton::destructor(ShipButton *this); // 007220c0 DWARF original prototype
+"@370f70":
+__thiscall void ShipButton::destructor1(ShipButton *this); // 00722100 DWARF original prototype
+
+
+
+struct ShipButton
+{{
+	ShipButton(int shipType, int shipVariant)
+	{
+		this->constructor(shipType, shipVariant);
+	}
+}};

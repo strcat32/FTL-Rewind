@@ -1,0 +1,56 @@
+"@235990":
+__thiscall int HackingSystem::GetQueuedHackingCommand(HackingSystem *this); // 00607a20 DWARF original prototype
+"@2359d0":
+__thiscall int HackingSystem::GetSpendDrone(HackingSystem *this); // 00607a60 DWARF original prototype
+"@2359f0":
+static cleanup __cdecl int HackingSystem::GetPulseTimer(int level); // 00607a80
+"@235a00":
+__thiscall bool HackingSystem::SoundLoop(HackingSystem *this);
+"@235a40":
+__thiscall int HackingSystem::GetCurrentSystemId(HackingSystem *this); // 00607ad0 DWARF original prototype
+"@235a80":
+static cleanup __cdecl std::string HackingSystem::GetPulseTooltip(ShipSystem *_sil__DO_NOT_USE_system); // 00607b10
+"@235c00":
+__thiscall std::string HackingSystem::GetPulseTooltip(HackingSystem *this); // 00607c80 DWARF original prototype
+"@235d80":
+__thiscall bool HackingSystem::SystemDestroyed(HackingSystem *this); // 00607df0 DWARF original prototype
+"@235dc0":
+__thiscall void HackingSystem::InitiatePulse(HackingSystem *this); // 00607e20 DWARF original prototype
+"@235ed0":
+__thiscall bool HackingSystem::PulseActive(HackingSystem *this); // 00607f40 DWARF original prototype
+"@235ef0":
+__thiscall bool HackingSystem::CanPulse(HackingSystem *this); // 00607f60 DWARF original prototype
+"@235f70":
+__thiscall void HackingSystem::SetArmed(HackingSystem *this, bool val); // 00607fe0 DWARF original prototype
+"@235f90":
+__thiscall void HackingSystem::ForceSystem(HackingSystem *this, ShipSystem *sys); // 00608000 DWARF original prototype
+"@235fb0":
+__thiscall void HackingSystem::StartHacking(HackingSystem *this, ShipSystem *_sil__DO_NOT_USE_system); // 00608020 DWARF original prototype
+"@235ff0":
+__thiscall bool HackingSystem::GetHacking(HackingSystem *this); // 00608070 DWARF original prototype
+"@236000":
+__thiscall bool HackingSystem::CanHack(HackingSystem *this); // 00608080 DWARF original prototype
+"@236040":
+__thiscall bool HackingSystem::NeedsCommand(HackingSystem *this); // 006080c0 DWARF original prototype
+"@236050":
+__thiscall void HackingSystem::constructor(HackingSystem *this, int type, int roomId, int shipId, int starting_power); // 006080d0 DWARF original prototype
+"@236190":
+__thiscall void HackingSystem::Restart(HackingSystem *this); // 00608210 DWARF original prototype
+"@2361b0":
+__thiscall void HackingSystem::StopHacking(HackingSystem *this); // 00608230 DWARF original prototype
+"@236210":
+__thiscall void HackingSystem::BlowHackingDrone(HackingSystem *this);
+"@236250":
+__thiscall void HackingSystem::ShipDestroyed(HackingSystem *this); // 006082d0 DWARF original prototype
+"@2362b0":
+__thiscall void HackingSystem::Jump(HackingSystem *this); // 00608330 DWARF original prototype
+"@236330":
+__thiscall void HackingSystem::OnLoop(HackingSystem *this);
+"@236700":
+__thiscall void HackingSystem::SaveState(HackingSystem *this, int fd); // 006087c0 DWARF original prototype
+"@2367c0":
+__thiscall void HackingSystem::LoadState(HackingSystem *this, int fd); // 00608880 DWARF original prototype
+"@379130":
+__thiscall void HackingSystem::destructor(HackingSystem *this); // 00728ea0 DWARF original prototype
+"@379170":
+__thiscall void HackingSystem::destructor1(HackingSystem *this); // 00728ee0 DWARF original prototype

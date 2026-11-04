@@ -1,0 +1,62 @@
+"@be6f0":
+__thiscall void Store::Open(Store *this); // 004b2720 DWARF original prototype
+"@be700":
+__thiscall bool Store::KeyDown(Store *this, SDLKey key);
+"@be7e0":
+__thiscall void Store::OnLoop(Store *this);
+"@be840":
+__thiscall void Store::Close(Store *this);
+"@bff50":
+__thiscall void Store::MouseMove1(Store *this, int mX, int mY); // 004b28c0 DWARF original prototype
+"@be8a0":
+__thiscall void Store::constructor(Store *this);
+"@beac0":
+__thiscall void Store::SaveStore(Store *this, int file);
+"@bec30":
+__thiscall void Store::RelinkShip(Store *this, ShipManager *ship, Equipment *equip);
+"@beca0":
+__thiscall bool Store::HasType(Store *this, int type);
+"@bece0":
+__thiscall int Store::GetConfirmLocation(Store *this); // 004b37b0 DWARF original prototype
+"@bed00":
+__thiscall void Store::Clear(Store *this);
+"@bed80":
+__thiscall void Store::InitHeading(Store *this, int index, Point pos);
+"@bf0d0":
+__thiscall void Store::SetWorldLevel(Store *this, int world); // 004b3af0 DWARF original prototype
+"@bf0e0":
+static __cdecl void Store::DrawBuySellTabText();
+"@bf2c0":
+__thiscall void Store::CreateStoreBoxes(Store *this, int type, Equipment *equip);
+"@bff50":
+__thiscall void Store::MouseMove(Store *this, int x, int y);
+"@c0c20":
+__thiscall void Store::MouseClick(Store *this, int x, int y);
+"@c0e70":
+__thiscall void Store::OnTouch(Store *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004b4e30 DWARF original prototype
+"@c1370":
+__thiscall void Store::OnRender(Store *this);
+"@c2ac0":
+__thiscall void Store::destructor(Store *this);
+"@c2c40":
+__thiscall void Store::destructor1(Store *this); // 004b6a00 DWARF original prototype
+"@c2c60":
+__thiscall void Store::SetPositions(Store *this);
+"@c3500":
+__thiscall void Store::LoadStore(Store *this, int file, int worldLevel);
+"@c34c0":
+__thiscall void Store::SetPosition(Store *this, Point pos);
+"@c4070":
+__thiscall void Store::OnInit(Store *this, ShipManager *shopper, Equipment *equip, int worldLevel);
+"@385b60":
+__thiscall bool Store::PriorityPopup(Store *this); // 007334f0 DWARF original prototype
+
+
+
+struct Store
+{{
+	Store()
+	{
+		this->constructor();
+	}
+}};

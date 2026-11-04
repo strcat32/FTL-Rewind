@@ -1,0 +1,76 @@
+"@c42b0":
+__thiscall void SystemControl::constructor(SystemControl *this); // 004b85b0 DWARF original prototype
+"@c43f0":
+__thiscall void SystemControl::destructor(SystemControl *this); // 004b8720 DWARF original prototype
+"@c4490":
+__thiscall int SystemControl::GetHeight(SystemControl *this); // 004b87c0 DWARF original prototype
+"@c44a0":
+__thiscall void SystemControl::MouseMove(SystemControl *this, int mX, int mY); // 004b87d0 DWARF original prototype
+"@c45e0":
+__thiscall void SystemControl::RButton(SystemControl *this, int mX, int mY, bool shift); // 004b8910 DWARF original prototype
+"@c4640":
+__thiscall void SystemControl::LButton(SystemControl *this, int mX, int mY); // 004b8980 DWARF original prototype
+"@c46a0":
+__thiscall void SystemControl::OnTouch(SystemControl *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004b89f0 DWARF original prototype
+"@c4820":
+__thiscall SystemBox* SystemControl::GetSystemBox(SystemControl *this, int systemId);
+"@c48b0":
+__thiscall Pointf SystemControl::GetSystemPoint(SystemControl *this, int systemId); // 004b8c00 DWARF original prototype
+"@c4970":
+__thiscall Pointf SystemControl::GetReactorPoint(SystemControl *this); // 004b8cc0 DWARF original prototype
+"@c49d0":
+__thiscall bool SystemControl::IsSystemTapped(SystemControl *this, int systemId); // 004b8d20 DWARF original prototype
+"@c4a60":
+__thiscall bool SystemControl::IsAnySystemTapped(SystemControl *this); // 004b8db0 DWARF original prototype
+"@c4ab0":
+__thiscall bool SystemControl::IsPointInTappedSystem(SystemControl *this, Point p); // 004b8df0 DWARF original prototype
+"@c4b60":
+__thiscall bool SystemControl::IsAnyTouchTooltipOpen(SystemControl *this); // 004b8ed0 DWARF original prototype
+"@c4bc0":
+__thiscall void SystemControl::OpenSystem(SystemControl *this, int systemId, bool lock); // 004b8f30 DWARF original prototype
+"@c4c60":
+__thiscall void SystemControl::CloseAll(SystemControl *this); // 004b8fd0 DWARF original prototype
+"@c4ca0":
+__thiscall void SystemControl::OnKeyDown(SystemControl *this, SDLKey key_sym, bool shiftHeld); // 004b9020 DWARF original prototype
+"@c5c20":
+__thiscall void SystemControl::OnCleanup(SystemControl *this); // 004b9c50 DWARF original prototype
+"@c5c80":
+static cleanup __cdecl SystemControl::PowerBars* SystemControl::GetPowerBars(int width, int height, int gap, bool useShieldGap);
+"@c67f0":
+static cleanup __cdecl SystemControl::PowerBars *SystemControl::GetPowerBars1(int width, int height, int gap, bool useShieldGap); // 004ba7d0
+"@c71e0":
+__thiscall int SystemControl::RenderBars(SystemControl *this, Point position, std::pair<int, int> power, bool ignoreStatus, bool flash); // 004bb310 DWARF original prototype
+"@c7530":
+__thiscall void SystemControl::RenderPowerBar(SystemControl *this);
+"@c7e80":
+__thiscall void SystemControl::OnRender(SystemControl *this, bool front);
+"@c80f0":
+__thiscall void SystemControl::CreateSystemBoxes(SystemControl *this);
+"@c9d50":
+__thiscall void SystemControl::LinkCombat(SystemControl *this, CombatControl *combat); // 004bced0 DWARF original prototype
+"@c9d70":
+__thiscall void SystemControl::OnLoop(SystemControl *this); // 004bcef0 DWARF original prototype
+"@c9e70":
+__thiscall void SystemControl::Restart(SystemControl *this); // 004bd000 DWARF original prototype
+"@c8cc0":
+__thiscall void SystemControl::UpdateSubSystemBox(SystemControl *this);
+"@c9d30":
+__thiscall void SystemControl::LinkShip(SystemControl *this, ShipManager *ship); // 004bd6d0 DWARF original prototype
+"@c9d10":
+__thiscall void SystemControl::OnLanguageChange(SystemControl *this); // 004bd6f0 DWARF original prototype
+"@c9380":
+__thiscall void SystemControl::OnInit(SystemControl *this, Point position); // 004bd710 DWARF original prototype
+"@c9360":
+__thiscall void SystemControl::UpdateSubSystemBox1(SystemControl *this); // 004be090 DWARF original prototype
+
+"@515408":
+Point* Global_SystemControl_weapon_position;
+"@515400":
+Point* Global_SystemControl_drone_position;
+
+struct SystemControl
+{{
+
+    bool OnScrollWheel(float direction);
+    void RButtonUp(int mX, int mY, bool shiftHeld);
+}};

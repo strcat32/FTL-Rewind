@@ -1,0 +1,138 @@
+"@1767a0":
+__thiscall void CombatControl::ClearSysBoxes(CombatControl *this); // 0055d230 DWARF original prototype
+"@176820":
+__thiscall void CombatControl::constructor(CombatControl *this);
+"@177610":
+__thiscall void CombatControl::ClearCrewSelection(CombatControl *this); // 0055e050 DWARF original prototype
+"@177640":
+__thiscall ShipManager *CombatControl::GetCurrentTarget(CombatControl *this);
+"@177660":
+__thiscall bool CombatControl::CurrentTargetIsBoss(CombatControl *this);
+"@177690":
+__thiscall void CombatControl::UpdateHostileBoxFrame(CombatControl *this, WindowFrame ** pFrame, Point loc, Point size); // 0055e0c0 DWARF original prototype
+"@177760":
+__thiscall void CombatControl::DrawHostileBox(CombatControl *this, GL_Color color, int stencilBit);
+"@177b20":
+__thiscall void CombatControl::DrawHostileBoxFrame(CombatControl *this); // 0055e560 DWARF original prototype
+"@177b30":
+__thiscall Point CombatControl::GetHostileBoxSize(CombatControl *this); // 0055e570 DWARF original prototype
+// Excluded unresolved signature: ".578d7c240883e4f0ff77fc5589e5578d4df083ec24c74424????????00c7042400000000e8????????8b7dfc8b45f083ec088b55f4c98d67f85fc3908d742600578d7c240883e4f0ff77fc5589e5578d":  // unique sig
+// Excluded unresolved prototype: static cleanup __cdecl undefined CombatControl::GetPositionOffset(undefined1 param_1); // 0055e6f0
+"@177cd0":
+__thiscall Point CombatControl::GetTargetOffset(CombatControl *this); // 0055e730 DWARF original prototype
+"@177d10":
+__thiscall Point CombatControl::GetEnemyPosition(CombatControl *this); // 0055e770 DWARF original prototype
+"@177de0":
+__thiscall Point CombatControl::GetTargetBoxPosition(CombatControl *this); // 0055e840 DWARF original prototype
+"@177e70":
+__thiscall bool CombatControl::IsPointInTargetBox(CombatControl *this, int x, int y); // 0055e8d0 DWARF original prototype
+// (not in this build) ".5589e55389cb8d491483e4f0e8????????8d8bc4030000e8????????8b5dfcc9c3908db426000000008dbc2700000000578d7c240883e4f0ff77fc5589e55753":  // unique sig
+// __thiscall void CombatControl::OnRenderTooltips(CombatControl *this); // 0055eaf0 DWARF original prototype
+"@178080":
+__thiscall void CombatControl::OnRenderSelfAiming(CombatControl *this);
+"@178150":
+__thiscall void CombatControl::SetMouseCursor(CombatControl *this);
+"@1783d0":
+__thiscall void CombatControl::SaveState(CombatControl *this, int fd); // 0055ee70 DWARF original prototype
+"@178400":
+__thiscall void CombatControl::LoadState(CombatControl *this, int fd); // 0055eea0 DWARF original prototype
+"@178460":
+__thiscall bool CombatControl::IsInCombat(CombatControl *this); // 0055ef00 DWARF original prototype
+"@178480":
+__thiscall void CombatControl::RenderShipStatus(CombatControl *this, Pointf pos, GL_Color color);
+"@1793a0":
+__thiscall void CombatControl::RenderTarget(CombatControl *this);
+"@17d720":
+__thiscall void CombatControl::OnInit(CombatControl *this, Point pos);
+"@17d830":
+__thiscall void CombatControl::UpdateWeaponDronePositions(CombatControl *this); // 00563810 DWARF original prototype
+"@17d8c0":
+__thiscall void CombatControl::AddEnemyShip(CombatControl *this, CompleteShip *ship);
+"@17dd10":
+__thiscall void CombatControl::Clear(CombatControl *this);
+"@17ddd0":
+__thiscall Pointf CombatControl::CalculateSecondary(CombatControl *this, Pointf current, int mX, int mY); // 00563d40 DWARF original prototype
+"@17dec0":
+__thiscall bool CombatControl::CanTargetSelf(CombatControl *this);
+"@17e0f0":
+__thiscall void CombatControl::UpdateAiming(CombatControl *this);
+"@17e5d0":
+__thiscall CrewMember *CombatControl::GetSelectedCrew(CombatControl *this, int mX, int mY); // 00564520 DWARF original prototype
+"@17e640":
+__thiscall std::string CombatControl::GetCrewTooltip(CombatControl *this, int x, int y);
+"@17e6d0":
+__thiscall std::vector<CrewMember*> CombatControl::GetSelectedCrew(CombatControl *this, int x, int y, int firstX, int firstY); // 00564620 DWARF original prototype
+"@17e7c0":
+__thiscall bool CombatControl::UpdateTarget(CombatControl *this);
+"@17f5f0":
+__thiscall int CombatControl::SelectRoom(CombatControl *this, int x, int y); // 00565430 DWARF original prototype
+"@17f6f0":
+__thiscall void CombatControl::ClearSelectedRoom(CombatControl *this); // 00565530 DWARF original prototype
+"@17f700":
+__thiscall bool CombatControl::WeaponsArmed(CombatControl *this);
+"@17f7c0":
+__thiscall void CombatControl::DisarmWeapons(CombatControl *this); // 00565600 DWARF original prototype
+"@17f800":
+__thiscall void CombatControl::MouseUp(CombatControl *this, int mX, int mY); // 00565640 DWARF original prototype
+"@17f870":
+__thiscall bool CombatControl::ValidAim(CombatControl *this); // 005656b0 DWARF original prototype
+"@17f8b0":
+__thiscall bool CombatControl::ValidPoint(CombatControl *this, Pointf p); // 005656f0 DWARF original prototype
+"@17f8f0":
+__thiscall void CombatControl::ArmMindControl(CombatControl *this, int value); // 00565730 DWARF original prototype
+"@17f960":
+__thiscall int CombatControl::MindControlArmed(CombatControl *this); // 005657a0 DWARF original prototype
+"@17d390":
+__thiscall void CombatControl::OnRenderCombat(CombatControl *this);
+"@17f9b0":
+__thiscall bool CombatControl::HackingArmed(CombatControl *this); // 00565b50 DWARF original prototype
+"@17fa00":
+__thiscall void CombatControl::DisarmHacking(CombatControl *this); // 00565ba0 DWARF original prototype
+"@17fa80":
+__thiscall void CombatControl::DisarmMindControl(CombatControl *this); // 00565c20 DWARF original prototype
+"@17fb50":
+__thiscall void CombatControl::ArmTeleporter(CombatControl *this, int value); // 00565cf0 DWARF original prototype
+"@17fbf0":
+__thiscall int CombatControl::TeleporterArmed(CombatControl *this); // 00565d90 DWARF original prototype
+"@17fc40":
+__thiscall void CombatControl::DisarmTeleporter(CombatControl *this);
+"@17fdc0":
+__thiscall std::pair<int,int> CombatControl::GetTeleportationCommand(CombatControl *this);
+"@17fe20":
+__thiscall void CombatControl::DisarmAll(CombatControl *this);
+"@1800e0":
+__thiscall void CombatControl::LinkGui(CombatControl *this, CommandGui *gui); // 00566260 DWARF original prototype
+"@180100":
+__thiscall bool CombatControl::SelectTarget(CombatControl *this);
+"@1809b0":
+__thiscall void CombatControl::UpdateSysBoxes(CombatControl *this); // 00566ab0 DWARF original prototype
+"@180c10":
+__thiscall void CombatControl::destructor(CombatControl *this); // 00566cf0 DWARF original prototype
+"@1811b0":
+__thiscall void CombatControl::OnRenderInterface(CombatControl *this, bool front); // 005671e0 DWARF original prototype
+"@181230":
+__thiscall void CombatControl::OnLanguageChange(CombatControl *this); // 00567260 DWARF original prototype
+"@181260":
+__thiscall void CombatControl::OnLoop(CombatControl *this);
+"@181700":
+__thiscall void CombatControl::Restart(CombatControl *this); // 00567720 DWARF original prototype
+"@181780":
+__thiscall bool CombatControl::MouseMove(CombatControl *this, int mX, int mY);
+"@181880":
+__thiscall bool CombatControl::OnTouchWeaponBoxes(CombatControl *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00567890 DWARF original prototype
+"@181920":
+__thiscall bool CombatControl::OnTouch(CombatControl *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00567950 DWARF original prototype
+"@181f70":
+__thiscall bool CombatControl::MouseRClick(CombatControl *this, int x, int y);
+"@182340":
+__thiscall void CombatControl::KeyDown(CombatControl *this, SDLKey key);
+"@182520":
+__thiscall void CombatControl::LinkShip(CombatControl *this, ShipManager *ship); // 00568350 DWARF original prototype
+"@182570":
+__thiscall void CombatControl::MouseClick(CombatControl *this, int mX, int mY, bool shift);
+
+
+struct CombatControl
+{{
+    void ArmArtillery(ArtillerySystem* artillerySystem);
+}};

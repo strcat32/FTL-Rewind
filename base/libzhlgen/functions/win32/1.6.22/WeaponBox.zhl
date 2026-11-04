@@ -1,0 +1,44 @@
+"@1070f0":
+__thiscall void WeaponBox::destructor(WeaponBox *this); // 004f5810 DWARF original prototype
+"@1071c0":
+__thiscall bool WeaponBox::GetHacked(WeaponBox *this); // 004f58d0 DWARF original prototype
+"@107210":
+__thiscall GL_Color WeaponBox::StatusColor(WeaponBox *this); // 004f5920 DWARF original prototype
+"@1073b0":
+__thiscall void WeaponBox::destructor1(WeaponBox *this); // 004f5ac0 DWARF original prototype
+"@107480":
+__thiscall std::string WeaponBox::GenerateTooltip(WeaponBox *this);
+"@1075c0":
+__thiscall void WeaponBox::constructor(WeaponBox *this, Point loc); // 004f5cb0 DWARF original prototype
+"@107d20":
+__thiscall void WeaponBox::UpdateCooldownBox(WeaponBox *this, bool forIcon, Point p); // 004f6430 DWARF original prototype
+"@108190":
+__thiscall void WeaponBox::RenderBox1(WeaponBox *this, bool dragging, bool flashPowerBox); // 004f6960 DWARF original prototype
+"@109a80":
+__thiscall void WeaponBox::SetWeapon(WeaponBox *this, ProjectileFactory *weap); // 004f7eb0 DWARF original prototype
+"@10a560":
+__thiscall void WeaponBox::OnLoop(WeaponBox *this); // 004f88b0 DWARF original prototype
+"@10a670":
+__thiscall void WeaponBox::RenderBox(WeaponBox *this, bool dragging, bool flashPowerBox);
+"@10a6e0":
+__thiscall void WeaponBox::RenderIcon(WeaponBox *this, Point *p); // 004f8a30 DWARF original prototype
+"@393880":
+__thiscall int WeaponBox::GetBonusPower(WeaponBox *this); // 00740480 DWARF original prototype
+"@3938d0":
+__thiscall int WeaponBox::RealRequiredPower(WeaponBox *this); // 007404d0 DWARF original prototype
+"@393920":
+__thiscall void WeaponBox::SetDefaultAutofire(WeaponBox *this, bool val); // 00740520 DWARF original prototype
+"@393930":
+__thiscall std::string WeaponBox::Name(WeaponBox *this); // 00740530 DWARF original prototype
+"@393a90":
+__thiscall bool WeaponBox::Empty(WeaponBox *this); // 00740680 DWARF original prototype
+"@393aa0":
+__thiscall std::string WeaponBox::GetType(WeaponBox *this); // 00740690 DWARF original prototype
+"@393ad0":
+__thiscall bool WeaponBox::Powered(WeaponBox *this); // 007406c0 DWARF original prototype
+
+
+
+struct WeaponBox
+{{
+}};

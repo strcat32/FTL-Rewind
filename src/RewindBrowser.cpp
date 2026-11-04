@@ -1,0 +1,1188 @@
+#include "Global.h"
+#include "Rewind.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <ctime>
+
+// The way in from FTL's title screen, and the demo browser.
+//
+// FTL's main menu gets DEMOS and PROFILES among its own buttons, after STATS: DEMOS opens the browser (F9 still plays
+// the newest demo at once), PROFILES the profile manager (RewindProfiles.cpp). The browser lists the profile's demos (Library::List), a row each, in
+// columns: the date, the play time (from the briefing's Continue, all of it as it was played, pauses too: a complete
+// won run's is its speedrun time), the demo's length (its demo time: where the game stood still, cut short), the
+// player, the comment's start, the ship, the score, the result, the status (all of the run, part of it, or a run that
+// goes on), the sector reached, and whether the player paused; on request also the difficulty and the run's seed (a
+// handpicked one marked). A click on a column's head sorts by it (again: the
+// other way round); the search field finds a text in one column or in all of them (the whole comment, the demo's
+// notes and the file's name too); a click on a row picks it, WATCH (or a second click on it, or Enter) watches it. Nothing here changes a
+// demo: a finished demo is final (its player and comment come from the end of its run). A demo that can't be
+// watched here is greyed, and says why when picked. Its second tab, FRAGMENTS (Tab switches), lists the fragments kept
+// from REWIND plays (in their own folder), with their own columns: when kept, the name and comment given at
+// RETURN, the demo they branched from and where, how long the player played on.
+namespace Rewind
+{
+    namespace Menu
+    {
+        // FTL's column of buttons, top to bottom, with Rewind's among them: CONTINUE, NEW GAME, TUTORIAL, STATS, DEMOS,
+        // PROFILES, OPTIONS, CREDITS, QUIT. FTL's keep their images, closer together: QUIT stays where FTL puts it (y 623), the
+        // top stays clear of the logo (y 259).
+        //
+        // FTL's buttons are pictures of their words, not text: img/main_menus/<word>_on.png, and _select2.png (yellow)
+        // under the mouse, 62 high, the letters' rim in rows 15 to 46, 2 columns between letters, a glow 7 wide
+        // around the word. Rewind's words are cut from those pictures, letter by letter, so they look exactly like
+        // FTL's; German's CONTINUE (FORTFAHREN) has the F. ResourceControl::LoadImage takes the English pictures in
+        // any language (GetImageId would take the language's own, other words). Pictures that aren't FTL's (a mod's)
+        // leave Rewind's words in font 63, as like FTL's as it goes.
+        static const int BOTTOM = 623, TOP = 259, RIGHT = 1200;
+        static const char *const ITEMS[] = {"DEMOS", "PROFILES"};
+        static const int ITEM_COUNT = 2, AFTER_STATS = 4;   // (Rewind's come after FTL's fourth, STATS)
+        static const float SCALE = 1.25f;                   // font 63 as large as FTL's letters
+        static Style::Box g_items[ITEM_COUNT];
+        static float g_right = (float)RIGHT;                // where FTL's words end (their glow)
+
+        enum { NEW_GAME, CONTINUE, TUTORIAL, STATS, OPTIONS, CREDITS, FORTFAHREN, PICTURES };
+        static const struct { const char *path; int width; } PICTURE[PICTURES] = {
+            {"img/main_menus/start", 244}, {"img/main_menus/continue", 220}, {"img/main_menus/tutorial", 224},
+            {"img/main_menus/stats", 146}, {"img/main_menus/options", 190}, {"img/main_menus/credits", 186},
+            {"img/loc-de/main_menus/continue", 288}};
+        static const struct { char c; int picture, x0, x1; } LETTERS[] = {   // (the rim's columns, x0 to x1)
+            {'D', CREDITS, 85, 112}, {'E', NEW_GAME, 33, 56}, {'F', FORTFAHREN, 7, 30}, {'I', CONTINUE, 119, 130},
+            {'L', TUTORIAL, 197, 216}, {'M', NEW_GAME, 175, 210}, {'O', CONTINUE, 33, 60}, {'P', OPTIONS, 37, 60},
+            {'R', CREDITS, 33, 56}, {'S', STATS, 119, 138}};
+        static const int PICTURE_H = 62, GLOW = 7;
+        static GL_Texture *g_pictures[PICTURES][2];   // (as shown, under the mouse)
+        static bool g_letters = false;
+
+        static int LetterOf(char c)
+        {
+            for (int i = 0; i < (int)(sizeof(LETTERS) / sizeof(LETTERS[0])); ++i)
+            {
+                if (LETTERS[i].c == c) return i;
+            }
+            return -1;
+        }
+
+        // A word's width in FTL's letters: the glow at both ends, each letter with one of the columns between letters
+        // at each side.
+        static float WordWidth(const char *word)
+        {
+            int width = 2 * (GLOW - 1);
+            for (const char *c = word; *c; ++c) width += LETTERS[LetterOf(*c)].x1 - LETTERS[LetterOf(*c)].x0 + 3;
+            return (float)width;
+        }
+
+        static void LoadLetters()
+        {
+            static bool loaded = false;
+            if (loaded) return;
+            loaded = true;
+            g_letters = true;
+            for (int p = 0; p < PICTURES; ++p)
+            {
+                for (int look = 0; look < 2; ++look)
+                {
+                    GL_Texture *t = G_->GetResources()->LoadImage(std::string(PICTURE[p].path) + (look ? "_select2.png" : "_on.png"));
+                    g_pictures[p][look] = t;
+                    if (!t || t->width_ != PICTURE[p].width || t->height_ != PICTURE_H) g_letters = false;
+                }
+            }
+            for (const char *item : ITEMS)
+            {
+                for (const char *c = item; *c; ++c)
+                {
+                    if (LetterOf(*c) < 0) g_letters = false;
+                }
+            }
+            Log("Menu: %s", g_letters ? "Rewind's items in FTL's letters" : "FTL's menu pictures aren't FTL's own: Rewind's items in font 63");
+        }
+
+        static void DrawWord(const char *word, float x, float y, bool hover)
+        {
+            auto piece = [&](int p, int from, int to) {   // the picture's columns from to to
+                GL_Texture *t = g_pictures[p][hover ? 1 : 0];
+                float w = (float)(to - from + 1);
+                CSurface::GL_BlitImagePartial(t, x, y, w, (float)PICTURE_H, from / (float)t->width_, (to + 1) / (float)t->width_,
+                                              0.f, 1.f, 1.f, GL_Color(1.f, 1.f, 1.f, 1.f), false);
+                x += w;
+            };
+            piece(NEW_GAME, 0, GLOW - 2);   // (the glow left of N: a letter's stem, as D's and P's)
+            for (const char *c = word; *c; ++c)
+            {
+                int i = LetterOf(*c);
+                piece(LETTERS[i].picture, LETTERS[i].x0 - 1, LETTERS[i].x1 + 1);
+            }
+            piece(STATS, PICTURE[STATS].width - GLOW + 1, PICTURE[STATS].width - 1);   // (right of S)
+        }
+
+        // FTL's menu shows its title screen: not the hangar, the options, the stats, the credits, the changelog or
+        // the choice of a save; and no demo is being watched.
+        static bool OnTitle()
+        {
+            CApp *app = G_->GetCApp();
+            if (!app || !app->menu.bOpen || Player::Watching()) return false;
+            MainMenu &m = app->menu;
+            return !m.shipBuilder.bOpen && !m.bScoreScreen && !m.bCreditScreen && !m.optionScreen.bOpen && !m.changelog.bOpen &&
+                   !m.confirmNewGame.bOpen && !m.bSelectSave;
+        }
+
+        static int Slot(int i)
+        {
+            const int count = 7 + ITEM_COUNT, step = (BOTTOM - TOP) / (count - 1);
+            return BOTTOM - (count - 1 - i) * step;
+        }
+
+        void Place(MainMenu &menu)
+        {
+            Button *buttons[] = {&menu.continueButton, &menu.startButton, &menu.helpButton, &menu.statButton,
+                                 &menu.optionsButton, &menu.creditsButton, &menu.quitButton};
+            const int step = Slot(1) - Slot(0);
+            for (int i = 0; i < 7; ++i)
+            {
+                Button *b = buttons[i];
+                int slot = i < AFTER_STATS ? i : i + ITEM_COUNT;
+                b->SetLocation(Point(b->position.x, Slot(slot)));
+                b->hitbox.h = std::min(b->hitbox.h, step);   // (the slots are closer than FTL's)
+            }
+            LoadLetters();
+            // (Hit boxes as FTL's buttons have them: STATS's, from where its picture is.)
+            const Button &stats = menu.statButton;
+            g_right = (float)(stats.position.x + stats.imageSize.x);
+            for (int k = 0; k < ITEM_COUNT; ++k)
+            {
+                if (g_letters)
+                {
+                    float w = WordWidth(ITEMS[k]);
+                    g_items[k] = Style::Box(g_right - w + (stats.hitbox.x - stats.position.x), (float)(Slot(AFTER_STATS + k) + stats.hitbox.y - stats.position.y),
+                                            w + (stats.hitbox.w - stats.imageSize.x), (float)std::min(stats.hitbox.h, step));
+                    continue;
+                }
+                float w = (float)freetype::easy_measureWidth(63, ITEMS[k]) * SCALE + 24.f;
+                g_items[k] = Style::Box(RIGHT - w, (float)Slot(AFTER_STATS + k) + 2.f, w, (float)step);
+            }
+        }
+
+        void Render()
+        {
+            if (!OnTitle()) return;
+            Import::OfferOnce();   // (the first start: the player's FTL progress, when there is some)
+            for (int k = 0; k < ITEM_COUNT; ++k)
+            {
+                const Style::Box &box = g_items[k];
+                bool hover = Windows::Hover(box) && !Windows::IsOpen();
+                if (g_letters)
+                {
+                    DrawWord(ITEMS[k], g_right - WordWidth(ITEMS[k]), (float)Slot(AFTER_STATS + k), hover);
+                    continue;
+                }
+                float w = (float)freetype::easy_measureWidth(63, ITEMS[k]) * SCALE;
+                float x = RIGHT - 8.f - w, y = box.y + 12.f;
+                // As FTL's images: a soft glow, the letters' inside pale, their rim bright (font 63 draws the rim).
+                GL_Color rim = hover ? GL_Color(1.f, 0.85f, 0.3f, 1.f) : GL_Color(1.f, 1.f, 1.f, 1.f);
+                GL_Color inside = hover ? GL_Color(0.85f, 0.7f, 0.3f, 1.f) : GL_Color(0.68f, 0.69f, 0.72f, 1.f);
+                CSurface::GL_PushMatrix();
+                CSurface::GL_Translate(x, y, 0.f);
+                CSurface::GL_Scale(SCALE, SCALE, 1.f);
+                CSurface::GL_SetColor(GL_Color(rim.r, rim.g, rim.b, 0.07f));
+                for (int dx = -3; dx <= 3; ++dx)
+                {
+                    for (int dy = -3; dy <= 3; ++dy)
+                    {
+                        if (dx * dx + dy * dy <= 9 && (dx || dy)) freetype::easy_print(63, dx * 0.8f, dy * 0.8f, ITEMS[k]);
+                    }
+                }
+                CSurface::GL_SetColor(inside);
+                for (float d : {0.8f, -0.8f})
+                {
+                    freetype::easy_print(63, d, 0.f, ITEMS[k]);
+                    freetype::easy_print(63, 0.f, d, ITEMS[k]);
+                }
+                CSurface::GL_SetColor(rim);
+                freetype::easy_print(63, 0.f, 0.f, ITEMS[k]);
+                CSurface::GL_PopMatrix();
+            }
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        bool Click(int x, int y)
+        {
+            if (Windows::IsOpen() || !OnTitle()) return false;
+            if (g_items[0].Contains(x, y)) Browser::Open();
+            else if (g_items[1].Contains(x, y)) Profiles::OpenManager();
+            else return false;
+            return true;
+        }
+
+    }
+
+    namespace Browser
+    {
+        enum Column { DATE, NAME, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS, SECTOR,
+                      PAUSED, DIFFICULTY, SEED, COLUMNS };
+        enum Tab { DEMOS_TAB, FRAGMENTS_TAB, TABS };
+        static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS"};
+        static const char *const TAB_NAMES[TABS] = {"demos", "fragments"};   // (placed as "tab:<name>")
+        static const int D = 1 << DEMOS_TAB, F = 1 << FRAGMENTS_TAB;
+        struct ColumnInfo
+        {
+            const char *head, *name;
+            float width;           // (the comment's: what the others leave)
+            bool numeric, optional;
+            int tabs;              // the tabs it is a column of
+        };
+        static const ColumnInfo INFO[COLUMNS] = {
+            {"DATE", "date", 116.f, true, false, D | F},           {"NAME", "name", 150.f, false, false, F},
+            {"PLAY TIME", "playtime", 80.f, true, false, D},       {"DEMO", "demo", 62.f, true, false, D},
+            {"PLAYER", "player", 96.f, false, false, D},           {"COMMENT", "comment", 0.f, false, false, D | F},
+            {"FROM", "from", 116.f, false, false, F},              {"AT", "at", 62.f, true, false, F},
+            {"PLAYED", "played", 70.f, true, false, F},            {"SHIP NAME", "shipname", 110.f, false, false, D | F},
+            {"SHIP", "ship", 92.f, false, false, D | F},           {"SCORE", "score", 66.f, true, false, D},
+            {"RESULT", "result", 72.f, false, false, D},           {"STATUS", "status", 92.f, false, false, D},
+            {"SECTOR", "sector", 62.f, true, false, D | F},        {"PAUSED", "paused", 64.f, false, false, D},
+            {"DIFFICULTY", "difficulty", 72.f, true, true, D | F}, {"SEED", "seed", 128.f, true, true, D | F},
+        };
+        static const float BX = 40.f, BY = 70.f, BW = 1200.f, BH = 600.f;
+        static const float LX = BX + 30.f, LW = BW - 60.f, LIST_Y = BY + 104.f, ROW_H = 24.f;
+        static const int ROWS = 16;
+        static const int FONT = 10;
+
+        static GL_Color Rgb(int r, int g, int b, float a = 1.f) { return GL_Color(r / 255.f, g / 255.f, b / 255.f, a); }
+
+        static void Text(float x, float y, const std::string &text, const GL_Color &color)
+        {
+            CSurface::GL_SetColor(color);
+            freetype::easy_print(FONT, x, y, text);
+        }
+
+        // The text cut to fit a width ("The Kestr..").
+        static std::string Fit(const std::string &text, float width)
+        {
+            if (width <= 0.f) return std::string();
+            if ((float)freetype::easy_measureWidth(FONT, text) <= width) return text;
+            std::string cut = text;
+            while (!cut.empty() && (float)freetype::easy_measureWidth(FONT, cut + "..") > width)
+            {
+                cut.pop_back();
+                while (!cut.empty() && ((unsigned char)cut.back() & 0xC0) == 0x80) cut.pop_back();   // (whole UTF-8 characters)
+            }
+            return cut + "..";
+        }
+
+        static std::string Lower(std::string text)
+        {
+            for (char &c : text) c = (char)std::tolower((unsigned char)c);
+            return text;
+        }
+
+        // ---- The cells
+
+        // h:mm:ss, or m:ss.
+        static std::string Duration(double ms)
+        {
+            if (ms < 0.0) return std::string();
+            long long seconds = (long long)ms / 1000;
+            char text[40];
+            if (seconds >= 3600) std::snprintf(text, sizeof(text), "%lld:%02lld:%02lld", seconds / 3600, seconds / 60 % 60, seconds % 60);
+            else std::snprintf(text, sizeof(text), "%lld:%02lld", seconds / 60, seconds % 60);
+            return text;
+        }
+
+        // "2026-10-25T08:22:29Z" as seconds since 1970 (UTC), -1 if it isn't one.
+        static double UtcSeconds(const std::string &iso)
+        {
+            int y, mo, d, h, mi, s;
+            if (std::sscanf(iso.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) != 6) return -1.0;
+            // Days from the civil date (Howard Hinnant's algorithm).
+            y -= mo <= 2;
+            long long era = (y >= 0 ? y : y - 399) / 400;
+            long long yoe = y - era * 400;
+            long long doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+            long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+            long long days = era * 146097 + doe - 719468;
+            return (double)(days * 86400 + h * 3600 + mi * 60 + s);
+        }
+
+        static std::string LocalDate(double utc)
+        {
+            if (utc < 0.0) return "?";
+            std::time_t t = (std::time_t)utc;
+            std::tm *local = std::localtime(&t);
+            if (!local) return "?";
+            char text[32];
+            std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", local);
+            return text;
+        }
+
+        static std::string ShipTitle(const std::string &blueprint)
+        {
+            static const char *const SHIPS[][2] = {
+                {"PLAYER_SHIP_HARD", "Kestrel"}, {"PLAYER_SHIP_STEALTH", "Stealth"}, {"PLAYER_SHIP_MANTIS", "Mantis"},
+                {"PLAYER_SHIP_CIRCLE", "Engi"},  {"PLAYER_SHIP_FED", "Federation"},  {"PLAYER_SHIP_JELLY", "Slug"},
+                {"PLAYER_SHIP_ROCK", "Rock"},    {"PLAYER_SHIP_ENERGY", "Zoltan"},   {"PLAYER_SHIP_CRYSTAL", "Crystal"},
+                {"PLAYER_SHIP_ANAEROBIC", "Lanius"}};
+            std::string base = blueprint;
+            char layout = 'A';
+            if (base.size() > 2 && base[base.size() - 2] == '_' && base.back() >= '2' && base.back() <= '3')
+            {
+                layout = (char)('A' + (base.back() - '1'));
+                base.resize(base.size() - 2);
+            }
+            for (const auto &ship : SHIPS)
+            {
+                if (base == ship[0]) return std::string(ship[1]) + " " + layout;
+            }
+            return blueprint.empty() ? std::string("?") : blueprint;
+        }
+
+        // How the run ended (META's result): won, lost, given up (a new run over it), left without a save to go on
+        // with (the tutorial), or cut short (a crash ended its recording). Nothing while it goes on.
+        static std::string ResultText(const std::string &result)
+        {
+            if (result == "victory") return "Won";
+            if (result == "defeat") return "Lost";
+            if (result == "abandoned") return "Given up";
+            if (result == "left" || result == "closed") return "Left";
+            if (result == "unfinished") return "Cut short";
+            if (result == "fragment") return "Rewind play";
+            return std::string();
+        }
+
+        // How much of its run a demo holds: all of it, from the hangar to its end (Complete);
+        // part of it (Partial: it begins with a save no demo waited for, a run begun before this demo, or a crash cut
+        // it short); or a run that goes on (In progress: saved for Continue, the demo grows with it). Only a complete
+        // won run's play time is a speedrun time.
+        enum Status { COMPLETE, PARTIAL, IN_PROGRESS };
+        static const char *const STATUS_TEXT[] = {"Complete", "Partial", "In progress"};
+
+        static Status StatusOf(const Library::Summary &s)
+        {
+            std::string result = s.Meta("result");
+            if (s.waiting || result == "partial" || result == "waiting") return IN_PROGRESS;
+            if (s.Meta("begins") == "save" || result == "unfinished" || result == "fragment") return PARTIAL;
+            return COMPLETE;
+        }
+
+        // A line on the picked demo's status, when it isn't complete.
+        static std::string StatusNote(const Library::Summary &s)
+        {
+            if (s.Meta("result") == "fragment")
+            {
+                return "A REWIND play: the demo it branched from, from its checkpoint before, then the play. It counted for nothing.";
+            }
+            bool begun = s.Meta("begins") == "save";
+            switch (StatusOf(s))
+            {
+            case IN_PROGRESS:
+                return std::string("In progress: Continue in the main menu goes on with the run, and with this demo") +
+                       (begun ? " (it begins with the save it was continued from)." : ".");
+            case PARTIAL:
+                return begun ? "Partial: the run began before this demo, which begins with the save it was continued from."
+                             : "Partial: the game stopped before the run's end (a crash).";
+            default:
+            {
+                // (Another FTL build of the same rules made it: it plays alike here. Which one, for the record.)
+                std::string game = s.Head("game"), ours = std::string("FTL ") + REWIND_FTL_VERSION + " ";
+                if (game.compare(0, 8, "FTL 1.6.") == 0 && game.compare(0, ours.size(), ours) != 0)
+                {
+                    return "Recorded with " + game.substr(0, game.find(" (")) + ": it plays here as it was played.";
+                }
+                return std::string();
+            }
+            }
+        }
+
+        struct Row
+        {
+            Library::Summary s;
+            std::string cells[COLUMNS];
+            double keys[COLUMNS];          // the numeric columns' sort keys (-1: none)
+            std::string all;               // every cell, the whole comment and the file's name, in lower case
+        };
+
+        static double Number(const std::string &text) { return text.empty() ? -1.0 : std::atof(text.c_str()); }
+
+        static Row MakeRow(const Library::Summary &s)
+        {
+            Row r;
+            r.s = s;
+            for (double &key : r.keys) key = -1.0;
+            double start = UtcSeconds(s.Meta("start"));
+            r.cells[DATE] = LocalDate(start);
+            r.keys[DATE] = start;
+            // The play time: from the briefing's Continue (the timer's start) to the flagship's end (its stop) or the
+            // demo's, every tick of it, paused or not: a won run's is its speedrun time, if the demo holds all of the run.
+            double ticks = Number(s.Meta("ticks")), from = Number(s.Meta("timer_start")), to = Number(s.Meta("timer_stop"));
+            if (from >= 0.0 && ticks >= from)
+            {
+                r.keys[PLAY_TIME] = ((to >= from ? to : ticks) - from) * 1000.0 / Tick::RATE;
+                r.cells[PLAY_TIME] = Duration(r.keys[PLAY_TIME]);
+            }
+            double demo = Number(s.Meta("demo_ticks"));
+            r.cells[DEMO] = demo < 0.0 ? std::string() : Duration(demo * 1000.0 / Tick::RATE);
+            r.keys[DEMO] = demo;
+            r.cells[PLAYER] = s.Meta("player");
+            std::string comment = s.Meta("comment");
+            r.cells[COMMENT] = comment.substr(0, comment.find('\n'));
+            // (A run still going on, saved for Continue: a comment of its own until it ends and gets the player's.)
+            if (r.cells[COMMENT].empty() && StatusOf(s) == IN_PROGRESS) r.cells[COMMENT] = "Current run..";
+            r.cells[SHIP_NAME] = s.Meta("ship_name");
+            r.cells[SHIP] = ShipTitle(s.Meta("ship"));
+            r.cells[SCORE] = s.Meta("score");
+            r.keys[SCORE] = Number(r.cells[SCORE]);
+            r.cells[RESULT] = ResultText(s.Meta("result"));
+            r.cells[STATUS] = STATUS_TEXT[StatusOf(s)];
+            r.cells[SECTOR] = s.Meta("sector");
+            r.keys[SECTOR] = Number(r.cells[SECTOR]);
+            std::string paused = s.Meta("paused");
+            r.cells[PAUSED] = paused == "1" ? "yes" : paused == "0" ? "no" : "";
+            std::string difficulty = s.Meta("difficulty");
+            r.cells[DIFFICULTY] = difficulty == "0" ? "Easy" : difficulty == "1" ? "Normal" : difficulty == "2" ? "Hard" : "";
+            r.keys[DIFFICULTY] = Number(difficulty);
+            std::string seed = s.Meta("run_seed");
+            r.cells[SEED] = seed.empty() ? std::string() : seed + (s.Meta("run_seed_picked") == "1" ? " picked" : "");
+            r.keys[SEED] = Number(seed);
+            // A fragment's: its name, the demo it branched from (a run's by its date, from its file's name), the run's
+            // time there, and how long the player played on from there.
+            r.cells[NAME] = s.Meta("name");
+            std::string of = s.Meta("fragment_of");
+            int y, mo, d, h, mi, sec;
+            char when[32];
+            if (std::sscanf(of.c_str(), "run-%4d-%2d-%2d-%2d%2d%2d.dem", &y, &mo, &d, &h, &mi, &sec) == 6)
+            {
+                std::snprintf(when, sizeof(when), "%04d-%02d-%02d %02d:%02d", y, mo, d, h, mi);
+                r.cells[FROM] = when;
+            }
+            else r.cells[FROM] = of.size() > 4 && of.compare(of.size() - 4, 4, ".dem") == 0 ? of.substr(0, of.size() - 4) : of;
+            double at = Number(s.Meta("fragment_time")), branch = Number(s.Meta("fragment_branch"));
+            r.cells[AT] = at < 0.0 ? std::string() : Duration(at * 1000.0 / Tick::RATE);
+            r.keys[AT] = at;
+            if (branch >= 0.0 && ticks >= branch)
+            {
+                r.keys[PLAYED] = (ticks - branch) * 1000.0 / Tick::RATE;
+                r.cells[PLAYED] = Duration(r.keys[PLAYED]);
+            }
+            for (int c = 0; c < COLUMNS; ++c) r.all += r.cells[c] + "\n";
+            r.all = Lower(r.all + comment + "\n" + s.Meta("notes") + "\n" + s.file);
+            return r;
+        }
+
+        // ---- The end of a run: the player's name and a comment
+
+        // At the end of a run (victory or defeat), for the demo being recorded: into its META as the run goes on. The
+        // demo is written when the run is left, and is final then: nothing changes a finished demo. The name entered
+        // last comes back the next time (the profile's settings).
+        struct RunOver : Windows::Window
+        {
+            std::string summary;               // what the run was, in a line
+            Windows::TextEdit name, comment;
+            Windows::Button skip, save;
+            Windows::TextEdit *focus = nullptr;
+
+            RunOver()
+            {
+                name.name = "name";
+                name.max = 32;
+                comment.name = "comment";
+                comment.max = 1000;
+                comment.multiline = true;
+                skip.name = "skip";
+                skip.label = "SKIP";
+                save.name = "save";
+                save.label = "SAVE";
+                focus = &name;
+            }
+
+            std::string Name() const override { return "run over"; }
+            Windows::TextEdit *Focus() override { return focus; }
+
+            void Render() override
+            {
+                const float w = 640.f, h = 430.f, x = (1280.f - w) / 2.f, y = 150.f;
+                Style::Dialog(x, y, w, h, "THE RUN'S DEMO");
+                const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
+                Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
+                Text(x + 30.f, y + 58.f, "PLAYER", soft);
+                name.Render(x + 30.f, y + 74.f, 300.f, 34.f, focus == &name);
+                Text(x + 30.f, y + 122.f, "COMMENT", soft);
+                comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
+                Text(x + 30.f, y + h - 50.f, Fit("The demo can't be changed afterwards.", w - 60.f - 300.f), soft);
+                skip.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
+                save.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
+            void Save()
+            {
+                std::string player = name.Get(), text = comment.Get();
+                Input::SetMeta("player", player);
+                Input::SetMeta("comment", text);
+                if (!player.empty()) SetSetting("player", player);
+                std::string shown;
+                for (char c : text) shown += c == '\n' ? std::string("\\n") : std::string(1, c);
+                Log("Browser: the run's demo: player \"%s\", comment \"%s\"", player.c_str(), shown.c_str());
+                Close();
+            }
+
+            void Click(int x, int y) override
+            {
+                if (name.box.Contains(x, y)) focus = &name;
+                else if (comment.box.Contains(x, y)) focus = &comment;
+                else if (save.Hit(x, y)) Save();
+                else if (skip.Hit(x, y)) Close();
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27) Close();
+                else if (key == 9) focus = focus == &name ? &comment : &name;   // Tab
+                else if (key == 13 || key == 271) Save();                        // (in the name: in the comment, a new line)
+            }
+        };
+
+        void OpenRunOver(bool victory)
+        {
+            RunOver *d = new RunOver();
+            WorldManager *world = G_->GetWorld();
+            std::string ship = world && world->playerShip && world->playerShip->shipManager ? world->playerShip->shipManager->myBlueprint.blueprintName : "";
+            CommandGui *gui = world ? world->commandGui : nullptr;
+            d->summary = std::string(victory ? "Victory" : "Defeat") + ": " + ShipTitle(ship) +
+                         (gui && gui->starMap ? ", sector " + std::to_string(gui->starMap->worldLevel + 1) : std::string()) +
+                         ", score " + std::to_string(G_->GetScoreKeeper()->CalculateScore()) + ".";
+            std::string player = Input::GetMeta("player");   // (a restart in the same demo: what was entered before)
+            d->name.Set(player.empty() ? Setting("player") : player);
+            d->comment.Set(Input::GetMeta("comment"));
+            Windows::Open(d);
+            Log("Browser: the run's demo asks for its player (\"%s\") and a comment", d->name.Get().c_str());
+        }
+
+        // A run given up (New Game over a run saved for Continue, or the pause menu's Hangar), over the new run's
+        // hangar: its demo, finished as given up, is kept with the player's name and a comment, or deleted. Escape
+        // keeps it as it is.
+        struct GivenUp : Windows::Window
+        {
+            std::string path, file, summary;
+            Windows::TextEdit name, comment;
+            Windows::Button remove, keep;
+            Windows::TextEdit *focus = nullptr;
+
+            GivenUp()
+            {
+                name.name = "name";
+                name.max = 32;
+                comment.name = "comment";
+                comment.max = 1000;
+                comment.multiline = true;
+                remove.name = "delete";
+                remove.label = "DELETE";
+                keep.name = "keep";
+                keep.label = "KEEP";
+                focus = &name;
+            }
+
+            std::string Name() const override { return "run given up"; }
+            Windows::TextEdit *Focus() override { return focus; }
+
+            void Render() override
+            {
+                const float w = 640.f, h = 450.f, x = (1280.f - w) / 2.f, y = 140.f;
+                Style::Dialog(x, y, w, h, "A RUN GIVEN UP");
+                const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
+                Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
+                Text(x + 30.f, y + 50.f, Fit("Keep its demo, with your name and a comment? DELETE throws it away.", w - 60.f), soft);
+                Text(x + 30.f, y + 80.f, "PLAYER", soft);
+                name.Render(x + 30.f, y + 96.f, 300.f, 34.f, focus == &name);
+                Text(x + 30.f, y + 144.f, "COMMENT", soft);
+                comment.Render(x + 30.f, y + 160.f, w - 60.f, 190.f, focus == &comment);
+                Text(x + 30.f, y + h - 50.f, Fit("The demo can't be changed afterwards.", w - 60.f - 300.f), soft);
+                remove.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
+                keep.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
+            void Keep()
+            {
+                std::string player = name.Get(), text = comment.Get();
+                bool written = Input::SetDemoMeta(path, {{"player", player}, {"comment", text}});
+                if (!player.empty()) SetSetting("player", player);
+                std::string shown;
+                for (char c : text) shown += c == '\n' ? std::string("\\n") : std::string(1, c);
+                Log("Browser: the given-up run's demo %s %s: player \"%s\", comment \"%s\"", file.c_str(), written ? "kept" : "NOT changed",
+                    player.c_str(), shown.c_str());
+                Close();
+            }
+
+            void Delete()
+            {
+                bool deleted = std::remove(path.c_str()) == 0;
+                Log("Browser: the given-up run's demo %s %s", file.c_str(), deleted ? "deleted" : "NOT deleted (it can't be removed)");
+                Close();
+            }
+
+            void Click(int x, int y) override
+            {
+                if (name.box.Contains(x, y)) focus = &name;
+                else if (comment.box.Contains(x, y)) focus = &comment;
+                else if (keep.Hit(x, y)) Keep();
+                else if (remove.Hit(x, y)) Delete();
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27)
+                {
+                    Log("Browser: the given-up run's demo %s kept as it was", file.c_str());
+                    Close();
+                }
+                else if (key == 9) focus = focus == &name ? &comment : &name;   // Tab
+                else if (key == 13 || key == 271) Keep();                        // (in the name: in the comment, a new line)
+            }
+        };
+
+        void OpenGivenUp(const std::string &demo)
+        {
+            std::vector<Demo::Chunk> chunks;
+            std::string error;
+            std::vector<std::pair<std::string, std::string>> meta;
+            Demo::ReadStart(demo, chunks, error);
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                if (chunk.tag == "META") Demo::ParsePairs(chunk.data, meta);
+            }
+            auto get = [&](const char *key) {
+                for (const auto &p : meta)
+                {
+                    if (p.first == key) return p.second;
+                }
+                return std::string();
+            };
+            GivenUp *d = new GivenUp();
+            d->path = demo;
+            d->file = demo.substr(demo.find_last_of("/\\") + 1);
+            std::string sector = get("sector"), score = get("score");
+            double ticks = std::atof(get("ticks").c_str()), from = get("timer_start").empty() ? -1.0 : std::atof(get("timer_start").c_str());
+            d->summary = "Given up: " + ShipTitle(get("ship")) + (sector.empty() ? std::string() : ", sector " + sector) +
+                         (score.empty() ? std::string() : ", score " + score) +
+                         (from >= 0.0 && ticks >= from ? ", played " + Duration((ticks - from) * 1000.0 / Tick::RATE) : std::string()) + ".";
+            std::string player = get("player");
+            d->name.Set(player.empty() ? Setting("player") : player);
+            d->comment.Set(get("comment"));
+            Windows::Open(d);
+            Log("Browser: the given-up run's demo %s asks whether to keep it, with its player (\"%s\") and a comment", d->file.c_str(),
+                d->name.Get().c_str());
+        }
+
+        // ---- RETURN's KEEP: the fragment's name and a comment
+
+        // Over the demo held at RETURN: what to call the play since REWIND, and a comment, for the fragment kept (it
+        // is written once, then final, as a demo is). BACK (Escape) goes back to RETURN's question.
+        struct Fragment : Windows::Window
+        {
+            std::string summary;
+            Windows::TextEdit name, comment;
+            Windows::Button back, keep;
+            Windows::TextEdit *focus = nullptr;
+            std::function<void(bool, const std::string &, const std::string &)> done;
+
+            Fragment()
+            {
+                name.name = "name";
+                name.max = 48;
+                comment.name = "comment";
+                comment.max = 1000;
+                comment.multiline = true;
+                back.name = "back";
+                back.label = "BACK";
+                keep.name = "keep";
+                keep.label = "KEEP";
+                focus = &name;
+            }
+
+            std::string Name() const override { return "keep fragment"; }
+            Windows::TextEdit *Focus() override { return focus; }
+
+            void Render() override
+            {
+                const float w = 640.f, h = 430.f, x = (1280.f - w) / 2.f, y = 150.f;
+                Style::Dialog(x, y, w, h, "KEEP THE FRAGMENT");
+                const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
+                Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
+                Text(x + 30.f, y + 58.f, "NAME", soft);
+                name.Render(x + 30.f, y + 74.f, 400.f, 34.f, focus == &name);
+                Text(x + 30.f, y + 122.f, "COMMENT", soft);
+                comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
+                Text(x + 30.f, y + h - 50.f, Fit("In DEMOS, under FRAGMENTS.", w - 60.f - 300.f), soft);
+                back.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
+                keep.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
+            void Finish(bool kept)
+            {
+                std::string title = name.Get(), text = comment.Get();
+                std::string shown;
+                for (char c : text) shown += c == '\n' ? std::string("\\n") : std::string(1, c);
+                if (kept) Log("Browser: the fragment: name \"%s\", comment \"%s\"", title.c_str(), shown.c_str());
+                else Log("Browser: the fragment: back to RETURN");
+                Close();
+                if (done) done(kept, title, text);
+            }
+
+            void Click(int x, int y) override
+            {
+                if (name.box.Contains(x, y)) focus = &name;
+                else if (comment.box.Contains(x, y)) focus = &comment;
+                else if (keep.Hit(x, y)) Finish(true);
+                else if (back.Hit(x, y)) Finish(false);
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27) Finish(false);
+                else if (key == 9) focus = focus == &name ? &comment : &name;   // Tab
+                else if (key == 13 || key == 271) Finish(true);                  // (in the name: in the comment, a new line)
+            }
+        };
+
+        void OpenFragment(const std::string &summary, std::function<void(bool, const std::string &, const std::string &)> done)
+        {
+            Fragment *d = new Fragment();
+            d->summary = summary;
+            d->done = done;
+            Windows::Open(d);
+            Log("Browser: the fragment asks for its name and a comment");
+        }
+
+        // ---- The window
+
+        struct Window : Windows::Window
+        {
+            std::vector<Row> all;
+            std::vector<int> shown;        // rows of `all` the search lets through, in the sort's order
+            int sortColumn = DATE;
+            bool descending = true;        // (the newest first)
+            bool optional[COLUMNS] = {};
+            int searchIn = -1;             // the column searched (-1: all)
+            Windows::TextEdit search;
+            std::string searched;
+            Windows::List list;
+            Windows::CheckBox checks[COLUMNS];
+            Windows::Button in, watch, close, options;
+            Style::Box heads[COLUMNS];
+            std::string message;
+            int tab = DEMOS_TAB;
+            std::vector<Row> other;        // the other tab's rows (`all` is the open one's)
+            Style::Box tabs[TABS];
+
+            Window()
+            {
+                search.name = "search";
+                search.max = 64;
+                list.name = "demo";
+                list.rowHeight = ROW_H;
+                in.name = "in";
+                watch.name = "watch";
+                watch.label = "WATCH";
+                close.name = "close";
+                close.label = "CLOSE";
+                options.name = "options";
+                options.label = "OPTIONS";
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    checks[c].name = std::string("show:") + INFO[c].name;
+                    std::string label = INFO[c].head;
+                    for (size_t i = 1; i < label.size(); ++i) label[i] = (char)std::tolower((unsigned char)label[i]);
+                    checks[c].label = label;
+                }
+                // (A fragment in the demos folder is listed with the others.)
+                for (const Library::Summary &s : Library::List()) (s.Meta("result") == "fragment" ? other : all).push_back(MakeRow(s));
+                for (const Library::Summary &s : Library::List(Profiles::FragmentsFolder())) other.push_back(MakeRow(s));
+                Update("opened");
+            }
+
+            bool InTab(int c) const { return (INFO[c].tabs & (1 << tab)) != 0; }
+            bool On(int c) const { return InTab(c) && (!INFO[c].optional || optional[c]); }
+            const char *Things() const { return tab == FRAGMENTS_TAB ? "fragments" : "demos"; }
+
+            void SwitchTab(int to)
+            {
+                if (to == tab) return;
+                std::swap(all, other);
+                tab = to;
+                if (!InTab(sortColumn))
+                {
+                    sortColumn = DATE;
+                    descending = true;
+                }
+                if (searchIn >= 0 && !InTab(searchIn)) searchIn = -1;
+                list.picked = -1;
+                list.first = 0;
+                message.clear();
+                Update(tab == FRAGMENTS_TAB ? "fragments" : "demos");
+            }
+
+            std::string Name() const override { return "demo browser"; }
+            Windows::TextEdit *Focus() override { return &search; }
+
+            const Row *Picked() const
+            {
+                return list.picked >= 0 && list.picked < (int)shown.size() ? &all[shown[list.picked]] : nullptr;
+            }
+
+            // The rows the search lets through, sorted; the pick stays on its demo if it is still shown.
+            void Update(const char *why)
+            {
+                std::string picked = Picked() ? Picked()->s.file : std::string();
+                std::string needle = Lower(search.Get());
+                shown.clear();
+                for (size_t i = 0; i < all.size(); ++i)
+                {
+                    const Row &r = all[i];
+                    const std::string haystack = searchIn < 0 ? r.all : Lower(r.cells[searchIn]);
+                    if (needle.empty() || haystack.find(needle) != std::string::npos) shown.push_back((int)i);
+                }
+                const int column = sortColumn;
+                const bool down = descending;
+                std::stable_sort(shown.begin(), shown.end(), [&](int a, int b) {
+                    const Row &x = all[a], &y = all[b];
+                    int order;
+                    if (INFO[column].numeric) order = x.keys[column] < y.keys[column] ? -1 : x.keys[column] > y.keys[column] ? 1 : 0;
+                    else
+                    {
+                        std::string p = Lower(x.cells[column]), q = Lower(y.cells[column]);
+                        order = p < q ? -1 : p > q ? 1 : 0;
+                    }
+                    if (order == 0) order = x.s.file < y.s.file ? -1 : x.s.file > y.s.file ? 1 : 0;
+                    return down ? order > 0 : order < 0;
+                });
+                list.count = (int)shown.size();
+                list.picked = -1;
+                for (size_t i = 0; i < shown.size(); ++i)
+                {
+                    if (all[shown[i]].s.file == picked) list.picked = (int)i;
+                }
+                list.Show(list.picked);
+                searched = search.Get();
+                Log("Browser: %s: %u of %u %s shown%s, by %s %s; first %s, last %s", why, (unsigned)shown.size(), (unsigned)all.size(), Things(),
+                    needle.empty() ? "" : (" (\"" + needle + "\" in " + (searchIn < 0 ? std::string("all") : INFO[searchIn].name) + ")").c_str(),
+                    INFO[sortColumn].name, descending ? "descending" : "ascending",
+                    shown.empty() ? "-" : all[shown.front()].s.file.c_str(), shown.empty() ? "-" : all[shown.back()].s.file.c_str());
+            }
+
+            // Where each column shown begins, and its width: the comment takes what the others leave.
+            void Layout(float x[COLUMNS], float w[COLUMNS]) const
+            {
+                float inner = LW - 8.f - 16.f, fixed = 0.f;
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    if (c != COMMENT && On(c)) fixed += INFO[c].width;
+                }
+                float at = 8.f;
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    bool on = On(c);
+                    w[c] = !on ? 0.f : c == COMMENT ? std::max(0.f, inner - fixed - 8.f) : INFO[c].width;
+                    x[c] = at;
+                    at += w[c];
+                }
+            }
+
+            void Render() override
+            {
+                if (search.Get() != searched) Update("searched");
+                const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236), white = Rgb(255, 255, 255), gold = Rgb(255, 225, 140),
+                               red = Rgb(255, 140, 120), green = Rgb(140, 255, 130);
+                Style::Dialog(BX, BY, BW, BH, "");
+                // The tabs, the open one over the others.
+                float tx = BX;
+                for (int t = 0; t < TABS; ++t)
+                {
+                    float next = tx;
+                    tabs[t] = Style::Tab(tx, BY, TAB_TITLES[t], t == 0, t == tab, t != tab && Windows::Hover(tabs[t]), next);
+                    Windows::Place(std::string("tab:") + TAB_NAMES[t], tabs[t]);
+                    tx = next;
+                }
+                if (tab != TABS - 1)
+                {
+                    float next = 0.f;
+                    Style::Tab(tabs[tab].x + 7.f, BY, TAB_TITLES[tab], tab == 0, true, false, next);
+                }
+
+                // The search, the column it searches, and the optional columns.
+                Text(LX, BY + 34.f, "SEARCH", soft);
+                search.Render(LX + 62.f, BY + 26.f, 280.f, 30.f, true);
+                in.label = searchIn < 0 ? std::string("IN ALL COLUMNS") : std::string("IN ") + INFO[searchIn].head;
+                in.Render(LX + 352.f, BY + 26.f, 190.f, 30.f);
+                float cx = LX + LW;
+                for (int c = COLUMNS - 1; c >= 0; --c)
+                {
+                    if (!INFO[c].optional || !InTab(c)) continue;
+                    cx -= Style::CHECK_SIZE + 10.f + (float)freetype::easy_measureWidth(12, checks[c].label);
+                    checks[c].on = optional[c];
+                    checks[c].Render(cx, BY + 30.f);
+                    cx -= 22.f;
+                }
+
+                // The heads: a click sorts by the column (again: the other way round).
+                float colX[COLUMNS], colW[COLUMNS];
+                Layout(colX, colW);
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    heads[c] = Style::Box();
+                    if (colW[c] <= 0.f) continue;
+                    heads[c] = Style::Box(LX + colX[c] - 4.f, LIST_Y - 26.f, colW[c], 22.f);
+                    std::string head = std::string(INFO[c].head) + (sortColumn == c ? (descending ? " v" : " ^") : "");
+                    Text(LX + colX[c], LIST_Y - 20.f, Fit(head, colW[c] - 6.f), sortColumn == c ? gold : Windows::Hover(heads[c]) ? white : soft);
+                    Windows::Place(std::string("head:") + INFO[c].name, heads[c]);
+                }
+
+                // The rows.
+                list.Render(LX, LIST_Y, LW, ROW_H * ROWS + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
+                    const Row &r = all[shown[index]];
+                    bool playable = r.s.problem.empty();
+                    for (int c = 0; c < COLUMNS; ++c)
+                    {
+                        if (colW[c] <= 0.f) continue;
+                        const std::string &cell = r.cells[c];
+                        GL_Color color = !playable ? soft : c == RESULT && r.s.Meta("result") == "victory" ? green
+                                       : c == RESULT && r.s.Meta("result") == "defeat" ? red : c == COMMENT ? light : white;
+                        if (c == SEED && playable && cell.size() > 7 && cell.compare(cell.size() - 7, 7, " picked") == 0)
+                        {
+                            // A handpicked seed: the number, and "picked" in gold.
+                            std::string number = cell.substr(0, cell.size() - 7);
+                            Text(LX + colX[c], ry + 5.f, number, color);
+                            Text(LX + colX[c] + (float)freetype::easy_measureWidth(FONT, number + " "), ry + 5.f, "picked", gold);
+                            continue;
+                        }
+                        Text(LX + colX[c], ry + 5.f, Fit(cell, colW[c] - 8.f), color);
+                    }
+                    (void)rx;
+                    (void)rw;
+                    (void)rh;
+                });
+
+                // Under the list: how many; the picked demo's problem, if it has one; CLOSE and WATCH.
+                float sy = LIST_Y + ROW_H * ROWS + 16.f;
+                bool fragments = tab == FRAGMENTS_TAB;
+                std::string things = fragments ? " fragments." : " demos.";
+                std::string count = all.empty() ? std::string(fragments ? "No fragments yet: pause a demo, REWIND to play on from there, KEEP it at RETURN."
+                                                                        : "No demos yet: every run you play is recorded here.")
+                                  : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? (fragments ? " fragment." : " demo.") : things)
+                                                               : std::to_string(shown.size()) + " of " + std::to_string(all.size()) + things;
+                Text(LX, sy, count, light);
+                const Row *picked = Picked();
+                float by = BY + BH - 58.f;
+                std::string status = picked ? StatusNote(picked->s) : std::string();
+                std::string note = !message.empty() ? message
+                                 : picked ? (!picked->s.problem.empty() ? picked->s.problem
+                                             : !status.empty()          ? status
+                                                                        : "WATCH, a second click on it, or Enter watches it.")
+                                          : "A click on a row picks it; a click on a column's head sorts by it.";
+                Text(LX, by + 12.f, Fit(note, LW - 490.f), picked && !picked->s.problem.empty() ? red : soft);
+                options.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 138.f, by, 138.f, 34.f);
+                close.Render(BX + BW - 30.f - 160.f - 12.f - 130.f, by, 130.f, 34.f);
+                watch.enabled = picked && picked->s.problem.empty();
+                watch.Render(BX + BW - 30.f - 160.f, by, 160.f, 34.f);
+                CSurface::GL_SetColor(white);
+            }
+
+            void Watch()
+            {
+                const Row *picked = Picked();
+                if (!picked || !picked->s.problem.empty()) return;
+                std::string path = picked->s.path;
+                Log("Browser: watching %s", picked->s.file.c_str());
+                Close();
+                if (!Player::Open(path)) Windows::ShowNotice("DEMOS", "The demo didn't start: the log (rewind_log.txt) says why.", {"OK"});
+            }
+
+            void Click(int x, int y) override
+            {
+                message.clear();
+                for (int t = 0; t < TABS; ++t)
+                {
+                    if (tabs[t].Contains(x, y))
+                    {
+                        SwitchTab(t);
+                        return;
+                    }
+                }
+                if (in.Hit(x, y))
+                {
+                    // All columns, then each column shown in turn.
+                    float colX[COLUMNS], colW[COLUMNS];
+                    Layout(colX, colW);
+                    do searchIn = searchIn + 1 >= COLUMNS ? -1 : searchIn + 1;
+                    while (searchIn >= 0 && colW[searchIn] <= 0.f);
+                    Update("search column");
+                    return;
+                }
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    if (INFO[c].optional && checks[c].box.Contains(x, y))
+                    {
+                        optional[c] = !optional[c];
+                        if (!optional[c] && sortColumn == c) sortColumn = DATE;
+                        if (!optional[c] && searchIn == c) searchIn = -1;
+                        Update(optional[c] ? "column shown" : "column hidden");
+                        return;
+                    }
+                    if (heads[c].Contains(x, y))
+                    {
+                        if (sortColumn == c) descending = !descending;
+                        else
+                        {
+                            sortColumn = c;
+                            descending = INFO[c].numeric;   // the newest, longest, highest first; text from A
+                        }
+                        Update("sorted");
+                        return;
+                    }
+                }
+                int before = list.picked;
+                int row = list.Click(x, y);
+                if (row >= 0)
+                {
+                    if (row == before) Watch();
+                    return;
+                }
+                if (watch.Hit(x, y)) Watch();
+                else if (close.Hit(x, y)) Close();
+                else if (options.Hit(x, y)) OpenOptions();
+            }
+
+            void Wheel(int steps) override { list.Wheel(steps); }
+
+            void Key(int key) override
+            {
+                if (key == 27) Close();
+                else if (key == 13 || key == 271) Watch();
+                else if (key == 9) SwitchTab((tab + 1) % TABS);   // Tab
+                else list.Key(key);
+            }
+        };
+
+        void Open() { Windows::Open(new Window()); }
+
+        // Rewind's options, the profile's (its settings in profiles.ini; each "on" or "off", the default as the
+        // table has it). Recording: whether runs are recorded, the run's timer. Watching: the sensors and the star map
+        // a demo begins with, the log panel, the input log. Each takes effect with the next run or demo.
+        struct Options : Windows::Window
+        {
+            struct Option
+            {
+                const char *key, *label;
+                bool byDefault;
+                bool watching;               // (under "Watching demos"; otherwise "Playing")
+            };
+            static const int COUNT = 7;
+            const Option options[COUNT] = {
+                {"record", "Record every run (its demo, in DEMOS)", true, false},
+                {"run_timer", "The run's timer at the top of the screen (hh:mm:ss.mmm, for speedruns)", false, false},
+                {"full_sensors", "Full sensors when a demo begins (F switches while watching)", false, true},
+                {"full_map", "The star map's full information when a demo begins (M switches while watching)", false, true},
+                {"run_log", "Log panel: choices, the store, equipment, crew, upgrades, notes", true, true},
+                {"input_log", "Input log: the demo's keys, clicks and wheel as it plays", false, true},
+                {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens (a minute an hour)", false, true},
+            };
+            Windows::CheckBox checks[COUNT];
+            Windows::Button close;
+
+            Options()
+            {
+                for (int i = 0; i < COUNT; ++i)
+                {
+                    checks[i].name = std::string("option:") + options[i].key;
+                    checks[i].label = options[i].label;
+                    std::string value = Setting(options[i].key);
+                    checks[i].on = value.empty() ? options[i].byDefault : value == "on";
+                }
+                close.name = "close";
+                close.label = "CLOSE";
+            }
+
+            std::string Name() const override { return "options"; }
+
+            void Render() override
+            {
+                const float w = 760.f, h = 440.f, x = (1280.f - w) / 2.f, y = 140.f;
+                Style::Dialog(x, y, w, h, "OPTIONS");
+                const GL_Color soft = Rgb(178, 186, 196);
+                float row = y + 30.f;
+                Text(x + 30.f, row, "Playing", soft);
+                row += 26.f;
+                for (int i = 0; i < COUNT; ++i)
+                {
+                    if (options[i].watching) continue;
+                    checks[i].Render(x + 30.f, row);
+                    row += 36.f;
+                }
+                row += 8.f;
+                Text(x + 30.f, row, "Watching demos", soft);
+                row += 26.f;
+                for (int i = 0; i < COUNT; ++i)
+                {
+                    if (!options[i].watching) continue;
+                    checks[i].Render(x + 30.f, row);
+                    row += 36.f;
+                }
+                close.Render(x + w - 30.f - 130.f, y + h - 64.f, 130.f, 34.f);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
+            void Click(int x, int y) override
+            {
+                if (close.Hit(x, y))
+                {
+                    Close();
+                    return;
+                }
+                for (int i = 0; i < COUNT; ++i)
+                {
+                    if (!checks[i].Toggle(x, y)) continue;
+                    SetSetting(options[i].key, checks[i].on ? "on" : "off");
+                    Log("Browser: options: %s %s", options[i].key, checks[i].on ? "on" : "off");
+                    return;
+                }
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27 || key == 13 || key == 271) Close();
+            }
+        };
+
+        void OpenOptions() { Windows::Open(new Options()); }
+
+    }
+}
+
+HOOK_METHOD_PRIORITY(MainMenu, OnRender, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> MainMenu::OnRender -> Begin (RewindBrowser.cpp)\n")
+    super();
+    Rewind::Menu::Render();
+    Rewind::Cycle::RenderHangar();
+}
+
+// FTL's menu buttons where Rewind's fit among them, each time the menu opens.
+HOOK_METHOD_PRIORITY(MainMenu, Open, -9000, () -> bool)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> MainMenu::Open -> Begin (RewindBrowser.cpp)\n")
+    bool result = super();
+    Rewind::Menu::Place(*this);
+    return result;
+}
+
+// Into the Breach's button: FTL opens its store page in a web browser. Not under a Rewind window or from a watched
+// demo's click.
+HOOK_METHOD_PRIORITY(MainMenu, MouseClick, -9000, (int x, int y) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> MainMenu::MouseClick -> Begin (RewindBrowser.cpp)\n")
+#ifndef __linux__
+    bool kept = Rewind::Windows::IsOpen() || Rewind::Player::Watching();
+    if (kept && itbButtonActive && itbButton.bHover) return;
+#endif
+    super(x, y);
+}

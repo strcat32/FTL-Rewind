@@ -1,0 +1,728 @@
+#include "Global.h"
+#include "Rewind.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <memory>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+// Rewind's windows over the game: the browser, the end of a run, the profile manager, notices. They wear
+// FTL's look (RewindStyle.cpp) and are drawn over everything but the cursor. While one is open, the top one takes all
+// input before FTL and before the recorder (Input::Allow): nothing clicked or typed in it reaches the game, or a demo.
+// That includes the release of a key or button pressed in it, and, until the next frame, the rest of the input that
+// closed it (a key's release, a text event of the same key), so FTL never sees half of a press.
+//
+// Typing: characters come from FTL's text input (CApp::OnTextInput), which FTL's platform layer delivers only while
+// text input is on: a hidden FTL TextInput is started while one of our fields has the keyboard (TextInput::Start
+// turns it on, Stop off). The editing keys come as key presses (Backspace, Delete, the arrows, Home, End, Enter);
+// FTL's text events for the same keys are ignored, so a key never counts twice. Ctrl+V and Shift+Insert paste the
+// system's clipboard into the field, Ctrl+C copies the field's text (FTL's platform layer has no clipboard: Windows').
+namespace Rewind
+{
+    namespace Windows
+    {
+        static std::vector<std::unique_ptr<Window>> g_windows;   // bottom to top
+        static std::vector<std::unique_ptr<Window>> g_closed;    // closed while handling input: deleted when drawing
+        static Window *g_drawing = nullptr;                       // the window whose controls are being drawn
+        static int g_mouseX = -1, g_mouseY = -1;
+        static bool g_quiet = false;                               // a window closed: the rest of this frame's input goes too
+        static struct TextInput *g_typing = nullptr;               // FTL's text input, on while a field has the keyboard
+        static bool g_typingOn = false;
+        static bool g_shift = false, g_ctrl = false;               // as the keys the windows took left them
+        static int g_dropText = 0;                                 // the text event of a Ctrl key taken (its letter)
+
+        static const int FONT = 12;
+
+        // ---- Text: code points, and UTF-8 for FTL's fonts
+
+        static std::string Utf8(const std::u32string &text, size_t from, size_t to)
+        {
+            std::string out;
+            for (size_t i = from; i < to && i < text.size(); ++i)
+            {
+                uint32_t c = text[i];
+                if (c < 0x80) out += (char)c;
+                else if (c < 0x800)
+                {
+                    out += (char)(0xC0 | c >> 6);
+                    out += (char)(0x80 | (c & 0x3F));
+                }
+                else if (c < 0x10000)
+                {
+                    out += (char)(0xE0 | c >> 12);
+                    out += (char)(0x80 | (c >> 6 & 0x3F));
+                    out += (char)(0x80 | (c & 0x3F));
+                }
+                else
+                {
+                    out += (char)(0xF0 | c >> 18);
+                    out += (char)(0x80 | (c >> 12 & 0x3F));
+                    out += (char)(0x80 | (c >> 6 & 0x3F));
+                    out += (char)(0x80 | (c & 0x3F));
+                }
+            }
+            return out;
+        }
+
+        static std::u32string Decode(const std::string &utf8)
+        {
+            std::u32string out;
+            for (size_t i = 0; i < utf8.size();)
+            {
+                unsigned char c = (unsigned char)utf8[i];
+                int more = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
+                if (more < 0 || (more > 0 && i + more >= utf8.size()))
+                {
+                    ++i;   // (not UTF-8: left out)
+                    continue;
+                }
+                uint32_t point = more == 0 ? c : c & (0x3F >> more);
+                for (int k = 1; k <= more; ++k) point = point << 6 | ((unsigned char)utf8[i + k] & 0x3F);
+                out += (char32_t)point;
+                i += more + 1;
+            }
+            return out;
+        }
+
+        static float Width(const std::u32string &text, size_t from, size_t to)
+        {
+            return to <= from ? 0.f : (float)freetype::easy_measureWidth(FONT, Utf8(text, from, to));
+        }
+
+        // ---- The clipboard (Windows')
+
+        static std::u32string ReadClipboard()
+        {
+            std::u32string out;
+#ifdef _WIN32
+            if (!OpenClipboard(nullptr)) return out;
+            if (HANDLE data = GetClipboardData(CF_UNICODETEXT))
+            {
+                if (const wchar_t *text = (const wchar_t *)GlobalLock(data))
+                {
+                    size_t size = GlobalSize(data) / sizeof(wchar_t);
+                    for (size_t i = 0; i < size && text[i]; ++i)
+                    {
+                        uint32_t c = (uint16_t)text[i];
+                        if (c >= 0xD800 && c < 0xDC00 && i + 1 < size && text[i + 1] >= 0xDC00 && text[i + 1] < 0xE000)
+                            c = 0x10000 + ((c - 0xD800) << 10) + ((uint16_t)text[++i] - 0xDC00);   // (a surrogate pair)
+                        out += (char32_t)c;
+                    }
+                    GlobalUnlock(data);
+                }
+            }
+            else if (HANDLE data = GetClipboardData(CF_TEXT))
+            {
+                if (const char *text = (const char *)GlobalLock(data))
+                {
+                    size_t size = GlobalSize(data);
+                    for (size_t i = 0; i < size && text[i]; ++i) out += (char32_t)(unsigned char)text[i];
+                    GlobalUnlock(data);
+                }
+            }
+            CloseClipboard();
+#endif
+            return out;
+        }
+
+        static void WriteClipboard(const std::u32string &text)
+        {
+#ifdef _WIN32
+            std::wstring wide;
+            for (char32_t c : text)
+            {
+                if (c < 0x10000) wide += (wchar_t)c;
+                else
+                {
+                    wide += (wchar_t)(0xD800 + ((c - 0x10000) >> 10));
+                    wide += (wchar_t)(0xDC00 + ((c - 0x10000) & 0x3FF));
+                }
+            }
+            HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE, (wide.size() + 1) * sizeof(wchar_t));
+            if (!data) return;
+            if (wchar_t *to = (wchar_t *)GlobalLock(data))
+            {
+                std::copy(wide.c_str(), wide.c_str() + wide.size() + 1, to);
+                GlobalUnlock(data);
+            }
+            if (OpenClipboard(nullptr))
+            {
+                EmptyClipboard();
+                if (SetClipboardData(CF_UNICODETEXT, data)) data = nullptr;   // (the system's now)
+                CloseClipboard();
+            }
+            if (data) GlobalFree(data);
+#endif
+        }
+
+        // ---- The layer
+
+        int MouseX() { return g_mouseX; }
+        int MouseY() { return g_mouseY; }
+        bool Hover(const Style::Box &box) { return box.Contains(g_mouseX, g_mouseY); }
+
+        void Place(const std::string &name, const Style::Box &box)
+        {
+            if (g_drawing) g_drawing->placed.emplace_back(name, box);
+        }
+
+        void Window::Close()
+        {
+            closed = true;
+        }
+
+        bool Window::Center(const std::string &name, int &x, int &y) const
+        {
+            for (const auto &control : placed)
+            {
+                if (control.first != name || control.second.w <= 0.f) continue;
+                x = (int)(control.second.x + control.second.w / 2.f);
+                y = (int)(control.second.y + control.second.h / 2.f);
+                return true;
+            }
+            return false;
+        }
+
+        // Closed windows leave the stack (they are deleted when drawing comes, after the input that closed them).
+        static void Settle()
+        {
+            for (size_t i = 0; i < g_windows.size();)
+            {
+                if (!g_windows[i]->closed)
+                {
+                    ++i;
+                    continue;
+                }
+                Log("Windows: %s closed", g_windows[i]->Name().c_str());
+                g_closed.push_back(std::move(g_windows[i]));
+                g_windows.erase(g_windows.begin() + i);
+                g_quiet = true;
+            }
+            bool typing = !g_windows.empty() && g_windows.back()->Focus() != nullptr;
+            if (typing == g_typingOn) return;
+            if (!g_typing) g_typing = new struct TextInput(4096, TextInput::ALLOW_ANY, "");
+            if (typing) g_typing->Start();
+            else g_typing->Stop();
+            g_typingOn = typing;
+        }
+
+        void Open(Window *window)
+        {
+            g_windows.emplace_back(window);
+            Log("Windows: %s opened", window->Name().c_str());
+            Settle();
+        }
+
+        Window *Top()
+        {
+            for (auto it = g_windows.rbegin(); it != g_windows.rend(); ++it)
+            {
+                if (!(*it)->closed) return it->get();
+            }
+            return nullptr;
+        }
+
+        bool IsOpen() { return Top() != nullptr; }
+
+        void Render()
+        {
+            g_closed.clear();
+            g_quiet = false;
+            for (const auto &window : g_windows)
+            {
+                window->placed.clear();
+                g_drawing = window.get();
+                window->Render();
+            }
+            g_drawing = nullptr;
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        // Each of these: true when Rewind's windows took the input (the game doesn't see it).
+        bool MouseMove(int x, int y)
+        {
+            g_mouseX = x;
+            g_mouseY = y;
+            return IsOpen() || g_quiet;
+        }
+
+        bool MouseButton(int x, int y, bool right, bool down)
+        {
+            Window *top = Top();
+            if (!top) return g_quiet;
+            if (down && !right) top->Click(x, y);
+            Settle();
+            return true;
+        }
+
+        bool Key(int key, bool down)
+        {
+            // (Shift and Ctrl as the keys left them, or as the keyboard has them: they may have been pressed for the game.)
+            if (key == 303 || key == 304) g_shift = down;
+            if (key == 305 || key == 306) g_ctrl = down;
+            Window *top = Top();
+            if (!top) return g_quiet;
+            if (down)
+            {
+                bool shift = g_shift, ctrl = g_ctrl;
+#ifdef _WIN32
+                shift = shift || (GetKeyState(VK_SHIFT) & 0x8000);
+                ctrl = ctrl || (GetKeyState(VK_CONTROL) & 0x8000);
+#endif
+                g_dropText = 0;
+                TextEdit *field = top->Focus();
+                if (field && ((ctrl && key == 'v') || (shift && key == 277)))
+                {
+                    field->Paste(ReadClipboard());
+                    Log("Windows: pasted into \"%s\": %u characters now", field->name.c_str(), (unsigned)field->text.size());
+                }
+                else if (field && ctrl && key == 'c') WriteClipboard(field->text);
+                else if (!field || !field->Key(key)) top->Key(key);
+                if (ctrl && key >= 'a' && key <= 'z') g_dropText = key;
+            }
+            Settle();
+            return true;
+        }
+
+        bool Wheel(int steps)
+        {
+            Window *top = Top();
+            if (!top) return g_quiet;
+            top->Wheel(steps);
+            Settle();
+            return true;
+        }
+
+        bool Text(int ch)
+        {
+            Window *top = Top();
+            if (!top) return g_quiet;
+            // (Control characters too, such as an Enter that also comes as text: the keys are taken as keys.)
+            // (Nor a Ctrl key's letter, if the platform sends one.)
+            TextEdit *field = top->Focus();
+            bool dropped = g_dropText && (ch == g_dropText || ch == g_dropText - 32);
+            g_dropText = 0;
+            if (field && ch >= 32 && ch != 127 && !dropped) field->Insert((uint32_t)ch);
+            Settle();
+            return true;
+        }
+
+        // FTL's pointer where the mouse is, as MouseControl::OnRender draws it (it doesn't see the moves the windows
+        // take, and the game's state keeps the mouse where the game last saw it).
+        void RenderPointer(GL_Texture *pointer)
+        {
+            if (!pointer || g_mouseX < 0) return;
+            CSurface::GL_BlitPixelImage(pointer, (float)g_mouseX, (float)g_mouseY, 32.f, 32.f, 0.f, GL_Color(1.f, 1.f, 1.f, 1.f), false
+#ifdef FTL_1_6_22
+                                        , false   // (1.6.22's: false as FTL's own calls pass)
+#endif
+            );
+        }
+
+        bool OtherInput()
+        {
+            return IsOpen() || g_quiet;
+        }
+
+        // ---- Controls
+
+        void Button::Render(float x, float y, float w, float h)
+        {
+            box = Style::Box(x, y, w, h);
+            Style::Button(x, y, w, h, label, font, !enabled ? Style::Look::Off : Hover(box) ? Style::Look::Hover : Style::Look::Idle);
+            Place(name, box);
+        }
+
+        bool Button::Hit(int x, int y) const { return enabled && box.Contains(x, y); }
+
+        void CheckBox::Render(float x, float y)
+        {
+            float textWidth = (float)freetype::easy_measureWidth(FONT, label);
+            box = Style::Box(x, y, Style::CHECK_SIZE + 10.f + textWidth, Style::CHECK_SIZE);
+            Style::CheckBox(x, y, on, Hover(box));
+            CSurface::GL_SetColor(GL_Color(0.88f, 0.9f, 0.92f, 1.f));
+            freetype::easy_print(FONT, x + Style::CHECK_SIZE + 10.f, y + 5.f, label);
+            Place(name, box);
+        }
+
+        bool CheckBox::Toggle(int x, int y)
+        {
+            if (!box.Contains(x, y)) return false;
+            on = !on;
+            return true;
+        }
+
+        void TextEdit::Set(const std::string &utf8)
+        {
+            text = Decode(utf8);
+            if (text.size() > max) text.resize(max);
+            if (!multiline) text.erase(std::remove(text.begin(), text.end(), U'\n'), text.end());
+            caret = text.size();
+            wrapped = -1.f;
+        }
+
+        std::string TextEdit::Get() const { return Utf8(text, 0, text.size()); }
+
+        void TextEdit::Insert(uint32_t ch)
+        {
+            if ((ch == '\n' && !multiline) || text.size() >= max) return;
+            text.insert(text.begin() + caret, (char32_t)ch);
+            ++caret;
+            wrapped = -1.f;
+        }
+
+        // Pasted text: without the white space around it; a line break a new line where the field has them (else a
+        // space), a tab a space, other control characters left out; as much as the field takes.
+        void TextEdit::Paste(const std::u32string &pasted)
+        {
+            auto blank = [](char32_t c) { return c == U' ' || c == U'\t' || c == U'\r' || c == U'\n'; };
+            size_t from = 0, to = pasted.size();
+            while (from < to && blank(pasted[from])) ++from;
+            while (to > from && blank(pasted[to - 1])) --to;
+            for (size_t i = from; i < to; ++i)
+            {
+                char32_t c = pasted[i];
+                if (c == U'\r') continue;
+                if (c == U'\n' && !(multiline && newlines)) c = U' ';
+                if (c == U'\t') c = U' ';
+                if ((c < 32 && c != U'\n') || c == 127) continue;
+                Insert((uint32_t)c);
+            }
+        }
+
+        // The lines of a multi-line field: paragraphs (at '\n') broken where a line is full, after a space if there is one.
+        void TextEdit::Wrap(float width)
+        {
+            if (wrapped == width) return;
+            wrapped = width;
+            lines.clear();
+            size_t start = 0;
+            while (true)
+            {
+                size_t end = text.find(U'\n', start);
+                if (end == std::u32string::npos) end = text.size();
+                size_t from = start;
+                while (Width(text, from, end) > width && end - from > 1)
+                {
+                    size_t lo = from + 1, hi = end;   // the longest part that fits (at least a character)
+                    while (lo < hi)
+                    {
+                        size_t mid = (lo + hi + 1) / 2;
+                        if (Width(text, from, mid) <= width) lo = mid;
+                        else hi = mid - 1;
+                    }
+                    size_t space = text.rfind(U' ', lo - 1);
+                    if (space != std::u32string::npos && space >= from) lo = space + 1;
+                    lines.emplace_back(from, lo);
+                    from = lo;
+                }
+                lines.emplace_back(from, end);
+                if (end >= text.size()) break;
+                start = end + 1;
+            }
+        }
+
+        size_t TextEdit::CaretLine() const
+        {
+            size_t line = 0;
+            for (size_t i = 0; i < lines.size(); ++i)
+            {
+                if (lines[i].first <= caret) line = i;
+            }
+            return line;
+        }
+
+        bool TextEdit::Key(int key)
+        {
+            switch (key)
+            {
+            case 8:   // Backspace
+                if (caret > 0) text.erase(--caret, 1);
+                break;
+            case 127:   // Delete
+                if (caret < text.size()) text.erase(caret, 1);
+                break;
+            case 276: if (caret > 0) --caret; break;               // Left
+            case 275: if (caret < text.size()) ++caret; break;     // Right
+            case 278: caret = multiline && !lines.empty() ? lines[CaretLine()].first : 0; break;              // Home
+            case 279: caret = multiline && !lines.empty() ? lines[CaretLine()].second : text.size(); break;   // End
+            case 13: case 271:   // Enter: a new line in a multi-line field; the window's otherwise
+                if (!multiline || !newlines) return false;
+                Insert('\n');
+                return true;
+            case 273: case 274:   // Up, Down: the line above or below, as near the same place as it goes
+            {
+                if (!multiline || lines.empty()) return false;
+                size_t line = CaretLine();
+                if ((key == 273 && line == 0) || (key == 274 && line + 1 >= lines.size())) return true;
+                float x = Width(text, lines[line].first, caret);
+                const auto &to = lines[key == 273 ? line - 1 : line + 1];
+                size_t best = to.first;
+                for (size_t i = to.first; i <= to.second; ++i)
+                {
+                    if (std::fabs(Width(text, to.first, i) - x) < std::fabs(Width(text, to.first, best) - x)) best = i;
+                }
+                caret = best;
+                return true;
+            }
+            default: return false;   // (the characters come as text)
+            }
+            wrapped = -1.f;
+            return true;
+        }
+
+        void TextEdit::Render(float x, float y, float w, float h, bool focus)
+        {
+            box = Style::Box(x, y, w, h);
+            if (framed) Style::Field(x, y, w, h, focus);
+            Place(name, box);
+            const float lineHeight = Style::LineHeight(FONT), room = w - 20.f;
+            bool blink = focus && std::fmod(RealMs(), 1000.0) < 600.0;
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            if (!multiline)
+            {
+                // The part around the caret, as much as fits.
+                if (caret < first) first = caret;
+                while (first < caret && Width(text, first, caret) > room) ++first;
+                size_t to = text.size();
+                while (to > first && Width(text, first, to) > room) --to;
+                float ty = y + std::floor((h - lineHeight) / 2.f) + 3.f;
+                freetype::easy_print(FONT, x + 10.f, ty, Utf8(text, first, to));
+                if (blink) CSurface::GL_DrawRect(x + 10.f + Width(text, first, caret) + 1.f, y + 6.f, 1.f, h - 12.f, GL_Color(1.f, 1.f, 1.f, 1.f));
+                return;
+            }
+            Wrap(room);
+            size_t rows = (size_t)std::max(1.f, std::floor((h - 12.f) / lineHeight));
+            size_t line = CaretLine();
+            if (line < first) first = line;
+            if (line >= first + rows) first = line + 1 - rows;
+            for (size_t i = first; i < lines.size() && i < first + rows; ++i)
+            {
+                float ly = y + 6.f + (float)(i - first) * lineHeight;
+                freetype::easy_print(FONT, x + 10.f, ly + 3.f, Utf8(text, lines[i].first, lines[i].second));
+                if (blink && i == line) CSurface::GL_DrawRect(x + 10.f + Width(text, lines[i].first, caret) + 1.f, ly + 1.f, 1.f, lineHeight - 2.f, GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+            // How much there is (when it gets near the end).
+            if (text.size() * 10 >= max * 8)
+            {
+                std::string count = std::to_string(text.size()) + " / " + std::to_string(max);
+                CSurface::GL_SetColor(GL_Color(0.7f, 0.72f, 0.75f, 1.f));
+                freetype::easy_printRightAlign(10, x + w - 8.f, y + h - 16.f, count);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+        }
+
+        int List::Visible() const { return std::max(1, (int)std::floor((box.h - 8.f) / rowHeight)); }
+
+        void List::Show(int row)
+        {
+            if (row < 0) return;
+            if (row < first) first = row;
+            if (row >= first + Visible()) first = row + 1 - Visible();
+        }
+
+        void List::Render(float x, float y, float w, float h, const std::function<void(int, float, float, float, float)> &row)
+        {
+            box = Style::Box(x, y, w, h);
+            Style::Field(x, y, w, h, false);
+            int visible = Visible();
+            first = std::max(0, std::min(first, count - visible));
+            bool scrolling = count > visible;
+            float rowWidth = w - 8.f - (scrolling ? 14.f : 0.f);
+            for (int i = 0; i < visible && first + i < count; ++i)
+            {
+                int index = first + i;
+                Style::Box rowBox(x + 4.f, y + 4.f + rowHeight * i, rowWidth, rowHeight);
+                if (index == picked) CSurface::GL_DrawRect(rowBox.x, rowBox.y, rowBox.w, rowBox.h, GL_Color(1.f, 0.9f, 0.37f, 0.28f));
+                else if (Hover(rowBox)) CSurface::GL_DrawRect(rowBox.x, rowBox.y, rowBox.w, rowBox.h, GL_Color(1.f, 1.f, 1.f, 0.08f));
+                row(index, rowBox.x, rowBox.y, rowBox.w, rowBox.h);
+                Place(name + ":" + std::to_string(index), rowBox);
+            }
+            bar = Style::Box();
+            if (scrolling)
+            {
+                // The scroll bar: its track, and the part shown.
+                bar = Style::Box(x + w - 16.f, y + 4.f, 12.f, h - 8.f);
+                CSurface::GL_DrawRect(bar.x, bar.y, bar.w, bar.h, GL_Color(1.f, 1.f, 1.f, 0.08f));
+                float thumb = std::max(20.f, bar.h * visible / (float)count);
+                float at = bar.y + (bar.h - thumb) * first / (float)std::max(1, count - visible);
+                Style::CutRect(bar.x + 2.f, at, bar.w - 4.f, thumb, 2.f, Style::ButtonBody(Hover(bar) ? Style::Look::Hover : Style::Look::Idle));
+            }
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        int List::Click(int x, int y)
+        {
+            if (bar.Contains(x, y))
+            {
+                // Above the part shown: a page up; below it: a page down.
+                float thumb = std::max(20.f, bar.h * Visible() / (float)count);
+                float at = bar.y + (bar.h - thumb) * first / (float)std::max(1, count - Visible());
+                Wheel(y < at ? -Visible() : y > at + thumb ? Visible() : 0);
+                return -1;
+            }
+            if (!box.Contains(x, y)) return -1;
+            int index = first + (int)std::floor((y - box.y - 4.f) / rowHeight);
+            if (index < first || index >= count || index >= first + Visible()) return -1;
+            picked = index;
+            return index;
+        }
+
+        void List::Wheel(int steps)
+        {
+            first = std::max(0, std::min(first + steps, count - Visible()));
+        }
+
+        bool List::Key(int key)
+        {
+            int page = Visible();
+            switch (key)
+            {
+            case 273: picked = std::max(0, picked - 1); break;                  // Up
+            case 274: picked = std::min(count - 1, picked + 1); break;          // Down
+            case 280: picked = std::max(0, picked - page); break;               // Page Up
+            case 281: picked = std::min(count - 1, std::max(0, picked) + page); break;   // Page Down
+            case 278: picked = 0; break;                                        // Home
+            case 279: picked = count - 1; break;                                // End
+            default: return false;
+            }
+            if (count == 0) picked = -1;
+            Show(picked);
+            return true;
+        }
+
+        // ---- A notice: a title, a text, buttons
+
+        struct Notice : Window
+        {
+            std::string title, text;
+            std::vector<Button> buttons;
+            std::function<void(int)> done;
+
+            std::string Name() const override { return "notice \"" + title + "\""; }
+
+            void Choose(int index)
+            {
+                Log("Windows: %s: %s", Name().c_str(), index >= 0 ? buttons[index].label.c_str() : "closed");
+                Close();
+                if (done) done(index);
+            }
+
+            void Render() override
+            {
+                const float w = 560.f, textW = w - 60.f;
+                float textH = freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)textW, text).y;
+                float h = 130.f + textH, x = (1280.f - w) / 2.f, y = std::max(60.f, (720.f - h) / 2.f);
+                Style::Dialog(x, y, w, h, title);
+                CSurface::GL_SetColor(GL_Color(0.92f, 0.94f, 0.95f, 1.f));
+                freetype::easy_printAutoNewlines(FONT, x + 30.f, y + 34.f, (int)textW, text);
+                float bx = x + w - 30.f;
+                for (size_t i = buttons.size(); i-- > 0;)
+                {
+                    float bw = std::max(110.f, (float)freetype::easy_measureWidth(FONT, buttons[i].label) + 40.f);
+                    bx -= bw;
+                    buttons[i].Render(bx, y + h - 64.f, bw, 34.f);
+                    bx -= 12.f;
+                }
+            }
+
+            void Click(int x, int y) override
+            {
+                for (size_t i = 0; i < buttons.size(); ++i)
+                {
+                    if (buttons[i].Hit(x, y)) Choose((int)i);
+                }
+            }
+
+            void Key(int key) override
+            {
+                if (key == 13 || key == 271) Choose(0);
+                else if (key == 27) Choose(-1);
+            }
+        };
+
+        void ShowNotice(const std::string &title, const std::string &text, const std::vector<std::string> &labels, std::function<void(int)> done)
+        {
+            Notice *notice = new Notice();
+            notice->title = title;
+            notice->text = text;
+            for (const std::string &label : labels)
+            {
+                Button button;
+                button.label = label;
+                button.name = label;
+                for (char &c : button.name) c = (char)std::tolower((unsigned char)c);
+                notice->buttons.push_back(button);
+            }
+            notice->done = done;
+            Open(notice);
+        }
+
+        // ---- A prompt: a title, a line of text, a field, OK and CANCEL
+
+        struct Prompt : Window
+        {
+            std::string title, text;
+            TextEdit field;
+            Button cancel, ok;
+            std::function<void(const std::string &)> done;
+
+            std::string Name() const override { return "prompt \"" + title + "\""; }
+            TextEdit *Focus() override { return &field; }
+
+            void Render() override
+            {
+                const float w = 520.f, h = 200.f, x = (1280.f - w) / 2.f, y = 230.f;
+                Style::Dialog(x, y, w, h, title);
+                CSurface::GL_SetColor(GL_Color(0.88f, 0.9f, 0.92f, 1.f));
+                freetype::easy_print(10, x + 30.f, y + 30.f, text);
+                field.Render(x + 30.f, y + 52.f, w - 60.f, 34.f, true);
+                cancel.Render(x + w - 30.f - 130.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
+                ok.Render(x + w - 30.f - 130.f, y + h - 64.f, 130.f, 34.f);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
+            void Finish(bool accepted)
+            {
+                std::string value = field.Get();
+                Log("Windows: %s: %s", Name().c_str(), accepted ? ("\"" + value + "\"").c_str() : "cancelled");
+                Close();
+                if (accepted && done) done(value);
+            }
+
+            void Click(int x, int y) override
+            {
+                if (ok.Hit(x, y)) Finish(true);
+                else if (cancel.Hit(x, y)) Finish(false);
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27) Finish(false);
+                else if (key == 13 || key == 271) Finish(true);
+            }
+        };
+
+        void ShowPrompt(const std::string &title, const std::string &text, const std::string &value, size_t max,
+                        std::function<void(const std::string &)> done)
+        {
+            Prompt *prompt = new Prompt();
+            prompt->title = title;
+            prompt->text = text;
+            prompt->field.name = "field";
+            prompt->field.max = max;
+            prompt->field.Set(value);
+            prompt->cancel.name = "cancel";
+            prompt->cancel.label = "CANCEL";
+            prompt->ok.name = "ok";
+            prompt->ok.label = "OK";
+            prompt->done = done;
+            Open(prompt);
+        }
+
+    }
+}

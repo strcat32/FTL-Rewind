@@ -1,0 +1,104 @@
+"@41660":
+__thiscall void ScoreKeeper::constructor(ScoreKeeper *this);
+"@42060":
+__thiscall std::pair<int, int> ScoreKeeper::GetShipId(ScoreKeeper *this, const std::string& blueprintName);
+"@423a0":
+__thiscall std::string ScoreKeeper::GetShipBlueprint(ScoreKeeper *this, int index);
+"@42460":
+__thiscall void ScoreKeeper::SaveGame(ScoreKeeper *this, int fd);
+"@42520":
+__thiscall void ScoreKeeper::LoadGame(ScoreKeeper *this, int fd);
+"@42a50":
+__thiscall void ScoreKeeper::RenderTopScores(ScoreKeeper *this, const std::vector<TopScore>& topScoreList, Point position, int newHighScore);
+"@45130":
+__thiscall void ScoreKeeper::UpdateCrewStat(ScoreKeeper *this, SCrewStats *crewmember); // 00440ca0 DWARF original prototype
+"@45330":
+__thiscall bool ScoreKeeper::GetShipUnlocked(ScoreKeeper *this, int shipId, int shipVariant);
+"@45b50":
+__thiscall void ScoreKeeper::LoadVersionOne(ScoreKeeper *this, int fd); // 004414c0 DWARF original prototype
+"@45bb0":
+__thiscall void ScoreKeeper::SetShipName(ScoreKeeper *this, const std::string &name); // 00441510 DWARF original prototype
+"@45be0":
+__thiscall void ScoreKeeper::SetShipBlueprint(ScoreKeeper *this, const std::string &blueprint); // 00441540 DWARF original prototype
+"@45c10":
+__thiscall void ScoreKeeper::SetSector(ScoreKeeper *this, int sector);
+"@45c40":
+__thiscall void ScoreKeeper::SetVictory(ScoreKeeper *this, bool victory);
+"@45c60":
+__thiscall void ScoreKeeper::AddStat(ScoreKeeper *this, int stat, int amount); // 004415c0 DWARF original prototype
+"@45ca0":
+__thiscall void ScoreKeeper::AddDefeatedShips(ScoreKeeper *this); // 00441600 DWARF original prototype
+"@45d60":
+__thiscall void ScoreKeeper::AddExploredLocations(ScoreKeeper *this);
+"@45d90":
+__thiscall void ScoreKeeper::AddScrapCollected(ScoreKeeper *this, int scrap);
+"@45e50":
+__thiscall void ScoreKeeper::AddCrew(ScoreKeeper *this); // 004417b0 DWARF original prototype
+"@45e80":
+__thiscall void ScoreKeeper::Reset(ScoreKeeper *this); // 004417e0 DWARF original prototype
+"@45ef0":
+__thiscall void ScoreKeeper::SaveScores(ScoreKeeper *this, int file, std::vector<TopScore>& topScores);
+"@46190":
+__thiscall int ScoreKeeper::GetTopScore(ScoreKeeper *this); // 00441b10 DWARF original prototype
+"@461b0":
+__thiscall int ScoreKeeper::CalculateSectorScore(ScoreKeeper *this); // 00441b30 DWARF original prototype
+"@461d0":
+__thiscall int ScoreKeeper::CalculateScore(ScoreKeeper *this); // 00441b50 DWARF original prototype
+"@46220":
+__thiscall int ScoreKeeper::AddTopScore(ScoreKeeper *this, TopScore& score, std::vector<TopScore>& topScoreList);
+"@46890":
+__thiscall void ScoreKeeper::AddTopScore(ScoreKeeper *this, TopScore& topScore, int type);
+"@47130":
+__thiscall void ScoreKeeper::AddTopScore(ScoreKeeper *this, TopScore *score, int type); // 00442790 DWARF original prototype
+"@47170":
+__thiscall void ScoreKeeper::LoadVersionTwo(ScoreKeeper *this, int fd); // 004427d0 DWARF original prototype
+"@47690":
+__thiscall void ScoreKeeper::Save(ScoreKeeper *this, bool newHighScore);
+"@47e30":
+__thiscall void ScoreKeeper::WipeProfile(ScoreKeeper *this, bool permanent);
+"@481b0":
+__thiscall void ScoreKeeper::UnlockShip(ScoreKeeper *this, int shipType, int shipVariant, bool save, bool hidePopup);
+"@48410":
+__thiscall void ScoreKeeper::UnlockShip1(ScoreKeeper *this, int shipId, int layout, bool save, bool hidePopup); // 004437c0 DWARF original prototype
+"@48480":
+__thiscall void ScoreKeeper::CheckCrystalUnlock(ScoreKeeper *this); // 00443830 DWARF original prototype
+"@48510":
+__thiscall void ScoreKeeper::LoadVersionThree(ScoreKeeper *this, int fd); // 004438c0 DWARF original prototype
+"@48a20":
+__thiscall void ScoreKeeper::LoadVersionFour(ScoreKeeper *this, int file, int version);
+"@494d0":
+__thiscall void ScoreKeeper::LoadCurrent(ScoreKeeper *this, int fd, int version); // 004444a0 DWARF original prototype
+"@49510":
+__thiscall void ScoreKeeper::CheckTypes(ScoreKeeper *this);
+"@497a0":
+__thiscall void ScoreKeeper::SetupTopShip(ScoreKeeper *this, int variant);
+"@49a70":
+__thiscall void ScoreKeeper::CycleLeft(ScoreKeeper *this);
+"@49b10":
+__thiscall void ScoreKeeper::CycleRight(ScoreKeeper *this);
+"@49bb0":
+__thiscall void ScoreKeeper::Open(ScoreKeeper *this, bool fromGameOver);
+"@4a660":
+__thiscall void ScoreKeeper::MouseClick(ScoreKeeper *this, int x, int y);
+"@4a920":
+__thiscall bool ScoreKeeper::KeyDown(ScoreKeeper *this, SDLKey key);
+"@4ab10":
+__thiscall void ScoreKeeper::OnRender(ScoreKeeper *this, bool lastPlaythrough);
+"@4d9d0":
+__thiscall void ScoreKeeper::MouseMove(ScoreKeeper *this, int mX, int mY);
+"@4dce0":
+__thiscall void ScoreKeeper::OnTouch(ScoreKeeper *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004487d0 DWARF original prototype
+"@4e310":
+__thiscall void ScoreKeeper::destructor(ScoreKeeper *this); // 00448df0 DWARF original prototype
+"@4eb10":
+__thiscall void ScoreKeeper::OnInit(ScoreKeeper *this);
+
+
+"@513980":
+ScoreKeeper* Global_ScoreKeeper_Keeper;
+
+
+struct ScoreKeeper
+{{
+    int CountUnlockedShips(int variant);
+}};

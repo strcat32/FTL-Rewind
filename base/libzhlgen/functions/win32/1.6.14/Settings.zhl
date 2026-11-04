@@ -1,0 +1,30 @@
+"@197740":
+static __cdecl bool Settings::GetDlcEnabled();
+"@197770":
+static cleanup __cdecl bool Settings::_GetTutorialRunning(); // 0057cd70
+"@197790":
+static cleanup __cdecl std::string Settings::GetHotkeyName(const std::string& name);
+"@19ea30":
+static cleanup __cdecl SDLKey Settings::GetHotkey(const std::string& hotkeyName);
+"@19eaf0":
+static cleanup __cdecl void Settings::SetHotkey(const std::string& hotkeyName, SDLKey key);
+"@19ed50":
+static cleanup __cdecl std::string Settings::GetBinding(SDLKey key); // 00580520
+"@19ee70":
+static cleanup __cdecl void Settings::SaveSettings();
+"@19fe70":
+static __cdecl char Settings::GetCommandConsole();
+"@19fe80":
+static cleanup __cdecl void Settings::ToggleVSync(); // 005813f0
+"@19feb0":
+static cleanup __cdecl void Settings::ToggleDifficulty(); // 00581420
+"@19fed0":
+static cleanup __cdecl void Settings::ToggleFullScreen(); // 00581440
+"@1a01b0":
+static cleanup __cdecl void Settings::ResetHotkeys();
+"@1a1fd0":
+static cleanup __cdecl void Settings::LoadSettings();
+
+
+"@516d20":
+SettingValues* Global_Settings_Settings;

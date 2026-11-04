@@ -1,0 +1,32 @@
+"@56970":
+__thiscall void LaserBlast::SetSpin(LaserBlast *this, float spin); // 0044ed40 DWARF original prototype
+"@56ba0":
+__thiscall void LaserBlast::OnRenderSpecific(LaserBlast *this, int spaceId); // 0044f1d0 DWARF original prototype
+"@58580":
+__thiscall void LaserBlast::LoadProjectile(LaserBlast *this, int fd); // 00450340 DWARF original prototype
+"@58880":
+__thiscall void LaserBlast::OnUpdate(LaserBlast *this);
+"@58bc0":
+__thiscall void LaserBlast::ComputeHeading(LaserBlast *this); // 00450cb0 DWARF original prototype
+"@59660":
+__thiscall void LaserBlast::SaveProjectile(LaserBlast *this, int fd); // 00451720 DWARF original prototype
+"@5df70":
+__thiscall void LaserBlast::OnInit(LaserBlast *this);
+"@3700a0":
+__thiscall int LaserBlast::GetType(LaserBlast *this); // 00721180 DWARF original prototype
+"@3700b0":
+__thiscall void LaserBlast::destructor(LaserBlast *this); // 00721190 DWARF original prototype
+"@370360":
+__thiscall void LaserBlast::destructor1(LaserBlast *this); // 007213b0 DWARF original prototype
+
+
+"@52875c":
+void** VTable_LaserBlast;
+"@5287e8":
+void** VTable_Targetable_LaserBlast;
+
+
+struct LaserBlast
+{{
+	LaserBlast(Pointf _position, int _ownerId, int _targetId, Pointf _target);
+}};

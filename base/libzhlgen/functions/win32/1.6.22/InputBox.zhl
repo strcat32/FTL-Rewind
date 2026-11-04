@@ -1,0 +1,22 @@
+"@14d570":
+__thiscall bool InputBox::KeyUp(InputBox *this, SDLKey sym); // 00536fa0 DWARF original prototype
+"@14d580":
+__thiscall void InputBox::OnRender(InputBox *this);
+"@14d670":
+__thiscall bool InputBox::KeyDown(InputBox *this, SDLKey sym); // 005370a0 DWARF original prototype
+"@14d6e0":
+__thiscall void InputBox::OnInit(InputBox *this); // 00537110 DWARF original prototype
+"@14d770":
+__thiscall std::string InputBox::GetInput(InputBox *this); // 005371a0 DWARF original prototype
+"@14d860":
+__thiscall void InputBox::TextInput(InputBox *this,int ch);
+"@14dba0":
+__thiscall void InputBox::StopInput(InputBox *this); // 00537600 DWARF original prototype
+"@14dbc0":
+__thiscall void InputBox::TextEvent(InputBox *this, CEvent::TextEvent event);
+"@14dde0":
+__thiscall void InputBox::StartInput(InputBox *this);
+"@387310":
+__thiscall void InputBox::destructor(InputBox *this); // 007348a0 DWARF original prototype
+"@3873d0":
+__thiscall void InputBox::destructor1(InputBox *this); // 00734940 DWARF original prototype

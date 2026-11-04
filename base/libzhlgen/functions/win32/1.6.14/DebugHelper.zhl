@@ -1,0 +1,14 @@
+"@b43d0":
+__thiscall void DebugHelper::SetPlayerBlueprint(DebugHelper *this, const std::string &blueprint); // 004a96d0 DWARF original prototype
+"@b4400":
+__thiscall void DebugHelper::SetEnemyBlueprint(DebugHelper *this, const std::string &blueprint); // 004a9700 DWARF original prototype
+"@b4430":
+__thiscall void DebugHelper::SetLastEvent(DebugHelper *this, const std::string &event); // 004a9730 DWARF original prototype
+"@b44a0":
+static cleanup __cdecl void DebugHelper::DebugInit(); // 004a97a0
+"@b4590":
+__thiscall void DebugHelper::ParseFile(DebugHelper *this); // 004a9890 DWARF original prototype
+"@b5780":
+__thiscall std::string DebugHelper::LookupAdress(DebugHelper *this, unsigned long address); // 004aa780 DWARF original prototype
+"@b5a00":
+static __cdecl int DebugHelper::CrashCatcher(void* exception_pointers);

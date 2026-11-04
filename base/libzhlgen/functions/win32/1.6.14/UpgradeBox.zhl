@@ -1,0 +1,50 @@
+"@147910":
+__thiscall void UpgradeBox::OnRender1(UpgradeBox *this); // 00531ec0 DWARF original prototype
+"@1484d0":
+__thiscall int UpgradeBox::GetSystemId(UpgradeBox *this); // 005328e0 DWARF original prototype
+"@148590":
+__thiscall void UpgradeBox::OnRender(UpgradeBox *this);
+"@148790":
+__thiscall void UpgradeBox::OnLoop(UpgradeBox *this); // 00532ba0 DWARF original prototype
+"@148810":
+__thiscall void UpgradeBox::MouseMove(UpgradeBox *this, int mX, int mY);
+"@148860":
+__thiscall void UpgradeBox::MouseClick(UpgradeBox *this, int mX, int mY);
+// (not in this build) ".8b1185d20f84????????8b4118807840000f84????????807841000f84????????8b41":  // unique sig
+// __thiscall void UpgradeBox::MouseRightClick(UpgradeBox *this, int mX, int mY);
+"@148ab0":
+__thiscall void UpgradeBox::OnTouch(UpgradeBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 005330d0 DWARF original prototype
+"@148c40":
+__thiscall void UpgradeBox::Undo(UpgradeBox *this);
+"@148cc0":
+__thiscall void UpgradeBox::Accept(UpgradeBox *this);
+"@148e00":
+__thiscall void UpgradeBox::constructor(UpgradeBox *this, Point pos, bool subsystem);
+"@149010":
+__thiscall void UpgradeBox::constructor(UpgradeBox *this, ShipManager *ship, ShipSystem *sys, Point pos, bool subsystem);
+"@14b9f0":
+__thiscall void UpgradeBox::destructor(UpgradeBox *this);
+
+
+
+struct UpgradeBox
+{{
+	UpgradeBox()
+	{
+	}
+
+	UpgradeBox(Point pos, bool subsystem)
+	{
+		this->constructor(pos, subsystem);
+	}
+
+	UpgradeBox(ShipManager *ship, ShipSystem *sys, Point pos, bool subsystem)
+	{
+		this->constructor(ship, sys, pos, subsystem);
+	}
+
+	~UpgradeBox()
+	{
+		this->destructor();
+	}
+}};

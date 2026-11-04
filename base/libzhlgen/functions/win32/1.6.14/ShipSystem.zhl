@@ -1,0 +1,226 @@
+"@23a090":
+__thiscall bool ShipSystem::NeedsRepairing(ShipSystem *this); // 00613ea0 DWARF original prototype
+"@23a0c0":
+__thiscall void ShipSystem::OnRenderHighlight(ShipSystem *this); // 00613ed0 DWARF original prototype
+"@23a150":
+__thiscall void ShipSystem::OnRenderEffects(ShipSystem *this); // 00613ff0 DWARF original prototype
+"@23a2c0":
+__thiscall void ShipSystem::StopHacking(ShipSystem *this);
+"@23a590":
+__thiscall bool ShipSystem::ForceDecreasePower(ShipSystem *this, int powerLoss);
+"@23a310":
+__thiscall void ShipSystem::OnRender(ShipSystem *this); // 006141d0 DWARF original prototype
+"@23a640":
+__thiscall void ShipSystem::destructor(ShipSystem *this);
+"@23a910":
+__thiscall void ShipSystem::destructor1(ShipSystem *this); // 006146a0 DWARF original prototype
+"@23bf70":
+__thiscall void ShipSystem::StartingPowerUp(ShipSystem *this); // 006146d0 DWARF original prototype
+"@23b290":
+__thiscall void ShipSystem::Restart(ShipSystem *this); // 00614800 DWARF original prototype
+"@23ac40":
+__thiscall void ShipSystem::CheckForRepower1(ShipSystem *this); // 00614890 DWARF original prototype
+"@23af10":
+__thiscall bool ShipSystem::PartialRepair(ShipSystem *this, float speed, bool autoRepair);
+"@23ae60":
+__thiscall void ShipSystem::RemoveBatteryPower(ShipSystem *this); // 00614b50 DWARF original prototype
+"@23aff0":
+__thiscall void ShipSystem::OnLoop(ShipSystem *this);
+"@23aa80":
+__thiscall bool ShipSystem::ForceIncreasePower(ShipSystem *this, int amount); // 00614da0 DWARF original prototype
+"@23ab30":
+__thiscall void ShipSystem::AddDamage(ShipSystem *this, int amount);
+"@23abb0":
+__thiscall bool ShipSystem::Ioned(ShipSystem *this, int num);
+"@23b180":
+__thiscall void ShipSystem::SetBonusPower(ShipSystem *this, int amount, int permanentPower);
+"@23b430":
+__thiscall void ShipSystem::CheckMaxPower(ShipSystem *this);
+"@23b6b0":
+__thiscall void ShipSystem::SaveState(ShipSystem *this, int file);
+"@23b700":
+__thiscall void ShipSystem::LoadState(ShipSystem *this, int file);
+"@23b750":
+__thiscall int ShipSystem::GetEffectivePower(ShipSystem *this);
+"@23a960":
+__thiscall bool ShipSystem::Functioning(ShipSystem *this); // 006153d0 DWARF original prototype
+"@23b790":
+__thiscall int ShipSystem::GetPowerCap(ShipSystem *this);
+"@23b7c0":
+__thiscall void ShipSystem::TriggerIonPulse(ShipSystem *this); // 00615510 DWARF original prototype
+"@23b7d0":
+__thiscall bool ShipSystem::GetIonPulse(ShipSystem *this); // 00615520 DWARF original prototype
+"@23b7e0":
+__thiscall std::string ShipSystem::GetInteriorImageName(ShipSystem *this); // 00615530 DWARF original prototype
+"@23b8a0":
+__thiscall bool ShipSystem::BlockedBoosted(ShipSystem *this, bool countLimit);
+"@23b9a0":
+__thiscall void ShipSystem::OnRenderFloor(ShipSystem *this); // 006156d0 DWARF original prototype
+"@23bbc0":
+__thiscall int ShipSystem::IsMannedBoost(ShipSystem *this);
+"@23bbf0":
+__thiscall void ShipSystem::SetActiveManned(ShipSystem *this, int val); // 00615920 DWARF original prototype
+"@23bc00":
+__thiscall bool ShipSystem::GetLocked(ShipSystem *this);
+"@23bc30":
+__thiscall int ShipSystem::GetLockCount(ShipSystem *this); // 00615960 DWARF original prototype
+"@23bc40":
+__thiscall TimerHelper ShipSystem::GetLockTimer(ShipSystem *this);
+"@23bc80":
+__thiscall void ShipSystem::SetLockTimer(ShipSystem *this, float time); // 006159b0 DWARF original prototype
+"@23bca0":
+__thiscall void ShipSystem::LockSystem(ShipSystem *this, int lock);
+"@23bd20":
+__thiscall void ShipSystem::UpdateLock(ShipSystem *this); // 00615a50 DWARF original prototype
+"@23bd80":
+__thiscall void ShipSystem::AddLock(ShipSystem *this, int lock);
+"@23be30":
+__thiscall void ShipSystem::UnlockSystem(ShipSystem *this); // 00615b50 DWARF original prototype
+"@23be40":
+__thiscall GL_Primitive *ShipSystem::GetSystemPrimitive(ShipSystem *this, int status, bool forPowerUI, bool selected); // 00615b60 DWARF original prototype
+"@23be60":
+__thiscall bool ShipSystem::UpgradeSystem(ShipSystem *this, int amount);
+"@23beb0":
+__thiscall void ShipSystem::DowngradeSystem(ShipSystem *this); // 00615bd0 DWARF original prototype
+"@23bf70":
+__thiscall void ShipSystem::StartingPowerUp1(ShipSystem *this); // 00615c90 DWARF original prototype
+"@23c0c0":
+__thiscall int ShipSystem::GetMaxPower(ShipSystem *this);
+"@23c110":
+static cleanup __cdecl int ShipSystem::RenderPowerBoxesPlain(int x, int y, int width, int height, int gap, int current, int temp, int max);
+"@23c2f0":
+static cleanup __cdecl bool ShipSystem::IsSubsystem(int systemType);
+"@23c310":
+__thiscall int ShipSystem::RenderPowerBoxes(ShipSystem *this, int x, int y, int width, int height, int gap, int heightMod, bool flash);
+"@23d190":
+__thiscall int ShipSystem::GetPowerLoss(ShipSystem *this); // 00616db0 DWARF original prototype
+"@23d1a0":
+__thiscall void ShipSystem::ClearStatus(ShipSystem *this);
+"@23d220":
+__thiscall void ShipSystem::SetPowerCap(ShipSystem *this, int cap);
+"@23d300":
+__thiscall int ShipSystem::SetPowerLoss(ShipSystem *this, int power);
+"@23d3e0":
+__thiscall void ShipSystem::SetDividePower(ShipSystem *this, int val);
+"@23d4f0":
+__thiscall void ShipSystem::SetDamageOverTime(ShipSystem *this, float val); // 00617120 DWARF original prototype
+"@23d510":
+__thiscall void ShipSystem::SetRepairOverTime(ShipSystem *this, float val); // 00617140 DWARF original prototype
+"@23d530":
+__thiscall void ShipSystem::CheckDlcEnabled(ShipSystem *this); // 00617160 DWARF original prototype
+"@23d550":
+__thiscall bool ShipSystem::RawIncreasePower(ShipSystem *this, int amount); // 00617180 DWARF original prototype
+"@23d600":
+__thiscall bool ShipSystem::RawDecreasePower(ShipSystem *this);
+"@23d650":
+__thiscall bool ShipSystem::IncreasePower(ShipSystem *this, int amount, bool force);
+"@23d760":
+__thiscall bool ShipSystem::DecreasePower(ShipSystem *this, bool force);
+"@23d830":
+__thiscall void ShipSystem::IonDamage(ShipSystem *this, int amount);
+"@23d970":
+static cleanup __cdecl int ShipSystem::GetEngineDodgeFactor(int level); // 00617620
+"@23d990":
+__thiscall bool ShipSystem::DamageOverTime(ShipSystem *this, float unk);
+"@23db20":
+__thiscall void ShipSystem::CheckForRepower(ShipSystem *this);
+"@23db50":
+static cleanup __cdecl int ShipSystem::NameToSystemId(const std::string& name);
+"@23ddc0":
+__thiscall bool ShipSystem::GetExploded(ShipSystem *this); // 00617a50 DWARF original prototype
+"@23dde0":
+static cleanup __cdecl std::string ShipSystem::SystemIdToName(int systemId);
+"@23e030":
+__thiscall void ShipSystem::RenderSystemSymbol(ShipSystem *this, bool forPowerUI, int forceColor);
+"@23f990":
+static cleanup __cdecl std::string ShipSystem::GetMannedDescription(int skillId, int level); // 006190e0
+"@23fbf0":
+static cleanup __cdecl std::string ShipSystem::GetLevelDescription(int systemId, int level, bool tooltip);
+// Excluded unresolved signature: ".8d4c240483e4f0b818":  // unique sig
+// Excluded unresolved prototype: static cleanup __cdecl ComputerGlowInfo *ShipSystem::GetGlowInfoForImage(const std::string &image); // 0061a3e0
+"@241cd0":
+__thiscall void ShipSystem::SetFloorImage(ShipSystem *this, const std::string &name); // 0061b3d0 DWARF original prototype
+"@242330":
+__thiscall void ShipSystem::SetFloorImage1(ShipSystem *this, const std::string &name); // 0061ba70 DWARF original prototype
+"@242370":
+__thiscall void ShipSystem::constructor(ShipSystem *this, int systemId, int roomId, int shipId, int startingPower);
+"@356870":
+__thiscall bool ShipSystem::IsRoomBased(ShipSystem *this); // 007221b0 DWARF original prototype
+"@356880":
+__thiscall bool ShipSystem::GetNeedsPower(ShipSystem *this); // 007221c0 DWARF original prototype
+"@356890":
+__thiscall bool ShipSystem::PartialDamage(ShipSystem *this, float amount);
+"@3568c0":
+__thiscall void ShipSystem::ShipDestroyed(ShipSystem *this); // 00722200 DWARF original prototype
+"@3568d0":
+__thiscall bool ShipSystem::CanBeSabatoged(ShipSystem *this); // 00722210 DWARF original prototype
+"@3568e0":
+__thiscall void ShipSystem::SetHackingLevel(ShipSystem *this, int hackingLevel);
+"@3568f0":
+__thiscall void ShipSystem::ForceBatteryPower(ShipSystem *this, int val); // 00722230 DWARF original prototype
+"@356900":
+__thiscall std::string ShipSystem::GetOverrideTooltip(ShipSystem *this); // 00722240 DWARF original prototype
+"@356940":
+__thiscall bool ShipSystem::CompletelyDestroyed(ShipSystem *this); // 00722280 DWARF original prototype
+"@356950":
+__thiscall std::string ShipSystem::GetName(ShipSystem *this); // 00722290 DWARF original prototype
+"@356980":
+__thiscall bool ShipSystem::Powered(ShipSystem *this); // 007222c0 DWARF original prototype
+"@3569a0":
+__thiscall bool ShipSystem::Clickable(ShipSystem *this); // 007222e0 DWARF original prototype
+"@37a720":
+__thiscall WeaponBlueprint *ShipSystem::GetWeaponInfo(ShipSystem *this); // 007426b0 DWARF original prototype
+"@37a730":
+__thiscall int ShipSystem::GetId(ShipSystem *this); // 007426c0 DWARF original prototype
+
+// (not in this build) "55c701????????89e583e4f0e8????????c9c390909090909090909090909090b8????????":
+// noHook void ShipSystem::__DO_NOT_HOOK(ShipSystem *this);
+
+"@51a9b4":
+GL_Primitive** ShipSystem__glowBlue;
+"@51a9bc":
+GL_Primitive** ShipSystem__glowWhite;
+"@51a9b8":
+GL_Primitive** ShipSystem__glowRed;
+
+"@51a9b0":
+GL_Primitive** ShipSystem__manningOutline;
+"@51a9ac":
+GL_Primitive** ShipSystem__manningWhite;
+"@51a9a8":
+GL_Primitive** ShipSystem__manningGreen;
+"@51a9a4":
+GL_Primitive** ShipSystem__manningYellow;
+
+"@51a99c":
+GL_Primitive** ShipSystem__manningBarOn;
+"@51a9a0":
+GL_Primitive** ShipSystem__manningBarOff;
+"@51a998":
+GL_Primitive** ShipSystem__manningBarIon;
+
+"@51a984":
+GL_Primitive** ShipSystem__lockBlue;
+"@51a988":
+GL_Primitive** ShipSystem__lockWhite;
+"@51a980":
+GL_Primitive** ShipSystem__lockHack;
+
+"@51a97c":
+GL_Primitive** ShipSystem__sabotageImage;
+
+"@51a978":
+GL_Primitive** ShipSystem__fireImage;
+
+struct ShipSystem
+{{
+	ShipSystem() { }
+
+	ShipSystem(int systemId, int roomId, int shipId, int startingPower)
+	{
+		this->constructor(systemId, roomId, shipId, startingPower);
+	}
+
+	void CompleteSave(int fd);
+	void CompleteLoad(int fd);
+}};

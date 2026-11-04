@@ -1,0 +1,26 @@
+"@1825d0":
+__thiscall void LanguageChooser::OnTouch(LanguageChooser *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 005684f0 DWARF original prototype
+"@182690":
+__thiscall void LanguageChooser::MouseMove(LanguageChooser *this, int mX, int mY); // 005685a0 DWARF original prototype
+"@182700":
+__thiscall void LanguageChooser::MouseClick(LanguageChooser *this, int mX, int mY); // 00568610 DWARF original prototype
+"@182830":
+__thiscall void LanguageChooser::destructor(LanguageChooser *this); // 00568680 DWARF original prototype
+"@1828b0":
+__thiscall void LanguageChooser::Open(LanguageChooser *this); // 00568790 DWARF original prototype
+"@1828d0":
+__thiscall void LanguageChooser::OnLoop(LanguageChooser *this); // 005687b0 DWARF original prototype
+"@182b80":
+__thiscall void LanguageChooser::destructor1(LanguageChooser *this); // 00568950 DWARF original prototype
+"@182c90":
+__thiscall void LanguageChooser::OnRender(LanguageChooser *this);
+"@1834c0":
+__thiscall int LanguageChooser::GetChoice(LanguageChooser *this); // 00569320 DWARF original prototype
+"@184c90":
+__thiscall void LanguageChooser::OnInit(LanguageChooser *this); // 0056aba0 DWARF original prototype
+"@184f30":
+__thiscall void LanguageChooser::OnInit1(LanguageChooser *this); // 0056ae50 DWARF original prototype
+
+
+"@516840":
+std::vector<std::string>* Global_OptionsScreen_languageList;

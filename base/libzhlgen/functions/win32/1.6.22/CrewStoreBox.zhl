@@ -1,0 +1,33 @@
+"@1194d0":
+__thiscall int CrewStoreBox::SetInfoBox(CrewStoreBox *this, InfoBox &box, int forceSystemInfoWidth); // 005062e0 DWARF original prototype
+"@119520":
+__thiscall bool CrewStoreBox::CanHold(CrewStoreBox *this);
+"@11b370":
+noHook void CrewStoreBox::__STRUCT_OVERRIDE_ANCHOR_7();
+//".578d7c240883e4f0ff77fc5589e55756538d7dd08d45cc8d75d889cb83ec3c89f9c745cc16":  // unique sig
+// __thiscall void CrewStoreBox::constructor(CrewStoreBox *this); // 005080d0 DWARF original prototype
+"@11b5e0":
+__thiscall void CrewStoreBox::constructor(CrewStoreBox *this, ShipManager *ship, int worldLevel, const std::string& type);
+"@11e1e0":
+__thiscall void CrewStoreBox::Purchase(CrewStoreBox *this);
+"@1223b0":
+__thiscall void CrewStoreBox::MouseMove(CrewStoreBox *this, int mX, int mY);
+"@374e80":
+__thiscall void CrewStoreBox::destructor(CrewStoreBox *this); // 00725990 DWARF original prototype
+"@375230":
+__thiscall void CrewStoreBox::destructor1(CrewStoreBox *this); // 00725d10 DWARF original prototype
+
+
+
+struct CrewStoreBox
+{{
+	CrewStoreBox(ShipManager *_ship, int _worldLevel, const std::string& _type)
+	{
+		this->constructor(_ship, _worldLevel, _type);
+	}
+
+	CrewStoreBox()
+	{
+		StoreBox::constructor("storeUI/store_buy_crew", nullptr, nullptr);
+	}
+}};

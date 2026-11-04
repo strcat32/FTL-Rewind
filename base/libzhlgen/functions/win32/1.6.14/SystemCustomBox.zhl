@@ -1,0 +1,24 @@
+"@d8990":
+__thiscall bool SystemCustomBox::GetMouseHover(SystemCustomBox *this); // 004ca390 DWARF original prototype
+"@df610":
+__thiscall void SystemCustomBox::constructor(SystemCustomBox *this, Point pos, ShipSystem *sys, ShipManager *ship);
+"@e5290":
+__thiscall void SystemCustomBox::OnTouch(SystemCustomBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004d5ed0 DWARF original prototype
+"@e55c0":
+__thiscall void SystemCustomBox::OnRender(SystemCustomBox *this, bool ignoreStatus); // 004d6200 DWARF original prototype
+"@e5a30":
+__thiscall void SystemCustomBox::MouseMove(SystemCustomBox *this, int mX, int mY); // 004d6440 DWARF original prototype
+"@363d60":
+__thiscall void SystemCustomBox::destructor(SystemCustomBox *this); // 0072ddc0 DWARF original prototype
+"@363da0":
+__thiscall void SystemCustomBox::destructor1(SystemCustomBox *this); // 0072de00 DWARF original prototype
+
+
+
+struct SystemCustomBox
+{{
+	SystemCustomBox(Point pos, ShipSystem *sys, ShipManager *ship)
+	{
+		this->constructor(pos, sys, ship);
+	}
+}};

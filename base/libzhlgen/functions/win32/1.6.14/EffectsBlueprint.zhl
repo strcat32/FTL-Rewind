@@ -1,0 +1,15 @@
+"@202cb0":
+__thiscall std::string EffectsBlueprint::RandomSoundChoice(EffectsBlueprint *this, std::vector<std::string> *vec); // 005dedd0 DWARF original prototype
+
+struct EffectsBlueprint
+{{
+	EffectsBlueprint& operator=(const EffectsBlueprint& other)
+	{
+		launchSounds = other.launchSounds;
+		hitShipSounds = other.hitShipSounds;
+		hitShieldSounds = other.hitShieldSounds;
+		missSounds = other.missSounds;
+		image = other.image;
+		return *this;
+	}
+}};

@@ -1,0 +1,42 @@
+"@117b30":
+__thiscall void TabbedWindow::MouseRightClick(TabbedWindow *this, int mX, int mY); // 00504ab0 DWARF original prototype
+"@117b70":
+__thiscall void TabbedWindow::MouseUp(TabbedWindow *this, int mX, int mY); // 00504af0 DWARF original prototype
+"@117bb0":
+__thiscall bool TabbedWindow::KeyUp(TabbedWindow *this, SDLKey sym); // 00504b30 DWARF original prototype
+"@117bf0":
+__thiscall void TabbedWindow::Close(TabbedWindow *this);
+"@117c20":
+__thiscall bool TabbedWindow::KeyDown(TabbedWindow *this, SDLKey sym); // 00504ba0 DWARF original prototype
+"@117cb0":
+__thiscall void TabbedWindow::ClearWindows(TabbedWindow *this); // 00504c30 DWARF original prototype
+"@117d80":
+__thiscall FocusWindow *TabbedWindow::GetWindow(TabbedWindow *this, int tab); // 00504cb0 DWARF original prototype
+"@117db0":
+__thiscall void TabbedWindow::SetNewWindow(TabbedWindow *this, FocusWindow *window, int tab); // 00504ce0 DWARF original prototype
+"@117e20":
+__thiscall void TabbedWindow::SetBlockAccept(TabbedWindow *this, bool val); // 00504d50 DWARF original prototype
+"@117e30":
+__thiscall void TabbedWindow::SetTab(TabbedWindow *this, unsigned int tab);
+"@118240":
+__thiscall void TabbedWindow::MouseClick(TabbedWindow *this, int mX, int mY); // 00505120 DWARF original prototype
+"@1181f0":
+__thiscall void TabbedWindow::Open(TabbedWindow *this); // 00505240 DWARF original prototype
+"@118370":
+__thiscall void TabbedWindow::destructor(TabbedWindow *this); // 00505290 DWARF original prototype
+"@1184c0":
+__thiscall void TabbedWindow::destructor1(TabbedWindow *this); // 00505380 DWARF original prototype
+"@118610":
+__thiscall void TabbedWindow::AddWindow(TabbedWindow *this,const std::string& name,Button *button,FocusWindow *window);
+"@118830":
+__thiscall void TabbedWindow::SetPosition(TabbedWindow *this, Point p); // 00505660 DWARF original prototype
+"@118d30":
+__thiscall void TabbedWindow::constructor(TabbedWindow *this, int buttonType_, Point loc); // 00505b60 DWARF original prototype
+"@118e10":
+__thiscall void TabbedWindow::OnRender(TabbedWindow *this);
+"@119000":
+__thiscall void TabbedWindow::MouseMove(TabbedWindow *this,int mX,int mY);
+"@1190f0":
+__thiscall void TabbedWindow::OnTouch(TabbedWindow *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00505f00 DWARF original prototype
+"@1192a0":
+__thiscall void TabbedWindow::OnLoop(TabbedWindow *this); // 005060b0 DWARF original prototype

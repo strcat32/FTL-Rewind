@@ -1,0 +1,34 @@
+"@79040":
+__thiscall void CrystalAlien::SaveState(CrystalAlien *this, int fd); // 0046d960 DWARF original prototype
+"@79550":
+__thiscall void CrystalAlien::LoadState(CrystalAlien *this, int fd); // 0046e1a0 DWARF original prototype
+"@83cc0":
+__thiscall void CrystalAlien::OnLoop(CrystalAlien *this); // 00475b00 DWARF original prototype
+"@7ef40":
+__thiscall void CrystalAlien::ActivatePower(CrystalAlien *this); // 00476140 DWARF original prototype
+"@87e70":
+__thiscall void CrystalAlien::constructor(CrystalAlien *this, CrewBlueprint *blueprint, int shipId, bool intruder); // 0047cce0 DWARF original prototype
+"@35ae50":
+__thiscall bool CrystalAlien::PowerReady(CrystalAlien *this); // 00726080 DWARF original prototype
+"@35ae70":
+__thiscall void CrystalAlien::ResetPower(CrystalAlien *this); // 007260a0 DWARF original prototype
+"@35ae90":
+__thiscall int CrystalAlien::GetMaxHealth(CrystalAlien *this); // 007260c0 DWARF original prototype
+"@35aea0":
+__thiscall bool CrystalAlien::HasSpecialPower(CrystalAlien *this); // 007260d0 DWARF original prototype
+"@35aeb0":
+__thiscall std::pair<float, float> CrystalAlien::GetPowerCooldown(CrystalAlien *this); // 007260e0 DWARF original prototype
+"@35aed0":
+__thiscall std::string CrystalAlien::GetUniqueRepairing(CrystalAlien *this); // 00726100 DWARF original prototype
+"@35af10":
+__thiscall float CrystalAlien::GetMoveSpeedMultipler(CrystalAlien *this); // 00726140 DWARF original prototype
+"@35af20":
+__thiscall float CrystalAlien::GetSuffocationModifier(CrystalAlien *this); // 00726150 DWARF original prototype
+"@35af30":
+__thiscall bool CrystalAlien::FireFightingSoundEffect(CrystalAlien *this); // 00726160 DWARF original prototype
+"@35af40":
+__thiscall float CrystalAlien::GetFireRepairMultiplier(CrystalAlien *this); // 00726170 DWARF original prototype
+"@35af50":
+__thiscall void CrystalAlien::destructor(CrystalAlien *this); // 00726180 DWARF original prototype
+"@35af80":
+__thiscall void CrystalAlien::destructor1(CrystalAlien *this); // 007261b0 DWARF original prototype

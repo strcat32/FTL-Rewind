@@ -1,0 +1,14 @@
+"@20bff0":
+__thiscall std::string DroneBlueprint::GetEquipmentName(DroneBlueprint *this); // 005df210 DWARF original prototype
+"@20c420":
+__thiscall Point DroneBlueprint::GetDimensions(DroneBlueprint *this); // 005e0600 DWARF original prototype
+"@20cdf0":
+__thiscall void DroneBlueprint::RenderIcon(DroneBlueprint *this, float scale);
+"@37c580":
+__thiscall void DroneBlueprint::constructor(DroneBlueprint *this); // 0072bf30 DWARF original prototype
+"@37c680":
+__thiscall void DroneBlueprint::destructor(DroneBlueprint *this); // 0072c030 DWARF original prototype
+"@37c6a0":
+__thiscall void DroneBlueprint::destructor1(DroneBlueprint *this); // 0072c050 DWARF original prototype
+"@396cf0":
+__thiscall int DroneBlueprint::GetType(DroneBlueprint *this); // 00743850 DWARF original prototype

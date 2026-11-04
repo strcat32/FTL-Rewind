@@ -1,0 +1,56 @@
+"@1cda80":
+__thiscall bool SoundControl::OnInit(SoundControl *this); // 005ab870 DWARF original prototype
+"@1cdc90":
+__thiscall void SoundControl::SetMusicVolume(SoundControl *this, float val); // 005aba80 DWARF original prototype
+"@1cdce0":
+__thiscall void SoundControl::SetSoundVolume(SoundControl *this, float val); // 005abad0 DWARF original prototype
+"@1cdd30":
+__thiscall float SoundControl::GetMusicVolume(SoundControl *this); // 005abb20 DWARF original prototype
+"@1cdd50":
+__thiscall float SoundControl::GetSoundVolume(SoundControl *this); // 005abb40 DWARF original prototype
+"@1cdd70":
+__thiscall bool SoundControl::AddChannelToMixer(SoundControl *this, int track); // 005abb60 DWARF original prototype
+"@1cddf0":
+__thiscall void SoundControl::StopChannel(SoundControl *this, int channel, float fade);
+"@1cde90":
+__thiscall void SoundControl::SetChannelVolume(SoundControl *this, int channel, float volume); // 005abc80 DWARF original prototype
+// (not in this build) ".80390075??c38d76008dbc270000000055":  // unique sig
+// __thiscall void SoundControl::OnCleanup(SoundControl *this); // 005abcd0 DWARF original prototype
+"@1ce7d0":
+__thiscall void SoundControl::AddSoundFile(SoundControl *this, const std::string& name, void *buffer, int size);
+// (not in this build) ".578d7c240883e4f0ff77fc5589e557565381ec8c0000008b0780":  // unique sig
+// __thiscall void SoundControl::AddMusicStream(SoundControl *this, const std::string& name, int pos, int size);
+"@1cedb0":
+__thiscall bool SoundControl::DynamicTrack(SoundControl *this, const std::string &track); // 005ac4a0 DWARF original prototype
+// (not in this build) ".578d7c240883e4f0ff77fc5589e557565383ec7c8b078039008b":  // unique sig
+// __thiscall void SoundControl::AddMusicTrack(SoundControl *this, const std::string &name, const std::string &track1, const std::string &track2); // 005ac5e0 DWARF original prototype
+"@1cfad0":
+__thiscall void SoundControl::StopPlaylist1(SoundControl *this, int fadeout); // 005acad0 DWARF original prototype
+"@1cfad0":
+__thiscall void SoundControl::StopPlaylist(SoundControl *this, int fadeOut);
+// (not in this build) ".80390075??c38d76008dbc27000000008079200075":  // unique sig
+// __thiscall void SoundControl::StartCombat(SoundControl *this); // 005ad2e0 DWARF original prototype
+// (not in this build) ".80390075??c38d76008dbc27000000008079200074":  // unique sig
+// __thiscall void SoundControl::StopCombat(SoundControl *this); // 005ad740 DWARF original prototype
+"@1d0210":
+__thiscall void SoundControl::SwitchTracks(SoundControl *this); // 005adba0 DWARF original prototype
+"@1d0e90":
+__thiscall void SoundControl::StartPlaylist(SoundControl *this, std::vector<std::string> &playlist);
+"@1d1cd0":
+__thiscall void SoundControl::PauseLoops(SoundControl *this, bool gamePaused); // 005aebc0 DWARF original prototype
+"@1d2240":
+__thiscall void SoundControl::PauseLoops1(SoundControl *this, bool gamePaused); // 005af1c0 DWARF original prototype
+"@1d2280":
+__thiscall void SoundControl::OnLoop(SoundControl *this, bool gamePaused); // 005af200 DWARF original prototype
+"@1d2330":
+__thiscall void SoundControl::Restart(SoundControl *this); // 005af290 DWARF original prototype
+"@1d5160":
+__thiscall int SoundControl::PlaySoundMix(SoundControl *this, const std::string& soundName, float volume, bool loop);
+"@1d5800":
+__thiscall void SoundControl::UpdateSoundLoop(SoundControl *this, const std::string& loopId, float count);
+"@1d2850":
+__thiscall void SoundControl::ParseSoundFile(SoundControl *this, char *buffer, const std::string &filename); // 005aff90 DWARF original prototype
+
+
+"@5198e0":
+SoundControl* Global_SoundControl_Sounds;

@@ -1,0 +1,2 @@
+"@1980f0":
+__thiscall void SettingValues::constructor(SettingValues *this); // 0057cc50 DWARF original prototype

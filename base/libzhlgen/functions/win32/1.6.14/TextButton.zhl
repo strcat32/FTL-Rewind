@@ -1,0 +1,66 @@
+"@18e060":
+__thiscall void TextButton::ResetPrimitives(TextButton *this);
+"@18e0c0":
+__thiscall void TextButton::destructor(TextButton *this);
+"@18e190":
+__thiscall void TextButton::destructor1(TextButton *this); // 00573c60 DWARF original prototype
+"@18e360":
+__thiscall int TextButton::GetIdealButtonWidth(TextButton *this);
+"@18f340":
+__thiscall void TextButton::constructor(TextButton *this);
+"@18f4b0":
+__thiscall void TextButton::InitColors(TextButton *this); // 00575010 DWARF original prototype
+"@18f5d0":
+__thiscall void TextButton::SetInactiveColor(TextButton *this, GL_Color color);
+"@18f750":
+__thiscall void TextButton::SetActiveColor(TextButton *this, GL_Color color);
+"@18f8d0":
+__thiscall void TextButton::SetSelectedColor(TextButton *this, GL_Color color);
+"@18fa40":
+__thiscall void TextButton::SetTextColor(TextButton *this, GL_Color color);
+"@18fdf0":
+__thiscall void TextButton::SetAutoWidth(TextButton *this, bool autoWidth, bool autoRightAlign, int margin, int min);
+"@18fe20":
+__thiscall void TextButton::UpdateAutoWidth(TextButton *this);
+"@190160":
+__int64 TextButton::GetSize_orig(TextButton *this<ecx>);
+"@1904b0":
+__thiscall void TextButton::SetSize(TextButton *this, Point size); // 00575cc0 DWARF original prototype
+"@1905c0":
+__thiscall void TextButton::SetFont(TextButton *this, int font_); // 00575db0 DWARF original prototype
+"@18fb50":
+__thiscall void TextButton::OnInit(TextButton *this, Point pos, Point size, int cornerInset, TextString* buttonLabel, int font);
+"@190740":
+__thiscall void TextButton::OnInit(TextButton *this, Globals::Rect& rect, int cornerInset, TextString& buttonLabel, int font);
+"@1908e0":
+__thiscall void TextButton::SetBaseImage(TextButton *this, const std::string& name, Point pos, int autoWidthMin);
+"@191800":
+__thiscall void TextButton::InitPrimitives(TextButton *this);
+"@191f00":
+__thiscall void TextButton::OnRender(TextButton *this);
+
+// ".83c30439f375??8d65f85b5e5dc204008d742600ffd08d65f85b":
+// noHook void TextButton::__DO_NOT_HOOK();
+
+
+struct TextButton depends (CSurface)
+{{
+public:
+	TextButton()
+	{
+		this->constructor();
+	}
+	Point GetSize()
+	{
+		__int64 ret = GetSize_orig();
+		return *((Point*)&ret);
+	}
+
+	~TextButton()
+	{
+		CSurface::GL_DestroyPrimitive(primitives[0]);
+		CSurface::GL_DestroyPrimitive(primitives[1]);
+		CSurface::GL_DestroyPrimitive(primitives[2]);
+		CSurface::GL_DestroyPrimitive(basePrimitive);
+	}
+}};

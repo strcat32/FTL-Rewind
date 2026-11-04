@@ -1,0 +1,22 @@
+"@51730":
+__thiscall void Missile::OnRenderSpecific(Missile *this, int spaceId); // 0044b2f0 DWARF original prototype
+"@51900":
+__thiscall void Missile::constructor(Missile *this, Pointf _position, int _ownerId, int _targetId, Pointf _target, float _heading);
+"@52060":
+__thiscall void Missile::constructor(Missile *this, Missile *missile); // 0044ba30 DWARF original prototype
+"@36a9a0":
+__thiscall int Missile::GetType(Missile *this); // 007336d0 DWARF original prototype
+"@36a9b0":
+__thiscall void Missile::destructor(Missile *this); // 007336e0 DWARF original prototype
+"@36ac60":
+__thiscall void Missile::destructor1(Missile *this); // 00733900 DWARF original prototype
+
+
+
+struct Missile
+{{
+	Missile(Pointf _position, int _ownerId, int _targetId, Pointf _target, float _heading)
+	{
+		this->constructor(_position, _ownerId, _targetId, _target, _heading);
+	}
+}};

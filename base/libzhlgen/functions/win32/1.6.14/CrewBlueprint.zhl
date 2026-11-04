@@ -1,0 +1,38 @@
+"@201b10":
+static cleanup __cdecl std::string CrewBlueprint::skillToString(int skill); // 005ddc50
+"@202e30":
+__thiscall void CrewBlueprint::ChooseColors(CrewBlueprint *this); // 005def50 DWARF original prototype
+"@202ef0":
+__thiscall void CrewBlueprint::constructor(CrewBlueprint *this); // 005df000 DWARF original prototype
+"@203a10":
+__thiscall GL_Color CrewBlueprint::GetCurrentSkillColor(CrewBlueprint *this, int skill);
+"@204200":
+__thiscall void CrewBlueprint::RenderSkillIcon(CrewBlueprint *this, int x, int y, int skill); // 005df7a0 DWARF original prototype
+"@204400":
+__thiscall void CrewBlueprint::RenderSkill(CrewBlueprint *this, int x, int y, int length, int height, int skill);
+"@208e30":
+__thiscall void CrewBlueprint::RenderIcon(CrewBlueprint *this, float opacity);
+"@2058a0":
+__thiscall void CrewBlueprint::RandomSkills(CrewBlueprint *this, int worldLevel);
+"@20a1e0":
+static cleanup __cdecl std::string CrewBlueprint::ShortenName(const std::string &name); // 005e5f90
+"@35cd90":
+__thiscall void CrewBlueprint::constructor(CrewBlueprint *this, CrewBlueprint ** param_1); // 00727a30 DWARF original prototype
+"@35d320":
+__thiscall void CrewBlueprint::destructor1(CrewBlueprint *this); // 00727f60 DWARF original prototype
+"@35d340":
+__thiscall void CrewBlueprint::destructor(CrewBlueprint *this);
+"@35d4f0":
+__thiscall CrewBlueprint *CrewBlueprint::copy_assign_1(CrewBlueprint *this, CrewBlueprint *param_2); // 007280f0
+"@35da20":
+__thiscall CrewBlueprint *CrewBlueprint::copy_assign_2(CrewBlueprint *this, CrewBlueprint *param_2); // 00728470
+"@37b7d0":
+__thiscall std::string CrewBlueprint::GetNameShort(CrewBlueprint* this);
+"@37b900":
+__thiscall int CrewBlueprint::GetType(CrewBlueprint *this); // 00743840 DWARF original prototype
+
+
+
+struct CrewBlueprint
+{{
+}};

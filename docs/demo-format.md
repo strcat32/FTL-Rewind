@@ -1,0 +1,346 @@
+# The FTL: Rewind demo format, version 1
+
+A demo (`.dem`) records one run of FTL: Faster Than Light as the input that played it. FTL: Rewind plays it back by
+running the game again on the same input, from the same starting point. A run played over several sessions (saved and
+continued later) is one demo: each session after the first starts by loading the save the session before left. This
+document describes the file so that other tools can read it.
+
+Chunks may be added to the format. A reader must skip chunks it doesn't know.
+
+## Layout
+
+```
+header   "FTLRWD" (6 bytes), version (u16), flags (u16, 0)
+chunk    tag (4 ASCII bytes), flags (u8), length (u32), payload (length bytes), CRC-32C (u32)
+chunk    ...
+chunk    "END ": the SHA-256 of everything before this chunk
+```
+
+- All integers are little-endian.
+- **Chunk flags:** bit 0 set means the payload is compressed with zlib (RFC 1950). The payload then starts with the
+  uncompressed length (u32), followed by the zlib stream. Other bits are 0. A writer compresses a chunk only where
+  that makes it smaller; any chunk may be compressed.
+- **CRC-32C:** the Castagnoli polynomial 0x1EDC6F41, reflected, with initial value and final XOR 0xFFFFFFFF. It is
+  computed over the chunk's tag, flags, length and payload. CRC-32C of `123456789` is `e3069283`.
+- **The end:** the last chunk is `END `. Its 32-byte payload is the SHA-256 of the file from the first byte of the
+  header to the last byte before `END `. A demo without `END ` is unfinished (see "Recording" below).
+
+The checksums catch damage, and the SHA-256 catches a plain edit. Neither is a signature. What ties a demo's result
+to its input is that playing the input produces that result, and the state hashes (`SYNC`) check that as it plays.
+
+## Chunks
+
+A chunk may appear more than once. In particular `INPT`, `SYNC`, `INDX` and `LOGS` come in many chunks, in the order
+they were written, and each such chunk can be decoded on its own. The order in a finished demo: `HEAD`, `META`,
+`INIT`, then `INPT`, `SYNC`, `INDX` and `LOGS` chunks interleaved, then `END `. A continued run has a further `INIT`
+where each later session begins, between the chunks of the sessions.
+
+| Tag | Content | Encoding |
+|---|---|---|
+| `HEAD` | What made the demo: the format, Rewind's version and build, the game, the platform, the tick rate | pairs |
+| `META` | What the browser shows: start and end (UTC), seed, length in ticks, sessions, result | pairs |
+| `INIT` | Where the run, or a session of it, starts: the save it loads and the generators' seed | pairs |
+| `INPT` | The input, as it reached the game | events, usually compressed |
+| `SYNC` | State hashes, one every 120 ticks (none in an idle stretch once it is seen) | hashes |
+| `INDX` | The time line's markers: sectors, beacons, fights, stores, event boxes, pauses, sessions, the outcome, the speedrun timer | markers, usually compressed |
+| `LOGS` | The annotation log: event choices, what was bought, sold, gained and lost, upgrades, the player's notes | log entries, compressed |
+
+### Numbers
+
+- **varint:** unsigned LEB128, 7 bits per byte, least significant group first; the high bit means "more follows".
+- **zigzag:** a signed number `n` is stored as the varint `(n << 1) ^ (n >> 63)`.
+
+### Pairs (`HEAD`, `META`, `INIT`)
+
+A sequence of entries. Each entry is a key, then a value, and each of those is a varint length followed by that many
+bytes. Keys are ASCII. Values are UTF-8 text unless a key says otherwise (`INIT`'s `save` is raw bytes).
+
+Keys in format 1:
+- `HEAD`:
+  - `format` ("1");
+  - `rewind` (Rewind's build);
+  - `build` (the commit Rewind was built from, for the record: a playback doesn't check it);
+  - `game` (the FTL build that recorded it and the CRC-32C of its executable, for the record: "FTL 1.6.22
+    (FTLGame.exe 0123abcd)");
+  - `rules` (what the demo needs of the game: "FTL 1.6", which FTL 1.6.9, 1.6.14 and 1.6.22 all play by, so a demo
+    recorded on one plays on the others; a playback and a continued run check it. A demo without it counts as
+    "FTL 1.6");
+  - `platform`;
+  - `tick_rate` (60).
+- `META`:
+  - `start` and `end` (ISO 8601, UTC);
+  - `seed` (the first session's: the seed of Rewind's generators);
+  - `run_seed` and `run_seed_picked` (the run's seed as the game shows it, which makes its sectors, and `1` if the
+    player typed it into the hangar's seed box, `0` if the game drew it);
+  - `ticks` (played, without the time between sessions);
+  - `sessions` (how many times the run was started or continued);
+  - `result` (`victory`, `defeat`, `partial` for a run saved for Continue (the demo to its Save and Quit, written
+    again when the run goes on; its `continue_save` is the CRC-32C of the save it waits for, `saves` how many saves
+    it holds), `abandoned` for a run given up for a new one, `closed` or `left` for one that ended
+    without a save, `unfinished` for a journal recovered after a crash, `fragment` for a fragment (see Fragments);
+    a browser shows Won, Lost, Given up, Left, Cut short and Rewind play, and nothing for a run that goes on. Beside
+    it, how much of the run the demo holds: all of it (Complete), part of it (Partial: `begins` is `save`, or the
+    result `unfinished` or `fragment`), or a run that goes on (In progress: `partial`); a complete won run's play
+    time is its speedrun time);
+  - `begins` (`save` for a demo that begins with a continued session: a run whose earlier sessions weren't recorded);
+  - `restarts` (how often FTL's Restart began a new run in this demo; `result`, `run_seed` and the timer are then
+    the last run's);
+  - `pauses` and `auto_pauses` (how often the player paused, and the game paused by itself); `paused` (`1` if the
+    player paused at all: a paused run, as speedruns count them);
+  - `timer_start` and `timer_stop` (the run's timer: the tick the player took Continue in the run's first box, the
+    mission briefing at the first beacon, where a run's time begins, the hangar's not counted; and the tick the
+    flagship began to break apart);
+  - `demo_ticks` (the demo's length as a player's time line shows it: the run's ticks, the hangar's not counted,
+    without its idle stretches (the `idle` markers below). A run's play time, as the browser shows it, is the ticks
+    from `timer_start` to `timer_stop`, or to the demo's end, paused or not: everything as it was played. A browser
+    shows these two times only);
+  - `notes` (the player's notes, as in `LOGS`, a line each: for a browser to search);
+  - `player` and `comment` (the player's name and their comment, UTF-8, the comment of several lines: asked for at
+    the end of a won or lost run, while the demo is still being recorded, and for a run given up as it is given up
+    (its demo, just finished, is then kept with them or deleted). A finished demo is final: Rewind never writes it
+    again after that);
+  - the run as it was last seen: `difficulty`, `advanced_edition`, `ship` (its blueprint), `ship_name` (the name the
+    player gave it in the hangar, UTF-8), `sector`, `score` (FTL's score for it so far, as the game works
+    it out: ships beaten, beacons explored and scrap collected, by the difficulty);
+  - `cycle_code`: the code of a cycle run, as the demo server ftlrewind.link gives it out and writes it
+    (`XXXX-XXXX-XXXXX`, upper case), when the player entered it in the hangar (CYCLE CODE) and the run began as it
+    says: the ship and layout, the difficulty, Advanced Edition and the seed typed into the seed box. The code also
+    says whether pausing is allowed; the server checks the demo against it. Its format is below, under "Cycle codes".
+    The ship may be one the profile hasn't unlocked (the player is asked first): the run is with it, the profile
+    doesn't get it;
+  - `pausing_off` (`1`): a no-pause cycle run whose player switched pausing off in the hangar: the pause
+    key did nothing, nor did the window losing its focus (FTL's own pause there, which counts as the player's);
+  - the run's summary (`summary` and the keys under "The run's summary" below).
+- `INIT`:
+  - `tick` (where it applies);
+  - `seed`;
+  - `load` and `save`: the save's number in the demo (from 0, in order) and the save file's bytes, as the game loaded
+    them: the run's start (save 0), each checkpoint's and each continued session's. A save after another of the same
+    recording comes instead as `save_from` (the number of the save before), `save_size` (its bytes) and `save_delta`:
+    zlib's stream of it with that save as its dictionary (about 250 bytes instead of 1.5 KB).
+
+### Events (`INPT`)
+
+The game runs in fixed ticks of 1/60 s. Input is recorded where it enters the game: the calls of the game's input
+handlers. Coordinates are game coordinates (the game's 1280 x 720 screen), whatever the window's size.
+
+An `INPT` chunk is the tick of its first event (varint), then for each event:
+- the ticks since the event before it (varint; 0 for the first);
+- the kind (one byte, below);
+- the number of arguments (varint, at most 7);
+- the arguments (zigzag each).
+
+For a mouse move (`MM`), the first two arguments are the change from the chunk's previous move (or from 0, 0 for the
+chunk's first move). The third and fourth are their own value minus that change; a reader adds it back.
+
+An event belongs before its tick: a playback delivers every event of tick *n*, in order, before running tick *n*.
+
+| Code | Name | Arguments |
+|---|---|---|
+| 0 | `KD` | key down: key code (SDL 1.2 key codes, as FTL uses them) |
+| 1 | `KU` | key up: key code |
+| 2 | `MM` | mouse move: x, y, x motion, y motion, then three button states (left, right, middle; 0 or 1) |
+| 3 | `LD` | left button down: x, y |
+| 4 | `LU` | left button up: x, y |
+| 5 | `RD` | right button down: x, y |
+| 6 | `RU` | right button up: x, y |
+| 7 | `MD` | middle button down: x, y |
+| 8 | `MU` | middle button up: x, y |
+| 9 | `WH` | wheel: up, down (0 or 1 each) |
+| 10 | `TI` | text input: a character |
+| 11 | `TE` | text event: 0 confirm, 1 cancel, 3 backspace, ... |
+| 12 | `FO` | the window got the focus |
+| 13 | `BL` | the window lost the focus |
+| 14 | `MOD` | modifier keys as the game sees them: shift, ctrl (0 or 1 each) |
+| 15 | `SEED` | the generators are seeded: seed |
+| 16 | `HANGAR` | the hangar opens |
+| 17 | `START` | the run starts (the hangar's Start) |
+| 18 | `END` | the recording ends: a demo's playback ends at its tick (the ticks after the last input, such as a game over screen, play too) |
+| 19 | `OPT` | the options in force: difficulty (0 easy, 1 normal, 2 hard), Advanced Edition (0, 1), dialog keys (0, 1, 2), language (index: en, de, es, fr, it, pl, pt, ru, ja, zh-Hans; -1 other) |
+| 20 | `HK` | a hotkey: list, index, key code (one per hotkey, in the game's order: FTL's four lists, with Rewind's note key) |
+| 21 | `LOAD` | Continue: save number, seed. The generators are seeded, then the game loads that save (`INIT`) |
+| 22 | `LEAVE` | the game was closed during the run, after saving it; a playback goes to the main menu there. With the argument 1: a checkpoint (the recorder's Main Menu command); the `LOAD` that follows loads its save |
+| 23 | | not used |
+| 24 | `FPAUSE` | the pause the window's focus made (FTL pauses when its window loses the focus, and puts the pause back as it was when it gets it again): paused, an auto pause (the game's `CommandGui::SetPaused`). The watching player's own focus doesn't count |
+| 25 | `CON` | whether FTL's debug console (its cheat commands) was there: 0 or 1. FTL: Rewind records 0 |
+| 26 | `FRZ` | an idle stretch frozen from this tick: the game's loop stands still, its ticks counting on, until the player's next input; a playback stands still there too |
+
+A demo starts at its run's first beacon, once the player has taken the first message's choice (the mission briefing,
+where the run's time begins: `timer_start` is 0): with `MOD`, `OPT`, the `HK` events and `CON`, then `LOAD` of save 0, all at
+tick 0. The recorder saved the run there and loaded it again in place, as FTL's Main Menu command and Continue do it;
+a playback loads the same save at the main menu, as a Continue does. Neither the hangar nor the player's profile is in
+the demo. A playback applies the options and hotkeys while it plays and puts the player's own back afterwards.
+
+Checkpoints: at most every two minutes of the demo, at a moment FTL saved the run itself (a beacon
+reached, an event's end) and once the game is calm (no window, message or enemy, not paused, not jumping), the
+recorder saves the run and loads it again in place, unseen and silent: `LEAVE 1` where it takes FTL's Main Menu
+command, then `LOAD` of that save a few ticks later. A playback does the same there; a seek goes from the last load
+before its target (through the main menu, with that save) instead of from the run's start. Every `LOAD` of a demo is
+such a point.
+
+A load makes the sector's map again from its seed: FTL's save holds only the beacons' stores and ships, and the rest
+of their events comes from what the making reads at that moment (the event generator's lists, the crew names given
+out, the background on screen), which a run changes as it goes. Rewind makes every sector's map from those as the
+game's start-up left them, the first time and at every load, so a checkpoint's load gives back the map the player
+saw.
+
+A continued session starts with `MOD`, `OPT`, the `HK` events, `CON` and `LOAD`, all at the tick after the one the session
+before stopped at: ticks run on across sessions, without the time spent in between. A playback reaches that point at
+the main menu (where the player left the run, Save and Quit included: a playback never closes the game) and
+continues from there as the player did.
+
+### Markers (`INDX`) and the annotation log (`LOGS`)
+
+Both are worked out from the game's state after each tick, so a playback can work them out again. An `INDX` chunk is
+the tick of its first marker (varint), then for each marker: the ticks since the one before (varint), the kind (one
+byte) and a value (zigzag). A `LOGS` chunk is the same, with a text after the value (varint length, then UTF-8).
+A tick here is the number of ticks run when it was seen, as for `SYNC`.
+
+| Code | Marker | Value |
+|---|---|---|
+| 0 | `sector` | the sector's number, from 1 (also where a run or session begins) |
+| 1 | `beacon` | the beacon's index in the sector's map (also where a run or session begins) |
+| 2 | `fight` | 1 a fight begins, 0 it ends (an enemy ship that is hostile and not destroyed) |
+| 3 | `store` | 1 a store opens, 0 it closes |
+| 4 | `event` | an event box opens: its number of choices |
+| 5 | `pause` | 1 the player paused, 2 the game paused by itself, 0 it runs again |
+| 6 | `session` | a continued session begins: the number of the save it loaded |
+| 7 | `outcome` | the game over screen: 1 victory, 0 defeat |
+| 8 | `timer` | the speedrun timer: 1 starts, 0 stops |
+| 9 | `restart` | FTL's Restart began a new run with the same ship, in the same demo: the restart's number |
+| 10 | `idle` | an idle stretch: more than 0, it has been seen, and began that many ticks before; 0, it ends |
+
+An idle stretch is at least 600 ticks (10 s) of a run without any of the player's input (keys, the mouse's moves
+and buttons, the wheel, text, the window's focus) and without a change in the game: the recorder compares the state
+hash without its generators (`SYNC` below) every 30 ticks, so a stretch ends at the input that ends it, or at the
+first comparison that sees a change. A session's end ends it too. A paused game without input is idle; so is one left
+running where nothing moves, charges, burns or fights. A player leaves these stretches out of its time line and can
+skip them; they don't count in `demo_ticks`.
+An idle stretch is also frozen (`FRZ`) once it is seen while the game is paused, or once it has lasted a minute
+while it runs: from there to the player's next input the game's loop doesn't run, though the ticks count on (the
+run's time and the timer go on as they would). A playback does the same, so a seek through an idle stretch costs next to
+nothing.
+
+| Code | Entry | Value | Text |
+|---|---|---|---|
+| 0 | `choice` | the choice's number, from 1 | the event's text (its first 160 bytes), a line break, the choice's text |
+| 1 | `bought` | the scrap it cost | what: a blueprint name, `crew <species> <name>`, `system <name>`, or supplies (`fuel 2`) |
+| 2 | `sold` | the scrap it brought | a blueprint name |
+| 3 | `gained` | 0 | as for `bought`, away from a store |
+| 4 | `lost` | 0 | as for `bought` |
+| 5 | `upgraded` | the new level | a system's name, or `reactor` |
+| 6 | `note` | the tick its box opened (the entry's own tick is when it was saved, so the log keeps its order) | the player's note |
+
+Texts are in the game's language when recorded (`OPT`); names are the game's blueprint names.
+
+### The run's summary (`META`)
+
+What a reader would otherwise work out from the whole demo, in `META`, so that one chunk at the start of the file is
+enough (the demo server reads only that). It is written whenever `META` is: at the run's end, and in a partial demo
+for the run as far as it went. After FTL's Restart it is the last run's, as `result` and the timer are. Fragments and
+unfinished demos (a journal recovered after a crash) have none. Values are text, numbers in decimal; a list is comma
+separated without spaces, a map `key=value` pairs likewise; names are the game's blueprint names, as in `LOGS`. A key
+the run has nothing for is empty or left out.
+
+The counts, the sector times, the items and the upgrades are worked out from the run's markers and log (above) by
+the rules below, so a reader of a demo's `INDX` and `LOGS` gets the same; the rest is seen in the game as the run
+goes, or is the ship as the run's last tick left it.
+
+| Key | Value |
+|---|---|
+| `summary` | `1`: the version of this set of keys |
+| `beacons_explored`, `ships_defeated`, `scrap_collected`, `crew_hired` | FTL's own counters for the run, as its game over screen shows them |
+| `jumps` | beacons reached after the run's first: `beacon` markers whose value changes, a sector's first beacon included but not the run's (a run's or session's first markers name its sector and beacon again, which isn't a change) |
+| `fights` | `fight` markers going from 0 to 1 |
+| `stores` | store visits: a `store` marker going from 0 to 1 at a beacon (sector and beacon) where none was counted yet; opening the same store again doesn't count |
+| `events` | `event` markers (event boxes opened) |
+| `choices` | `choice` log entries |
+| `scrap_spent`, `scrap_sold` | the `bought` and `sold` entries' scrap, once per tick (things bought in one tick share that tick's scrap, so the tick's largest value counts) |
+| `crew_gained`, `crew_lost` | `bought` or `gained` entries, and `lost` entries, whose text begins with `crew ` (the starting crew isn't counted) |
+| `sector_ticks` | where each sector began, in ticks from the run's timer start (its first `timer` 1 marker, else its first marker; 0 for a sector seen before it): `0,45662,80897,...` |
+| `sector_types` | each sector's blueprint name, in the same order: `CIVILIAN_SECTOR,ENGI_SECTOR,...` |
+| `sector_scrap` | FTL's scrap collected in each sector (stores and sales don't count), in the same order |
+| `sector_spent_upgrades`, `sector_spent_reactor` | the scrap the upgrade screen took in each sector for systems and subsystems, and for the reactor's power (levels undone before the screens closed don't count) |
+| `sector_spent_systems`, `sector_spent_equipment`, `sector_spent_crew`, `sector_spent_supplies`, `sector_spent_repair` | the scrap paid in stores in each sector, by what a purchase brought: a new system; weapons, drones, augments (cargo included); crew; fuel, missiles and drone parts; hull repairs. Together they are `scrap_spent` |
+| `sector_spent_events` | the scrap gone in each sector while an event's box was open (an event's choice: paying pirates, say) |
+| `sector_sold` | the scrap from sales in each sector; together `scrap_sold` |
+| `sector_jumps`, `sector_fights` | `jumps` and `fights` by the sector they happened in (a jump to a new sector counts in that sector) |
+| `sector_hull` | the hull when each sector was left; for the last sector, at the end |
+| `hull`, `hull_max` | the hull at the end, and its maximum |
+| `scrap`, `fuel`, `missiles`, `drone_parts`, `reactor` | what the ship had at the end; the reactor's power |
+| `systems` | every system the ship has at the end and its level, in the ship's order: `shields=4,engines=3,...` |
+| `weapons`, `drones`, `cargo` | at the end, in the order of their slots |
+| `augments` | at the end, in name order (as the game keeps them) |
+| `crew` | the crew's species at the end, in the ship's order: `human,engi,mantis` |
+| `equipment` | every weapon, drone and augment the ship held at any moment of the run, the starting ones included, each once, in name order |
+| `items` | a line each (separated by a line break) for every `bought`, `sold`, `gained` and `lost` entry, in order: `<sector> <kind> <scrap> <name>`, the scrap as the entry's value (0 away from stores), the name as its text (`2 bought 30 LASER_BURST_1`, `3 gained 0 crew engi Oni`, `4 bought 9 fuel 3`) |
+| `upgrades` | the highest level each system (or `reactor`) was upgraded to, from the `upgraded` entries, in name order |
+| `death` | a lost run: `hull` (the ship was destroyed) or `crew` (the crew died); none when the flagship reached the base |
+| `killer` | a lost run with a ship fighting it in its last tick: that ship's blueprint |
+| `flagship_phase` | the flagship's highest phase fought (1 to 3), 0 if it was never met |
+
+The `sector_` lists are in the order of `sector_ticks`, one number a sector, 0 for nothing. A demo that begins with a
+continued session (`begins` `save`) has its sector lists from the sector it began in, counting what it saw of that
+sector.
+
+### Cycle codes
+
+A cycle run's code (`cycle_code`), version 1: 13 characters of Crockford's base32 (`0`-`9`, `A`-`Z` without `I`, `L`,
+`O`, `U`), shown as `XXXX-XXXX-XXXXX`. Read in any case, without dashes and spaces, `O` as `0`, `I` and `L` as `1`.
+The 13 characters are 65 bits: 8 bytes from the most significant bit, then a 0 bit.
+
+| Byte | Content |
+|---|---|
+| 0 | bits 7-5: the version, `001`; bit 4: no pause (1: pausing isn't allowed); bits 3-2: the difficulty (0 easy, 1 normal, 2 hard); bit 1: Advanced Edition; bit 0: 0 |
+| 1 | the ship, 0-27: Kestrel A, B, C, Engi A, B, C, Federation, Zoltan, Mantis, Slug, Rock, Stealth (A, B, C each), Lanius A, B, Crystal A, B (`PLAYER_SHIP_HARD`, `PLAYER_SHIP_HARD_2`, ...) |
+| 2-5 | the seed, unsigned, big-endian |
+| 6-7 | the low 16 bits of the CRC-32C of bytes 0-5, big-endian |
+
+For example, no pause, Hard, Advanced Edition, Kestrel B, seed 123456789: `780G-EPYD-2QHZP`.
+
+### State hashes (`SYNC`)
+
+The tick of the first hash (varint), then for each hash: the ticks since the one before (varint) and the hash (u64).
+A hash is taken after the tick of that number. What it covers is Rewind's own (the generators, both ships, the crew,
+weapons, drones, shots, the map, the screens) and can change between Rewind's builds. A playback by the same build
+compares its own state with each hash and reports the first tick that differs. Hashes come every 120 ticks of the
+run, but none while an idle stretch lasts once it is seen: a reader must not expect them evenly spaced.
+
+## Recording
+
+Rewind writes a recording first to a journal next to the demo (`<demo>.part`). The journal has the same header and
+chunk format without `END `. It is appended to every 10 seconds of game time, so after a crash it holds everything
+but the last few seconds, and every complete chunk in it passes its CRC. At the end of the run the demo is written
+from the journal, with `META` moved forward so a browser reads it from the first few kilobytes, and the journal is
+deleted. A journal left by a crash becomes an unfinished demo.
+
+When the player leaves a run with its save (the Main Menu, Save and Quit, or closing the game), the demo is written
+from the journal as a partial demo, and the journal is deleted. A partial demo is a complete demo: it plays to an
+`END` event at the tick the run was left, and can be given away as any other. Its `META` says `result` `partial`,
+and holds what Continue needs: `continue_save`, the CRC-32C of the save file it waits for, and `saves`, how many
+saves the demo holds. When that save is loaded again (Continue), Rewind makes the partial demo a journal again (its
+chunks without `META` and the `END` event) and records the next session into it; the demo is written again when
+the run ends or is left again. A run given up instead (a new run started over its save) has its partial demo
+written once more, with that result and without `continue_save`.
+
+## Fragments
+
+A watcher who pauses a demo can take it over there (REWIND) and play on from that moment; that play counts for
+nothing. Back at the demo (RETURN), they can keep it as a fragment, with a name and a comment: a demo of its own,
+`fragment-<date>-<time>.dem` in the `fragments` folder inside the profile's demos folder (the browser's FRAGMENTS).
+It begins at the demo's last `LOAD` before the branch (the run's start or a checkpoint): its
+save 0 is that load's save, its events are the demo's from there to the branch and then the player's own, all with
+ticks counted from that load, and its `SYNC` hashes are the demo's to the branch and those of the play after it. It
+plays back like any demo. Its `META` says `result` `fragment`, `timer_start` 0, and also holds:
+
+  - `fragment_of` (the demo's file name), `fragment_from` (the demo's tick the fragment begins at),
+    `fragment_branch` (the fragment's tick where the player took over), `fragment_time` (the run's time there, in
+    ticks from the demo's run start: where it shows on the demo's time line);
+  - `name` and `comment` (UTF-8, as given at RETURN; either may be missing);
+  - the demo's `ship`, `ship_name`, `difficulty`, `advanced_edition`, `run_seed` and `run_seed_picked`, and the
+    `sector` and `score` as the play left them.
+
+## Versions
+
+The version in the header changes when a reader of the old version would misread a new file. Adding a chunk tag,
+a pairs key or an event kind at the end of the table doesn't change it.

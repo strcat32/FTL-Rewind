@@ -1,0 +1,50 @@
+"@1028c0":
+__thiscall void CrewControl::constructor(CrewControl *this); // 004f1640 DWARF original prototype
+"@102d50":
+__thiscall void CrewControl::StartCrewMessage(CrewControl *this, const std::string &message); // 004f1af0 DWARF original prototype
+"@102da0":
+__thiscall void CrewControl::ClearCrewBoxes(CrewControl *this); // this is actually half of the destructors code, could maybe be used to implement a custom one.
+"@102e20":
+__thiscall void CrewControl::OnInit(CrewControl *this); // 004f1ba0 DWARF original prototype
+"@103870":
+__thiscall void CrewControl::UpdateCrewBoxes(CrewControl *this);
+"@103a80":
+__thiscall void CrewControl::LinkShip(CrewControl *this, ShipManager *ship);
+"@102e30":
+__thiscall int CrewControl::CountSelectedCrew(CrewControl *this); // 004f1e80 DWARF original prototype
+"@102e40":
+__thiscall bool CrewControl::IsPointInCrewBoxes(CrewControl *this, int x, int y); // 004f1e90 DWARF original prototype
+"@102f70":
+__thiscall void CrewControl::LButton(CrewControl *this, int mX, int mY, int wX, int wY, bool shiftHeld);
+"@1031c0":
+__thiscall void CrewControl::RButton(CrewControl *this, int mX, int mY, bool shiftHeld);
+"@1032b0":
+__thiscall void CrewControl::SelectCrew(CrewControl *this, bool keep_current);
+"@103480":
+__thiscall void CrewControl::LButtonUp(CrewControl *this, int mX, int mY, bool shift); // 004f23d0 DWARF original prototype
+"@103550":
+__thiscall void CrewControl::DeselectCrew(CrewControl *this, CrewMember *crew); // 004f24a0 DWARF original prototype
+"@103650":
+__thiscall void CrewControl::ClearDeadCrew(CrewControl *this, std::vector<CrewMember*> *crew);
+"@103ab0":
+__thiscall void CrewControl::OnLoop(CrewControl *this);
+"@103710":
+__thiscall void CrewControl::ClearSelectedCrew(CrewControl *this); // 004f2a30 DWARF original prototype
+"@103780":
+__thiscall float CrewControl::SelectingCrewTime(CrewControl *this); // 004f2aa0 DWARF original prototype
+"@1037c0":
+__thiscall void CrewControl::Restart(CrewControl *this); // 004f2ae0 DWARF original prototype
+"@103fd0":
+__thiscall void CrewControl::SelectPotentialCrew(CrewControl *this, CrewMember *crew, bool allowTeleportLeaving);
+"@104110":
+__thiscall void CrewControl::OnTouch(CrewControl *this, TouchAction action, int id, int x, int y, int wX, int wY, int initialX, int initialY, bool allowCrewSelection); // 004f2cd0 DWARF original prototype
+"@104950":
+__thiscall void CrewControl::KeyDown(CrewControl *this, SDLKey key);
+"@105420":
+__thiscall void CrewControl::destructor(CrewControl *this); // 004f3d30 DWARF original prototype
+"@1054f0":
+__thiscall void CrewControl::OnRender(CrewControl *this);
+"@105a50":
+__thiscall void CrewControl::MouseMove(CrewControl *this, int mX, int mY, int wX, int wY);
+"@106dc0":
+__thiscall bool CrewControl::OnTouchButtons(CrewControl *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004f5550 DWARF original prototype

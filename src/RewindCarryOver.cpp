@@ -1,0 +1,297 @@
+#include "Global.h"
+#include "Rewind.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+// What FTL carries from one run into the next, in one process. Some choices avoid what came before: a new crew
+// member's name avoids every name given out (BlueprintManager::currentNames), a beacon's background and planet avoid
+// the ones on screen (SpaceManager::SwitchBackground and SwitchPlanet draw again until they differ), an event's text
+// avoids the texts of its list already shown and a unique event isn't made twice (EventGenerator's used lists). After
+// an earlier run, those draw other numbers, or pick from lists in another order, than in a fresh process, and a
+// recording's playback parts from it. So these fields are kept as start-up leaves
+// them, and every seed and every Continue puts them back: every run and session begins as in a fresh process.
+//
+// (FTL empties the event generator's used lists itself only when it makes a sector's map, StarMap::GenerateMap, and
+// then puts the used entries back at the end of their lists: their order still differs from a fresh process's.)
+//
+// The screens' windows and pause flags too: a run left from a store (the Main Menu command, or a playback's way past
+// a game closed there) keeps the store's window open through Continue, where a fresh process has none open, and
+// WorldManager::LoadGame runs the screens for a moment. And what the combat and crew controls aim at or have
+// selected: a weapon armed when the run was left stays armed through Continue, though LoadGame deletes the weapon, and
+// the screens' first step after the load (CrewControl::MouseMove, CombatControl::CanTargetSelf) read it: a crash once
+// the memory was handed out again. And the autofire toggle: on from a run before, its key turned it off where the
+// recording's turned it on (a seek back to a demo's start).
+namespace Rewind
+{
+    namespace CarryOver
+    {
+        struct Fields
+        {
+            bool captured = false;
+            std::vector<std::string> crewNames;
+            GL_Texture *background = nullptr;
+            ImageDesc planet{};
+            std::unordered_map<std::string, EventTemplate *> events, usedEvents;
+            std::unordered_map<std::string, std::vector<EventText>> textLists, usedTextLists;
+            std::unordered_map<std::string, ResourceEvent> resourcesCollected;
+            std::unordered_map<std::string, int> eventTypesCreated;
+            int shipsCreated = 0;
+            bool shiplessEvent = false;
+            int forceRandomIndex = -1;
+            std::vector<bool> windowsOpen;   // CommandGui::focusWindows
+            bool paused = false, autoPaused = false, menuPause = false, eventPause = false, touchPause = false;
+            // What the combat and crew controls aim at and have selected: objects of the ship of before (a weapon,
+            // crew, a door), which a load deletes. A fresh process has none of them.
+            ProjectileFactory *armedWeapon = nullptr;
+            int armedSlot = -1;
+            bool autoFiring = false;                 // the autofire toggle (its key flips it)
+            Pointf autoFireFocus{0.f, 0.f};
+            Targetable *weaponTarget = nullptr;
+            CompleteShip *combatTarget = nullptr;
+            std::vector<CompleteShip *> enemyShips;
+            SpaceDrone *currentDrone = nullptr;
+            int selectedRoom = -1, selectedSelfRoom = -1, teleportArmed = 0;
+            std::pair<int, int> teleportCommand{0, 0};
+            std::vector<Pointf> aimingPoints;
+            bool mouseDown = false, movingBeam = false;
+            std::vector<CrewMember *> selectedCrew, potentialSelectedCrew;
+            Door *selectedDoor = nullptr;
+            Repairable *selectedRepair = nullptr;
+            Point selectedGrid{0, 0};
+            int crewSelectedRoom = -1;
+            bool selectedPlayerShip = false;
+            unsigned int selectedCrewBox = 0;
+        };
+        static Fields g_start;
+
+        void Capture()
+        {
+            WorldManager *world = G_->GetWorld();
+            BlueprintManager *blueprints = G_->GetBlueprints();
+            EventGenerator *events = G_->GetEventGenerator();
+            if (!world || !blueprints || !events)
+            {
+                Log("CarryOver: nothing to keep at start-up (no world)");
+                return;
+            }
+            g_start.crewNames = blueprints->currentNames;
+            g_start.background = world->space.currentBack;
+            g_start.planet = world->space.currentPlanet;
+            g_start.events = events->events;
+            g_start.usedEvents = events->usedEvents;
+            g_start.textLists = events->textLists;
+            g_start.usedTextLists = events->usedTextLists;
+            g_start.resourcesCollected = events->resourcesCollected;
+            g_start.eventTypesCreated = events->eventTypesCreated;
+            g_start.shipsCreated = events->shipsCreated;
+            g_start.shiplessEvent = events->shiplessEvent;
+            g_start.forceRandomIndex = events->forceRandomIndex;
+            CommandGui *gui = G_->GetCApp()->gui;
+            if (gui)
+            {
+                for (FocusWindow *window : gui->focusWindows) g_start.windowsOpen.push_back(window && window->bOpen);
+                g_start.paused = gui->bPaused;
+                g_start.autoPaused = gui->bAutoPaused;
+                g_start.menuPause = gui->menu_pause;
+                g_start.eventPause = gui->event_pause;
+                g_start.touchPause = gui->touch_pause;
+                const CombatControl &combat = gui->combatControl;
+                g_start.armedWeapon = combat.weapControl.armedWeapon;
+                g_start.armedSlot = combat.weapControl.armedSlot;
+                g_start.autoFiring = combat.weapControl.autoFiring;
+                g_start.autoFireFocus = combat.weapControl.autoFireFocus;
+                g_start.weaponTarget = combat.weapControl.currentTarget;
+                g_start.combatTarget = combat.currentTarget;
+                g_start.enemyShips = combat.enemyShips;
+                g_start.currentDrone = combat.currentDrone;
+                g_start.selectedRoom = combat.selectedRoom;
+                g_start.selectedSelfRoom = combat.selectedSelfRoom;
+                g_start.teleportArmed = combat.iTeleportArmed;
+                g_start.teleportCommand = combat.teleportCommand;
+                g_start.aimingPoints = combat.aimingPoints;
+                g_start.mouseDown = combat.mouseDown;
+                g_start.movingBeam = combat.movingBeam;
+                const CrewControl &crew = gui->crewControl;
+                g_start.selectedCrew = crew.selectedCrew;
+                g_start.potentialSelectedCrew = crew.potentialSelectedCrew;
+                g_start.selectedDoor = crew.selectedDoor;
+                g_start.selectedRepair = crew.selectedRepair;
+                g_start.selectedGrid = crew.selectedGrid;
+                g_start.crewSelectedRoom = crew.selectedRoom;
+                g_start.selectedPlayerShip = crew.selectedPlayerShip;
+                g_start.selectedCrewBox = crew.selectedCrewBox;
+            }
+            g_start.captured = true;
+        }
+
+        void ResetEvents()
+        {
+            EventGenerator *events = G_->GetEventGenerator();
+            if (!g_start.captured || !events) return;
+            events->events = g_start.events;
+            events->usedEvents = g_start.usedEvents;
+            events->textLists = g_start.textLists;
+            events->usedTextLists = g_start.usedTextLists;
+            events->resourcesCollected = g_start.resourcesCollected;
+            events->eventTypesCreated = g_start.eventTypesCreated;
+            events->shipsCreated = g_start.shipsCreated;
+            events->shiplessEvent = g_start.shiplessEvent;
+            events->forceRandomIndex = g_start.forceRandomIndex;
+        }
+
+        // A sector's map is made (the hook at the end): from the event generator, the names given out and the screen's
+        // background and planet as start-up left them; then the run's names, background and planet are put back.
+        static struct
+        {
+            std::vector<std::string> names;
+            GL_Texture *background = nullptr;
+            ImageDesc planet{};
+        } g_aside;
+
+        void BeforeMap()
+        {
+            WorldManager *world = G_->GetWorld();
+            BlueprintManager *blueprints = G_->GetBlueprints();
+            if (!g_start.captured || !world || !blueprints) return;
+            ResetEvents();
+            g_aside.names = blueprints->currentNames;
+            g_aside.background = world->space.currentBack;
+            g_aside.planet = world->space.currentPlanet;
+            blueprints->currentNames = g_start.crewNames;
+            world->space.currentBack = g_start.background;
+            world->space.currentPlanet = g_start.planet;
+        }
+
+        void AfterMap()
+        {
+            WorldManager *world = G_->GetWorld();
+            BlueprintManager *blueprints = G_->GetBlueprints();
+            if (!g_start.captured || !world || !blueprints) return;
+            // (The names the map's events gave out join the run's.)
+            std::vector<std::string> names = g_aside.names;
+            for (const std::string &name : blueprints->currentNames)
+            {
+                if (std::find(g_start.crewNames.begin(), g_start.crewNames.end(), name) == g_start.crewNames.end() &&
+                    std::find(names.begin(), names.end(), name) == names.end())
+                    names.push_back(name);
+            }
+            blueprints->currentNames = names;
+            if (world->space.currentBack == g_start.background) world->space.currentBack = g_aside.background;
+            if (world->space.currentPlanet.tex == g_start.planet.tex) world->space.currentPlanet = g_aside.planet;
+        }
+
+        void Restore()
+        {
+            WorldManager *world = G_->GetWorld();
+            BlueprintManager *blueprints = G_->GetBlueprints();
+            if (!g_start.captured || !world || !blueprints || !G_->GetEventGenerator()) return;
+            blueprints->currentNames = g_start.crewNames;
+            world->space.currentBack = g_start.background;
+            world->space.currentPlanet = g_start.planet;
+            ResetEvents();
+            CommandGui *gui = G_->GetCApp()->gui;
+            if (gui)
+            {
+                for (size_t i = 0; i < gui->focusWindows.size() && i < g_start.windowsOpen.size(); ++i)
+                {
+                    if (gui->focusWindows[i]) gui->focusWindows[i]->bOpen = g_start.windowsOpen[i];
+                }
+                gui->bPaused = g_start.paused;
+                gui->bAutoPaused = g_start.autoPaused;
+                gui->menu_pause = g_start.menuPause;
+                gui->event_pause = g_start.eventPause;
+                gui->touch_pause = g_start.touchPause;
+                CombatControl &combat = gui->combatControl;
+                combat.weapControl.armedWeapon = g_start.armedWeapon;
+                combat.weapControl.armedSlot = g_start.armedSlot;
+                combat.weapControl.autoFiring = g_start.autoFiring;
+                combat.weapControl.autoFireFocus = g_start.autoFireFocus;
+                combat.weapControl.currentTarget = g_start.weaponTarget;
+                combat.currentTarget = g_start.combatTarget;
+                combat.enemyShips = g_start.enemyShips;
+                combat.currentDrone = g_start.currentDrone;
+                combat.selectedRoom = g_start.selectedRoom;
+                combat.selectedSelfRoom = g_start.selectedSelfRoom;
+                combat.iTeleportArmed = g_start.teleportArmed;
+                combat.teleportCommand = g_start.teleportCommand;
+                combat.aimingPoints = g_start.aimingPoints;
+                combat.mouseDown = g_start.mouseDown;
+                combat.movingBeam = g_start.movingBeam;
+                CrewControl &crew = gui->crewControl;
+                crew.selectedCrew = g_start.selectedCrew;
+                crew.potentialSelectedCrew = g_start.potentialSelectedCrew;
+                crew.selectedDoor = g_start.selectedDoor;
+                crew.selectedRepair = g_start.selectedRepair;
+                crew.selectedGrid = g_start.selectedGrid;
+                crew.selectedRoom = g_start.crewSelectedRoom;
+                crew.selectedPlayerShip = g_start.selectedPlayerShip;
+                crew.selectedCrewBox = g_start.selectedCrewBox;
+            }
+        }
+    }
+}
+
+// What a sector's map is made from, fingerprinted (rewind.cfg "map_trace on"): the event
+// generator's texts in their order, used or not, its events used and its flags, the crew names given out, the
+// background and planet on screen. A map made again must have been made from the same.
+static uint32_t MapInputs()
+{
+    auto mix = [](uint32_t h, const std::string &text) {
+        for (char c : text) h = (h ^ (uint8_t)c) * 16777619u;
+        return (h ^ 0xffu) * 16777619u;
+    };
+    EventGenerator *events = G_->GetEventGenerator();
+    WorldManager *world = G_->GetWorld();
+    uint32_t h = 2166136261u;
+    for (auto *lists : {&events->textLists, &events->usedTextLists})
+    {
+        std::vector<std::string> names;
+        for (const auto &list : *lists) names.push_back(list.first);
+        std::sort(names.begin(), names.end());
+        for (const std::string &name : names)
+        {
+            h = mix(h, name);
+            for (const EventText &text : lists->at(name)) h = mix(h, text.text.data + "|" + text.planet + "|" + text.back);
+        }
+    }
+    std::vector<std::string> used;
+    for (const auto &event : events->usedEvents) used.push_back(event.first);
+    std::sort(used.begin(), used.end());
+    for (const std::string &name : used) h = mix(h, name);
+    h = mix(h, std::to_string(events->shiplessEvent) + "," + std::to_string(events->forceRandomIndex) + "," + std::to_string(events->shipsCreated));
+    for (const std::string &name : G_->GetBlueprints()->currentNames) h = mix(h, name);
+    char screen[64];
+    std::snprintf(screen, sizeof(screen), "%p,%p", (void *)world->space.currentBack, (void *)world->space.currentPlanet.tex);
+    return mix(h, screen);
+}
+
+// A sector's map is made from its seed, and made again from that seed by every load (StarMap::LoadGame: each of the
+// recorder's checkpoints, Continue): the save holds the beacons' stores and ships, while the rest of their events come
+// from what the making reads as it stands at that moment: the event generator (its texts' order, what it has used),
+// the crew names given out (a new name avoids them) and the background and planet on screen (a beacon's avoid them).
+// All of that grows with the run, and the numbers drawn follow it: a map made again would come out with other events
+// at most beacons, a store the player had seen gone, an event already played offered again. So every map is made from
+// those as start-up left them, the first time and every time it is made again, and a load gives back the map the
+// player saw. (rewind.cfg "map_reset off" is the control: the recorder
+// then logs the beacons a load changed.)
+HOOK_METHOD_PRIORITY(StarMap, GenerateMap, -9000, (bool tutorial, bool seed) -> Location *)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> StarMap::GenerateMap -> Begin (RewindCarryOver.cpp)\n")
+    bool reset = Rewind::Config("map_reset") != "off";
+    if (reset) Rewind::CarryOver::BeforeMap();
+    bool trace = Rewind::Config("map_trace") == "on";
+    uint32_t inputs = trace ? MapInputs() : 0;
+    uint64_t draws = Rewind::Random::Draws();
+    Location *current = super(tutorial, seed);
+    if (trace)
+    {
+        Rewind::Log("CarryOver: sector %d's map made %s from inputs %08x with %llu numbers drawn", worldLevel + 1,
+                    seed ? "again" : "new", inputs, (unsigned long long)(Rewind::Random::Draws() - draws));
+    }
+    if (reset) Rewind::CarryOver::AfterMap();
+    return current;
+}

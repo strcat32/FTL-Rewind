@@ -1,0 +1,28 @@
+"@99a50":
+__thiscall void Fire::Repair(Fire *this); // 0048e940 DWARF original prototype
+"@99a70":
+__thiscall void Fire::ResetStartTimer(Fire *this); // 0048e960 DWARF original prototype
+"@99a80":
+__thiscall void Fire::OnLoop(Fire *this);
+"@99b50":
+__thiscall void Fire::UpdateStartTimer(Fire *this, int doorLevel);
+"@99c80":
+__thiscall void Fire::UpdateDeathTimer(Fire *this, int connectedFires);
+"@99e00":
+__thiscall void Fire::OnInit(Fire *this); // 0048ed10 DWARF original prototype
+"@9ab90":
+__thiscall void Fire::constructor(Fire *this, int shipId); // 0048f5c0 DWARF original prototype
+"@9af10":
+__thiscall void Fire::Reset(Fire *this); // 0048f9a0 DWARF original prototype
+"@9af60":
+__thiscall void Fire::SetOxygenLevel(Fire *this, float oxygen); // 0048f9f0 DWARF original prototype
+"@9af70":
+__thiscall void Fire::OnRender(Fire *this); // 0048fa00 DWARF original prototype
+"@384f70":
+__thiscall void Fire::Spread(Fire *this); // 00732be0 DWARF original prototype
+"@384fa0":
+__thiscall bool Fire::Present(Fire *this); // 00732c10 DWARF original prototype
+"@384fd0":
+__thiscall void Fire::destructor(Fire *this); // 00732c40 DWARF original prototype
+"@385270":
+__thiscall void Fire::destructor1(Fire *this); // 00732e50 DWARF original prototype

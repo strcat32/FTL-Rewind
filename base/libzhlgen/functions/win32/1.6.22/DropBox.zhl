@@ -1,0 +1,12 @@
+"@e8510":
+__thiscall int DropBox::GetHeight(DropBox *this); // 004d8790
+"@e8530":
+__thiscall int DropBox::GetBodySpaceOffset(DropBox *this); // 004d87d0
+"@e8680":
+__thiscall bool DropBox::Contains(DropBox *this, int x, int y); // 004d8930
+"@e86e0":
+__thiscall void DropBox::CalcHeight(DropBox *this); // 004d89a0 DWARF original prototype
+"@e8fa0":
+__thiscall void DropBox::OnRender(DropBox *this); // 004d8e70
+"@e8bc0":
+__thiscall void DropBox::OnInit(DropBox *this, Point p, bool isSellBox_, TextString *titleText_, TextString *bodyText_, int bodySpace_, TextString *lowerText_); // 004da1f0

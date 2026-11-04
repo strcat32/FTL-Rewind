@@ -1,0 +1,22 @@
+"@157b50":
+__thiscall void FTLButton::destructor(FTLButton *this); // 00540d50 DWARF original prototype
+"@157be0":
+__thiscall bool FTLButton::OnTouch(FTLButton *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00540de0 DWARF original prototype
+"@157fa0":
+__thiscall void FTLButton::destructor1(FTLButton *this); // 005411a0 DWARF original prototype
+"@158030":
+__thiscall void FTLButton::constructor(FTLButton *this); // 00541230 DWARF original prototype
+"@1580d0":
+__thiscall void FTLButton::RenderPullout(FTLButton *this, bool engines, bool pilot); // 005412f0 DWARF original prototype
+"@158330":
+__thiscall bool FTLButton::MouseClick(FTLButton *this, int mX, int mY); // 00541570 DWARF original prototype
+"@1583d0":
+__thiscall std::string FTLButton::GetPilotTooltip(FTLButton *this);
+"@158590":
+__thiscall std::string FTLButton::GetEngineTooltip(FTLButton *this); // 005417e0 DWARF original prototype
+"@158690":
+__thiscall void FTLButton::OnInit(FTLButton *this, Point p); // 005418e0 DWARF original prototype
+"@159650":
+__thiscall void FTLButton::OnRender(FTLButton *this);
+"@15af50":
+__thiscall void FTLButton::MouseMove(FTLButton *this, int mX, int mY, bool silent);

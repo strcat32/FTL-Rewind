@@ -1,0 +1,12 @@
+"@3759c0":
+__thiscall void Blueprint::destructor(Blueprint *this);
+"@375a60":
+__thiscall void Blueprint::destructor1(Blueprint *this); // 0073dce0 DWARF original prototype
+"@37bb00":
+__thiscall void Blueprint::RenderIcon(Blueprint *this, float scale); // 00743a50 DWARF original prototype
+"@37bb10":
+__thiscall std::string Blueprint::GetNameLong(Blueprint *this); // 00743a60 DWARF original prototype
+"@37bc00":
+__thiscall std::string Blueprint::GetNameShort(Blueprint* this);
+"@37bcf0":
+__thiscall int Blueprint::GetType(Blueprint *this); // 00743c40 DWARF original prototype
