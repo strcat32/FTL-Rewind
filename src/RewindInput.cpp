@@ -726,6 +726,9 @@ namespace Rewind
             g_next = g_events.size();
             g_ended = true;
             g_skipped = true;
+            // (Skipped to leave the run for the main menu, a seek's or the player's: FTL's Main Menu command needs the
+            // game's loop, which a frozen idle stretch keeps standing still until an input that won't come now.)
+            g_frozen = false;
         }
 
         void StopPlayback()

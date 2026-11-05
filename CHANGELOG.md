@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Leaving a demo in an idle stretch:** STOP WATCHING while the demo stood still in an idle stretch (the recorded game
+  left paused for ten seconds or more, or running for a minute without input) never got back to the main menu. The
+  same happened to a seek back from such a stretch when no keyframe could take it there (`keyframes off` in
+  rewind.cfg).
+
 ## 0.5 (2026-11-04)
 
 The first release.

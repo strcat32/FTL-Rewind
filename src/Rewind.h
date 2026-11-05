@@ -148,7 +148,7 @@ namespace Rewind
         std::string PlaybackSaveFile();  // a playback's continue file (the player's own stays untouched)
         bool StartPlayback(const std::string &path);
         bool PlaybackEnded();
-        void SkipRest();                 // the rest of a playback's input stays out (leaving it)
+        void SkipRest();                 // the rest of a playback's input stays out (leaving it; a frozen idle stretch ends)
         void RestartPlayback();          // from the first event again, the game at the main menu (a seek back)
         void StopPlayback();             // the player's options back
         uint32_t PlaybackLength();
