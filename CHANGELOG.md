@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.51 (2026-11-06)
+
+FTL: Rewind on Linux.
+
+### New
+
+- **Linux:** FTL: Rewind runs on Steam's Linux FTL (1.6.13), with a bundle of its own
+  (`FTL-Rewind-<version>-<build>-linux.tar.gz`) and an installer, `install.sh`, that works as the Windows one does:
+  it copies the game into a folder of its own and leaves your FTL as it is. It plays exactly as on Windows: a demo
+  recorded on Linux plays on Windows and the other way round, and ftlrewind.link takes demos from both. Profiles and
+  demos are in `~/.local/share/FTL-Rewind`. GOG's and Humble's Linux FTL (1.6.12) aren't supported. Tested under
+  WSL (Ubuntu 24.04); not yet on a Linux PC or a Steam Deck.
+
+### Changed
+
+- **The Windows bundle** is now called `FTL-Rewind-<version>-<build>-windows.zip`. It holds the same files as before.
 
 ### Fixed
 
@@ -8,6 +23,9 @@
   left paused for ten seconds or more, or running for a minute without input) never got back to the main menu. The
   same happened to a seek back from such a stretch when no keyframe could take it there (`keyframes off` in
   rewind.cfg).
+- **Seeking over a Continue:** in the demo of a run that was saved and continued, a seek or REWIND back to before the
+  Continue left the main menu's memory as it was later, and it could be freed twice. Linux crashed when you left the
+  demo; Windows mostly didn't notice.
 
 ## 0.5 (2026-11-04)
 

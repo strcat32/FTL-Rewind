@@ -74,6 +74,20 @@
 #define MOLOGIE_DETOURS_DETOUR_SIZE 5
 #endif // __arch__
 
+// The copies of code the detours run (the trampoline, the original function's first instructions): on Linux amd64
+// reached by 32-bit relative jumps from the function and back, so within 2 GB of the program's code. glibc's heap lies
+// beside a program that isn't position-independent (FTL.amd64), so they come from glibc's allocator itself: operator
+// new and malloc may hand out memory elsewhere (FTL: Rewind's arena, RewindMemory.cpp).
+#if defined(__amd64__) && !defined(__APPLE__) && !defined(_WIN32)
+extern "C" void *__libc_malloc(size_t);
+extern "C" void __libc_free(void *);
+#  define MOLOGIE_DETOURS_CODE_NEW(SIZE) static_cast<uint8_t*>(__libc_malloc(SIZE))
+#  define MOLOGIE_DETOURS_CODE_DELETE(POINTER) __libc_free(POINTER)
+#else
+#  define MOLOGIE_DETOURS_CODE_NEW(SIZE) (new uint8_t[SIZE])
+#  define MOLOGIE_DETOURS_CODE_DELETE(POINTER) delete[] (POINTER)
+#endif
+
 /**
  * @namespace	MologieDetours
  *
@@ -411,7 +425,7 @@ namespace MologieDetours
 				throw DetourPageProtectionException("Failed to allocate memory for original code backup", nullptr);
 			}
 			#else
-			backupOriginalCode_ = new uint8_t[instructionCount_ + MOLOGIE_DETOURS_DETOUR_SIZE + 5];
+			backupOriginalCode_ = MOLOGIE_DETOURS_CODE_NEW(instructionCount_ + MOLOGIE_DETOURS_DETOUR_SIZE + 5);
 			#endif
 
 			memcpy(backupOriginalCode_, targetFunction, instructionCount_);
@@ -453,7 +467,7 @@ namespace MologieDetours
 				throw DetourPageProtectionException("Failed to allocate memory for trampoline", nullptr);
 			}
 			#else
-			trampoline_ = new uint8_t[12];
+			trampoline_ = MOLOGIE_DETOURS_CODE_NEW(12);
 			#endif
 			//printf("TRAMPOLINE AT: 0x%016llx, DETOUR: 0x%016llx, Target Func: 0x%016llx, Orig Backup: 0x%016llx\n", reinterpret_cast<address_type>(trampoline_), reinterpret_cast<address_type>(pDetour_), reinterpret_cast<address_type>(targetFunction), reinterpret_cast<address_type>(backupOriginalCode_));
 			trampoline_[0] = 0x48; trampoline_[1] = 0xB8; // mov imm64 into RAX
@@ -546,8 +560,8 @@ namespace MologieDetours
 			}
 
 			// Free memory allocated for trampoline and original code
-			delete[] trampoline_;
-			delete[] backupOriginalCode_;
+			MOLOGIE_DETOURS_CODE_DELETE(trampoline_);
+			MOLOGIE_DETOURS_CODE_DELETE(backupOriginalCode_);
 		}
 
 		/**

@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.5";   // in demos' HEAD
+    constexpr const char *VERSION = "0.51";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -32,9 +32,18 @@ namespace Rewind
     void SetSetting(const std::string &key, const std::string &value);
     bool MainThread();
     void *GameWindow();                              // the game's window (an HWND), or null
-    // Points one import of `module` (an HMODULE: GetModuleHandleA(nullptr) for FTLGame.exe) at `replacement`. False if
-    // it isn't imported, or `module` is null.
+    // Points one import of `module` (an HMODULE: GetModuleHandleA(nullptr) for FTLGame.exe; on Linux a link_map, as
+    // GameModule and RewindModule give them) at `replacement`. False if it isn't imported, or `module` is null. (`dll`
+    // is Windows' only: an ELF import doesn't name its library.)
     bool PatchImport(void *module, const char *dll, const char *name, void *replacement);
+    void *GameModule();                              // FTLGame.exe / FTL.amd64, for PatchImport
+    void *RewindModule();                            // FTLRewind.dll / FTLRewind.so
+#ifndef _WIN32
+    // FTL.amd64's own code (at its link address) at `at`: whether its `n` bytes are `expected`; and `bytes` written over
+    // them (the pages made writable for it, then executable again). False if they aren't those, or couldn't be written.
+    bool GameCodeIs(uintptr_t at, const void *expected, size_t n);
+    bool WriteGameCode(uintptr_t at, const void *expected, const void *bytes, size_t n);
+#endif
     // As the DLL loads (DllMain), before FTL's own main: FTL's one-game-at-a-time lock made this game folder's, and no
     // XInput for FTL (no game controllers: the game's input is what Rewind records).
     void OwnInstanceLock();
@@ -417,6 +426,9 @@ namespace Rewind
     {
         bool Active();                   // the arena works (unless "arena off" in rewind.cfg)
         void LogStart();
+        // Game memory outside the arena and the map's global variables (FTL.amd64's CApp, on sil_main's stack): in the
+        // snapshots too, if none is taken yet.
+        void AddGameRange(void *begin, size_t bytes, const char *what);
 
         // Keyframes while a demo is watched (instant seek): taken and restored between ticks. The position is the
         // keyframe the game's memory is at (or went on from); those after it are ahead (a seek went back from them).
@@ -623,6 +635,39 @@ namespace Rewind
         // A prompt for a line of text (a name): `done` gets it on OK (Enter); nothing on CANCEL (Escape).
         void ShowPrompt(const std::string &title, const std::string &text, const std::string &value, size_t max,
                         std::function<void(const std::string &)> done);
+    }
+
+    // Files and folders on Windows and on Linux (RewindFiles.cpp): Rewind's own folder, its profiles and demos. Paths
+    // use '/'; a folder's ends with '/' where a name is put after it.
+    namespace Files
+    {
+        struct Entry
+        {
+            std::string name;
+            bool folder = false;
+            uint64_t size = 0;
+            uint64_t written = 0;        // Windows: a FILETIME; Linux: nanoseconds since 1970 (only compared, or When)
+        };
+        // What a folder holds whose name matches `pattern` (* and ?), without "." and "..". (Windows matches 8.3
+        // names too: check the name's end where it counts.)
+        std::vector<Entry> List(const std::string &folder, const std::string &pattern = "*");
+        bool Exists(const std::string &path);
+        bool IsFolder(const std::string &path);
+        uint64_t Written(const std::string &path);   // as Entry::written; 0 if it isn't there
+        std::string When(uint64_t written);  // "YYYY-MM-DD HH:MM", local time; "?" for 0
+        bool MakeFolder(const std::string &path);    // with the folders above it; true if it is there afterwards
+        bool Move(const std::string &from, const std::string &to);     // a rename; never over what is there
+        bool CopyNew(const std::string &from, const std::string &to);  // a copy, never over what is there
+        unsigned long LastError();       // the system's code for the last failure (GetLastError, errno)
+        bool IsAbsolute(const std::string &path);
+        std::string CurrentFolder();     // the game folder (the game runs in it)
+        // Where games keep their folders: Windows' Documents\My Games; Linux's XDG data folder (~/.local/share),
+        // where FTL keeps FasterThanLight. Empty if it can't be found.
+        std::string GamesFolder();
+        std::string GameExecutable();    // FTLGame.exe's, FTL.amd64's path
+        bool Trash(const std::string &folder);   // a folder (with '/') to the Recycle Bin, Linux's Trash
+        void Explore(std::string path);  // a folder shown in the system's file manager
+        bool StartGameAgain();           // the game started again as it was started (a profile switch)
     }
 
     // Profiles (RewindProfiles.cpp): Rewind's folder, with profiles.ini, a folder per profile (the game's own files)

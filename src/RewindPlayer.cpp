@@ -1673,26 +1673,17 @@ namespace Rewind
         {
             std::string folder = Profiles::DemosFolder();
             std::string newest;
-#ifdef _WIN32
-            WIN32_FIND_DATAA found;
-            FILETIME newestTime = {0, 0};
-            HANDLE search = FindFirstFileA((folder + "*.dem").c_str(), &found);
-            if (search != INVALID_HANDLE_VALUE)
+            uint64_t newestTime = 0;
+            for (const Files::Entry &e : Files::List(folder, "*.dem"))
             {
-                do
+                // (Windows' wildcard matches the short 8.3 names too: "*.dem" finds a ".demo" as well.)
+                if (e.folder || e.name.size() < 4 || e.name.compare(e.name.size() - 4, 4, ".dem") != 0) continue;
+                if (e.written > newestTime)
                 {
-                    // (Windows' wildcard matches the short 8.3 names too: "*.dem" finds a ".demo" as well.)
-                    std::string name = found.cFileName;
-                    if (name.size() < 4 || name.compare(name.size() - 4, 4, ".dem") != 0) continue;
-                    if (CompareFileTime(&found.ftLastWriteTime, &newestTime) > 0)
-                    {
-                        newestTime = found.ftLastWriteTime;
-                        newest = folder + found.cFileName;
-                    }
-                } while (FindNextFileA(search, &found));
-                FindClose(search);
+                    newestTime = e.written;
+                    newest = folder + e.name;
+                }
             }
-#endif
             if (newest.empty())
             {
                 Log("Player: no demo in %s", folder.c_str());
@@ -2590,7 +2581,7 @@ namespace Rewind
             std::time_t now = std::time(nullptr);
             std::strftime(name, sizeof(name), "fragment-%Y-%m-%d-%H%M%S.dem", std::localtime(&now));
             std::string folder = Profiles::FragmentsFolder();
-            CreateDirectoryA(folder.c_str(), nullptr);
+            Files::MakeFolder(folder);
             std::vector<std::pair<std::string, std::string>> meta;
             std::vector<Demo::Chunk> start;
             std::string error;

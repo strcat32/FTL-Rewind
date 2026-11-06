@@ -4,13 +4,8 @@
 #include <algorithm>
 #include <cstdio>
 
-#ifdef _WIN32
-#include <windows.h>
-#include <shlobj.h>
-#endif
-
-// Importing the player's progress. FTL's own folder (Documents\My Games\
-// FasterThanLight\) is only read: what it holds is listed, and the set the player picks is copied into a new profile
+// Importing the player's progress. FTL's own folder (Windows: Documents\My Games\FasterThanLight\; Linux:
+// ~/.local/share/FasterThanLight/) is only read: what it holds is listed, and the set the player picks is copied into a new profile
 // of Rewind's.
 //   - FTL's: ae_prof.sav, its run continue.sav: they go on as they are (FTL: Rewind plays FTL's own files; a run
 //     continued from FTL's save gets a seed of its own, RewindSeeds.cpp).
@@ -36,22 +31,16 @@ namespace Rewind
 
         static std::string FtlFolder()
         {
-#ifdef _WIN32
             std::string folder = Config("ftl_folder");
             if (!folder.empty())
             {
-                if (!(folder.size() > 1 && folder[1] == ':'))
-                {
-                    char cwd[MAX_PATH] = {};
-                    GetCurrentDirectoryA(MAX_PATH, cwd);
-                    folder = std::string(cwd) + "/" + folder;
-                }
+                if (!Files::IsAbsolute(folder)) folder = Files::CurrentFolder() + "/" + folder;
             }
             else
             {
-                char documents[MAX_PATH] = {};
-                if (SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents) != S_OK) return std::string();
-                folder = std::string(documents) + "/My Games/FasterThanLight";
+                std::string games = Files::GamesFolder();
+                if (games.empty()) return std::string();
+                folder = games + "/FasterThanLight";
             }
             for (char &c : folder)
             {
@@ -59,43 +48,11 @@ namespace Rewind
             }
             if (folder.back() != '/') folder += '/';
             return folder;
-#else
-            return std::string();
-#endif
         }
 
-        static bool Exists(const std::string &path)
-        {
-#ifdef _WIN32
-            return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
-#else
-            return false;
-#endif
-        }
-
-        static FILETIME Written(const std::string &path)
-        {
-            FILETIME time = {0, 0};
-#ifdef _WIN32
-            WIN32_FILE_ATTRIBUTE_DATA data;
-            if (GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &data)) time = data.ftLastWriteTime;
-#endif
-            return time;
-        }
-
-        static std::string When(FILETIME time)
-        {
-#ifdef _WIN32
-            FILETIME local;
-            SYSTEMTIME t;
-            if ((time.dwHighDateTime == 0 && time.dwLowDateTime == 0) || !FileTimeToLocalFileTime(&time, &local) || !FileTimeToSystemTime(&local, &t)) return "?";
-            char text[32];
-            std::snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
-            return text;
-#else
-            return "?";
-#endif
-        }
+        static bool Exists(const std::string &path) { return Files::Exists(path); }
+        static uint64_t Written(const std::string &path) { return Files::Written(path); }
+        static std::string When(uint64_t time) { return Files::When(time); }
 
         // A set: its files that are there (the profile first), the last play the newest of them.
         static Set Gather(const std::string &folder, const std::string &kind, const std::string &prefix, const std::vector<std::string> &names)
@@ -103,13 +60,13 @@ namespace Rewind
             Set s;
             s.kind = kind;
             s.prefix = prefix;
-            FILETIME newest = {0, 0};
+            uint64_t newest = 0;
             for (const std::string &name : names)
             {
                 if (!Exists(folder + name)) continue;
                 s.files.push_back(name);
-                FILETIME t = Written(folder + name);
-                if (CompareFileTime(&t, &newest) > 0) newest = t;
+                uint64_t t = Written(folder + name);
+                if (t > newest) newest = t;
                 if (name.find("continue") != std::string::npos) s.run = true;
             }
             s.lastPlay = When(newest);
@@ -134,26 +91,18 @@ namespace Rewind
                 s.note = "Hyperspace's progress can't be imported: FTL: Rewind plays FTL's own files.";
                 sets.push_back(s);
             }
-#ifdef _WIN32
             // Hyperspace mods' (hs_<mod>_prof.sav): listed, not importable.
-            WIN32_FIND_DATAA found;
-            HANDLE search = FindFirstFileA((folder + "hs_*_prof.sav").c_str(), &found);
-            if (search != INVALID_HANDLE_VALUE)
+            for (const Files::Entry &e : Files::List(folder, "hs_*_prof.sav"))
             {
-                do
-                {
-                    std::string name = found.cFileName;
-                    if (name.size() <= 12 || name.compare(name.size() - 9, 9, "_prof.sav") != 0 || name == "hs_prof.sav") continue;
-                    std::string prefix = name.substr(0, name.size() - 9);
-                    if (prefix.find("_prof") != std::string::npos) continue;   // (hs_prof_backup.sav and the like)
-                    Set s = Gather(folder, "Hyperspace mod \"" + prefix.substr(3) + "\"", prefix,
-                                   {prefix + "_prof.sav", prefix + "_version.sav", prefix + "_continue.sav"});
-                    s.note = "Mods' progress can't be imported: FTL: Rewind plays FTL's own files.";
-                    sets.push_back(s);
-                } while (FindNextFileA(search, &found));
-                FindClose(search);
+                const std::string &name = e.name;
+                if (e.folder || name.size() <= 12 || name.compare(name.size() - 9, 9, "_prof.sav") != 0 || name == "hs_prof.sav") continue;
+                std::string prefix = name.substr(0, name.size() - 9);
+                if (prefix.find("_prof") != std::string::npos) continue;   // (hs_prof_backup.sav and the like)
+                Set s = Gather(folder, "Hyperspace mod \"" + prefix.substr(3) + "\"", prefix,
+                               {prefix + "_prof.sav", prefix + "_version.sav", prefix + "_continue.sav"});
+                s.note = "Mods' progress can't be imported: FTL: Rewind plays FTL's own files.";
+                sets.push_back(s);
             }
-#endif
             return sets;
         }
 
@@ -172,13 +121,11 @@ namespace Rewind
             std::string id = Profiles::Create(name);
             std::string from = FtlFolder(), to = Profiles::Folder(id);
             int copied = 0;
-#ifdef _WIN32
             for (const std::string &file : s.files)
             {
-                if (CopyFileA((from + file).c_str(), (to + file).c_str(), TRUE)) ++copied;
-                else Log("Import: %s NOT copied (%lu)", file.c_str(), (unsigned long)GetLastError());
+                if (Files::CopyNew(from + file, to + file)) ++copied;
+                else Log("Import: %s NOT copied (%lu)", file.c_str(), Files::LastError());
             }
-#endif
             Log("Import: %s's progress into \"%s\": %d of %u files", s.kind.c_str(), name.c_str(), copied, (unsigned)s.files.size());
             return id;
         }

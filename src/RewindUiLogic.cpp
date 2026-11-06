@@ -74,7 +74,11 @@ namespace Rewind
             // A plain value: bool, int, float, a pointer, Point, Globals::Rect.
             template <class T> void Keep(const char *name, T &field, bool accumulator = false)
             {
+#if defined(__GLIBCXX__) && !defined(_GLIBCXX_RELEASE)   // (GCC 4.8's library, Linux's FTL: clang's own test)
+                static_assert(__is_trivially_copyable(T), "a plain value");
+#else
                 static_assert(std::is_trivially_copyable<T>::value, "a plain value");
+#endif
                 T copy = field;
                 T *at = &field;
                 fields.push_back({name, accumulator, [at, copy]() { return std::memcmp(at, &copy, sizeof(T)) != 0; },
@@ -424,7 +428,11 @@ namespace Rewind
                     // It draws (invisibly) to measure, and can pick a random blueprint: the numbers are put back.
                     Random::State random = Random::Get();
                     ResourceEvent rewards = choice.rewards;
+#ifdef _WIN32
                     ResourceBoxDesc box = cb.MeasureResources(&rewards, true);
+#else
+                    ResourceBoxDesc box = cb.MeasureResources(rewards, true);   // (by value on amd64)
+#endif
                     Random::Set(random);
                     if ((float)box.w + measured.x > 565.f)
                     {

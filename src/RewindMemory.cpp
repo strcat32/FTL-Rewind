@@ -3,14 +3,30 @@
 
 #include <algorithm>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <emmintrin.h>
 
 #ifdef _WIN32
-#include <emmintrin.h>
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#include <execinfo.h>
+#include <fcntl.h>
+#include <link.h>
+#include <malloc.h>
+#include <new>
+#include <pthread.h>
+#include <sys/mman.h>
+#include <unistd.h>
+extern "C" void *__libc_malloc(size_t);              // glibc's own allocator, under the names it always keeps
+extern "C" void __libc_free(void *);
+extern "C" void *__libc_realloc(void *, size_t);
+extern "C" void *__libc_calloc(size_t, size_t);
+#define __cdecl                                       // (Win32's calling convention: amd64 has one)
 #endif
 
 // The game's memory in an arena of our own, so that a moment of the game can be snapshotted and restored.
@@ -61,22 +77,94 @@
 // ResourceControl's entries for them), nor a block of the C runtime's heap the game frees (FreeCrt); a restore empties
 // the text cache (its texts freed first, as its own ageing frees them; after it, the entries it brought back are
 // forgotten).
+//
+// On Linux (FTL.amd64, with FTLRewind.so preloaded) the same, but for:
+// - FTLRewind.so is preloaded (LD_PRELOAD), so Install runs before FTL's start-up code: there are no early blocks.
+// - glibc's allocator under its own names (__libc_malloc and the rest) is the C runtime's.
+// - The pages written since a moment are the kernel's soft-dirty bits (/proc/self/pagemap, cleared through
+//   /proc/self/clear_refs): there is no write watch. Without them (a kernel built without, or "arena_soft_dirty off"
+//   in rewind.cfg), the pages where the arena differs from its shadow, compared: that is all the machinery asks
+//   (Written).
+// - Blocks are 16-byte aligned, as glibc's are on amd64 (GRAIN), and the arena may grow to 1 GB.
+// - FTLRewind.so has the C++ library inside (-static-libstdc++), as FTLRewind.dll has: its strings are allocated and
+//   freed through the arena, never by the system's libstdc++.so behind its back.
 namespace Rewind
 {
     namespace Memory
     {
-#ifdef _WIN32
         static const size_t PAGE = 4096;
         static const size_t COMMIT_STEP = 1 << 20;
+
+        // ---- The system's memory: Windows' VirtualAlloc, Linux's mmap.
+        // Pages: committed and zeroed. Reserve: addresses for the arena and its shadow, committed as they fill
+        // (CommitPages), given back (Decommit: they read as zeros again); the arena's watched (Written).
+#ifdef _WIN32
+        static const size_t ARENA_MOST = (size_t)384 << 20;   // (the arena's size, at most: Install)
+        static const uint32_t GRAIN = 8;                       // (the blocks' alignment: the C runtime's)
+
+        static void *Pages(size_t bytes) { return VirtualAlloc(nullptr, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); }
+        static void FreePages(void *p, size_t) { VirtualFree(p, 0, MEM_RELEASE); }
+        static void *Reserve(size_t bytes, bool watched)
+        {
+            return VirtualAlloc(nullptr, bytes, MEM_RESERVE | (watched ? MEM_WRITE_WATCH : 0), PAGE_READWRITE);
+        }
+        static void Unreserve(void *p, size_t) { VirtualFree(p, 0, MEM_RELEASE); }
+        static bool CommitPages(void *p, size_t bytes) { return VirtualAlloc(p, bytes, MEM_COMMIT, PAGE_READWRITE) != nullptr; }
+        static void Decommit(void *p, size_t bytes) { VirtualFree(p, bytes, MEM_DECOMMIT); }
+
+        typedef LONG ThreadId;
+        static inline ThreadId CurrentThread() { return (LONG)GetCurrentThreadId(); }
+        static inline bool TakeLock(volatile ThreadId *owner, ThreadId me) { return InterlockedCompareExchange(owner, me, 0) == 0; }
+        static inline void DropLock(volatile ThreadId *owner) { InterlockedExchange(owner, 0); }
+        static inline void Pause() { YieldProcessor(); }
+#else
+        static const size_t ARENA_MOST = (size_t)1 << 30;
+        static const uint32_t GRAIN = 16;
+
+        static void *Pages(size_t bytes)
+        {
+            void *p = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            return p == MAP_FAILED ? nullptr : p;
+        }
+        static void FreePages(void *p, size_t bytes) { munmap(p, bytes); }
+        // Addresses only (MAP_NORESERVE: a page takes memory once it is written), between two inaccessible pages: the
+        // kernel never merges the range with a mapping beside it (one it merges with reads as all written to the
+        // soft-dirty bits), nor in huge pages (one write, 512 pages written).
+        static void *Reserve(size_t bytes, bool watched)
+        {
+            uint8_t *p = (uint8_t *)mmap(nullptr, bytes + 2 * PAGE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+            if (p == MAP_FAILED) return nullptr;
+            if (mprotect(p + PAGE, bytes, PROT_READ | PROT_WRITE) != 0)
+            {
+                munmap(p, bytes + 2 * PAGE);
+                return nullptr;
+            }
+            if (watched) madvise(p + PAGE, bytes, MADV_NOHUGEPAGE);
+            return p + PAGE;
+        }
+        static void Unreserve(void *p, size_t bytes) { munmap((uint8_t *)p - PAGE, bytes + 2 * PAGE); }
+        static bool CommitPages(void *, size_t) { return true; }
+        static void Decommit(void *p, size_t bytes) { madvise(p, bytes, MADV_DONTNEED); }
+
+        typedef uintptr_t ThreadId;
+        static inline ThreadId CurrentThread() { return (uintptr_t)pthread_self(); }
+        static inline bool TakeLock(volatile ThreadId *owner, ThreadId me) { return __sync_bool_compare_and_swap(owner, (ThreadId)0, me); }
+        static inline void DropLock(volatile ThreadId *owner) { __atomic_store_n(owner, (ThreadId)0, __ATOMIC_RELEASE); }
+        static inline void Pause() { _mm_pause(); }
+
+        static const size_t PAGEMAP_BATCH = 4096;               // pagemap entries read at a time
+        static const uint64_t SOFT_DIRTY = 1ull << 55;
+#endif
 
         // ---- The allocator: boundary-tagged chunks, exact small bins, power-of-two large bins, and a wilderness.
         // A chunk: [prevSize][head] then the payload. head = size | PINUSE (the previous chunk is in use) | CINUSE (this
         // one is). A free chunk keeps its bin links in its payload, and its size again in the next chunk's prevSize.
+        // Sizes are GRAIN's multiples, and a chunk starts 8 bytes before a GRAIN boundary: its payload is aligned.
         static const uint32_t PINUSE = 1, CINUSE = 2, FLAGS = 7;
-        static const uint32_t MIN_CHUNK = 16;
-        static const uint32_t LARGE_MIN = 512;
         static const int SMALL_BINS = 64;
         static const int LARGE_BINS = 32;
+        static const uint32_t MIN_CHUNK = 2 * GRAIN;           // (the header and the two links: 16 bytes, 32 on amd64)
+        static const uint32_t LARGE_MIN = SMALL_BINS * GRAIN;
 
         struct Chunk
         {
@@ -111,7 +199,7 @@ namespace Rewind
         static inline Chunk *Owner(void *p) { return (Chunk *)((uint8_t *)p - 8); }
         static inline uint32_t ChunkFor(size_t n)
         {
-            size_t size = (n + 8 + 7) & ~(size_t)7;
+            size_t size = (n + 8 + GRAIN - 1) & ~(size_t)(GRAIN - 1);
             return size < MIN_CHUNK ? MIN_CHUNK : (uint32_t)size;
         }
         static inline int LargeIndex(uint32_t size) { return 31 - __builtin_clz(size); }
@@ -122,7 +210,7 @@ namespace Rewind
             Chunk *bin;
             if (size < LARGE_MIN)
             {
-                int i = size >> 3;
+                int i = size / GRAIN;
                 bin = &h->small[i];
                 h->smallMap[i >> 5] |= 1u << (i & 31);
             }
@@ -145,7 +233,7 @@ namespace Rewind
             uint32_t size = Size(c);
             if (size < LARGE_MIN)
             {
-                int i = size >> 3;
+                int i = size / GRAIN;
                 if (h->small[i].fd == &h->small[i]) h->smallMap[i >> 5] &= ~(1u << (i & 31));
             }
             else
@@ -217,7 +305,7 @@ namespace Rewind
         {
             if (n > 0x7ff00000) return nullptr;
             uint32_t size = ChunkFor(n);
-            Chunk *c = size < LARGE_MIN ? SmallFrom(h, size >> 3) : nullptr;
+            Chunk *c = size < LARGE_MIN ? SmallFrom(h, size / GRAIN) : nullptr;
             if (!c) c = LargeFor(h, size);
             if (c)
             {
@@ -388,7 +476,6 @@ namespace Rewind
         static const uint32_t SPARE_BLOCKS = 64;        // freed blocks kept for the next ones, at most
         static const uint32_t MAX_RECORD = 4608;        // (runs and gaps alternate: at most 18 bytes for 17 of the page)
         static const uint32_t GLOBAL_PAGES = 1u << 20;  // (past any page of the arena)
-        static const size_t ARENA_MOST = (size_t)384 << 20;   // (the arena's size, at most: Install)
 
         struct Keyframe
         {
@@ -406,9 +493,9 @@ namespace Rewind
 
         struct Machinery
         {
-            volatile LONG lockOwner;      // the thread that holds the lock (0: none), and how often it took it
+            volatile ThreadId lockOwner;       // the thread that holds the lock (0: none), and how often it took it
             int lockDepth;
-            DWORD mainThread;
+            ThreadId mainThread;
             uint8_t *arena;
             size_t reserved;
             const uint8_t *platformBegin;      // SIL's code, and the C libraries it uses, in FTLGame.exe
@@ -485,7 +572,7 @@ namespace Rewind
             uint32_t inserted, aheads, movedOn, movedOnSame, aheadDropped, mergedAhead;
             uint32_t spacing;                  // the prepared chain's (Prepare), which thinning keeps if it can (0: none)
             uint64_t apartPages;
-            // The shapes made while keyframes are kept (ShapeMade), by their graphics' id (SIL's, at 0x24 in FTL's
+            // The shapes made while keyframes are kept (ShapeMade), by their graphics' id (SIL's, SHAPE_ID in FTL's
             // GL_Primitive): where each is in the arena, and in which stretch it was made. A stretch begins at each
             // keyframe of the play as it is (TakeKeyframe) and at each restore (GoTo): what was made in the current one
             // is in no keyframe.
@@ -500,6 +587,12 @@ namespace Rewind
             uint32_t shapesFreedBack, shapesFreedEnd;
             void **heldSorted;                 // the allocator's held blocks, sorted (FreeShapesLeft)
             uint8_t shapeCopy[0x40];           // a shape for its graphics alone: freed through FTL's GL_DestroyPrimitive
+#ifndef _WIN32
+            int pagemap, clearRefs;            // /proc/self/pagemap and clear_refs (Written)
+            bool softDirty;                    // their soft-dirty bits work (else: the pages compared)
+            uint64_t pageFlags[PAGEMAP_BATCH];
+            uint32_t exitListings;             // FTL's and ours on the exit list (ListExit)
+#endif
         };
 
         static Heap *TheHeap() { return (Heap *)M->arena; }
@@ -509,7 +602,7 @@ namespace Rewind
             uint8_t *end = M->arena + M->reserved;
             if (h->committed >= end) return false;
             size_t step = (size_t)(end - h->committed) < COMMIT_STEP ? (size_t)(end - h->committed) : COMMIT_STEP;
-            if (!VirtualAlloc(h->committed, step, MEM_COMMIT, PAGE_READWRITE)) return false;
+            if (!CommitPages(h->committed, step)) return false;
             h->committed += step;
             Chunk *top = ChunkAt(h->top);
             top->head = (uint32_t)(h->committed - h->top) | (top->head & PINUSE);
@@ -522,18 +615,18 @@ namespace Rewind
             // into ntdll would be 4.5% of a seek's time. A spin lock, recursive as a critical section is.)
             Lock()
             {
-                LONG me = (LONG)GetCurrentThreadId();
+                const ThreadId me = CurrentThread();
                 if (M->lockOwner == me)
                 {
                     ++M->lockDepth;
                     return;
                 }
-                while (InterlockedCompareExchange(&M->lockOwner, me, 0) != 0) YieldProcessor();
+                while (!TakeLock(&M->lockOwner, me)) Pause();
                 M->lockDepth = 1;
             }
             ~Lock()
             {
-                if (--M->lockDepth == 0) InterlockedExchange(&M->lockOwner, 0);
+                if (--M->lockDepth == 0) DropLock(&M->lockOwner);
             }
         };
 
@@ -545,7 +638,7 @@ namespace Rewind
         static inline bool ForArena(const void *caller)
         {
             const uint8_t *c = (const uint8_t *)caller;
-            if (GetCurrentThreadId() != M->mainThread || (c >= M->platformBegin && c < M->platformEnd)) return false;
+            if (CurrentThread() != M->mainThread || (c >= M->platformBegin && c < M->platformEnd)) return false;
             if (c < M->libraryBegin || c >= M->libraryEnd) return true;
             for (int i = 0; i < M->arenaCodeCount; ++i)
             {
@@ -610,7 +703,8 @@ namespace Rewind
         // With "arena_poison on", "arena_watch_size <n>" and "arena_watch_offset <k>" (a diagnosis): a freed block of n
         // bytes gets a hardware watchpoint at offset k (the main thread's debug registers, four at a time), and a write
         // there while it waits is logged with the writer's place and stack: what still uses the freed object. The
-        // registers are set through an exception of our own, whose handler changes the thread's context.
+        // registers are set through an exception of our own, whose handler changes the thread's context. (Windows only.)
+#ifdef _WIN32
         static const DWORD WATCH_ARM = 0xE0524501, WATCH_DISARM = 0xE0524502;
 
         static std::string Where(DWORD address)
@@ -693,6 +787,11 @@ namespace Rewind
             ULONG_PTR arg = (ULONG_PTR)at;
             RaiseException(code, 0, 1, &arg);
         }
+#else
+        static const int WATCH_ARM = 1, WATCH_DISARM = 2;
+        static void Watch(int, const void *) {}
+
+#endif
 
         static void __cdecl Free(void *p)
         {
@@ -706,7 +805,7 @@ namespace Rewind
                     uint32_t n = Size(Owner(p)) - 8;
                     Machinery::Freed was = {__builtin_return_address(0), n >= 4 ? *(const uint32_t *)p : 0, Tick::Count()};
                     std::memset(p, 0xEE, n);
-                    if (M->watchSize && n == M->watchSize && GetCurrentThreadId() == M->mainThread) Watch(WATCH_ARM, (const uint8_t *)p + M->watchOffset);
+                    if (M->watchSize && n == M->watchSize && CurrentThread() == M->mainThread) Watch(WATCH_ARM, (const uint8_t *)p + M->watchOffset);
                     void *oldest = M->heldCount == POISON_HELD ? M->held[M->heldNext] : nullptr;
                     Machinery::Freed oldestWas = M->freed[M->heldNext];
                     M->held[M->heldNext] = p;
@@ -718,7 +817,7 @@ namespace Rewind
                     uint32_t size = Size(Owner(oldest)) - 8, at = 0;
                     while (at < size && ((const uint8_t *)oldest)[at] == 0xEE) ++at;
                     uint32_t word = at < size && at + 4 <= size ? *(const uint32_t *)((const uint8_t *)oldest + (at & ~3u)) : 0;
-                    if (M->watchSize && size == M->watchSize && GetCurrentThreadId() == M->mainThread)
+                    if (M->watchSize && size == M->watchSize && CurrentThread() == M->mainThread)
                         Watch(WATCH_DISARM, (const uint8_t *)oldest + M->watchOffset);
                     ArenaFree(TheHeap(), oldest);
                     if (at < size && M->writtenReported < 40)
@@ -840,8 +939,20 @@ namespace Rewind
         {
             FILE *f = std::fopen("rewind_memory.txt", "r");
             if (!f) return false;
+#ifdef _WIN32
             uint8_t *exe = (uint8_t *)GetModuleHandleA(nullptr);
             uint8_t *dll = (uint8_t *)GetModuleHandleA("FTLRewind.dll");
+#else
+            // (The addresses as linked: each module's bias added, FTL.amd64's none.)
+            const link_map *game = (const link_map *)GameModule(), *rewind = (const link_map *)RewindModule();
+            if (!game || !rewind)
+            {
+                std::fclose(f);
+                return false;
+            }
+            uint8_t *exe = (uint8_t *)game->l_addr;
+            uint8_t *dll = (uint8_t *)rewind->l_addr;
+#endif
             char line[256], kind[64];
             unsigned long begin, end;
             while (std::fgets(line, sizeof(line), f))
@@ -877,10 +988,11 @@ namespace Rewind
         // the heap held there before: memory that drawing and everything else used, different in every session. Zeroed,
         // they read the same in every session, recorded or played back, drawn or not. (calloc zeroes already; FTL's and
         // FTL: Rewind's operator new allocate with malloc.)
+        static char g_zeroNote[128] = "";
+#ifdef _WIN32
         static void *(__cdecl *g_crtMalloc)(size_t) = nullptr;
         static void *(__cdecl *g_crtRealloc)(void *, size_t) = nullptr;
         static size_t(__cdecl *g_crtMsize)(void *) = nullptr;
-        static char g_zeroNote[128] = "";
 
         static void *__cdecl ZeroMalloc(size_t n)
         {
@@ -914,6 +1026,190 @@ namespace Rewind
                               module ? module : "FTLGame.exe", m ? " malloc" : "", r ? " realloc" : "");
             }
         }
+#else
+        // FTL.amd64's malloc and realloc (its operator new allocates with malloc too) and FTLRewind.so's point at these;
+        // they allocate with glibc's own (__libc_malloc: never these again). The whole usable block is zeroed, so that
+        // a block that grows in place later has nothing of the heap's in it either.
+        static void *ZeroMalloc(size_t n)
+        {
+            void *p = __libc_malloc(n);
+            if (p) std::memset(p, 0, malloc_usable_size(p));
+            return p;
+        }
+
+        static void *ZeroRealloc(void *p, size_t n)
+        {
+            size_t old = p ? malloc_usable_size(p) : 0;
+            void *q = __libc_realloc(p, n);
+            if (q)
+            {
+                size_t now = malloc_usable_size(q);
+                if (now > old) std::memset((uint8_t *)q + old, 0, now - old);
+            }
+            return q;
+        }
+
+        static void InstallZeroFill()
+        {
+            void *modules[2] = {GameModule(), RewindModule()};
+            const char *names[2] = {"FTL.amd64", "FTLRewind.so"};
+            for (int i = 0; i < 2; ++i)
+            {
+                bool m = PatchImport(modules[i], "libc.so.6", "malloc", (void *)&ZeroMalloc);
+                bool r = PatchImport(modules[i], "libc.so.6", "realloc", (void *)&ZeroRealloc);
+                size_t used = std::strlen(g_zeroNote);
+                std::snprintf(g_zeroNote + used, sizeof(g_zeroNote) - used, "%s%s%s%s;", used ? " " : "", names[i],
+                              m ? " malloc" : "", r ? " realloc" : "");
+            }
+        }
+#endif
+
+        // ---- The pages written
+        // Written(bytes): the arena's pages (below `bytes`) written since the watch last started, into M->dirty, in
+        // order; the watch starts afresh. ResetWatch(bytes): it starts afresh. (Only the arena below `bytes` counts:
+        // what lies above it is given back, fresh pages, when the watch starts again.)
+#ifdef _WIN32
+        static size_t Written(size_t bytes)
+        {
+            ULONG_PTR count = M->dirtyCapacity;
+            DWORD granularity = 0;
+            if (GetWriteWatch(WRITE_WATCH_FLAG_RESET, M->arena, bytes, M->dirty, &count, &granularity) != 0) return 0;
+            return count;
+        }
+
+        static void ResetWatch(size_t bytes) { ResetWriteWatch(M->arena, bytes); }
+#else
+        // The kernel's soft-dirty bits: a page's is set as it is written, and they are cleared for the whole process at
+        // once (/proc/self/clear_refs; the next write to any page of the process then faults once, to set it again).
+        // Without them, the pages where the arena differs from its shadow: the machinery asks Written for the pages
+        // where the two may differ (where they don't, what it does with a page changes nothing), and wherever no page
+        // was written since the watch started, they are the same (or set apart: MoveOn).
+        static void ClearSoftDirty()
+        {
+            if (M->softDirty && write(M->clearRefs, "4", 1) != 1) M->softDirty = false;
+        }
+
+        // The soft-dirty bits of `count` pages from the arena's page `first`, into M->pageFlags.
+        static bool PageFlags(size_t first, size_t count)
+        {
+            const off_t at = (off_t)(((uintptr_t)M->arena / PAGE + first) * sizeof(uint64_t));
+            const size_t bytes = count * sizeof(uint64_t);
+            return pread(M->pagemap, M->pageFlags, bytes, at) == (ssize_t)bytes;
+        }
+
+        static size_t Differing(size_t bytes)
+        {
+            size_t n = 0;
+            for (size_t at = 0; at < bytes; at += PAGE)
+            {
+                if (std::memcmp(M->arena + at, M->shadow + at, PAGE) != 0) M->dirty[n++] = M->arena + at;
+            }
+            return n;
+        }
+
+        static size_t Written(size_t bytes)
+        {
+            if (!M->softDirty) return Differing(bytes);
+            const size_t pages = bytes / PAGE;
+            size_t n = 0;
+            for (size_t first = 0; first < pages; first += PAGEMAP_BATCH)
+            {
+                const size_t count = std::min(pages - first, PAGEMAP_BATCH);
+                if (!PageFlags(first, count))
+                {
+                    M->softDirty = false;
+                    Log("Memory: /proc/self/pagemap couldn't be read; the arena's written pages are found by comparison from now on");
+                    return Differing(bytes);
+                }
+                for (size_t i = 0; i < count; ++i)
+                {
+                    if (M->pageFlags[i] & SOFT_DIRTY) M->dirty[n++] = M->arena + (first + i) * PAGE;
+                }
+            }
+            ClearSoftDirty();
+            return n;
+        }
+
+        static void ResetWatch(size_t) { ClearSoftDirty(); }
+
+        // Whether the soft-dirty bits work, on the arena's first two pages: after a clear, the first written and the
+        // second not; after another, neither.
+        static bool SoftDirtyWorks()
+        {
+            M->pagemap = open("/proc/self/pagemap", O_RDONLY | O_CLOEXEC);
+            M->clearRefs = open("/proc/self/clear_refs", O_WRONLY | O_CLOEXEC);
+            if (M->pagemap < 0 || M->clearRefs < 0) return false;
+            M->softDirty = true;
+            ClearSoftDirty();
+            *(volatile uint8_t *)M->arena = 0;
+            const bool written = M->softDirty && PageFlags(0, 2) && (M->pageFlags[0] & SOFT_DIRTY) && !(M->pageFlags[1] & SOFT_DIRTY);
+            ClearSoftDirty();
+            const bool cleared = M->softDirty && PageFlags(0, 1) && !(M->pageFlags[0] & SOFT_DIRTY);
+            M->softDirty = written && cleared;
+            return M->softDirty;
+        }
+#endif
+
+#ifndef _WIN32
+        // ---- The exit list
+        // A function-local static is built where it is first used, and the C library lists its destructor then
+        // (__cxa_atexit) in a list of its own, which no snapshot holds. A restore to before that takes the object back
+        // to nothing, its guard with it: the game builds it again when it next needs it, and lists it again, or never,
+        // and at exit the destructor ran on nothing (FTL's Settings::GetHotkeyName's key names: a string at 0, a crash).
+        // So the listings that FTL.amd64's code and ours make (where the arena's allocations come from: ForArena) go to
+        // the arena as well, onto g_exitList (a global variable of ours: the snapshots hold it); the C library lists
+        // ListedExit with a copy. At exit a listing runs only while the list has it, and takes it off: the C library's
+        // latest for an object runs (at its place), the older ones find it gone.
+        struct ExitListing
+        {
+            void (*fn)(void *);
+            void *arg;
+            void *dso;
+            ExitListing *next;
+        };
+        static ExitListing *g_exitList;   // (in the arena)
+        static int (*g_cxaAtexit)(void (*)(void *), void *, void *);
+
+        static void ListedExit(void *p)
+        {
+            const ExitListing *copy = (const ExitListing *)p;   // (the C runtime's)
+            for (ExitListing **at = &g_exitList; *at; at = &(*at)->next)
+            {
+                const ExitListing *l = *at;
+                if (l->fn != copy->fn || l->arg != copy->arg || l->dso != copy->dso) continue;
+                *at = l->next;
+                copy->fn(copy->arg);
+                return;
+            }
+        }
+
+        static int ListExit(void (*fn)(void *), void *arg, void *dso)
+        {
+            if (ForArena(__builtin_return_address(0)))
+            {
+                ExitListing *copy = (ExitListing *)M->crtMalloc(sizeof(ExitListing)), *l = nullptr;
+                if (copy)
+                {
+                    Lock lock;
+                    l = (ExitListing *)ArenaAlloc(TheHeap(), sizeof(ExitListing));
+                }
+                if (l)
+                {
+                    *copy = ExitListing{fn, arg, dso, nullptr};
+                    *l = ExitListing{fn, arg, dso, g_exitList};
+                    const int result = g_cxaAtexit(&ListedExit, copy, dso);
+                    if (result == 0)
+                    {
+                        g_exitList = l;
+                        ++M->exitListings;
+                    }
+                    return result;   // (else the two stay: a few bytes, and only if the C library is out of memory)
+                }
+                M->crtFree(copy);
+            }
+            return g_cxaAtexit(fn, arg, dso);
+        }
+#endif
 
         static void Install()
         {
@@ -923,7 +1219,7 @@ namespace Rewind
                 InstallZeroFill();
                 return;
             }
-            M = (Machinery *)VirtualAlloc(nullptr, sizeof(Machinery), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            M = (Machinery *)Pages(sizeof(Machinery));
             if (!M)
             {
                 InstallZeroFill();
@@ -935,13 +1231,14 @@ namespace Rewind
             if (M->poison)
             {
                 M->keyframesOff = true;   // (a diagnosis: restores would bring back what is held)
-                M->held = (void **)VirtualAlloc(nullptr, POISON_HELD * sizeof(void *), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-                M->freed = (Machinery::Freed *)VirtualAlloc(nullptr, POISON_HELD * sizeof(Machinery::Freed), MEM_RESERVE | MEM_COMMIT,
-                                                            PAGE_READWRITE);
+                M->held = (void **)Pages(POISON_HELD * sizeof(void *));
+                M->freed = (Machinery::Freed *)Pages(POISON_HELD * sizeof(Machinery::Freed));
                 if (!M->freed) M->held = nullptr;
+#ifdef _WIN32
                 M->watchSize = (uint32_t)ConfigNumber("arena_watch_size", 0);
                 M->watchOffset = (uint32_t)ConfigNumber("arena_watch_offset", 0) & ~3u;
                 if (M->watchSize) AddVectoredExceptionHandler(1, OnWatch);
+#endif
             }
             // (512 MB: with a demo prepared as it opens, an hour's keyframes 8,300 ticks apart, about 3 s to seek
             // anywhere at worst; 192 gave 23,000 and 9 s. With 376 MB held the address space still had 2 GB free.)
@@ -949,41 +1246,49 @@ namespace Rewind
             g_heldLimit = (uint32_t)std::min<uint64_t>(std::max<uint64_t>(ConfigNumber("arena_held", HELD_DEFAULT), 1), HELD);
             M->lockOwner = 0;
             M->lockDepth = 0;
-            M->mainThread = GetCurrentThreadId();
+            M->mainThread = CurrentThread();
             if (!ReadMap())
             {
                 Note("no usable rewind_memory.txt; the arena stays off");
                 InstallZeroFill();
                 return;
             }
+#ifdef _WIN32
             HMODULE crt = GetModuleHandleA("msvcrt.dll");
             M->crtMalloc = (void *(__cdecl *)(size_t))GetProcAddress(crt, "malloc");
             M->crtFree = (void(__cdecl *)(void *))GetProcAddress(crt, "free");
             M->crtRealloc = (void *(__cdecl *)(void *, size_t))GetProcAddress(crt, "realloc");
             M->crtCalloc = (void *(__cdecl *)(size_t, size_t))GetProcAddress(crt, "calloc");
             M->crtMsize = (size_t(__cdecl *)(void *))GetProcAddress(crt, "_msize");
+#else
+            M->crtMalloc = &__libc_malloc;
+            M->crtFree = &__libc_free;
+            M->crtRealloc = &__libc_realloc;
+            M->crtCalloc = &__libc_calloc;
+            M->crtMsize = &malloc_usable_size;
+#endif
 
-            // The arena and its shadow, 384 MB each if the address space allows (FTL is large-address aware). The game
-            // needs far less (a demo of two hours: 70 MB at most), and the addresses they reserve are kept from the rest
-            // of the process: from the keyframes (merging two needs room for both), from FTL's graphics. (A full arena
-            // isn't fatal: the C runtime takes over, and the keyframes stop.)
+            // The arena and its shadow, 384 MB each if the address space allows (FTL is large-address aware; on Linux
+            // 1 GB, of addresses only). The game needs far less (a demo of two hours: 70 MB at most), and the addresses
+            // they reserve are kept from the rest of the process: from the keyframes (merging two needs room for both),
+            // from FTL's graphics. (A full arena isn't fatal: the C runtime takes over, and the keyframes stop.)
             static const size_t SIZES[] = {ARENA_MOST, (size_t)256 << 20};
             for (size_t size : SIZES)
             {
-                M->arena = (uint8_t *)VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
+                M->arena = (uint8_t *)Reserve(size, true);
                 if (!M->arena) continue;
-                M->shadow = (uint8_t *)VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
+                M->shadow = (uint8_t *)Reserve(size, false);
                 if (M->shadow)
                 {
                     M->reserved = size;
                     break;
                 }
-                VirtualFree(M->arena, 0, MEM_RELEASE);
+                Unreserve(M->arena, size);
                 M->arena = nullptr;
             }
             M->dirtyCapacity = M->reserved / PAGE;
-            M->dirty = (void **)VirtualAlloc(nullptr, M->dirtyCapacity * sizeof(void *), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-            if (!M->arena || !M->dirty || !VirtualAlloc(M->arena, COMMIT_STEP, MEM_COMMIT, PAGE_READWRITE))
+            M->dirty = (void **)Pages(M->dirtyCapacity * sizeof(void *));
+            if (!M->arena || !M->dirty || !CommitPages(M->arena, COMMIT_STEP))
             {
                 Note("couldn't reserve the arena; it stays off");
                 M->arena = nullptr;
@@ -992,10 +1297,11 @@ namespace Rewind
                 return;
             }
 
+#ifdef _WIN32
             // The C runtime's blocks so far, by address (they are never freed again; see Free).
             const uint32_t EARLY_CAPACITY = 1 << 16;
             HANDLE crtHeap = (HANDLE)((intptr_t(__cdecl *)())GetProcAddress(crt, "_get_heap_handle"))();
-            M->early = (Block *)VirtualAlloc(nullptr, EARLY_CAPACITY * sizeof(Block), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            M->early = (Block *)Pages(EARLY_CAPACITY * sizeof(Block));
             PROCESS_HEAP_ENTRY entry = {};
             if (M->early && crtHeap && HeapLock(crtHeap))
             {
@@ -1006,31 +1312,57 @@ namespace Rewind
                 HeapUnlock(crtHeap);
             }
             std::sort(M->early, M->early + M->earlyCount, [](const Block &a, const Block &b) { return a.at < b.at; });
-            M->earlyHeld = (uint8_t *)VirtualAlloc(nullptr, M->earlyCount + 1, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-            M->earlyStack = (uint32_t *)VirtualAlloc(nullptr, (M->earlyCount + 1) * sizeof(uint32_t), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
             Note("%u C runtime blocks from before us; ", M->earlyCount);
+#else
+            // (Preloaded, FTLRewind.so starts before FTL's start-up code: no blocks are from before us.)
+            Note(SoftDirtyWorks() ? "written pages: the kernel's soft-dirty bits; "
+                                  : "written pages: compared with the shadow (the kernel's soft-dirty bits don't work); ");
+            if (M->softDirty && ConfigSays("arena_soft_dirty", "off"))
+            {
+                M->softDirty = false;
+                Note("(soft-dirty bits off in rewind.cfg); ");
+            }
+#endif
+            M->earlyHeld = (uint8_t *)Pages(M->earlyCount + 1);
+            M->earlyStack = (uint32_t *)Pages((M->earlyCount + 1) * sizeof(uint32_t));
 
+            // (The first chunk 8 bytes before a GRAIN boundary: see Chunk.)
             Heap *h = TheHeap();
             for (Chunk &bin : h->small) bin.fd = bin.bk = &bin;
             for (Chunk &bin : h->large) bin.fd = bin.bk = &bin;
             h->committed = M->arena + COMMIT_STEP;
-            h->top = M->arena + ((sizeof(Heap) + 15) & ~(size_t)15);
+            h->top = M->arena + ((sizeof(Heap) + 15) & ~(size_t)15) + (GRAIN - 8);
             ChunkAt(h->top)->head = (uint32_t)(h->committed - h->top) | PINUSE;
 
+#ifdef _WIN32
             static const char *const NAMES[] = {"malloc", "free", "calloc", "realloc", "_strdup"};
+            static const char *const CRT = "msvcrt.dll", *const REWIND = "FTLRewind.dll";
+            void *const modules[2] = {GetModuleHandleA(nullptr), GetModuleHandleA("FTLRewind.dll")};
+            const char *const moduleNames[2] = {"FTLGame.exe", "FTLRewind.dll"};
+#else
+            static const char *const NAMES[] = {"malloc", "free", "calloc", "realloc", "strdup"};
+            static const char *const CRT = "libc.so.6", *const REWIND = "FTLRewind.so";
+            void *const modules[2] = {GameModule(), RewindModule()};
+            const char *const moduleNames[2] = {"FTL.amd64", "FTLRewind.so"};
+#endif
             void *const REPLACEMENTS[] = {(void *)&Malloc, (void *)&Free, (void *)&Calloc, (void *)&Realloc, (void *)&Strdup};
-            const char *modules[2] = {nullptr, "FTLRewind.dll"};
-            for (const char *module : modules)
+#ifndef _WIN32
+            g_cxaAtexit = (int (*)(void (*)(void *), void *, void *))dlsym(RTLD_DEFAULT, "__cxa_atexit");
+#endif
+            for (int m = 0; m < 2; ++m)
             {
-                Note("%s:", module ? module : "FTLGame.exe");
+                Note("%s:", moduleNames[m]);
                 for (int i = 0; i < 5; ++i)
                 {
-                    if (PatchImport(GetModuleHandleA(module), "msvcrt.dll", NAMES[i], REPLACEMENTS[i])) Note(" %s", NAMES[i]);
+                    if (PatchImport(modules[m], CRT, NAMES[i], REPLACEMENTS[i])) Note(" %s", NAMES[i]);
                 }
+#ifndef _WIN32
+                if (g_cxaAtexit && PatchImport(modules[m], CRT, "__cxa_atexit", (void *)&ListExit)) Note(" __cxa_atexit");
+#endif
                 Note("; ");
             }
-            Note("arena %u MB at %p, %d global ranges (%u KB); FTLRewind.dll's libraries %s", (unsigned)(M->reserved >> 20), M->arena,
-                 M->globalCount, (unsigned)(M->globalBytes >> 10),
+            Note("arena %u MB at %p, %d global ranges (%u KB); %s's libraries %s", (unsigned)(M->reserved >> 20), M->arena,
+                 M->globalCount, (unsigned)(M->globalBytes >> 10), REWIND,
                  M->libraryEnd ? "allocate outside it, but for operator new" : "allocate in it (the map has no dll_library_code)");
         }
 
@@ -1044,11 +1376,37 @@ namespace Rewind
         // FTL: Rewind, and Install with it, come before FTL's own start-up code (its static constructors); it says so
         // as it loads (RewindLoader). Loaded any other way, after FTL's start-up code, what that allocated stays in
         // the C runtime's heap: the early blocks.
+#ifdef _WIN32
         static bool g_withTheGame = false;
+#endif
 
         // The memory as it stands, in a line for the log: the arena, its shadow, the keyframes, the process's addresses.
         static std::string MemoryReport()
         {
+#ifndef _WIN32
+            // (Linux: of 64-bit addresses there are plenty. The process's resident memory, and what the system has.)
+            unsigned long size = 0, resident = 0;
+            unsigned long long available = 0;
+            if (FILE *f = std::fopen("/proc/self/statm", "r"))
+            {
+                if (std::fscanf(f, "%lu %lu", &size, &resident) != 2) resident = 0;
+                std::fclose(f);
+            }
+            if (FILE *f = std::fopen("/proc/meminfo", "r"))
+            {
+                char line[128];
+                while (std::fgets(line, sizeof(line), f) && std::sscanf(line, "MemAvailable: %llu kB", &available) != 1) {}
+                std::fclose(f);
+            }
+            Heap *heap = TheHeap();
+            char report[400];
+            std::snprintf(report, sizeof(report), "arena %.0f MB committed, %.0f MB in use; shadow %.0f MB; keyframes %.0f MB (%d); kept %u shapes' "
+                          "graphics, %u images, %.0f MB (%u C runtime blocks); the process's memory %.0f MB; the system's memory free %.0f MB",
+                          (heap->committed - M->arena) / 1048576.0, heap->inUse / 1048576.0, M->shadowCommitted / 1048576.0,
+                          M->keyBytes / 1048576.0, M->keyCount, M->primitivesKept, M->imagesKept, M->crtKeptBytes / 1048576.0, M->crtKept,
+                          resident * (double)PAGE / 1048576.0, available / 1024.0);
+            return report;
+#else
             size_t free = 0, largest = 0;
             MEMORY_BASIC_INFORMATION info;
             for (const uint8_t *p = (const uint8_t *)0x10000; VirtualQuery(p, &info, sizeof(info)) == sizeof(info);
@@ -1073,31 +1431,24 @@ namespace Rewind
                           M->keyBytes / 1048576.0, M->keyCount, M->primitivesKept, M->imagesKept, M->crtKeptBytes / 1048576.0, M->crtKept,
                           free / 1048576.0, largest / 1048576.0, status.ullAvailPageFile / 1048576.0);
             return text;
+#endif
         }
 
         // ---- Snapshots
         static bool CommitShadow(size_t bytes)
         {
             if (bytes <= M->shadowCommitted) return true;
-            if (!VirtualAlloc(M->shadow + M->shadowCommitted, bytes - M->shadowCommitted, MEM_COMMIT, PAGE_READWRITE)) return false;
+            if (!CommitPages(M->shadow + M->shadowCommitted, bytes - M->shadowCommitted)) return false;
             M->shadowCommitted = bytes;
             return true;
-        }
-
-        // The arena's pages written since the last call (below `bytes`); the watch starts afresh.
-        static size_t Written(size_t bytes)
-        {
-            ULONG_PTR count = M->dirtyCapacity;
-            DWORD granularity = 0;
-            if (GetWriteWatch(WRITE_WATCH_FLAG_RESET, M->arena, bytes, M->dirty, &count, &granularity) != 0) return 0;
-            return count;
         }
 
         static void ScanForEarly(const uint8_t *from, const uint8_t *to, uint32_t &top)
         {
             const Block &last = M->early[M->earlyCount - 1];
             const uint8_t *low = M->early[0].at, *high = last.at + last.size;
-            for (const uint8_t *p = (const uint8_t *)(((uintptr_t)from + 3) & ~(uintptr_t)3); p + 4 <= to; p += 4)
+            const size_t WORD = sizeof(void *);
+            for (const uint8_t *p = (const uint8_t *)(((uintptr_t)from + WORD - 1) & ~(uintptr_t)(WORD - 1)); p + WORD <= to; p += WORD)
             {
                 const uint8_t *value = *(const uint8_t *const *)p;
                 if (value < low || value >= high) continue;
@@ -1114,7 +1465,8 @@ namespace Rewind
         // streams, their buffers): the ones their own variables point at, and what those point at. The game's
         // memory may hold a number that only looks like a pointer into one, and a restore of the C runtime's file
         // table, files opened since, would break its file output. Marked as held already, so the scan passes them by;
-        // unmarked again at the end.
+        // unmarked again at the end. (Windows: on Linux no blocks are from before us.)
+#ifdef _WIN32
         static uint32_t ExcludeLibraryBlocks(uint32_t *stack)
         {
             uint32_t excluded = 0, top = 0;
@@ -1152,6 +1504,9 @@ namespace Rewind
             }
             return excluded;
         }
+#else
+        static uint32_t ExcludeLibraryBlocks(uint32_t *) { return 0; }
+#endif
 
         static void HoldEarly()
         {
@@ -1171,7 +1526,7 @@ namespace Rewind
             {
                 if (M->earlyHeld[i] == 2) M->earlyHeld[i] = 0;   // (the libraries' own: not held)
             }
-            M->earlyHeader = (uint64_t *)VirtualAlloc(nullptr, (M->earlyCount + 1) * sizeof(uint64_t), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            M->earlyHeader = (uint64_t *)Pages((M->earlyCount + 1) * sizeof(uint64_t));
             for (uint32_t i = 0; i < M->earlyCount; ++i)
             {
                 if (!M->earlyHeld[i]) continue;
@@ -1305,7 +1660,7 @@ namespace Rewind
                 M->spare = b->next;
                 --M->spareCount;
             }
-            else b = (KeyBlock *)VirtualAlloc(nullptr, KEY_BLOCK, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            else b = (KeyBlock *)Pages(KEY_BLOCK);
             if (b)
             {
                 b->next = nullptr;
@@ -1325,7 +1680,7 @@ namespace Rewind
                     M->spare = b;
                     ++M->spareCount;
                 }
-                else VirtualFree(b, 0, MEM_RELEASE);
+                else FreePages(b, KEY_BLOCK);
                 b = next;
             }
         }
@@ -1335,7 +1690,7 @@ namespace Rewind
             while (M->spare)
             {
                 KeyBlock *next = M->spare->next;
-                VirtualFree(M->spare, 0, MEM_RELEASE);
+                FreePages(M->spare, KEY_BLOCK);
                 M->spare = next;
             }
             M->spareCount = 0;
@@ -1390,11 +1745,11 @@ namespace Rewind
         {
             if (M->globalShadow) return true;
             M->globalPages = (uint32_t)((M->globalBytes + M->earlyBytes + PAGE - 1) / PAGE);
-            M->globalShadow = (uint8_t *)VirtualAlloc(nullptr, (size_t)M->globalPages * PAGE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-            M->globalNow = (uint8_t *)VirtualAlloc(nullptr, (size_t)M->globalPages * PAGE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            M->globalShadow = (uint8_t *)Pages((size_t)M->globalPages * PAGE);
+            M->globalNow = (uint8_t *)Pages((size_t)M->globalPages * PAGE);
             if (M->globalShadow && M->globalNow) return true;
-            if (M->globalShadow) VirtualFree(M->globalShadow, 0, MEM_RELEASE);
-            if (M->globalNow) VirtualFree(M->globalNow, 0, MEM_RELEASE);
+            if (M->globalShadow) FreePages(M->globalShadow, (size_t)M->globalPages * PAGE);
+            if (M->globalNow) FreePages(M->globalNow, (size_t)M->globalPages * PAGE);
             M->globalShadow = M->globalNow = nullptr;
             return false;
         }
@@ -1498,7 +1853,7 @@ namespace Rewind
             const size_t top = M->keys[M->keyAt].top;
             if (M->shadowCommitted > top)
             {
-                VirtualFree(M->shadow + top, M->shadowCommitted - top, MEM_DECOMMIT);
+                Decommit(M->shadow + top, M->shadowCommitted - top);
                 M->shadowCommitted = top;
             }
             ++M->aheadDropped;
@@ -1747,10 +2102,10 @@ namespace Rewind
                 std::memcpy(M->shadow, M->arena, committed);
                 if (M->shadowCommitted > committed)
                 {
-                    VirtualFree(M->shadow + committed, M->shadowCommitted - committed, MEM_DECOMMIT);
+                    Decommit(M->shadow + committed, M->shadowCommitted - committed);
                     M->shadowCommitted = committed;
                 }
-                ResetWriteWatch(M->arena, committed);
+                ResetWatch(committed);
                 ClearApart();
             }
             else
@@ -1853,7 +2208,7 @@ namespace Rewind
         static void ShrinkArena(size_t top, size_t &committed)
         {
             if (committed <= top) return;
-            VirtualFree(M->arena + top, committed - top, MEM_DECOMMIT);
+            Decommit(M->arena + top, committed - top);
             committed = top;
         }
 
@@ -1876,7 +2231,7 @@ namespace Rewind
             const size_t top = M->keys[from].top, to = M->keys[j].top;
             size_t committed = TheHeap()->committed - M->arena;
             // (Ahead, the arena's pages up to the keyframe's top, before anything changes: memory may be short.)
-            if (to > committed && !VirtualAlloc(M->arena + committed, to - committed, MEM_COMMIT, PAGE_READWRITE))
+            if (to > committed && !CommitPages(M->arena + committed, to - committed))
             {
                 Log("Memory: no memory to go ahead to the keyframe at tick %u (%s)", M->keys[j].tick, MemoryReport().c_str());
                 return false;
@@ -1925,7 +2280,7 @@ namespace Rewind
             M->keyAt = j;
             CopyGlobalsTo(M->globalShadow, true);
             CopyEarlyTo(M->globalShadow + M->globalBytes, true);
-            ResetWriteWatch(M->arena, to);
+            ResetWatch(to);
             freetype::clearCache();   // (after the watch starts again: its writes are the arena's since the keyframe)
             ++M->shapeStretch;
             double ms = RealMs() - started;
@@ -1998,23 +2353,25 @@ namespace Rewind
 
         // A shape's graphics not freed (GL_DestroyPrimitive below) if a restore may bring the shape back: if it was
         // there at the position's keyframe, which the shadow holds (the same graphics at its place there: FTL's
-        // GL_Primitive keeps them at 0x24). One made since then is in no keyframe, nor will it be: its graphics go.
+        // GL_Primitive keeps their id, SHAPE_ID). One made since then is in no keyframe, nor will it be: its graphics go.
         // (Those of keyframes ahead were kept when the play they were taken in let their shapes go, if it did.)
         static void NoteShape(int32_t id, uint32_t at, uint32_t stretch);
+        static const uint32_t SHAPE_SIZE = sizeof(GL_Primitive), SHAPE_ID = offsetof(GL_Primitive, id);   // (Win32: 0x28, 0x24)
+        static_assert(SHAPE_SIZE <= sizeof(Machinery::shapeCopy) && sizeof(GL_Primitive::id) == 4, "FTL's GL_Primitive");
 
         bool KeepGraphics(const void *shape)
         {
             if (!M || !Keyframes() || !M->keyCount || !InArena(shape)) return false;
-            const size_t at = (const uint8_t *)shape - M->arena, GRAPHICS = 0x24;
-            if (at + GRAPHICS + 4 > M->keys[M->keyAt].top) return false;
-            if (std::memcmp(M->shadow + at + GRAPHICS, (const uint8_t *)shape + GRAPHICS, 4) != 0) return false;
+            const size_t at = (const uint8_t *)shape - M->arena;
+            if (at + SHAPE_ID + 4 > M->keys[M->keyAt].top) return false;
+            if (std::memcmp(M->shadow + at + SHAPE_ID, (const uint8_t *)shape + SHAPE_ID, 4) != 0) return false;
             ++M->primitivesKept;
-            NoteShape(*(const int32_t *)((const uint8_t *)shape + GRAPHICS), (uint32_t)at, 0);   // (freed once no keyframe is)
+            NoteShape(*(const int32_t *)((const uint8_t *)shape + SHAPE_ID), (uint32_t)at, 0);   // (freed once no keyframe is)
             return true;
         }
 
         // ---- The shapes' graphics no keyframe will bring back
-        // FTL's shapes (GL_Primitive, in the arena) hold graphics of SIL's, outside it (an id at 0x24). A restore takes
+        // FTL's shapes (GL_Primitive, in the arena) hold graphics of SIL's, outside it (an id, SHAPE_ID). A restore takes
         // the shapes made after its keyframe out of the arena, never their graphics; nor is a shape's freed while a
         // keyframe holds it (KeepGraphics). So every shape made while keyframes are kept is noted (ShapeMade, the
         // creators' hooks below), and its graphics freed when no keyframe can bring it back: at a restore, those made
@@ -2023,7 +2380,6 @@ namespace Rewind
         // GL_DestroyPrimitive, of a copy that holds the id alone: Free leaves the copy be.)
         static const uint32_t SHAPES = 1 << 17;   // slots: 1.5 MB (three quarters may be used, half by live ones)
         static const int32_t SHAPE_GONE = -1;
-        static const uint32_t SHAPE_SIZE = 0x28, SHAPE_ID = 0x24;
 
         static uint32_t ShapeSlot(int32_t id) { return ((uint32_t)id * 2654435761u) & (SHAPES - 1); }
 
@@ -2049,7 +2405,7 @@ namespace Rewind
         // The slots again without the taken ones (they slow the search down).
         static void RehashShapes()
         {
-            Machinery::Shape *old = (Machinery::Shape *)VirtualAlloc(nullptr, SHAPES * sizeof(Machinery::Shape), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            Machinery::Shape *old = (Machinery::Shape *)Pages(SHAPES * sizeof(Machinery::Shape));
             if (!old) return;
             std::memcpy(old, M->shapes, SHAPES * sizeof(Machinery::Shape));
             std::memset(M->shapes, 0, SHAPES * sizeof(Machinery::Shape));
@@ -2063,7 +2419,7 @@ namespace Rewind
                 ++M->shapeLive;
                 ++M->shapeUsed;
             }
-            VirtualFree(old, 0, MEM_RELEASE);
+            FreePages(old, SHAPES * sizeof(Machinery::Shape));
         }
 
         static void NoteShape(int32_t id, uint32_t at, uint32_t stretch)
@@ -2077,7 +2433,7 @@ namespace Rewind
             }
             if (!M->shapes)
             {
-                M->shapes = (Machinery::Shape *)VirtualAlloc(nullptr, SHAPES * sizeof(Machinery::Shape), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+                M->shapes = (Machinery::Shape *)Pages(SHAPES * sizeof(Machinery::Shape));
                 if (!M->shapes)
                 {
                     M->shapesFull = true;
@@ -2134,7 +2490,7 @@ namespace Rewind
             if (!M->shapes || M->exiting) return;
             const size_t committed = TheHeap()->committed - M->arena;
             uint32_t held = 0;
-            if (!M->heldSorted) M->heldSorted = (void **)VirtualAlloc(nullptr, HELD * sizeof(void *), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            if (!M->heldSorted) M->heldSorted = (void **)Pages(HELD * sizeof(void *));
             if (M->heldSorted)
             {
                 held = TheHeap()->heldCount;
@@ -2159,7 +2515,7 @@ namespace Rewind
 
         void ShapeMade(const void *shape)
         {
-            if (!M || !shape || !Keyframes() || !M->keyCount || !InArena(shape) || GetCurrentThreadId() != M->mainThread) return;
+            if (!M || !shape || !Keyframes() || !M->keyCount || !InArena(shape) || CurrentThread() != M->mainThread) return;
             const uint8_t *p = (const uint8_t *)shape;
             NoteShape(*(const int32_t *)(p + SHAPE_ID), (uint32_t)(p - M->arena), M->shapeStretch);
         }
@@ -2173,14 +2529,42 @@ namespace Rewind
         // ---- The log
         bool Active() { return M && M->arena && M->reserved; }
 
+        void AddGameRange(void *begin, size_t bytes, const char *what)
+        {
+            if (!Active()) return;
+            Lock lock;
+            for (int i = 0; i < M->globalCount; ++i)
+            {
+                if (M->globals[i].begin == (uint8_t *)begin) return;   // (listed already)
+            }
+            bool taken = M->globalShadow != nullptr;   // (snapshots were taken: their copies have their size)
+            if (taken || M->globalCount >= 32)
+            {
+                Log("Memory: %s (%zu bytes at %p) NOT in the snapshots: %s", what, bytes, begin,
+                    M->globalCount >= 32 ? "no room for another range" : "snapshots were taken already");
+                return;
+            }
+            M->globals[M->globalCount++] = Range{(uint8_t *)begin, (uint8_t *)begin + bytes};
+            M->globalBytes += bytes;
+            Log("Memory: %s (%zu bytes at %p) in the snapshots too", what, bytes, begin);
+        }
+
         void LogStart()
         {
+#ifdef _WIN32
             Log("Memory: FTLRewind.dll loaded %s", g_withTheGame ? "with the game, before FTL's start-up code (Rewind's dbghelp.dll)"
                                                                   : "after FTL's start-up code (not by Rewind's dbghelp.dll)");
+#else
+            Log("Memory: FTLRewind.so preloaded, before FTL's start-up code");
+#endif
             if (g_zeroNote[0]) Log("Memory: allocations zero-filled (%s)", g_zeroNote);
             if (!M) return;
             Log("Memory: %s", M->note);
             if (!Active()) return;
+#ifndef _WIN32
+            ShipInfo *shipInfo = Global_ShipObject_ShipInfoList ? *Global_ShipObject_ShipInfoList : nullptr;
+            Log("Memory: FTL's ShipInfo array at %p is %s the arena", (void *)shipInfo, InArena(shipInfo) ? "in" : "NOT in");
+#else
             // What the C runtime's heap held when we arrived: everything allocated before FTLRewind.dll loaded.
             HANDLE heap = (HANDLE)((intptr_t(__cdecl *)())GetProcAddress(GetModuleHandleA("msvcrt.dll"), "_get_heap_handle"))();
             PROCESS_HEAP_ENTRY entry = {};
@@ -2198,31 +2582,26 @@ namespace Rewind
             ShipInfo *shipInfo = Global_ShipObject_ShipInfoList ? *Global_ShipObject_ShipInfoList : nullptr;
             Log("Memory: the C runtime's heap holds %u blocks (%.1f MB); FTL's ShipInfo array at %p is %s the arena",
                 (unsigned)blocks, bytes / 1048576.0, (void *)shipInfo, InArena(shipInfo) ? "in" : "NOT in");
+#endif
         }
 
-#else
-        bool Active() { return false; }
-        void LogStart() {}
-        bool Keyframes() { return false; }
-        void TakeKeyframe(uint32_t, bool) {}
-        uint32_t KeyframeAtOrBefore(uint32_t) { return NO_KEYFRAME; }
-        uint32_t Position() { return NO_KEYFRAME; }
-        uint32_t NextAhead() { return NO_KEYFRAME; }
-        void DropAhead() {}
-        void Prepare(uint32_t) {}
-        void KeyframeUse(size_t &bytes, size_t &budget) { bytes = budget = 0; }
-        size_t UndoBytes(uint32_t) { return 0; }
-        bool GoTo(uint32_t) { return false; }
-        void DropKeyframes() {}
-        std::string KeyframeSummary() { return "keyframes off"; }
-        bool KeepGraphics(const void *) { return false; }
-        void ShapeMade(const void *) {}
-        void ShapeGone(const void *) {}
-        bool KeepImage() { return false; }
-        std::string Report() { return "no arena"; }
-#endif
     }
 }
+
+#ifndef _WIN32
+// Linux: FTLRewind.so's operator new allocates through its malloc import, as FTLRewind.dll's does on Windows: in the
+// arena, or zero-filled without it. (Rewind's own code, not its libraries': its allocations are the game's, ForArena.)
+// Like everything of the .so, these stay inside it (src/linux/exports.map).
+void *operator new(size_t n)
+{
+    void *p = std::malloc(n ? n : 1);
+    if (!p) std::abort();
+    return p;
+}
+void *operator new[](size_t n) { return operator new(n); }
+void operator delete(void *p) noexcept { std::free(p); }
+void operator delete[](void *p) noexcept { std::free(p); }
+#endif
 
 #ifdef _WIN32
 // Rewind's dbghelp.dll calls it as it loads (see g_withTheGame).

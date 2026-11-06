@@ -1,6 +1,7 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <cstddef>
 #include <cstdio>
 
 // FTL: Rewind's base: the module's entry point, the game's application object for G_, and the fixes Rewind makes to
@@ -46,6 +47,13 @@ HOOK_METHOD_PRIORITY(CApp, OnInit, -10000, () -> bool)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnInit -> Begin (RewindBase.cpp)\n")
     G_->SetCApp(this);
+    // FTL keeps its CApp on sil_main's stack, outside the snapshots. MainMenu::Open builds the options screens again,
+    // freeing their strings and lists: after a restore to before a visit to the menu (a Continue in the demo) those
+    // were the arena's of a later time, free there or another's (on Linux a crash leaving the demo; on Windows the
+    // frees had landed silently). The menu and the language chooser (one stretch) and the last language
+    // go into the snapshots, the window's state (sizes, focus, the frame buffer) not.
+    Rewind::Memory::AddGameRange(&menu, offsetof(CApp, screen_x) - offsetof(CApp, menu), "CApp's main menu and language chooser");
+    Rewind::Memory::AddGameRange(&lastLanguage, sizeof(lastLanguage), "CApp's last language");
     return super();
 }
 

@@ -5,10 +5,6 @@
 #include <cstdlib>
 #include <map>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 // A folder's demos, as the browser lists them: a profile's, its fragments (a folder of their own), the external
 // folder's. Each
 // has a summary from the first chunks of its file: a finished demo begins with HEAD (what made it) and META (what the
@@ -148,38 +144,29 @@ namespace Rewind
             std::map<std::string, Summary> cached = LoadCache(folder);
             std::vector<Summary> list;
             int read = 0;
-#ifdef _WIN32
             // (Every file, sorted out here: Windows' wildcards also match the short 8.3 names.)
-            WIN32_FIND_DATAA found;
-            HANDLE search = FindFirstFileA((folder + "*").c_str(), &found);
-            if (search != INVALID_HANDLE_VALUE)
+            for (const Files::Entry &e : Files::List(folder))
             {
-                do
+                bool waiting = EndsWith(e.name, ".dem.saved");
+                if (e.folder || (!waiting && !EndsWith(e.name, ".dem"))) continue;
+                Summary s;
+                s.file = e.name;
+                s.size = e.size;
+                s.written = e.written;
+                s.waiting = waiting;
+                auto at = cached.find(e.name);
+                if (at != cached.end() && at->second.size == s.size && at->second.written == s.written && at->second.waiting == waiting)
                 {
-                    std::string name = found.cFileName;
-                    bool waiting = EndsWith(name, ".dem.saved");
-                    if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (!waiting && !EndsWith(name, ".dem"))) continue;
-                    Summary s;
-                    s.file = name;
-                    s.size = (uint64_t)found.nFileSizeHigh << 32 | found.nFileSizeLow;
-                    s.written = (uint64_t)found.ftLastWriteTime.dwHighDateTime << 32 | found.ftLastWriteTime.dwLowDateTime;
-                    s.waiting = waiting;
-                    auto at = cached.find(name);
-                    if (at != cached.end() && at->second.size == s.size && at->second.written == s.written && at->second.waiting == waiting)
-                    {
-                        s = at->second;
-                    }
-                    else
-                    {
-                        s.path = folder + name;
-                        Read(s);
-                        ++read;
-                    }
-                    list.push_back(s);
-                } while (FindNextFileA(search, &found));
-                FindClose(search);
+                    s = at->second;
+                }
+                else
+                {
+                    s.path = folder + e.name;
+                    Read(s);
+                    ++read;
+                }
+                list.push_back(s);
             }
-#endif
             // A run saved for Continue: its partial demo stands for it, the journal behind it isn't listed.
             std::vector<Summary> shown;
             for (Summary &s : list)
@@ -203,17 +190,10 @@ namespace Rewind
         std::vector<std::string> Subfolders(const std::string &folder)
         {
             std::vector<std::string> names;
-#ifdef _WIN32
-            WIN32_FIND_DATAA found;
-            HANDLE search = FindFirstFileA((folder + "*").c_str(), &found);
-            if (search == INVALID_HANDLE_VALUE) return names;
-            do
+            for (const Files::Entry &e : Files::List(folder))
             {
-                std::string name = found.cFileName;
-                if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && name != "." && name != "..") names.push_back(name);
-            } while (FindNextFileA(search, &found));
-            FindClose(search);
-#endif
+                if (e.folder) names.push_back(e.name);
+            }
             std::sort(names.begin(), names.end());
             return names;
         }

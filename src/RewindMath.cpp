@@ -82,8 +82,50 @@ namespace Rewind
 
 #endif
 
+#ifndef _WIN32
+        // Linux: FTL.amd64 calls glibc's libm, which differs between glibc versions. Its imports go to musl's, the
+        // same functions as Windows' replacements above, so that a float routine gives (float)f((double)x) on both.
+        // (sincosf: GCC joined a sine and a cosine of one angle. expf, logf and powf are left: only the sound's
+        // Vorbis decoder calls them. sqrtf and the rounding functions are exact everywhere.)
+        static float Sinf(float x) { return (float)sin((double)x); }
+        static float Cosf(float x) { return (float)cos((double)x); }
+        static void Sincosf(float x, float *s, float *c)
+        {
+            *s = (float)sin((double)x);
+            *c = (float)cos((double)x);
+        }
+        static float Tanf(float x) { return (float)tan((double)x); }
+        static float Acosf(float x) { return (float)acos((double)x); }
+        static float Asinf(float x) { return (float)asin((double)x); }
+        static float Atanf(float x) { return (float)atan((double)x); }
+        static float Atan2f(float y, float x) { return (float)atan2((double)y, (double)x); }
+        static double Pow(double x, double y) { return pow(x, y); }
+        static double Log10(double x) { return log10(x); }
+
+        struct Import
+        {
+            const char *name;
+            void *replacement;
+        };
+        static const Import IMPORTS[] = {
+            {"sinf", (void *)&Sinf},     {"cosf", (void *)&Cosf},   {"sincosf", (void *)&Sincosf}, {"tanf", (void *)&Tanf},
+            {"acosf", (void *)&Acosf},   {"asinf", (void *)&Asinf}, {"atanf", (void *)&Atanf},     {"atan2f", (void *)&Atan2f},
+            {"pow", (void *)&Pow},       {"log10", (void *)&Log10},
+        };
+#endif
+
         void Install()
         {
+#ifndef _WIN32
+            char done[160] = "", missing[160] = "";
+            for (const Import &import : IMPORTS)
+            {
+                char *list = PatchImport(GameModule(), "libm.so.6", import.name, import.replacement) ? done : missing;
+                std::strncat(list, " ", sizeof(done) - std::strlen(list) - 1);
+                std::strncat(list, import.name, sizeof(done) - std::strlen(list) - 1);
+            }
+            Log("Math: musl's in place of glibc's for FTL.amd64:%s%s%s", done, missing[0] ? "; not imported:" : "", missing);
+#endif
 #ifdef _WIN32
             char done[160] = "", skipped[160] = "";
             for (const Routine &routine : ROUTINES)

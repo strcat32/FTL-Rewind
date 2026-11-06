@@ -7,6 +7,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <cstring>
+#include <link.h>
 #endif
 
 // Every random number generator the game's logic uses, with its state in our hands:
@@ -101,6 +104,81 @@ namespace Rewind
             return NextCrt();
         }
         static void __cdecl Srand(unsigned int seed) { SeedCrt(seed); }
+#else
+        // Linux: rand() is msvcrt's generator too, so FTL.amd64 draws what FTLGame.exe draws. Its code was compiled
+        // with glibc's RAND_MAX (2147483647), Windows' with msvcrt's (32767), and one place divides a draw by it:
+        // ProjectileFactory::Update's spread, sqrt(Get() / RAND_MAX) when Globals::RNG (rand) is on. (It is on only in
+        // a run loaded from a save of version 9 or older, vanilla's; a new run turns it off, and saves keep that.)
+        // FTLGame.exe divides the draw as a float by 32767.f, or random32's by 2^31 (cvtsi2ss, divss, sqrtss: 1.6.9 at
+        // 0x40d27d). FTL.amd64 multiplies either by 2^-31 (0x451e46): random32's alike, exactly, but rand's would be
+        // 2^16 times too small, and no draw scaled for it gives Windows' fraction below 2^-8 (draws under 128) exactly.
+        // So FTL.amd64's branch after its call of rand (0x4522e5: movss 0x10(%rsp),%xmm0; mov %eax,%r14d; jmp
+        // 0x451e26, 14 bytes) jumps to RewindSpreadDraw instead: the same steps as from 0x451e26 (sincosf, through
+        // FTL.amd64's own import of it; the draw into r14d and xmm3, the two loads), Windows' division where FTL.amd64
+        // multiplies, and back at the sqrtss (0x451e4e). Every byte of both stretches checked at start-up.
+        static bool g_spreadPatched = false;
+        static bool g_spreadSeen = false;
+        static const uintptr_t SPREAD_CALL = 0x4522e0, SPREAD_AFTER = 0x4522e5, SPREAD_FROM = 0x451e26;
+
+        extern "C" void RewindSpreadDraw();
+        asm(R"(
+            .text
+            .p2align 4
+            .globl RewindSpreadDraw
+            .hidden RewindSpreadDraw
+            .type RewindSpreadDraw, @function
+        RewindSpreadDraw:
+            movss 0x10(%rsp), %xmm0
+            mov %eax, %r14d
+            lea 0x38(%rsp), %rsi
+            lea 0x3c(%rsp), %rdi
+            mov $0x4082b0, %eax
+            call *%rax
+            cvtsi2ss %r14d, %xmm3
+            movss 0x38(%rsp), %xmm4
+            movss 0x3c(%rsp), %xmm1
+            divss .LRewindSpreadDivisor(%rip), %xmm3
+            jmp *.LRewindSpreadBack(%rip)
+            .size RewindSpreadDraw, .-RewindSpreadDraw
+            .pushsection .rodata
+            .p2align 3
+        .LRewindSpreadBack:
+            .quad 0x451e4e
+        .LRewindSpreadDivisor:
+            .long 0x46fffe00
+            .popsection
+        )");
+
+        static void PatchSpreadDraw()
+        {
+            // FTL.amd64 1.6.13: call rand@plt; the branch back to the spread's steps; those steps up to its sqrtss.
+            static const uint8_t CALL[] = {0xE8, 0xEB, 0x5D, 0xFB, 0xFF};
+            static const uint8_t AFTER[] = {0xF3, 0x0F, 0x10, 0x44, 0x24, 0x10, 0x41, 0x89, 0xC6, 0xE9, 0x33, 0xFB, 0xFF, 0xFF};
+            static const uint8_t STEPS[] = {0x48, 0x8D, 0x74, 0x24, 0x38, 0x48, 0x8D, 0x7C, 0x24, 0x3C, 0xE8, 0x7B, 0x64, 0xFB, 0xFF,
+                                            0xF3, 0x41, 0x0F, 0x2A, 0xDE, 0xF3, 0x0F, 0x10, 0x64, 0x24, 0x38, 0xF3, 0x0F, 0x10, 0x4C,
+                                            0x24, 0x3C, 0xF3, 0x0F, 0x59, 0x1D, 0x3E, 0xD3, 0x31, 0x00, 0xF3, 0x0F, 0x51, 0xC3};
+            static const uint32_t TWO_TO_MINUS_31 = 0x30000000u;
+            if (!GameCodeIs(SPREAD_CALL, CALL, sizeof(CALL)) || !GameCodeIs(SPREAD_FROM, STEPS, sizeof(STEPS)) ||
+                !GameCodeIs(0x76f18c, &TWO_TO_MINUS_31, 4))
+                return;
+            // jmp *0(%rip), then RewindSpreadDraw's address.
+            uint8_t jump[14] = {0xFF, 0x25, 0, 0, 0, 0};
+            const uint64_t to = (uint64_t)(uintptr_t)&RewindSpreadDraw;
+            std::memcpy(jump + 6, &to, 8);
+            g_spreadPatched = WriteGameCode(SPREAD_AFTER, AFTER, jump, sizeof(jump));
+        }
+
+        static int Rand()
+        {
+            int value = NextCrt();
+            if (!g_spreadSeen && g_spreadPatched && (uintptr_t)__builtin_return_address(0) == SPREAD_AFTER)
+            {
+                g_spreadSeen = true;
+                Log("Random: the spread's draw divided as Windows' (first at tick %u)", Tick::Count());
+            }
+            return value;
+        }
+        static void Srand(unsigned int seed) { SeedCrt(seed); }
 #endif
 
         void InstallImports()
@@ -115,6 +193,17 @@ namespace Rewind
                 Log("Random: %s's rand %s, srand %s", name ? name : "FTLGame.exe", r ? "ours" : "not imported",
                     s ? "ours" : "not imported");
             }
+#else
+            PatchSpreadDraw();
+            void *modules[2] = {GameModule(), RewindModule()};
+            const char *names[2] = {"FTL.amd64", "FTLRewind.so"};
+            for (int i = 0; i < 2; ++i)
+            {
+                bool r = PatchImport(modules[i], "libc.so.6", "rand", (void *)&Rand);
+                bool s = PatchImport(modules[i], "libc.so.6", "srand", (void *)&Srand);
+                Log("Random: %s's rand %s, srand %s", names[i], r ? "ours" : "not imported", s ? "ours" : "not imported");
+            }
+            Log("Random: the spread's draw (RAND_MAX) %s", g_spreadPatched ? "divided as Windows'" : "NOT found: this FTL.amd64 isn't Steam's 1.6.13");
 #endif
         }
     }

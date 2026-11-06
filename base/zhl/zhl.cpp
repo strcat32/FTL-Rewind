@@ -10,12 +10,13 @@
 #include "helpers/PALMemoryProtection.h"
 #include <inttypes.h>
 
-// FTL: Rewind (2026-11-04): a Windows message box in place of SDL's (Rewind links no SDL).
+// FTL: Rewind (2026-11-04): a Windows message box in place of SDL's (Rewind links no SDL). On Linux the error goes
+// into zhl.log (and stderr, below).
 #ifdef _WIN32
     #include <windows.h>
     static void FatalMessage(const char *message) { MessageBoxA(NULL, message, "Fatal Error", MB_OK | MB_ICONERROR); }
 #else
-    static void FatalMessage(const char *message) { (void)message; }
+    static void FatalMessage(const char *message) { ZHL::Log("Fatal Error: %s\n", message); }
 #endif
 #include <cstdlib>
 

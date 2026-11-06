@@ -61,11 +61,11 @@ Keys in format 1:
   - `rewind` (Rewind's build);
   - `build` (the commit Rewind was built from, for the record: a playback doesn't check it);
   - `game` (the FTL build that recorded it and the CRC-32C of its executable, for the record: "FTL 1.6.22
-    (FTLGame.exe 0123abcd)");
-  - `rules` (what the demo needs of the game: "FTL 1.6", which FTL 1.6.9, 1.6.14 and 1.6.22 all play by, so a demo
-    recorded on one plays on the others; a playback and a continued run check it. A demo without it counts as
-    "FTL 1.6");
-  - `platform`;
+    (FTLGame.exe 0123abcd)", "FTL 1.6.13 (FTL.amd64 0123abcd)");
+  - `rules` (what the demo needs of the game: "FTL 1.6", which FTL 1.6.9, 1.6.14 and 1.6.22 on Windows and Steam's
+    1.6.13 on Linux all play by, so a demo recorded on one plays on the others; a playback and a continued run check
+    it. A demo without it counts as "FTL 1.6");
+  - `platform` (for the record: "windows-x86" or "linux-amd64");
   - `tick_rate` (60).
 - `META`:
   - `start` and `end` (ISO 8601, UTC);

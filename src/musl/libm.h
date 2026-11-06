@@ -251,6 +251,16 @@ do {                                              \
 hidden int    __rem_pio2_large(double*,double*,int,int,int);
 
 hidden int    __rem_pio2(double,double*);
+/* FTL: Rewind (local change): glibc's <math.h> declares __sin, __cos, __tan and the long double ones as its own
+   names of sin, cos and tan: musl's kernels get names of their own there. */
+#ifdef __GLIBC__
+#define __sin __musl_sin
+#define __cos __musl_cos
+#define __tan __musl_tan
+#define __sinl __musl_sinl
+#define __cosl __musl_cosl
+#define __tanl __musl_tanl
+#endif
 hidden double __sin(double,double,int);
 hidden double __cos(double,double);
 hidden double __tan(double,double,int);

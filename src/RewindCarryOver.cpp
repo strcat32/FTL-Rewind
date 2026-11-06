@@ -295,3 +295,68 @@ HOOK_METHOD_PRIORITY(StarMap, GenerateMap, -9000, (bool tutorial, bool seed) -> 
     if (reset) Rewind::CarryOver::AfterMap();
     return current;
 }
+
+#ifndef _WIN32
+// FTL.amd64 (1.6.13) has StarMap::GenerateMap inlined into StarMap::LoadGame: a load makes its map again without
+// passing through the hook above, from what the run left (a checkpoint's map came back with other events). There
+// the making runs from its StarMap::DeleteMap (GenerateMap's first call, before it clears the event generator) up to
+// the first number LoadGame reads from the save after it (FileHelper::readInteger: GenerateMap's last part, the quests
+// put off to the next sector, reads none). The same reset goes around that part. (Its numbers drawn are counted from
+// the last number LoadGame reads before it, where GenerateMap's inlined part begins with the seed and a draw before
+// its DeleteMap: the same count as the hook above.)
+namespace
+{
+    enum class LoadMap { None, Pending, Making };
+    LoadMap g_loadMap = LoadMap::None;
+    StarMap *g_loadStarMap = nullptr;
+    bool g_loadReset = false, g_loadTrace = false;
+    uint32_t g_loadInputs = 0;
+    uint64_t g_loadDraws = 0;
+
+    void EndLoadMap()
+    {
+        bool made = g_loadMap == LoadMap::Making;
+        g_loadMap = LoadMap::None;
+        if (!made) return;
+        if (g_loadTrace)
+        {
+            Rewind::Log("CarryOver: sector %d's map made again from inputs %08x with %llu numbers drawn (in StarMap::LoadGame)",
+                        g_loadStarMap->worldLevel + 1, g_loadInputs, (unsigned long long)(Rewind::Random::Draws() - g_loadDraws));
+        }
+        if (g_loadReset) Rewind::CarryOver::AfterMap();
+    }
+}
+
+HOOK_METHOD_PRIORITY(StarMap, LoadGame, -9000, (int fh) -> Location *)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> StarMap::LoadGame -> Begin (RewindCarryOver.cpp)\n")
+    g_loadMap = LoadMap::Pending;
+    g_loadStarMap = this;
+    Location *current = super(fh);
+    EndLoadMap();
+    return current;
+}
+
+HOOK_METHOD_PRIORITY(StarMap, DeleteMap, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> StarMap::DeleteMap -> Begin (RewindCarryOver.cpp)\n")
+    if (g_loadMap == LoadMap::Pending && this == g_loadStarMap)
+    {
+        g_loadMap = LoadMap::Making;
+        g_loadReset = Rewind::Config("map_reset") != "off";
+        if (g_loadReset) Rewind::CarryOver::BeforeMap();
+        g_loadTrace = Rewind::Config("map_trace") == "on";
+        g_loadInputs = g_loadTrace ? MapInputs() : 0;
+    }
+    super();
+}
+
+HOOK_STATIC_PRIORITY(FileHelper, readInteger, -9000, (int file) -> int)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> FileHelper::readInteger -> Begin (RewindCarryOver.cpp)\n")
+    if (g_loadMap == LoadMap::Making) EndLoadMap();
+    int value = super(file);
+    if (g_loadMap == LoadMap::Pending) g_loadDraws = Rewind::Random::Draws();
+    return value;
+}
+#endif

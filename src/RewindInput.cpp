@@ -306,12 +306,8 @@ namespace Rewind
         {
             static std::string checksum;
             if (!checksum.empty()) return checksum;
-            FILE *f = nullptr;
-#ifdef _WIN32
-            char path[MAX_PATH] = "";
-            GetModuleFileNameA(nullptr, path, MAX_PATH);
-            f = std::fopen(path, "rb");
-#endif
+            std::string path = Files::GameExecutable();
+            FILE *f = path.empty() ? nullptr : std::fopen(path.c_str(), "rb");
             uint32_t crc = 0;
             if (f)
             {
@@ -328,16 +324,22 @@ namespace Rewind
 
         // (What every FTL build Rewind supports plays by: the game's code differs between them in what doesn't touch
         // a run, the store's achievements, the sound's backends, the options screen.)
+        // Steam's Linux FTL (FTL.amd64, 1.6.13) plays by them too: demos of each play alike on the other.
         static const char *const RULES = "FTL 1.6";
+#ifdef _WIN32
+        static const char *const EXECUTABLE = "FTLGame.exe", *const PLATFORM = "windows-x86";
+#else
+        static const char *const EXECUTABLE = "FTL.amd64", *const PLATFORM = "linux-amd64";
+#endif
 
         std::vector<std::pair<std::string, std::string>> Head()
         {
             return {{"format", "1"},
                     {"rewind", VERSION},
                     {"build", BUILD},   // (which commit: for the record, not checked)
-                    {"game", std::string("FTL ") + REWIND_FTL_VERSION + " (FTLGame.exe " + ExeChecksum() + ")"},   // (for the record)
+                    {"game", std::string("FTL ") + REWIND_FTL_VERSION + " (" + EXECUTABLE + " " + ExeChecksum() + ")"},   // (for the record)
                     {"rules", RULES},   // (checked: what a demo needs of the game)
-                    {"platform", "windows-x86"},
+                    {"platform", PLATFORM},   // (for the record)
                     {"tick_rate", std::to_string(Tick::RATE)}};
         }
 
@@ -1844,11 +1846,31 @@ HOOK_STATIC_PRIORITY(CEvent, GetCtrlState, -9000, () -> bool)
     return Rewind::Input::Modifier(false, super());
 }
 
+#ifdef __linux__
+// Linux: FTL's frame timing (CFPS::GetTime: the frame limiter in CApp::OnExecute, the frame rate) asks SIL's time_now
+// below, where Windows' FTL reads the system's clock itself: it keeps real time, as on Windows. (With the ticks' clock,
+// the frame limiter would wait for ever: that clock stands still between ticks.)
+static bool g_frameTiming = false;
+
+HOOK_METHOD_PRIORITY(CFPS, GetTime, -9000, () -> double)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CFPS::GetTime -> Begin (RewindInput.cpp)\n")
+    bool was = g_frameTiming;
+    g_frameTiming = true;
+    double time = super();
+    g_frameTiming = was;
+    return time;
+}
+#endif
+
 // The game's clock on the main thread counts ticks, once the main loop runs (other threads, like the sound's, keep
 // real time).
 HOOK_GLOBAL_PRIORITY(time_now, -9000, () -> double)
 {
     LOG_HOOK("HOOK_GLOBAL_PRIORITY -> time_now -> Begin (RewindInput.cpp)\n")
+#ifdef __linux__
+    if (g_frameTiming) return super();
+#endif
     if (Rewind::Tick::Fixed() && Rewind::Input::ClockStarted() && Rewind::MainThread()) return Rewind::Input::VirtualTime();
     return super();
 }

@@ -12,8 +12,6 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include <shellapi.h>
-#include <shlobj.h>
 #endif
 
 // Profiles. Rewind's folder (Documents\My Games\FTL-Rewind\; a development copy's
@@ -21,7 +19,9 @@
 //   profiles.ini      the active profile, each profile's name and Rewind's own settings for it ("key value" lines,
 //                     a profile's after its "[<folder>]")
 //   profiles\<folder>\  a profile's folder: the game's own files only, in the game's formats and under its own
-//                     names (ae_prof.sav, continue.sav, settings.ini), as in FTL's own folder
+//                     names (ae_prof.sav, continue.sav), as in FTL's own folder
+//   FTL's settings (settings.ini) are every profile's: on Windows in the game's folder (where FTL keeps them), on
+//   Linux in Rewind's folder (the hooks on SIL's userdata_load_data and userdata_save_data at the end).
 //   demos\<folder>\   a profile's demos
 //   external\         demos from elsewhere (downloaded, a friend's), any profile's to watch; subfolders too
 // A profile's folders are named after it (FolderName: as Windows allows). Renaming a profile renames them; the
@@ -134,30 +134,15 @@ namespace Rewind
             return std::rename(temporary.c_str(), path.c_str()) == 0;
         }
 
-        static bool MakeFolder(const std::string &path)
-        {
-#ifdef _WIN32
-            // Each level in turn (CreateDirectoryA makes one).
-            for (size_t at = path.find('/', 3); at != std::string::npos; at = path.find('/', at + 1))
-            {
-                CreateDirectoryA(path.substr(0, at).c_str(), nullptr);
-            }
-            DWORD attributes = GetFileAttributesA(path.c_str());
-            return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
-#else
-            return false;
-#endif
-        }
+        static bool MakeFolder(const std::string &path) { return Files::MakeFolder(path); }
+        static bool IsFolder(const std::string &path) { return Files::IsFolder(path); }
 
-        static bool IsFolder(const std::string &path)
-        {
+        // Where a deleted profile goes.
 #ifdef _WIN32
-            DWORD attributes = GetFileAttributesA(path.c_str());
-            return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+        static const char *const RECYCLE_BIN = "the Recycle Bin";
 #else
-            return false;
+        static const char *const RECYCLE_BIN = "the Trash";
 #endif
-        }
 
         static std::string Lower(std::string text)
         {
@@ -227,30 +212,26 @@ namespace Rewind
         // active profile's while the game runs (its folder is the game's): Startup does those.
         static bool Reconcile(Profile &p)
         {
-#ifdef _WIN32
             const std::string wanted = FolderName(p.name, p.id);
             if (wanted == p.id) return false;
             const std::string profiles = g_root + "profiles/", demos = g_root + "demos/";
-            if (IsFolder(profiles + p.id) && !MoveFileA((profiles + p.id).c_str(), (profiles + wanted).c_str()))
+            if (IsFolder(profiles + p.id) && !Files::Move(profiles + p.id, profiles + wanted))
             {
                 Log("Profiles: \"%s\": its folder %s%s can't be renamed \"%s\" (%lu)", p.name.c_str(), profiles.c_str(), p.id.c_str(),
-                    wanted.c_str(), (unsigned long)GetLastError());
+                    wanted.c_str(), Files::LastError());
                 return false;
             }
-            if (IsFolder(demos + p.id) && !MoveFileA((demos + p.id).c_str(), (demos + wanted).c_str()))
+            if (IsFolder(demos + p.id) && !Files::Move(demos + p.id, demos + wanted))
             {
                 Log("Profiles: \"%s\": its demos' folder %s%s can't be renamed \"%s\" (%lu)", p.name.c_str(), demos.c_str(), p.id.c_str(),
-                    wanted.c_str(), (unsigned long)GetLastError());
-                MoveFileA((profiles + wanted).c_str(), (profiles + p.id).c_str());   // (the two stay together)
+                    wanted.c_str(), Files::LastError());
+                Files::Move(profiles + wanted, profiles + p.id);   // (the two stay together)
                 return false;
             }
             Log("Profiles: \"%s\": its folders are \"%s\" now (were \"%s\")", p.name.c_str(), wanted.c_str(), p.id.c_str());
             if (g_active == p.id) g_active = wanted;
             p.id = wanted;
             return true;
-#else
-            return false;
-#endif
         }
 
         static void Stop(const std::string &why)
@@ -260,32 +241,37 @@ namespace Rewind
             MessageBoxA(nullptr, ("FTL: Rewind can't start: " + why + "\n\nThe game's own folder is never used instead.").c_str(), "FTL: Rewind",
                         MB_OK | MB_ICONERROR);
             ExitProcess(1);
+#else
+            std::fprintf(stderr, "FTL: Rewind can't start: %s\nThe game's own folder is never used instead.\n", why.c_str());
+            std::fflush(nullptr);
+            std::_Exit(1);
 #endif
         }
 
         bool Startup()
         {
-#ifdef _WIN32
+            if (!g_userFolder.empty()) return true;   // (Linux: already, from SIL's first question below)
             std::string folder = Config("rewind_folder");
             if (folder.empty()) folder = Config("user_folder");   // (the same setting, by its other name)
             if (!folder.empty())
             {
-                if (!(folder.size() > 1 && folder[1] == ':'))
-                {
-                    char cwd[MAX_PATH] = {};
-                    GetCurrentDirectoryA(MAX_PATH, cwd);
-                    folder = std::string(cwd) + "/" + folder;
-                }
+                if (!Files::IsAbsolute(folder)) folder = Files::CurrentFolder() + "/" + folder;
             }
             else
             {
-                char documents[MAX_PATH] = {};
-                if (SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents) != S_OK)
+                // Windows: Documents\My Games\FTL-Rewind; Linux: ~/.local/share/FTL-Rewind (beside FTL's
+                // FasterThanLight).
+                std::string games = Files::GamesFolder();
+                if (games.empty())
                 {
+#ifdef _WIN32
                     Stop("the Documents folder can't be found.");
+#else
+                    Stop("the data folder (XDG_DATA_HOME, or HOME's .local/share) can't be found.");
+#endif
                     return false;
                 }
-                folder = std::string(documents) + "/My Games/FTL-Rewind";
+                folder = games + "/FTL-Rewind";
             }
             for (char &c : folder)
             {
@@ -328,7 +314,6 @@ namespace Rewind
             size_t index = 0;
             while (index < g_profiles.size() && g_profiles[index].id != g_active) ++index;
             Log("Profiles: \"%s\" (%u of %u), in %s", ActiveName().c_str(), (unsigned)index + 1, (unsigned)g_profiles.size(), user.c_str());
-#endif
             return true;
         }
     }
@@ -346,41 +331,19 @@ namespace Rewind
             bool runSaved = false;       // a run waiting for Continue
         };
 
-        static bool Exists(const std::string &path)
-        {
-#ifdef _WIN32
-            return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
-#else
-            return false;
-#endif
-        }
+        static bool Exists(const std::string &path) { return Files::Exists(path); }
 
         // The newest write of the profile's files, the profile file present.
         static std::string LastPlay(const std::string &id)
         {
-#ifdef _WIN32
             std::string folder = Folder(id);
             if (!Exists(folder + "ae_prof.sav")) return "never";
-            FILETIME newest = {0, 0};
-            WIN32_FIND_DATAA found;
-            HANDLE search = FindFirstFileA((folder + "*").c_str(), &found);
-            if (search != INVALID_HANDLE_VALUE)
+            uint64_t newest = 0;
+            for (const Files::Entry &e : Files::List(folder))
             {
-                do
-                {
-                    if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && CompareFileTime(&found.ftLastWriteTime, &newest) > 0) newest = found.ftLastWriteTime;
-                } while (FindNextFileA(search, &found));
-                FindClose(search);
+                if (!e.folder && e.written > newest) newest = e.written;
             }
-            FILETIME local;
-            SYSTEMTIME time;
-            if (!FileTimeToLocalFileTime(&newest, &local) || !FileTimeToSystemTime(&local, &time)) return "?";
-            char text[32];
-            std::snprintf(text, sizeof(text), "%04d-%02d-%02d %02d:%02d", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute);
-            return text;
-#else
-            return "?";
-#endif
+            return Files::When(newest);
         }
 
         static int UnlockedNow()
@@ -455,43 +418,22 @@ namespace Rewind
             copy.name = name;
             g_profiles.push_back(copy);
             MakeFolder(Folder(copy.id));
-#ifdef _WIN32
-            WIN32_FIND_DATAA found;
-            HANDLE search = FindFirstFileA((Folder(id) + "*").c_str(), &found);
-            if (search != INVALID_HANDLE_VALUE)
+            for (const Files::Entry &e : Files::List(Folder(id)))
             {
-                do
-                {
-                    if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-                    CopyFileA((Folder(id) + found.cFileName).c_str(), (Folder(copy.id) + found.cFileName).c_str(), TRUE);
-                } while (FindNextFileA(search, &found));
-                FindClose(search);
+                if (!e.folder) Files::CopyNew(Folder(id) + e.name, Folder(copy.id) + e.name);
             }
-#endif
             Write();
             Log("Profiles: \"%s\" duplicated as \"%s\", in \"%s\"", fromName.c_str(), name.c_str(), copy.id.c_str());
             return copy.id;
         }
 
-        // A folder to the Recycle Bin.
+        // A folder (with '/') to the Recycle Bin (Linux: the Trash).
         static bool Remove(const std::string &folder, const std::string &id, const char *what)
         {
-#ifdef _WIN32
             if (!Exists(folder)) return true;
-            std::string path = folder.substr(0, folder.size() - 1);
-            for (char &c : path)
-            {
-                if (c == '/') c = '\\';
-            }
-            std::string from = path + std::string(1, '\0');   // (SHFileOperation's list: double NUL at the end)
-            SHFILEOPSTRUCTA op = {};
-            op.wFunc = FO_DELETE;
-            op.pFrom = from.c_str();
-            op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
-            return SHFileOperationA(&op) == 0 && !op.fAnyOperationsAborted;
-#else
-            return false;
-#endif
+            (void)id;
+            (void)what;
+            return Files::Trash(folder);
         }
 
         static bool Delete(const std::string &id)
@@ -505,8 +447,8 @@ namespace Rewind
                 g_profiles.erase(std::remove_if(g_profiles.begin(), g_profiles.end(), [&](const Profile &q) { return q.id == id; }), g_profiles.end());
                 Write();
             }
-            const char *where = "deleted (to the Recycle Bin)";
-            Log("Profiles: \"%s\" %s", name.c_str(), removed ? where : "NOT deleted");
+            std::string where = std::string("deleted (to ") + RECYCLE_BIN + ")";
+            Log("Profiles: \"%s\" %s", name.c_str(), removed ? where.c_str() : "NOT deleted");
             return removed;
         }
 
@@ -517,11 +459,9 @@ namespace Rewind
             {
                 if (c == '/') c = '\\';
             }
-            Log("Profiles: the folder %s opened", path.c_str());
-            ShellExecuteA(nullptr, "explore", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-#else
-            (void)path;
 #endif
+            Log("Profiles: the folder %s opened", path.c_str());
+            Files::Explore(path);
         }
 
         static void OpenFolder(const std::string &id) { OpenPath(Folder(id)); }
@@ -541,25 +481,8 @@ namespace Rewind
 
         void AfterExit()
         {
-#ifdef _WIN32
             if (!g_restart) return;
-            char exe[MAX_PATH] = {}, cwd[MAX_PATH] = {};
-            GetModuleFileNameA(nullptr, exe, MAX_PATH);
-            GetCurrentDirectoryA(MAX_PATH, cwd);
-            std::string command = GetCommandLineA();
-            STARTUPINFOA startup = {};
-            startup.cb = sizeof(startup);
-            PROCESS_INFORMATION process = {};
-            if (CreateProcessA(exe, &command[0], nullptr, nullptr, FALSE, 0, nullptr, cwd, &startup, &process))
-            {
-                CloseHandle(process.hThread);
-                CloseHandle(process.hProcess);
-            }
-            else
-            {
-                Log("Profiles: the game can't be started again (%lu)", (unsigned long)GetLastError());
-            }
-#endif
+            if (!Files::StartGameAgain()) Log("Profiles: the game can't be started again (%lu)", Files::LastError());
         }
 
         // ---- Export for vanilla FTL
@@ -813,7 +736,7 @@ namespace Rewind
                 }
                 else if (remove.Hit(x, y))
                 {
-                    Windows::ShowNotice("DELETE PROFILE", "\"" + name + "\" and its demos go to the Recycle Bin.", {"DELETE", "CANCEL"},
+                    Windows::ShowNotice("DELETE PROFILE", "\"" + name + "\" and its demos go to " + RECYCLE_BIN + ".", {"DELETE", "CANCEL"},
                                         [this, id](int choice) {
                                             if (choice == 0 && !Delete(id)) message = "It couldn't be deleted (see the log).";
                                             Refresh(g_active);
@@ -830,11 +753,16 @@ namespace Rewind
                         return;
                     }
                     std::string shown = folder;
+#ifdef _WIN32
                     std::replace(shown.begin(), shown.end(), '/', '\\');
+                    const std::string ftlFolder = "Documents\\My Games\\FasterThanLight";
+#else
+                    const std::string ftlFolder = "~/.local/share/FasterThanLight";
+#endif
                     Windows::ShowNotice("EXPORTED FOR VANILLA FTL",
                                         "The progress of \"" + name + "\" (unlocked ships, achievements, scores and statistics) is in " + shown +
                                             "ae_prof.sav, as vanilla FTL writes it. A run in progress isn't in it. To play it in vanilla FTL: close FTL; copy FTL's own ae_prof.sav aside first "
-                                            "(Documents\\My Games\\FasterThanLight); then copy the export over it. That replaces the progress "
+                                            "(" + ftlFolder + "); then copy the export over it. That replaces the progress "
                                             "there. Rewind never writes FTL's folder.",
                                         {"OPEN FOLDER", "OK"}, [folder](int choice) {
                                             if (choice == 0) OpenPath(folder);
@@ -906,3 +834,43 @@ HOOK_STATIC(FileHelper, getUserFolder, () -> std::string)
     if (!Rewind::Profiles::g_userFolder.empty()) return Rewind::Profiles::g_userFolder;
     return super();
 }
+
+#ifdef __linux__
+// Linux: FTL's own files (ae_prof.sav, continue.sav, settings.ini, its logs) are its platform layer's (SIL's) "user
+// data", in the folder SIL works out for each of them: $XDG_DATA_HOME/FasterThanLight/, else
+// ~/.local/share/FasterThanLight/. It is the active profile's instead (settings.ini: Rewind's, below). SIL asks first in FTL's main, before the
+// settings are read and before CApp::OnExecute (where Rewind starts on Windows): the profiles start here. (The string
+// is SIL's, from its allocator: SIL frees it. Without a profile's folder, none: never FTL's own.)
+HOOK_GLOBAL_PRIORITY(sys_userdata_get_data_path, -9000, (const char *program_name) -> char *)
+{
+    LOG_HOOK("HOOK_GLOBAL_PRIORITY -> sys_userdata_get_data_path -> Begin (RewindProfiles.cpp)\n")
+    (void)program_name;
+    Rewind::Profiles::Startup();
+    const std::string &folder = Rewind::Profiles::g_userFolder;
+    return folder.empty() ? nullptr : mem_strdup(folder.c_str(), 0);
+}
+
+// FTL's settings (settings.ini: the screen, the sound, the controls) are every profile's, as on Windows, where FTL
+// keeps them in the game's folder: on Linux in Rewind's folder, not the profile's. SIL takes a path for its next
+// operation (userdata_override_file_path, which FTL's Windows build calls for settings.ini itself); without it a new
+// profile would start with FTL's first start (its language chooser) and its own settings.
+static void SharedSettings(const char *path)
+{
+    const std::string root = Rewind::Profiles::Root();
+    if (path && std::string(path) == "settings.ini" && !root.empty()) userdata_override_file_path((root + "settings.ini").c_str());
+}
+
+HOOK_GLOBAL_PRIORITY(userdata_load_data, -9000, (const char *path, void **data_ret, unsigned int *size_ret) -> int)
+{
+    LOG_HOOK("HOOK_GLOBAL_PRIORITY -> userdata_load_data -> Begin (RewindProfiles.cpp)\n")
+    SharedSettings(path);
+    return super(path, data_ret, size_ret);
+}
+
+HOOK_GLOBAL_PRIORITY(userdata_save_data, -9000, (const char *path, const void *data, unsigned int size) -> int)
+{
+    LOG_HOOK("HOOK_GLOBAL_PRIORITY -> userdata_save_data -> Begin (RewindProfiles.cpp)\n")
+    SharedSettings(path);
+    return super(path, data, size);
+}
+#endif

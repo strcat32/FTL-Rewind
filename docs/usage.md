@@ -23,7 +23,8 @@ Every run is recorded on its own. You don't need to start or stop anything.
 - **Turning recording off:** OPTIONS in the demo browser, "Record every run".
 
 Demos are saved in `Documents\My Games\FTL-Rewind\demos\<profile>\` as `.dem` files. The game writes them as it goes,
-so a crash loses little: at the next start, an unfinished demo is kept as far as it got.
+so a crash loses little: at the next start, an unfinished demo is kept as far as it got. (On Linux, FTL: Rewind's
+folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My Games\FTL-Rewind\` throughout.)
 
 ## The demo browser
 
@@ -126,11 +127,11 @@ scores), its own run in progress, its own settings and its own demos.
 
 The first start offers to import your progress from FTL, or to start fresh.
 
-Your profiles live in your Documents folder, not in the game's: if you install FTL: Rewind for another FTL build
-(say Steam updates you from 1.6.9 to 1.6.22), you go on with the same profiles and demos, and a run saved for Continue
-in one build continues in the other, in the same demo, which then plays on either build. Updating FTL: Rewind itself
-is different: a run saved for Continue goes on, but its demo is finished where it stands and the rest of the run gets
-a demo of its own.
+Your profiles live in your Documents folder (on Linux, in `~/.local/share`), not in the game's: if you install FTL:
+Rewind for another FTL build (say Steam updates you from 1.6.9 to 1.6.22), you go on with the same profiles and demos,
+and a run saved for Continue in one build continues in the other, in the same demo, which then plays on either build.
+Updating FTL: Rewind itself is different: a run saved for Continue goes on, but its demo is finished where it stands
+and the rest of the run gets a demo of its own.
 
 ## Cycle runs
 
@@ -142,13 +143,13 @@ rules at the top.
 ## Sharing demos
 
 A demo is a single `.dem` file. Send it as it is: the other player puts it into their `external` folder and finds it
-under FROM EXTERNAL in the demo browser. A demo plays on FTL 1.6.9, 1.6.14 and 1.6.22 alike, whichever of them
-recorded it. It plays with the version of FTL: Rewind that recorded it or a newer one; a demo of a newer version than
+under FROM EXTERNAL in the demo browser. A demo plays on FTL 1.6.9, 1.6.14 and 1.6.22 and on Linux's 1.6.13
+alike, whichever of them recorded it. It plays with the version of FTL: Rewind that recorded it or a newer one; a demo of a newer version than
 yours shows in the browser as one you can't watch until you update.
 
 ## Where things are
 
-Everything FTL: Rewind writes is in `Documents\My Games\FTL-Rewind\`:
+Everything FTL: Rewind writes is in `Documents\My Games\FTL-Rewind\` (on Linux: `~/.local/share/FTL-Rewind/`):
 
 | Folder | What's in it |
 |---|---|
@@ -158,4 +159,5 @@ Everything FTL: Rewind writes is in `Documents\My Games\FTL-Rewind\`:
 | `exports\` | Progress exported for FTL (EXPORT in PROFILES) |
 | `profiles.ini` | The active profile, each profile's name and its FTL: Rewind options |
 
-FTL's own folder (`Documents\My Games\FasterThanLight`) is never written to.
+FTL's own folder (`Documents\My Games\FasterThanLight`, on Linux `~/.local/share/FasterThanLight`) is never written
+to.

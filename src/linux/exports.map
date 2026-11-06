@@ -1,0 +1,12 @@
+/* FTLRewind.so exports nothing of its own. It is preloaded (LD_PRELOAD), and whatever it exported would come before
+   glibc's and libstdc++'s for every module in the game's process: musl's math, zlib, the C++ library's code, its
+   operator new. Rewind changes FTL.amd64's imports itself (PatchImport), as on Windows.
+   But for the empty string's storage of the C++ library inside it (-static-libstdc++): FTL.amd64's own C++ library
+   exports it, and so do these, so that the dynamic linker makes all of them FTL.amd64's. An empty string FTL made is
+   then one to Rewind's code too (else Rewind's code would free it as a string of its own). */
+{
+    global:
+        _ZNSs4_Rep20_S_empty_rep_storageE;
+        _ZNSbIwSt11char_traitsIwESaIwEE4_Rep20_S_empty_rep_storageE;
+    local: *;
+};

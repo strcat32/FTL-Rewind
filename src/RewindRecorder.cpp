@@ -108,9 +108,7 @@ namespace Rewind
             char name[64];
             std::time_t now = std::time(nullptr);
             std::strftime(name, sizeof(name), "run-%Y-%m-%d-%H%M%S.dem", std::localtime(&now));
-#ifdef _WIN32
-            CreateDirectoryA(Folder().c_str(), nullptr);
-#endif
+            Files::MakeFolder(Folder());
             return Folder() + name;
         }
 
@@ -272,13 +270,10 @@ namespace Rewind
         // The journals a crash left: unfinished demos.
         static void Recover()
         {
-#ifdef _WIN32
-            WIN32_FIND_DATAA found;
-            HANDLE search = FindFirstFileA((Folder() + "*.dem.part").c_str(), &found);
-            if (search == INVALID_HANDLE_VALUE) return;
-            do
+            for (const Files::Entry &e : Files::List(Folder(), "*.dem.part"))
             {
-                std::string journal = Folder() + found.cFileName;
+                if (e.folder || e.name.size() < 9 || e.name.compare(e.name.size() - 9, 9, ".dem.part") != 0) continue;
+                std::string journal = Folder() + e.name;
                 std::string demo = journal.substr(0, journal.size() - 5);
                 std::string error;
                 Demo::Chunk meta{"META", Demo::Pairs({{"result", "unfinished"}})};
@@ -291,9 +286,7 @@ namespace Rewind
                 {
                     Log("Recorder: can't recover %s (%s)", journal.c_str(), error.c_str());
                 }
-            } while (FindNextFileA(search, &found));
-            FindClose(search);
-#endif
+            }
         }
 
         // The way from a new run's start to its demo, a step a tick (see the top).

@@ -3,8 +3,10 @@
 arena, and which code allocates outside it.
 
     python3 tools/memory-map.py tools/memory-maps/<FTL version>.txt <FTLRewind.dll> <out file>
+    python3 tools/memory-map.py tools/memory-maps/linux-<FTL version>.txt <FTLRewind.so> <out file> <FTLRewind.map>
 
-FTLGame.exe's part depends on that build of FTL only, and is kept in tools/memory-maps/ for each. FTLRewind.dll's part
+FTLGame.exe's part depends on that build of FTL only, and is kept in tools/memory-maps/ for each (FTL.amd64's too:
+linux-<version>.txt). FTLRewind.so's part comes from its linker's map (so_part). FTLRewind.dll's part
 comes from the DLL's COFF symbol table: its linker lays out global variables object by object in link order, the
 program's own objects first and the libraries after them.
 - dll_globals: FTL: Rewind's global variables. lld puts the zero-initialized ones in the virtual tail of .data: there,
@@ -112,14 +114,71 @@ def dll_part(dll):
     return lines
 
 
+MAP_LINE = re.compile(r"\s*([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+ (.*)$")
+
+
+def link_map(path):
+    """lld's map (-Wl,-Map): {output section: (address, size, [(address, size, input file)])}."""
+    found, current = {}, None
+    for line in open(path, encoding="utf-8", errors="replace"):
+        m = MAP_LINE.match(line.rstrip("\n"))
+        if not m:
+            continue
+        at, size, rest = int(m.group(1), 16), int(m.group(2), 16), m.group(3)
+        depth = len(rest) - len(rest.lstrip(" "))
+        if depth == 0:
+            current = found.setdefault(rest.strip(), (at, size, []))
+        elif depth == 8 and current is not None:
+            current[2].append((at, size, rest.strip().rsplit(":(", 1)[0]))
+    return found
+
+
+def so_part(so_map):
+    """FTLRewind.so's lines, as text, from its linker's map. lld lays out input sections in link order: the C runtime's
+    start files, ZHL's generated definitions of FTL (generated/FTLGameELF64.cpp: constant after start-up), Rewind's own
+    objects (and base/'s: ZHL, the detours code), then the libraries' archives (zlib, libstdc++) and the end files.
+    Addresses are relative to the module's start (it is linked at 0).
+    - dll_globals: the runs of Rewind's own objects' variables (and base/'s) in .data and .bss;
+    - dll_library_code: the archives' code, from the first of them to the end of .text. (Rewind's own operator new is
+      in Rewind's code: no dll_arena_code.)"""
+    sections = link_map(so_map)
+
+    def own(name):
+        return name.startswith("CMakeFiles/") and ".a(" not in name and "/generated/" not in name
+
+    lines = []
+    for out in (".data", ".bss"):
+        run = None
+        for at, size, name in sections[out][2]:
+            if own(name) and size:
+                run = [at, at + size] if run is None else [run[0], at + size]
+            elif size and run:
+                lines.append("dll_globals %x %x" % tuple(run))
+                run = None
+        if run:
+            lines.append("dll_globals %x %x" % tuple(run))
+    at, size, inputs = sections[".text"]
+    begin = min(a for a, s, name in inputs if ".a(" in name and s)
+    late = [name for a, s, name in inputs if a >= begin and s and own(name)]
+    if late:
+        raise SystemExit("Rewind's own code after the libraries' in .text: %s" % late[0])
+    lines.append("dll_library_code %x %x" % (begin, at + size))
+    return lines
+
+
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)
-    kept, dll, target = sys.argv[1:]
+    kept, dll, target = sys.argv[1:4]
     lines = ["# FTL: Rewind memory map, written by tools/memory-map.py. RVAs: begin end."]
     lines += ["%s %x %x" % (kind, int(a, 16), int(b, 16)) for kind, a, b in
               (line.split()[:3] for line in open(kept, encoding="utf-8") if line.startswith("exe_"))]
-    lines += dll_part(dll)
+    if open(dll, "rb").read(4) == b"\x7fELF":
+        if len(sys.argv) != 5:
+            raise SystemExit("FTLRewind.so's part needs its linker's map: " + __doc__)
+        lines += so_part(sys.argv[4])
+    else:
+        lines += dll_part(dll)
     with open(target, "w", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
     print("\n".join(lines))
