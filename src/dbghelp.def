@@ -1,0 +1,9 @@
+; FTL: Rewind is dbghelp.dll (src/Start.cpp): what FTLGame.exe imports from dbghelp, passed on to Windows' own.
+LIBRARY "dbghelp.dll"
+EXPORTS
+StackWalk = RewindStackWalk@36
+SymCleanup = RewindSymCleanup@4
+SymFunctionTableAccess = RewindSymFunctionTableAccess@8
+SymGetModuleBase = RewindSymGetModuleBase@8
+SymGetSymFromAddr = RewindSymGetSymFromAddr@16
+SymInitialize = RewindSymInitialize@12

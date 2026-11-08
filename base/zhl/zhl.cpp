@@ -11,10 +11,17 @@
 #include <inttypes.h>
 
 // FTL: Rewind (2026-11-04): a Windows message box in place of SDL's (Rewind links no SDL). On Linux the error goes
-// into zhl.log (and stderr, below).
+// into zhl.log (and stderr, below). (2026-11-08: it names the FTL builds Rewind runs: an executable it doesn't know
+// is tried as 1.6.9, and ends here.)
 #ifdef _WIN32
     #include <windows.h>
-    static void FatalMessage(const char *message) { MessageBoxA(NULL, message, "Fatal Error", MB_OK | MB_ICONERROR); }
+    static void FatalMessage(const char *message)
+    {
+        char text[1400];
+        snprintf(text, sizeof(text), "FTL: Rewind can't run this FTLGame.exe. It runs Steam's FTL 1.6.14 and 1.6.22, "
+                 "and FTL 1.6.9 (as Hyperspace's downgrade makes it).\n\n(%s)", message);
+        MessageBoxA(NULL, text, "FTL: Rewind", MB_OK | MB_ICONERROR);
+    }
 #else
     static void FatalMessage(const char *message) { ZHL::Log("Fatal Error: %s\n", message); }
 #endif

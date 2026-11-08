@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.51";  // in demos' HEAD
+    constexpr const char *VERSION = "0.52";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -37,7 +37,7 @@ namespace Rewind
     // is Windows' only: an ELF import doesn't name its library.)
     bool PatchImport(void *module, const char *dll, const char *name, void *replacement);
     void *GameModule();                              // FTLGame.exe / FTL.amd64, for PatchImport
-    void *RewindModule();                            // FTLRewind.dll / FTLRewind.so
+    void *RewindModule();                            // dbghelp.dll / FTLRewind.so (Linux: its link_map)
 #ifndef _WIN32
     // FTL.amd64's own code (at its link address) at `at`: whether its `n` bytes are `expected`; and `bytes` written over
     // them (the pages made writable for it, then executable again). False if they aren't those, or couldn't be written.
@@ -91,7 +91,7 @@ namespace Rewind
         void Set(const State &state);
         void SeedAll(uint32_t seed);     // both, and the engine for new runs' seeds (RewindSeeds.cpp)
         uint32_t FreshSeed();            // a seed nothing in the game decides (the clock, the process)
-        void InstallImports();           // rand/srand of FTLGame.exe and FTLRewind.dll go to ours
+        void InstallImports();           // rand/srand of FTLGame.exe and dbghelp.dll go to ours
         uint64_t Draws();                // numbers drawn in total
     }
 
@@ -426,6 +426,9 @@ namespace Rewind
     {
         bool Active();                   // the arena works (unless "arena off" in rewind.cfg)
         void LogStart();
+#ifdef _WIN32
+        void LoadedWithTheGame(bool with);   // as FTLGame.exe's import, before FTL's start-up code (src/Start.cpp)
+#endif
         // Game memory outside the arena and the map's global variables (FTL.amd64's CApp, on sil_main's stack): in the
         // snapshots too, if none is taken yet.
         void AddGameRange(void *begin, size_t bytes, const char *what);

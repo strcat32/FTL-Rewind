@@ -1,7 +1,8 @@
 // ZHL definition loading: resolves every FunctionDefinition / VariableDefinition /
 // NoOpDefinition registered by the generated FTLGame*.cpp against the code
-// section SigScan was initialised with. Contains no hook or platform code so it
-// can also be linked into the offline signature scanner (libzhlgen/zhlscan).
+// section SigScan was initialised with. Contains no hook or platform code (Hyperspace
+// also linked it into an offline signature scanner, libzhlgen/zhlscan, which FTL:
+// Rewind doesn't carry: ZHL_OFFLINE_SCAN below is its).
 
 #include "zhl_internal.h"
 #include "SigScan.h"
@@ -78,11 +79,42 @@ const char *ZHL::ConvertToUniqueName(char *dst, size_t Size, const char *name, c
 		}
 	}
 
-	// Safely concatenate (truncate if needed)
-	int written = snprintf(dst, Size, "%s%s", name, p);
-	if (written < 0 || (size_t)written >= Size)
+	// The name, then the signature (truncated if needed). FTL: Rewind compiles a copy of everything per FTL build, each
+	// in a namespace of its own (ftl_1_6_9, ...), which the mangled signature names for every one of FTL's classes in
+	// it ("N10ftl_1_6_134CAppE"): the key leaves those names out, so it is as long as it would be without them (the
+	// keys are kept in the game's memory).
+	int written = snprintf(dst, Size, "%s", name);
+	size_t at = written < 0 ? 0 : (size_t)written;
+	bool cut = at >= Size;
+	if (cut) at = Size - 1;
+	while (*p && !cut)
 	{
-		dst[Size - 1] = '\0'; // Ensure null-termination
+		const char *next = p + 1;
+		if (*p >= '1' && *p <= '9')
+		{
+			// A name, its length first: copied whole, or left out if it is a copy's namespace.
+			char *end;
+			size_t length = strtoul(p, &end, 10);
+			next = strnlen(end, length) == length ? end + length : end + strlen(end);
+			if (strncmp(end, "ftl_1_6_", 8) == 0)
+			{
+				p = next;
+				continue;
+			}
+		}
+		for (; p < next; ++p)
+		{
+			if (at + 1 >= Size)
+			{
+				cut = true;
+				break;
+			}
+			dst[at++] = *p;
+		}
+	}
+	dst[at] = '\0';
+	if (cut)
+	{
 		// Two signatures that only differ past the cut would now share a key.
 		Log("Warning: unique name for %s truncated to %zu bytes\n", name, Size - 1);
 	}
@@ -274,7 +306,7 @@ int FunctionDefinition::Load()
 	#ifdef _WIN32
 		if (strncmp(_plainName, "AchievementTracker::", 20) == 0)
 		{
-			snprintf(g_defLastError, 1024, "Failed to find address for function %s\n\nFTL has most likely not been downgraded. If you got FTL from Steam, please run downgrade.bat in your FTL folder and then run FTLGame.exe again. If you obtained FTL elsewhere, please read the Hyperspace instructions for downgrading FTL.", _plainName);
+			snprintf(g_defLastError, 1024, "Failed to find address for function %s", _plainName);
 			return 0;
 		}
 	#endif // _WIN32

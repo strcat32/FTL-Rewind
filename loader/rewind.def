@@ -1,4 +1,0 @@
-; What dbghelp.dll (loader.c) imports from FTLRewind.dll: build.sh makes an import library of it.
-LIBRARY "FTLRewind.dll"
-EXPORTS
-RewindLoader

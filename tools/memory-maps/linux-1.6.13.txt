@@ -1,8 +1,0 @@
-# FTL 1.6.13 for Linux (FTL.amd64, Steam's): the game's part of the memory map (rewind_memory.txt). Addresses as linked
-# (FTL.amd64 isn't position-independent): begin end.
-# exe_platform_code: the longest run of functions without C++ names (SDL, SIL, zlib, the Steam wrapper; libstdc++
-# follows it). exe_globals: FTL's own variables in .data and in .bss, by their debug information's compile units
-# (FTL's sources, not SIL's, the Steam wrapper's or the libraries').
-exe_platform_code 655190 70fa70
-exe_globals a30ba0 a35d31
-exe_globals a37280 a485e0

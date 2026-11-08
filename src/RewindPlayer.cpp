@@ -1968,7 +1968,7 @@ namespace Rewind
             for (TabbedWindow *tabs : {&gui->shipScreens, &gui->storeScreens})
             {
                 if (!tabs->bOpen) continue;
-                for (::Button *button : tabs->buttons)
+                for (struct Button *button : tabs->buttons)
                 {
                     if (button && in(button->hitbox)) return true;
                 }

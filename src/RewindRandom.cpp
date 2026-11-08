@@ -15,7 +15,7 @@
 // Every random number generator the game's logic uses, with its state in our hands:
 // - FTL's own random32()/srandom32(): a 64-bit LCG (Knuth's MMIX constants) that returns the state's top 31 bits.
 // - The C runtime's rand()/srand() (msvcrt's LCG), which FTL uses beside it, and stores are seeded with
-//   (RewindSeeds.cpp). FTLGame.exe's and FTLRewind.dll's imports of them are pointed at ours.
+//   (RewindSeeds.cpp). FTLGame.exe's and dbghelp.dll's imports of them are pointed at ours.
 // - The engine for new runs' seeds (Global::seededRng, RewindSeeds.cpp).
 // FTL seeds the first two from the clock as it starts (CApp::OnInit), and what it creates then keeps the numbers it
 // drew: a crew member and the name it took, AI timers, the boss ship. We seed them with a constant there instead, so
@@ -184,14 +184,13 @@ namespace Rewind
         void InstallImports()
         {
 #ifdef _WIN32
-            const char *modules[2] = {nullptr, "FTLRewind.dll"};
-            for (const char *name : modules)
+            void *modules[2] = {GetModuleHandleA(nullptr), RewindSelf()};
+            const char *names[2] = {"FTLGame.exe", "dbghelp.dll"};
+            for (int i = 0; i < 2; ++i)
             {
-                HMODULE module = GetModuleHandleA(name);
-                bool r = PatchImport((void *)module, "msvcrt.dll", "rand", (void *)&Rand);
-                bool s = PatchImport((void *)module, "msvcrt.dll", "srand", (void *)&Srand);
-                Log("Random: %s's rand %s, srand %s", name ? name : "FTLGame.exe", r ? "ours" : "not imported",
-                    s ? "ours" : "not imported");
+                bool r = PatchImport(modules[i], "msvcrt.dll", "rand", (void *)&Rand);
+                bool s = PatchImport(modules[i], "msvcrt.dll", "srand", (void *)&Srand);
+                Log("Random: %s's rand %s, srand %s", names[i], r ? "ours" : "not imported", s ? "ours" : "not imported");
             }
 #else
             PatchSpreadDraw();

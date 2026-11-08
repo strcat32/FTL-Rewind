@@ -24,7 +24,7 @@ contributors):
 - **musl** (`src/musl/`): math routines from [musl](https://musl.libc.org/) 1.2.6, under musl's MIT license (see
   `src/musl/COPYRIGHT`). Much of that code carries Sun Microsystems' FreeBSD msun notice or ARM's MIT notice, kept in
   each file. The changes are listed in `src/musl/README.md`.
-- **zlib** (linked into `FTLRewind.dll`, from vcpkg): the zlib license, (c) 1995-2024 Jean-loup Gailly and Mark Adler.
+- **zlib** (linked into FTL: Rewind, from vcpkg): the zlib license, (c) 1995-2024 Jean-loup Gailly and Mark Adler.
 
 The full license texts of ZHL, Detours, HDE and RapidXML are in
 [base/COPYRIGHT-Hyperspace.md](base/COPYRIGHT-Hyperspace.md).
@@ -33,5 +33,3 @@ The full license texts of ZHL, Detours, HDE and RapidXML are in
 
 - **FTL: Faster Than Light** and all of its files are (c) Subset Games. None of them are part of FTL: Rewind; players
   use their own copy of the game.
-- **The FTL 1.6.9 downgrade patches** the installer downloads from the Hyperspace team's FTL-Version-Rollback
-  (github.com/FTL-Hyperspace/FTL-Version-Rollback) keep their own terms.

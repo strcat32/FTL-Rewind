@@ -38,7 +38,6 @@ ZHL files:
 - [`src/zhl/SigScan.h`](src/zhl/SigScan.h)
 - [`libzhlgen/lua/parsefuncs.lua`](libzhlgen/lua/parsefuncs.lua)
 - [`libzhlgen/lua/cparser.lua`](libzhlgen/lua/cparser.lua)
-- [`libzhlgen/test/IDA Formatting.txt`](<libzhlgen/test/IDA Formatting.txt>)
 
 ### RapidXML
 MIT License

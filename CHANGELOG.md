@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.52 (2026-11-08)
+
+Simpler: one DLL, a short installer, Steam's FTL only.
+
+### Changed
+
+- **One file:** FTL: Rewind on Windows is now a single `dbghelp.dll` that runs on FTL 1.6.9, 1.6.14 and 1.6.22 alike
+  (it tells them apart as it loads). There is no `FTLRewind.dll` and no `rewind_memory.txt` any more: the memory map
+  is built in. Installing by hand is copying one file next to the game's.
+- **Steam's FTL only:** 1.6.14, 1.6.22 (the beta), and 1.6.9 as Hyperspace's downgrade leaves it in your FTL folder.
+  The installer no longer downgrades other versions, and the patch tool `bps-patch.exe` is gone. Linux: Steam's 1.6.13
+  as before.
+- **The installers** are a page each, with no questions: they find FTL in your Steam libraries, install into
+  `FTLRewind` in your FTL folder, add a desktop shortcut (on Linux also a menu entry) and show the folder. Updating is
+  running a newer installer; uninstalling is deleting the folder and the shortcut (`install.sh --uninstall` is gone).
+- **INSTALL.md** says how to install by hand and how to build from source (`build`, `build -Platform linux`).
+
 ## 0.51 (2026-11-06)
 
 FTL: Rewind on Linux.

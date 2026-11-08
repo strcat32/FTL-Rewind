@@ -22,7 +22,6 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-extern char **environ;
 #endif
 
 // Files and folders, on Windows and on Linux: what FTL: Rewind does with its own folder (profiles, demos, the import

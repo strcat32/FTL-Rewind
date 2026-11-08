@@ -32,22 +32,22 @@ extern "C" void *__libc_calloc(size_t, size_t);
 // The game's memory in an arena of our own, so that a moment of the game can be snapshotted and restored.
 //
 // - The arena: one address range, reserved at start-up with write watch on and committed as it fills. Every
-//   allocation the main thread makes through FTLGame.exe's and FTLRewind.dll's malloc, calloc, realloc and _strdup
+//   allocation the main thread makes through FTLGame.exe's and FTL: Rewind's malloc, calloc, realloc and _strdup
 //   lands there, unless FTL's platform layer (SIL: graphics, sound, input, files, and the C libraries it uses) makes
 //   it: SIL's memory and global variables stay out of snapshots, and so do other threads'. So do those of the
-//   libraries in FTLRewind.dll (zlib, the C and C++ runtimes' own, winpthreads): their variables aren't in snapshots
+//   libraries in FTL: Rewind's module (zlib, the C and C++ runtimes' own, winpthreads): their variables aren't in snapshots
 //   either, and after a restore they would point at blocks the arena hands out again (the C runtime's list of what
 //   runs at exit, a thread's exception state, a mutex's insides).
-//   Their operator new is the game's, and stays in the arena (rewind_memory.txt).
+//   Rewind's operator new is its own (src/Start.cpp), and stays in the arena.
 //   The allocator keeps its bookkeeping inside the arena, so a copy of the arena is a copy of the heap with its
 //   bookkeeping.
 // - A snapshot is the arena (the pages written since the last snapshot are copied into a shadow of it) and the game's
-//   global variables: FTL's C++ globals and FTL: Rewind's, as rewind_memory.txt lists them (tools/memory-map.py). A
+//   global variables: FTL's C++ globals (the map below) and FTL: Rewind's (src/Start.cpp and End.cpp mark them). A
 //   restore copies back the pages written since the snapshot, and the globals.
 // - The machinery's own state is in pages of its own, which a restore leaves alone.
 //
-// The arena is on unless rewind.cfg says "arena off" (or there is no rewind_memory.txt): it is read when
-// FTLRewind.dll loads, before FTL allocates anything. Like the C runtime's heap without it, the arena hands out its
+// The arena is on unless rewind.cfg says "arena off": it starts when FTL: Rewind loads, before FTL allocates
+// anything. Like the C runtime's heap without it, the arena hands out its
 // memory zeroed: FTL leaves fields unset, and what drawing left there differs from session to session.
 // A freed block waits for 1,024 more frees (HELD_DEFAULT; rewind.cfg "arena_held", up to HELD) before it is handed out
 // again (Retire). Windows' heap doesn't hand a freed block straight out again either, so code that still writes into
@@ -86,7 +86,7 @@ extern "C" void *__libc_calloc(size_t, size_t);
 //   in rewind.cfg), the pages where the arena differs from its shadow, compared: that is all the machinery asks
 //   (Written).
 // - Blocks are 16-byte aligned, as glibc's are on amd64 (GRAIN), and the arena may grow to 1 GB.
-// - FTLRewind.so has the C++ library inside (-static-libstdc++), as FTLRewind.dll has: its strings are allocated and
+// - FTLRewind.so has the C++ library inside (-static-libstdc++), as dbghelp.dll has: its strings are allocated and
 //   freed through the arena, never by the system's libstdc++.so behind its back.
 namespace Rewind
 {
@@ -450,7 +450,7 @@ namespace Rewind
             uint8_t *end;
         };
 
-        // A block of the C runtime's heap that was there before FTLRewind.dll loaded: FTL's static constructors run
+        // A block of the C runtime's heap that was there before dbghelp.dll loaded: FTL's static constructors run
         // first, so some of the game's objects (ShipObject::shipInfoList's array, for one) live there.
         struct Block
         {
@@ -500,10 +500,8 @@ namespace Rewind
             size_t reserved;
             const uint8_t *platformBegin;      // SIL's code, and the C libraries it uses, in FTLGame.exe
             const uint8_t *platformEnd;
-            const uint8_t *libraryBegin;       // FTLRewind.dll's libraries' code (ForArena)
+            const uint8_t *libraryBegin;       // dbghelp.dll's libraries' code (ForArena)
             const uint8_t *libraryEnd;
-            Range arenaCode[4];                // ... and the game's allocators in it
-            int arenaCodeCount;
             void *(__cdecl *crtMalloc)(size_t);
             void(__cdecl *crtFree)(void *);
             void *(__cdecl *crtRealloc)(void *, size_t);
@@ -640,10 +638,6 @@ namespace Rewind
             const uint8_t *c = (const uint8_t *)caller;
             if (CurrentThread() != M->mainThread || (c >= M->platformBegin && c < M->platformEnd)) return false;
             if (c < M->libraryBegin || c >= M->libraryEnd) return true;
-            for (int i = 0; i < M->arenaCodeCount; ++i)
-            {
-                if (c >= M->arenaCode[i].begin && c < M->arenaCode[i].end) return true;
-            }
             return false;
         }
 
@@ -896,7 +890,7 @@ namespace Rewind
             return p;
         }
 
-        // ---- Start-up (when FTLRewind.dll loads, before any other static constructor of it)
+        // ---- Start-up (when dbghelp.dll loads, before any other static constructor of it)
         // rewind.cfg's "<key> <value>" for a key, read before Rewind's own configuration is (Config).
         static bool ConfigSays(const char *key, const char *value)
         {
@@ -933,54 +927,86 @@ namespace Rewind
             va_end(args);
         }
 
-        // rewind_memory.txt: the platform code range, FTLRewind.dll's libraries' code, and the global variables a
-        // snapshot holds.
-        static bool ReadMap()
+        // The memory map. FTL's part, for this copy's FTL build (tools/exe-map.py finds it in the executable): its platform
+        // code (SIL, the C libraries it uses: what it allocates stays outside the arena) and its global variables, as
+        // offsets from the executable's base (FTL.amd64: addresses as linked, it isn't position-independent).
+        struct GameRange
         {
-            FILE *f = std::fopen("rewind_memory.txt", "r");
-            if (!f) return false;
+            uint32_t begin, end;
+        };
+#if defined(FTL_1_6_9)
+        static const GameRange PLATFORM_CODE = {0x221030, 0x31eb90};
+        static const GameRange GAME_GLOBALS[] = {{0x428004, 0x42801c}, {0x428580, 0x428588}, {0x429e80, 0x429ee0},
+                                                 {0x429efc, 0x429f00}, {0x4c5020, 0x4c73b8}, {0x4c73c0, 0x4ccba0}};
+#elif defined(FTL_1_6_14)
+        static const GameRange PLATFORM_CODE = {0x2487b0, 0x351be0};
+        static const GameRange GAME_GLOBALS[] = {{0x473fe0, 0x473ff8}, {0x474570, 0x474578}, {0x475e80, 0x475ee0},
+                                                 {0x475efc, 0x475f00}, {0x513020, 0x5153b8}, {0x5153c0, 0x51ac80}};
+#elif defined(FTL_1_6_22)
+        static const GameRange PLATFORM_CODE = {0x250f30, 0x36c360};
+        static const GameRange GAME_GLOBALS[] = {{0x490fe0, 0x490ff8}, {0x491570, 0x491578}, {0x492e80, 0x492ee0},
+                                                 {0x492efc, 0x492f00}, {0x533020, 0x5353b8}, {0x5353c0, 0x53aba0}};
+#elif defined(FTL_1_6_13)
+        // (FTL.amd64: SDL, SIL, zlib, the Steam wrapper; the variables of FTL's own compile units, by its DWARF.)
+        static const GameRange PLATFORM_CODE = {0x655190, 0x70fa70};
+        static const GameRange GAME_GLOBALS[] = {{0xa30ba0, 0xa35d31}, {0xa37280, 0xa485e0}};
+#endif
+
+        // The end of the module's code section that holds this function (its libraries' code ends there).
+        static uint8_t *CodeEnd(void *module, void *function)
+        {
+#ifdef _WIN32
+            uint8_t *base = (uint8_t *)module;
+            const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+            const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+            for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++s)
+            {
+                uint8_t *begin = base + s->VirtualAddress, *end = begin + s->Misc.VirtualSize;
+                if ((uint8_t *)function >= begin && (uint8_t *)function < end) return end;
+            }
+#else
+            const link_map *map = (const link_map *)module;
+            const ElfW(Ehdr) *header = (const ElfW(Ehdr) *)RewindSelf();
+            const ElfW(Phdr) *ph = (const ElfW(Phdr) *)((const uint8_t *)header + header->e_phoff);
+            for (int i = 0; i < header->e_phnum; ++i)
+            {
+                if (ph[i].p_type != PT_LOAD || !(ph[i].p_flags & PF_X)) continue;
+                uint8_t *begin = (uint8_t *)map->l_addr + ph[i].p_vaddr, *end = begin + ph[i].p_memsz;
+                if ((uint8_t *)function >= begin && (uint8_t *)function < end) return end;
+            }
+#endif
+            return nullptr;
+        }
+
+        // The map in place: FTL's part, and FTL: Rewind's own: its variables (Start.cpp's markers to End.cpp's, in the
+        // initialized and the zero-initialized part) and its libraries' code (after End.cpp's RewindCodeEnd).
+        static bool LoadMap()
+        {
 #ifdef _WIN32
             uint8_t *exe = (uint8_t *)GetModuleHandleA(nullptr);
-            uint8_t *dll = (uint8_t *)GetModuleHandleA("FTLRewind.dll");
 #else
-            // (The addresses as linked: each module's bias added, FTL.amd64's none.)
-            const link_map *game = (const link_map *)GameModule(), *rewind = (const link_map *)RewindModule();
-            if (!game || !rewind)
-            {
-                std::fclose(f);
-                return false;
-            }
+            const link_map *game = (const link_map *)GameModule();
+            if (!game || !RewindModule()) return false;
             uint8_t *exe = (uint8_t *)game->l_addr;
-            uint8_t *dll = (uint8_t *)rewind->l_addr;
 #endif
-            char line[256], kind[64];
-            unsigned long begin, end;
-            while (std::fgets(line, sizeof(line), f))
+            M->platformBegin = exe + PLATFORM_CODE.begin;
+            M->platformEnd = exe + PLATFORM_CODE.end;
+            for (const GameRange &g : GAME_GLOBALS)
             {
-                if (std::sscanf(line, "%63s %lx %lx", kind, &begin, &end) != 3) continue;
-                if (std::strcmp(kind, "exe_platform_code") == 0)
-                {
-                    M->platformBegin = exe + begin;
-                    M->platformEnd = exe + end;
-                }
-                else if (std::strcmp(kind, "dll_library_code") == 0)
-                {
-                    M->libraryBegin = dll + begin;
-                    M->libraryEnd = dll + end;
-                }
-                else if (std::strcmp(kind, "dll_arena_code") == 0 && M->arenaCodeCount < 4)
-                {
-                    M->arenaCode[M->arenaCodeCount++] = Range{dll + begin, dll + end};
-                }
-                else if (M->globalCount < 32 && (std::strcmp(kind, "exe_globals") == 0 || std::strcmp(kind, "dll_globals") == 0))
-                {
-                    uint8_t *base = kind[0] == 'e' ? exe : dll;
-                    M->globals[M->globalCount++] = Range{base + begin, base + end};
-                    M->globalBytes += end - begin;
-                }
+                M->globals[M->globalCount++] = Range{exe + g.begin, exe + g.end};
+                M->globalBytes += g.end - g.begin;
             }
-            std::fclose(f);
-            return M->platformEnd != nullptr && M->globalCount > 0;
+            const Range own[2] = {{(uint8_t *)RewindDataBegin, (uint8_t *)RewindDataEnd},
+                                  {(uint8_t *)RewindBssBegin, (uint8_t *)RewindBssEnd}};
+            for (const Range &r : own)
+            {
+                if (r.end <= r.begin) return false;   // (not laid out as Start.cpp and End.cpp expect)
+                M->globals[M->globalCount++] = r;
+                M->globalBytes += r.end - r.begin;
+            }
+            M->libraryBegin = (uint8_t *)&RewindCodeEnd;
+            M->libraryEnd = CodeEnd(RewindModule(), (void *)&RewindCodeEnd);
+            return M->libraryEnd != nullptr;
         }
 
         // ---- Without the arena: every allocation zero-filled
@@ -1016,14 +1042,15 @@ namespace Rewind
             g_crtRealloc = (void *(__cdecl *)(void *, size_t))GetProcAddress(crt, "realloc");
             g_crtMsize = (size_t(__cdecl *)(void *))GetProcAddress(crt, "_msize");
             if (!g_crtMalloc || !g_crtRealloc || !g_crtMsize) return;
-            const char *modules[2] = {nullptr, "FTLRewind.dll"};
-            for (const char *module : modules)
+            const HMODULE modules[2] = {GetModuleHandleA(nullptr), (HMODULE)RewindSelf()};
+            const char *names[2] = {"FTLGame.exe", "dbghelp.dll"};
+            for (int i = 0; i < 2; ++i)
             {
-                bool m = PatchImport(GetModuleHandleA(module), "msvcrt.dll", "malloc", (void *)&ZeroMalloc);
-                bool r = PatchImport(GetModuleHandleA(module), "msvcrt.dll", "realloc", (void *)&ZeroRealloc);
+                bool m = PatchImport(modules[i], "msvcrt.dll", "malloc", (void *)&ZeroMalloc);
+                bool r = PatchImport(modules[i], "msvcrt.dll", "realloc", (void *)&ZeroRealloc);
                 size_t used = std::strlen(g_zeroNote);
-                std::snprintf(g_zeroNote + used, sizeof(g_zeroNote) - used, "%s%s%s%s;", used ? " " : "",
-                              module ? module : "FTLGame.exe", m ? " malloc" : "", r ? " realloc" : "");
+                std::snprintf(g_zeroNote + used, sizeof(g_zeroNote) - used, "%s%s%s%s;", used ? " " : "", names[i],
+                              m ? " malloc" : "", r ? " realloc" : "");
             }
         }
 #else
@@ -1247,9 +1274,9 @@ namespace Rewind
             M->lockOwner = 0;
             M->lockDepth = 0;
             M->mainThread = CurrentThread();
-            if (!ReadMap())
+            if (!LoadMap())
             {
-                Note("no usable rewind_memory.txt; the arena stays off");
+                Note("the memory map didn't fit (Start.cpp's and End.cpp's markers); the arena stays off");
                 InstallZeroFill();
                 return;
             }
@@ -1336,9 +1363,9 @@ namespace Rewind
 
 #ifdef _WIN32
             static const char *const NAMES[] = {"malloc", "free", "calloc", "realloc", "_strdup"};
-            static const char *const CRT = "msvcrt.dll", *const REWIND = "FTLRewind.dll";
-            void *const modules[2] = {GetModuleHandleA(nullptr), GetModuleHandleA("FTLRewind.dll")};
-            const char *const moduleNames[2] = {"FTLGame.exe", "FTLRewind.dll"};
+            static const char *const CRT = "msvcrt.dll", *const REWIND = "dbghelp.dll";
+            void *const modules[2] = {GetModuleHandleA(nullptr), RewindSelf()};
+            const char *const moduleNames[2] = {"FTLGame.exe", "dbghelp.dll"};
 #else
             static const char *const NAMES[] = {"malloc", "free", "calloc", "realloc", "strdup"};
             static const char *const CRT = "libc.so.6", *const REWIND = "FTLRewind.so";
@@ -1361,23 +1388,27 @@ namespace Rewind
 #endif
                 Note("; ");
             }
-            Note("arena %u MB at %p, %d global ranges (%u KB); %s's libraries %s", (unsigned)(M->reserved >> 20), M->arena,
-                 M->globalCount, (unsigned)(M->globalBytes >> 10), REWIND,
-                 M->libraryEnd ? "allocate outside it, but for operator new" : "allocate in it (the map has no dll_library_code)");
+            const uint8_t *self = (const uint8_t *)RewindSelf();
+            Note("arena %u MB at %p, %d global ranges (%u KB); %s's libraries allocate outside it (their code at +%x to +%x)",
+                 (unsigned)(M->reserved >> 20), M->arena, M->globalCount, (unsigned)(M->globalBytes >> 10), REWIND,
+                 (unsigned)(M->libraryBegin - self), (unsigned)(M->libraryEnd - self));
         }
 
         struct Installer
         {
-            Installer() { Install(); }
+            Installer()
+            {
+                if (RewindGameBuild() == REWIND_GAME_BUILD) Install();   // (the copy for the game that runs)
+            }
         };
         static Installer g_installer __attribute__((init_priority(101)));
 
-        // Rewind's loader as dbghelp.dll (loader/loader.c): FTLGame.exe imports it, and it imports FTLRewind.dll, so
-        // FTL: Rewind, and Install with it, come before FTL's own start-up code (its static constructors); it says so
-        // as it loads (RewindLoader). Loaded any other way, after FTL's start-up code, what that allocated stays in
-        // the C runtime's heap: the early blocks.
+        // FTL: Rewind is dbghelp.dll, which FTLGame.exe imports (src/Start.cpp), so Install comes before FTL's own
+        // start-up code (its static constructors); DllMain says so. Loaded any other way, after FTL's start-up code,
+        // what that allocated stays in the C runtime's heap: the early blocks.
 #ifdef _WIN32
         static bool g_withTheGame = false;
+        void LoadedWithTheGame(bool with) { g_withTheGame = with; }
 #endif
 
         // The memory as it stands, in a line for the log: the arena, its shadow, the keyframes, the process's addresses.
@@ -2080,7 +2111,8 @@ namespace Rewind
                 {
                     char why[96];
                     if (tick > next.tick) std::snprintf(why, sizeof(why), "the play passed tick %u unchecked", next.tick);
-                    else std::snprintf(why, sizeof(why), "at tick %u the play's %s differs", tick, state != next.state ? "state" : "arena's size");
+                    else std::snprintf(why, sizeof(why), "at tick %u the play's %s differs (%zu KB, then %zu KB)", tick,
+                                       state != next.state ? "state" : "arena's size", committed >> 10, (size_t)next.top >> 10);
                     DropAheadNow(why);
                 }
                 else if (committed > next.top) DropAheadNow("the arena is larger than at the next one");
@@ -2552,8 +2584,8 @@ namespace Rewind
         void LogStart()
         {
 #ifdef _WIN32
-            Log("Memory: FTLRewind.dll loaded %s", g_withTheGame ? "with the game, before FTL's start-up code (Rewind's dbghelp.dll)"
-                                                                  : "after FTL's start-up code (not by Rewind's dbghelp.dll)");
+            Log("Memory: FTL: Rewind (dbghelp.dll, for FTL %s) loaded %s", REWIND_FTL_VERSION,
+                g_withTheGame ? "with the game, before FTL's start-up code" : "after FTL's start-up code");
 #else
             Log("Memory: FTLRewind.so preloaded, before FTL's start-up code");
 #endif
@@ -2565,7 +2597,7 @@ namespace Rewind
             ShipInfo *shipInfo = Global_ShipObject_ShipInfoList ? *Global_ShipObject_ShipInfoList : nullptr;
             Log("Memory: FTL's ShipInfo array at %p is %s the arena", (void *)shipInfo, InArena(shipInfo) ? "in" : "NOT in");
 #else
-            // What the C runtime's heap held when we arrived: everything allocated before FTLRewind.dll loaded.
+            // What the C runtime's heap held when we arrived: everything allocated before dbghelp.dll loaded.
             HANDLE heap = (HANDLE)((intptr_t(__cdecl *)())GetProcAddress(GetModuleHandleA("msvcrt.dll"), "_get_heap_handle"))();
             PROCESS_HEAP_ENTRY entry = {};
             size_t blocks = 0, bytes = 0;
@@ -2587,26 +2619,6 @@ namespace Rewind
 
     }
 }
-
-#ifndef _WIN32
-// Linux: FTLRewind.so's operator new allocates through its malloc import, as FTLRewind.dll's does on Windows: in the
-// arena, or zero-filled without it. (Rewind's own code, not its libraries': its allocations are the game's, ForArena.)
-// Like everything of the .so, these stay inside it (src/linux/exports.map).
-void *operator new(size_t n)
-{
-    void *p = std::malloc(n ? n : 1);
-    if (!p) std::abort();
-    return p;
-}
-void *operator new[](size_t n) { return operator new(n); }
-void operator delete(void *p) noexcept { std::free(p); }
-void operator delete[](void *p) noexcept { std::free(p); }
-#endif
-
-#ifdef _WIN32
-// Rewind's dbghelp.dll calls it as it loads (see g_withTheGame).
-extern "C" __declspec(dllexport) void __cdecl RewindLoader() { Rewind::Memory::g_withTheGame = true; }
-#endif
 
 // A shape's graphics (SIL's, outside the arena) aren't freed if a keyframe holds the shape: a restore would bring it
 // back (FTL's GL_Primitive, in the arena), and drawing it would draw what is freed. The shape itself goes as

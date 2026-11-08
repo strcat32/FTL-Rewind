@@ -42,3 +42,12 @@ Changed for FTL: Rewind on 2026-11-05:
   `userdata_override_file_path`, `userdata_save_data` and `userdata_load_data`, added.
 - `libzhlgen/functions/ELF_amd64/FTLGameStripped.h`: `FTLButton` without `autoShrinkText`, which FTL.amd64's DWARF
   doesn't have (`ready` follows `TextButton` at 253).
+
+Changed for FTL: Rewind on 2026-11-08:
+
+- `zhl/zhl.cpp`, `zhl/zhl_definitions.cpp`: the message for a function not found names the FTL versions FTL: Rewind
+  runs, without Hyperspace's advice to downgrade.
+- `zhl/zhl_definitions.cpp`: `ConvertToUniqueName` leaves FTL: Rewind's per-build namespaces (`ftl_1_6_9`, ...) out of
+  the mangled signature in a definition's key (the keys are kept in the game's memory).
+- Removed, unused by FTL: Rewind: `libzhlgen/functions/ELF_x86`, `libzhlgen/functions/mac`, `libzhlgen/zhlscan`,
+  `libzhlgen/test` (and its entry in COPYRIGHT-Hyperspace.md), and the list-checking scripts in `libzhlgen/`.

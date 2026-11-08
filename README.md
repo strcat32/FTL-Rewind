@@ -27,87 +27,29 @@ if", just for learning, which never counts toward your saves, scores, achievemen
 - **Profiles** (PROFILES): import your progress from FTL, and export it back.
 
 The game plays and looks as vanilla FTL does, vanilla bugs included; a few that would hang or crash a run, or carry
-one run into the next, are fixed. FTL: Rewind runs on Windows, on FTL 1.6.9 and on Steam's FTL 1.6.14 and 1.6.22 as
-they are (the installer brings any other version to 1.6.9), and on Linux, on Steam's FTL 1.6.13. All of them play
-alike: a demo recorded on one plays on the others.
+one run into the next, are fixed. FTL: Rewind runs on Steam's FTL: on Windows 1.6.14, 1.6.22 and 1.6.9 (what
+Hyperspace's downgrade leaves), on Linux 1.6.13. All of them play alike: a demo recorded on one plays on the others.
 
 ## Installing
 
-FTL: Rewind installs into its **own folder**, from a fresh copy of the game. It never changes your FTL installation,
-your saves or profile, or a Hyperspace or Multiverse setup: those keep working beside it. On Windows you need FTL from
-Steam, GOG or Epic; on Linux, Steam's FTL.
+FTL: Rewind installs into its **own folder**, `FTLRewind` in your FTL folder, from a copy of the game. It never changes
+your FTL installation, your saves or a Hyperspace or Multiverse setup: those keep working beside it.
 
-### With the installer
+1. Download the latest release from [Releases](https://github.com/strcat32/FTL-Rewind/releases) and unpack it.
+2. Windows: run `install.cmd`. Linux: run `./install.sh` in a terminal.
 
-1. Download the latest release from [Releases](https://github.com/strcat32/FTL-Rewind/releases):
-   `FTL-Rewind-<version>-<build>-windows.zip` for Windows, `FTL-Rewind-<version>-<build>-linux.tar.gz` for Linux.
-   Unpack it.
-2. On Windows, run `install.cmd` from the unpacked `FTLRewind` folder. On Linux, run `./install.sh` there, in a
-   terminal.
+It finds FTL, copies it, adds FTL: Rewind and a desktop shortcut, and shows the folder. On the first start you can
+import your progress (ships, achievements, scores, a run in progress) from FTL, or start fresh; EXPORT in PROFILES
+takes it back. [INSTALL.md](installer/INSTALL.md) says how to install by hand, how to build from source, and how to
+uninstall.
 
-The installer finds FTL, shows what it found (its version, and whether that installation is modded), sets up FTL:
-Rewind in its own folder for that version, and asks before adding a desktop shortcut and a Start menu entry (on
-Linux, an entry in the applications menu). [INSTALL.md](installer/INSTALL.md) says more, with its options.
+## How it is built
 
-On the first start you can import your progress (unlocked ships, achievements, scores, a run in progress) from FTL,
-or start fresh. Importing only reads those files. You can also export your progress back to FTL (EXPORT in
-PROFILES).
-
-### Building it yourself
-
-You need Windows 10 or 11 with WSL and Docker. The build runs in a Docker container (`hs-devcontainer`, FTL:
-Hyperspace's: clang for 32-bit Windows with MinGW's libraries, CMake, vcpkg, Lua).
-
-1. Once: install WSL with Ubuntu 24.04 (`wsl --install -d Ubuntu-24.04`), and Docker in it (`sudo apt install
-   docker.io` in Ubuntu, or Docker Desktop with its WSL integration).
-2. In a command prompt:
-
-   ```
-   git clone https://github.com/strcat32/FTL-Rewind.git
-   cd FTL-Rewind
-   build -Version all
-   powershell -ExecutionPolicy Bypass -File tools\package-release.ps1
-   dist\windows\FTLRewind\install.cmd
-   ```
-
-- `build -Version all` builds FTL: Rewind for each FTL it runs on: 1.6.9 into `build\`, 1.6.14 and 1.6.22 into
-  `build\1.6.14\` and `build\1.6.22\`, Linux's 1.6.13 into `build\linux-1.6.13\` (`build` alone builds 1.6.9's,
-  `build -Version 1.6.13` Linux's). The first build downloads the container, which takes a while; later ones take
-  about a minute each.
-- `tools\package-release.ps1` packs the builds into `dist\windows\FTLRewind\` and `dist\linux\FTLRewind\`, with the
-  Windows zip and the Linux `.tar.gz` beside them, as a release is packed.
-- `dist\windows\FTLRewind\install.cmd` is the installer with your build in it; the `.tar.gz` holds Linux's.
-
-### By hand
-
-1. Copy your FTL folder (with `FTLGame.exe`) to a new folder, for example `C:\Games\FTL-Rewind`. Work only in the
-   copy.
-2. Steam's FTL 1.6.14 and 1.6.22 run as they are: skip to step 3. Any other version: bring the copy to FTL 1.6.9 with
-   the patch for your version from [FTL-Version-Rollback](https://github.com/FTL-Hyperspace/FTL-Version-Rollback).
-   The package's `rewind\bps-patch.exe` applies it: `bps-patch.exe FTLGame.exe <the patch>.bps`, which checks the
-   patch and the result before it replaces the file.
-3. Copy the loader, `dbghelp.dll` (it loads `FTLRewind.dll` into the game), into the copy, and `FTLRewind.dll` and
-   `rewind_memory.txt` for your FTL:
-
-   | | From a release (its `rewind` folder) | From your build |
-   |---|---|---|
-   | The loader | `rewind\` | `build\` |
-   | FTL 1.6.9 | `rewind\` | `build\` |
-   | FTL 1.6.14 | `rewind\1.6.14\` | `build\1.6.14\` |
-   | FTL 1.6.22 | `rewind\1.6.22\` | `build\1.6.22\` |
-
-4. Start `FTLGame.exe` in the copy.
-
-On Linux: copy `FTL.amd64`, `ftl.dat` and `amd64/` from your FTL's `data` folder into a new folder, put
-`FTLRewind.so`, `rewind_memory.txt` and the launch script `FTLRewind` beside them (a release's `rewind/`, or your
-build's `build\linux-1.6.13\`), and start `./FTLRewind`.
-
-### Uninstalling
-
-Delete the FTL: Rewind folder and its shortcuts (on Linux: `./install.sh --uninstall` in that folder). Your demos and
-profiles stay in `Documents\My Games\FTL-Rewind` (on Linux: `~/.local/share/FTL-Rewind`) until you delete that folder
-too.
-
+FTL: Rewind is one DLL that FTL loads by itself: FTLGame.exe imports `dbghelp.dll` and Windows looks for it in the
+game's folder first, so FTL: Rewind is that `dbghelp.dll` (it passes FTL's few calls of the real one through). It
+hooks FTL's functions with FTL: Hyperspace's hook runtime (`base/`), compiled once for each FTL version it runs on
+(the versions lay FTL's structures out differently) and picks the copy for the game that started. On Linux it is
+`FTLRewind.so`, which the launch script `FTLRewind` preloads.
 ## More
 
 - [Using FTL: Rewind](docs/usage.md): recording, the demo browser, watching, REWIND, notes (F11), profiles

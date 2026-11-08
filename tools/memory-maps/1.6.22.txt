@@ -1,8 +1,0 @@
-# FTL 1.6.22 (FTLGame.exe): the game's part of the memory map (rewind_memory.txt). RVAs: begin end.
-exe_platform_code 250f30 36c360
-exe_globals 490fe0 490ff8
-exe_globals 491570 491578
-exe_globals 492e80 492ee0
-exe_globals 492efc 492f00
-exe_globals 533020 5353b8
-exe_globals 5353c0 53aba0

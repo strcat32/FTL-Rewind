@@ -12,7 +12,7 @@
 // Math that gives the same results on every CPU. FTL's math library, linked into FTLGame.exe, computes
 // sines, arc tangents and powers with x87 transcendental instructions, which may round differently on Intel and AMD
 // processors. musl's portable C math (src/musl, SSE2 arithmetic only) takes their place:
-// - in FTLRewind.dll, by the linker: musl's definitions come before the C runtime's;
+// - in dbghelp.dll, by the linker: musl's definitions come before the C runtime's;
 // - in FTLGame.exe, here at start-up: a jump at the start of each of FTL's routines (their first bytes checked
 //   first), and its imports of msvcrt's tan and log10.
 // FTL's float routines compute (float)f((double)x) on x87; the replacements do the same with musl's double routines.

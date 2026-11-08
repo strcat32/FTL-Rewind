@@ -272,7 +272,7 @@ namespace Rewind
     void *RewindModule()
     {
 #ifdef _WIN32
-        return GetModuleHandleA("FTLRewind.dll");
+        return RewindSelf();   // (dbghelp.dll: src/Start.cpp)
 #else
         static link_map *map = nullptr;
         if (!map)

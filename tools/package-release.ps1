@@ -6,16 +6,13 @@
     can get its source.
 
 .DESCRIPTION
-    Each bundle's root folder, FTLRewind, holds its installer, README, INSTALL, CHANGELOG, the usage guide
-    (docs\usage.md), LICENSE, COPYRIGHT and SOURCE, and in rewind\ what the installer puts in place:
-    - Windows (installer\install.cmd): FTLRewind.dll, its loader (dbghelp.dll, from loader\), the memory map it reads as
-      it starts (rewind_memory.txt: its keyframes), and the installer's patch tool (bps-patch.exe, from
-      installer\bps-patch.c). FTLRewind.dll and its memory map are FTL 1.6.9's in rewind\, and in rewind\1.6.14\ and
-      rewind\1.6.22\ those builds' (FTL: Rewind is built for each; the installer takes the one for the player's FTL).
-    - Linux (installer/install.sh, for Steam's Linux FTL 1.6.13): FTLRewind.so, its memory map and its launch script
-      (FTLRewind, from loader/ftl-rewind.sh). A .tar.gz, which keeps the scripts executable (tools\pack-tar.py).
+    Each bundle's root folder, FTLRewind, holds its installer, FTL: Rewind itself, README, INSTALL, CHANGELOG, the
+    usage guide (docs\usage.md), LICENSE, COPYRIGHT and SOURCE:
+    - Windows (installer\install.cmd): dbghelp.dll, one DLL for FTL 1.6.9, 1.6.14 and 1.6.22.
+    - Linux (installer/install.sh, for Steam's Linux FTL 1.6.13): FTLRewind.so and its launch script (FTLRewind, from
+      installer/ftl-rewind.sh). A .tar.gz, which keeps the scripts executable (tools\pack-tar.py).
 
-    Run build.cmd -Version all first. The version is Rewind's (VERSION in src\Rewind.h), the build the repository's
+    Run build.cmd -Platform all first. The version is Rewind's (VERSION in src\Rewind.h), the build the repository's
     commit (with "-modified" when the working tree has changes). Nothing of FTL is in a bundle: the installer copies it
     from the player's own FTL. Without a commit yet, the bundles are "uncommitted" and have no source archive (for
     trying the installers only).
@@ -55,7 +52,7 @@ $common = [ordered]@{
 
 # Stages a bundle's files in dist\<platform>\FTLRewind; returns that folder.
 function Stage([string]$folder, $files, [string[]]$sourceText) {
-    foreach ($f in $files.Values) { if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f (run build.cmd -Version all first)" } }
+    foreach ($f in $files.Values) { if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f (run build.cmd -Platform all first)" } }
     $stage = Join-Path $dist "$folder\FTLRewind"
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($n in $files.Keys) {
@@ -63,8 +60,6 @@ function Stage([string]$folder, $files, [string[]]$sourceText) {
         New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
         Copy-Item -LiteralPath $files[$n] -Destination $to
     }
-    Set-Content -LiteralPath (Join-Path $stage "VERSION") -Encoding ascii -Value $version -NoNewline
-    Set-Content -LiteralPath (Join-Path $stage "BUILD") -Encoding ascii -Value $buildId -NoNewline
     $sourceText + @("",
         "Their source is $name-source.zip, published with this bundle: FTL: Rewind's repository at this build's",
         "commit. Its README.md says how to build it.") |
@@ -81,20 +76,10 @@ function Report([string]$archive, [string]$stage) {
 if ($Platform -ne "linux") {
     $files = [ordered]@{ "install.cmd" = Join-Path $Repo "installer\install.cmd" }
     foreach ($k in $common.Keys) { $files[$k] = $common[$k] }
-    $files["rewind\FTLRewind.dll"] = Join-Path $build "FTLRewind.dll"
-    $files["rewind\dbghelp.dll"] = Join-Path $build "dbghelp.dll"
-    $files["rewind\rewind_memory.txt"] = Join-Path $build "rewind_memory.txt"
-    $files["rewind\bps-patch.exe"] = Join-Path $build "bps-patch.exe"
-    # The other FTL builds' FTLRewind.dll (their own loader is the same code: 1.6.9's goes for all).
-    foreach ($ftl in @("1.6.14", "1.6.22")) {
-        $files["rewind\$ftl\FTLRewind.dll"] = Join-Path $build "$ftl\FTLRewind.dll"
-        $files["rewind\$ftl\rewind_memory.txt"] = Join-Path $build "$ftl\rewind_memory.txt"
-    }
+    $files["dbghelp.dll"] = Join-Path $build "dbghelp.dll"
     $stage = Stage "windows" $files @(
         "FTL: Rewind $version (build $buildId) for Windows is free software under GPL-3.0-or-later (LICENSE):",
-        "FTLRewind.dll (rewind\ and, for FTL 1.6.14 and 1.6.22, rewind\<version>\), its loader (rewind\dbghelp.dll,",
-        "built from loader\) and the installer's patch tool (rewind\bps-patch.exe, from installer\bps-patch.c).",
-        "FTLRewind.dll is built on FTL: Hyperspace's hook runtime and its description of FTL's executable (base\ in the",
+        "dbghelp.dll, FTL: Rewind itself (FTL loads it from its own folder). It is built on FTL: Hyperspace's hook runtime and its description of FTL's executable (base\ in the",
         "source; base\README.md says what comes from where).")
     $zip = Join-Path $dist "$name-windows.zip"
     Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
@@ -103,20 +88,19 @@ if ($Platform -ne "linux") {
 }
 
 if ($Platform -ne "windows") {
-    $linux = Join-Path $build "linux-1.6.13"
+    $linux = Join-Path $build "linux"
     $files = [ordered]@{ "install.sh" = Join-Path $Repo "installer\install.sh" }
     foreach ($k in $common.Keys) { $files[$k] = $common[$k] }
-    $files["rewind\FTLRewind.so"] = Join-Path $linux "FTLRewind.so"
-    $files["rewind\rewind_memory.txt"] = Join-Path $linux "rewind_memory.txt"
-    $files["rewind\FTLRewind"] = Join-Path $linux "FTLRewind"
+    $files["FTLRewind.so"] = Join-Path $linux "FTLRewind.so"
+    $files["FTLRewind"] = Join-Path $linux "FTLRewind"
     $stage = Stage "linux" $files @(
         "FTL: Rewind $version (build $buildId) for Linux is free software under GPL-3.0-or-later (LICENSE):",
-        "FTLRewind.so (rewind/) and its launch script (rewind/FTLRewind, loader/ftl-rewind.sh in the source).",
+        "FTLRewind.so and its launch script (FTLRewind, installer/ftl-rewind.sh in the source).",
         "FTLRewind.so is built on FTL: Hyperspace's hook runtime and its description of FTL's executable (base/ in the",
         "source; base/README.md says what comes from where).")
     $tgz = Join-Path $dist "$name-linux.tar.gz"
     Remove-Item -LiteralPath $tgz -ErrorAction SilentlyContinue
-    & python -I (Join-Path $PSScriptRoot "pack-tar.py") $stage $tgz FTLRewind install.sh rewind/FTLRewind
+    & python -I (Join-Path $PSScriptRoot "pack-tar.py") $stage $tgz FTLRewind install.sh FTLRewind
     if ($LASTEXITCODE) { throw "tools\pack-tar.py failed (exit code $LASTEXITCODE)" }
     Report $tgz $stage
 }

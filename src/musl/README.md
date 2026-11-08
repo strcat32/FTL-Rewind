@@ -18,5 +18,5 @@ x87 code, whose transcendental instructions (`fsin`, `fpatan`, ...) may round di
 - **Why the `.cpp` files:** the build compiles C++ only. Each `.cpp` compiles one musl file as C++, with C linkage, on
   its own (some files share names of static helpers).
 
-What uses them: `src/RewindMath.cpp`. Inside FTLRewind.dll these definitions take the place of the C runtime's
+What uses them: `src/RewindMath.cpp`. Inside FTL: Rewind's DLL these definitions take the place of the C runtime's
 (`sin`, `sinf`, `pow`, ...). FTLGame.exe's own routines are redirected to them at start-up.

@@ -23,22 +23,18 @@ ShipManager *Global::GetShipManager(int shipId)
 }
 
 #ifdef _WIN32
-extern "C" BOOL APIENTRY DllMain(HINSTANCE module, DWORD reason, LPVOID reserved)
+// This copy's start, for the FTL build it is for (src/Start.cpp's DllMain calls the one for the game that runs).
+void RewindAttach(bool withTheGame)
 {
-    (void)module;
-    (void)reserved;
-    if (reason == DLL_PROCESS_ATTACH)
-    {
-        // The hook runtime: it finds FTL's functions by their signatures and puts every hook in place. A signature it
-        // can't find stops the game with a message box.
-        std::remove("zhl.log.bak");
-        std::rename("zhl.log", "zhl.log.bak");
-        ZHL::SetLogPath("zhl.log");
-        ZHL::Init();
-        Rewind::OwnInstanceLock();
-        Rewind::NoControllers();
-    }
-    return TRUE;
+    Rewind::Memory::LoadedWithTheGame(withTheGame);
+    // The hook runtime: it finds FTL's functions by their signatures and puts every hook in place. A signature it
+    // can't find stops the game with a message box.
+    std::remove("zhl.log.bak");
+    std::rename("zhl.log", "zhl.log.bak");
+    ZHL::SetLogPath("zhl.log");
+    ZHL::Init();
+    Rewind::OwnInstanceLock();
+    Rewind::NoControllers();
 }
 #endif
 
