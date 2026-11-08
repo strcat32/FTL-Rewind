@@ -9,9 +9,11 @@
 // of Rewind's.
 //   - FTL's: ae_prof.sav, its run continue.sav: they go on as they are (FTL: Rewind plays FTL's own files; a run
 //     continued from FTL's save gets a seed of its own, RewindSeeds.cpp).
-//   - FTL: Hyperspace's (prefix "hs": hs_prof.sav, hs_continue.sav, ...) and its mods' (hs_<mod>_..., Multiverse's
-//     for one): listed, not importable: Hyperspace writes its own formats, which FTL doesn't read.
-//   FTL's settings.ini (the screen, the sound, the controls) goes with FTL's.
+//   - FTL: Hyperspace's (prefix "hs": hs_prof.sav, hs_continue.sav, ...): only its ship unlocks, after a warning (runs
+//     under Hyperspace and vanilla FTL aren't comparable): the new profile's ae_prof.sav is written from hs_prof.sav
+//     (FromHyperspace), its run stays behind.
+//   - Hyperspace mods' (hs_<mod>_..., Multiverse's for one): listed, not importable.
+//   FTL's settings.ini (the screen, the sound, the controls) goes with FTL's and Hyperspace's (both play with it).
 // From the profile manager (IMPORT), and on the first start (a new Rewind folder) when there is something to import.
 // FTL's folder can be another one (rewind.cfg "ftl_folder").
 namespace Rewind
@@ -70,8 +72,241 @@ namespace Rewind
                 if (name.find("continue") != std::string::npos) s.run = true;
             }
             s.lastPlay = When(newest);
-            if (prefix.empty() && Exists(folder + "settings.ini")) s.files.push_back("settings.ini");
+            if ((prefix.empty() || prefix == "hs") && Exists(folder + "settings.ini")) s.files.push_back("settings.ini");
             return s;
+        }
+
+        // ---- Hyperspace's ship unlocks
+
+        // hs_prof.sav is vanilla FTL's format 9 (RewindProfiles.cpp's ExportVanilla describes it) with Hyperspace's
+        // own parts in it, per the version in hs_version.sav (absent: 0; Hyperspace 1.x writes 4), as its
+        // AchievementTracker::LoadProfile / SaveProfile and ScoreKeeper::Save hooks read and write them:
+        //   after the vanilla achievements: its ship unlocks (1: a list of names; 2 and on: names, quest ships, ship
+        //     victories, custom ship victories), its own achievements (3 and on), its ship scores (1 and on), its meta
+        //     variables (3 and on);
+        //   then FTL's 12 ships' layouts A and C, and the rest as vanilla's;
+        //   at the very end (4 and on): the 12 ships' layout B unlocked.
+        // The new ae_prof.sav gets the ship unlocks only: the layouts A and C, and the ships' own achievements (vanilla
+        // FTL unlocks layout B from two of a ship's three; their victories aren't taken). No scores, statistics, crew
+        // records or other achievements.
+        struct Reader
+        {
+            std::string data;
+            size_t at = 0;
+            bool bad = false;
+
+            int I32()
+            {
+                if (at + 4 > data.size())
+                {
+                    bad = true;
+                    at = data.size();
+                    return 0;
+                }
+                uint32_t v = 0;
+                for (int b = 0; b < 4; ++b) v |= (uint32_t)(uint8_t)data[at + b] << (8 * b);
+                at += 4;
+                return (int)v;
+            }
+            std::string Text()
+            {
+                int n = I32();
+                if (n < 0 || at + (size_t)n > data.size())
+                {
+                    bad = true;
+                    at = data.size();
+                    return std::string();
+                }
+                std::string s = data.substr(at, (size_t)n);
+                at += (size_t)n;
+                return s;
+            }
+            int Count()   // a list's length (a sane one, or the file is bad)
+            {
+                int n = I32();
+                if (n < 0 || n > 100000) bad = true;
+                return bad ? 0 : n;
+            }
+            void Pairs()   // texts with a number each
+            {
+                for (int i = Count(); i > 0 && !bad; --i)
+                {
+                    Text();
+                    I32();
+                }
+            }
+            void Scores(int count)
+            {
+                for (int i = 0; i < count && !bad; ++i)
+                {
+                    Text();
+                    Text();
+                    for (int k = 0; k < 5; ++k) I32();
+                }
+            }
+        };
+
+        static bool ReadFile(const std::string &path, std::string &out)
+        {
+            std::ifstream in(path, std::ios::binary);
+            if (!in) return false;
+            out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            return true;
+        }
+
+        // The new ae_prof.sav's bytes from FTL's folder's hs_prof.sav; empty (and `error`) if it can't be read.
+        static std::string FromHyperspace(const std::string &folder, std::string &error)
+        {
+            int version = 0;
+            std::string versionFile;
+            if (ReadFile(folder + "hs_version.sav", versionFile) && versionFile.size() >= 4)
+            {
+                Reader v;
+                v.data = versionFile;
+                version = v.I32();
+            }
+            Reader r;
+            if (!ReadFile(folder + "hs_prof.sav", r.data))
+            {
+                error = "hs_prof.sav can't be read";
+                return std::string();
+            }
+            if (version < 0 || version > 4)
+            {
+                error = "Hyperspace's format " + std::to_string(version) + " isn't known";
+                return std::string();
+            }
+            if (r.I32() != 9)
+            {
+                error = "hs_prof.sav isn't in FTL's format 9";
+                return std::string();
+            }
+            int opened = r.I32();
+            struct Ach
+            {
+                std::string id;
+                int difficulty;
+            };
+            std::vector<Ach> achievements;
+            for (int i = r.Count(); i > 0 && !r.bad; --i)
+            {
+                Ach a;
+                a.id = r.Text();
+                a.difficulty = r.I32();
+                if (a.id.find("_VICTORY") != std::string::npos)
+                {
+                    for (int k = 0; k < 3; ++k) r.I32();
+                }
+                achievements.push_back(a);
+            }
+            if (version >= 1)
+            {
+                for (int i = r.Count(); i > 0 && !r.bad; --i) r.Text();
+            }
+            if (version >= 2)
+            {
+                r.Pairs();
+                r.Pairs();
+                for (int i = r.Count(); i > 0 && !r.bad; --i)
+                {
+                    r.Text();
+                    r.Pairs();
+                }
+            }
+            if (version >= 3) r.Pairs();
+            if (version >= 1)
+            {
+                for (int i = r.Count(); i > 0 && !r.bad; --i)
+                {
+                    r.Text();
+                    r.Scores(r.Count());
+                }
+            }
+            if (version >= 3) r.Pairs();
+            const int SHIPS = 12;
+            int layoutA[SHIPS], layoutC[SHIPS], layoutB[SHIPS] = {};
+            for (int ship = 0; ship < SHIPS; ++ship)
+            {
+                layoutA[ship] = r.I32() ? 1 : 0;
+                layoutC[ship] = r.I32() ? 1 : 0;
+            }
+            // (The rest only to check the file is read as written, and for the log: Hyperspace's layout B.)
+            r.Scores(r.Count());
+            r.Scores(r.Count());
+            for (int i = 0; i < 4 + 4 + 2; ++i) r.I32();
+            for (int i = 0; i < 5 && !r.bad; ++i)
+            {
+                r.I32();
+                r.Text();
+                r.Text();
+                r.I32();
+            }
+            if (version >= 4)
+            {
+                for (int ship = 0; ship < SHIPS; ++ship) layoutB[ship] = r.I32() ? 1 : 0;
+            }
+            if (r.bad || r.at != r.data.size())
+            {
+                error = "hs_prof.sav isn't as Hyperspace (format " + std::to_string(version) + ") writes it";
+                return std::string();
+            }
+
+            // The ships' own achievements, as FTL knows them (achievements.xml's <ship>).
+            AchievementTracker *tracker = G_->GetAchievementTracker();
+            if (!tracker || tracker->achievements.empty())
+            {
+                error = "the game's achievements aren't there";
+                return std::string();
+            }
+            std::vector<Ach> kept;
+            std::string keptIds;
+            for (const Ach &a : achievements)
+            {
+                for (CAchievement *known : tracker->achievements)
+                {
+                    if (!known || known->name_id != a.id || known->ship.empty() || a.id.find("_VICTORY") != std::string::npos) continue;
+                    kept.push_back(a);
+                    keptIds += (keptIds.empty() ? "" : " ") + a.id;
+                    break;
+                }
+            }
+
+            std::string out;
+            auto i32 = [&out](int v) {
+                for (int b = 0; b < 4; ++b) out += (char)((uint32_t)v >> (8 * b) & 0xff);
+            };
+            i32(9);
+            i32(opened);
+            i32((int)kept.size());
+            for (const Ach &a : kept)
+            {
+                i32((int)a.id.size());
+                out += a.id;
+                i32(a.difficulty);
+            }
+            std::string a, b, c;
+            for (int ship = 0; ship < SHIPS; ++ship)
+            {
+                i32(layoutA[ship]);
+                i32(layoutC[ship]);
+                a += (char)('0' + layoutA[ship]);
+                b += (char)('0' + layoutB[ship]);
+                c += (char)('0' + layoutC[ship]);
+            }
+            i32(0);   // top scores
+            i32(0);   // the ships' bests
+            for (int i = 0; i < 4 + 4 + 2; ++i) i32(0);   // statistics, games played, victories
+            for (int i = 0; i < 5; ++i)   // crew records: none
+            {
+                i32(0);
+                i32(0);
+                i32(0);
+                i32(0);
+            }
+            Log("Import: Hyperspace's hs_prof.sav (format %d, %u bytes): layout A %s, layout C %s; layout B (Hyperspace's) %s; "
+                "%u of %u achievements kept (the ships'): %s", version, (unsigned)r.data.size(), a.c_str(), c.c_str(),
+                version >= 4 ? b.c_str() : "not saved", (unsigned)kept.size(), (unsigned)achievements.size(), keptIds.empty() ? "none" : keptIds.c_str());
+            return out;
         }
 
         static std::vector<Set> Find()
@@ -88,7 +323,8 @@ namespace Rewind
             if (Exists(folder + "hs_prof.sav"))
             {
                 Set s = Gather(folder, "Hyperspace", "hs", {"hs_prof.sav", "hs_prof_backup.sav", "hs_version.sav", "hs_continue.sav"});
-                s.note = "Hyperspace's progress can't be imported: FTL: Rewind plays FTL's own files.";
+                s.importable = true;
+                s.note = "Only its ship unlocks come along: Hyperspace's runs aren't vanilla FTL's.";
                 sets.push_back(s);
             }
             // Hyperspace mods' (hs_<mod>_prof.sav): listed, not importable.
@@ -115,18 +351,41 @@ namespace Rewind
             return false;
         }
 
-        // The set into a new profile: its files copied, nothing of FTL's folder written.
-        static std::string Copy(const Set &s, const std::string &name)
+        // The set into a new profile: its files copied (Hyperspace's: ae_prof.sav written from hs_prof.sav, and
+        // settings.ini), nothing of FTL's folder written. Empty (and `error`) if Hyperspace's profile can't be read.
+        static std::string Copy(const Set &s, const std::string &name, std::string &error)
         {
+            std::string from = FtlFolder();
+            std::string profile;
+            if (s.prefix == "hs")
+            {
+                profile = FromHyperspace(from, error);
+                if (profile.empty())
+                {
+                    Log("Import: Hyperspace's progress NOT imported: %s", error.c_str());
+                    return std::string();
+                }
+            }
             std::string id = Profiles::Create(name);
-            std::string from = FtlFolder(), to = Profiles::Folder(id);
-            int copied = 0;
+            std::string to = Profiles::Folder(id);
+            int copied = 0, files = 0;
+            if (s.prefix == "hs")
+            {
+                ++files;
+                std::ofstream out(to + "ae_prof.sav", std::ios::binary);
+                out.write(profile.data(), (std::streamsize)profile.size());
+                out.close();
+                if (out) ++copied;
+                else Log("Import: ae_prof.sav NOT written");
+            }
             for (const std::string &file : s.files)
             {
+                if (s.prefix == "hs" && file != "settings.ini") continue;
+                ++files;
                 if (Files::CopyNew(from + file, to + file)) ++copied;
                 else Log("Import: %s NOT copied (%lu)", file.c_str(), Files::LastError());
             }
-            Log("Import: %s's progress into \"%s\": %d of %u files", s.kind.c_str(), name.c_str(), copied, (unsigned)s.files.size());
+            Log("Import: %s's progress into \"%s\": %d of %d files", s.kind.c_str(), name.c_str(), copied, files);
             return id;
         }
 
@@ -204,16 +463,38 @@ namespace Rewind
                 Set s = sets[list.picked];
                 std::function<void()> done = imported;
                 Close();
-                Windows::ShowPrompt("IMPORT", "The new profile's name:", s.kind + " progress", 32, [s, done](const std::string &name) {   // ("FTL progress")
-                    if (name.empty()) return;
-                    std::string id = Copy(s, name);
-                    if (done) done();
-                    std::string text = "\"" + name + "\" has " + s.kind + "'s progress. The game starts again to play it.";
-                    if (!s.note.empty()) text += " " + s.note;
-                    Windows::ShowNotice("IMPORTED", text, {"SWITCH", "LATER"}, [id](int choice) {
-                        if (choice == 0) Profiles::Switch(id);
+                auto ask = [s, done]() {
+                    Windows::ShowPrompt("IMPORT", "The new profile's name:", s.kind + " progress", 32, [s, done](const std::string &name) {   // ("FTL progress")
+                        if (name.empty()) return;
+                        std::string error, id = Copy(s, name, error);
+                        if (id.empty())
+                        {
+                            Windows::ShowNotice("NOT IMPORTED", s.kind + "'s progress can't be imported: " + error + ".", {"OK"});
+                            return;
+                        }
+                        if (done) done();
+                        std::string text = "\"" + name + "\" has " + s.kind + "'s progress. The game starts again to play it.";
+                        if (s.prefix == "hs") text = "\"" + name + "\" has Hyperspace's ship unlocks. The game starts again to play it.";
+                        else if (!s.note.empty()) text += " " + s.note;
+                        Windows::ShowNotice("IMPORTED", text, {"SWITCH", "LATER"}, [id](int choice) {
+                            if (choice == 0) Profiles::Switch(id);
+                        });
                     });
-                });
+                };
+                if (s.prefix != "hs")
+                {
+                    ask();
+                    return;
+                }
+                // Hyperspace's: what comes along, and why, before anything happens.
+                Windows::ShowNotice("IMPORT FROM HYPERSPACE",
+                                    "Runs under Hyperspace and under vanilla FTL aren't comparable: some game mechanics differ.\n\n"
+                                    "So only the ship unlocks come along: the ships' layouts A and C, and the ships' own "
+                                    "achievements, which unlock layout B. Scores, statistics, the other achievements and the run "
+                                    "in progress stay behind.\n\nImport the ship unlocks?",
+                                    {"IMPORT", "CANCEL"}, [ask](int choice) {
+                                        if (choice == 0) ask();
+                                    });
             }
 
             void Click(int x, int y) override

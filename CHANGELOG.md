@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.53 (2026-11-09)
+
+Hyperspace's ship unlocks can be imported.
+
+### Changed
+
+- **Import from Hyperspace:** FTL: Hyperspace's progress can be imported now, its ship unlocks only (layouts A and C,
+  and the ships' achievements that unlock layout B). A warning says why first: runs under Hyperspace and vanilla FTL
+  aren't comparable.
+
 ## 0.52 (2026-11-08)
 
 Simpler: one DLL, a short installer, Steam's FTL only.

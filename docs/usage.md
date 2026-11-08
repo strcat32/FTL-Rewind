@@ -119,8 +119,10 @@ scores), its own run in progress, its own settings and its own demos.
   profile.
 - **SWITCH:** the game restarts with the picked profile.
 - **IMPORT:** copies your progress from FTL (unlocked ships, achievements, scores, a run in progress) into a new
-  profile. It only reads FTL's files and never changes them. FTL: Hyperspace's and Multiverse's saves are listed but
-  can't be imported: FTL can't read them.
+  profile. It only reads FTL's files and never changes them. From FTL: Hyperspace only the ship unlocks come along
+  (layouts A and C, and the ships' achievements that unlock layout B), after a warning: runs under Hyperspace and
+  vanilla FTL aren't comparable, so its scores, statistics, other achievements and run stay behind. Hyperspace mods'
+  saves (Multiverse's, for one) are listed but can't be imported.
 - **EXPORT:** writes the active profile's progress the way FTL writes it, into
   `Documents\My Games\FTL-Rewind\exports\`. Copy it into FTL's own folder yourself if you want it there.
 - **OPEN FOLDER:** opens the profile's folder.
