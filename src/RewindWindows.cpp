@@ -333,7 +333,7 @@ namespace Rewind
         void Button::Render(float x, float y, float w, float h)
         {
             box = Style::Box(x, y, w, h);
-            Style::Button(x, y, w, h, label, font, !enabled ? Style::Look::Off : Hover(box) ? Style::Look::Hover : Style::Look::Idle);
+            Style::Button(x, y, w, h, label, font, !enabled ? Style::Look::Off : marked || Hover(box) ? Style::Look::Hover : Style::Look::Idle);
             Place(name, box);
         }
 
@@ -620,11 +620,16 @@ namespace Rewind
                 Style::Dialog(x, y, w, h, title);
                 CSurface::GL_SetColor(GL_Color(0.92f, 0.94f, 0.95f, 1.f));
                 freetype::easy_printAutoNewlines(FONT, x + 30.f, y + 34.f, (int)textW, text);
+                // The first button (Enter's) on the right, yellow while the mouse isn't on another one; the others to
+                // its left.
+                bool otherHovered = false;
+                for (size_t i = 1; i < buttons.size(); ++i) otherHovered = otherHovered || Hover(buttons[i].box);
                 float bx = x + w - 30.f;
-                for (size_t i = buttons.size(); i-- > 0;)
+                for (size_t i = 0; i < buttons.size(); ++i)
                 {
                     float bw = std::max(110.f, (float)freetype::easy_measureWidth(FONT, buttons[i].label) + 40.f);
                     bx -= bw;
+                    buttons[i].marked = i == 0 && !otherHovered;
                     buttons[i].Render(bx, y + h - 64.f, bw, 34.f);
                     bx -= 12.f;
                 }

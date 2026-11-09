@@ -547,6 +547,7 @@ namespace Rewind
             std::string name, label;     // name: where it was drawn goes by it (Place)
             Style::Box box;
             bool enabled = true;
+            bool marked = false;         // drawn yellow as under the mouse: the choice Enter takes (a notice's)
             int font = 12;
             void Render(float x, float y, float w, float h);
             bool Hit(int x, int y) const;

@@ -9,6 +9,7 @@ Hyperspace's ship unlocks can be imported.
 - **Import from Hyperspace:** FTL: Hyperspace's progress can be imported now, its ship unlocks only (layouts A and C,
   and the ships' achievements that unlock layout B). A warning says why first: runs under Hyperspace and vanilla FTL
   aren't comparable.
+- **Notices:** the choice Enter takes (SWITCH after an import, for one) is on the right and marked yellow.
 
 ## 0.52 (2026-11-08)
 
