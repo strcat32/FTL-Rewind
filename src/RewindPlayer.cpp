@@ -968,6 +968,69 @@ namespace Rewind
             return nearest;
         }
 
+        // Full information on the beacon map: each beacon's hazard by name beside it (a sun, an ion storm, an asteroid
+        // field, a pulsar, a planet's anti-ship batteries), where FTL says it only in the line under the pointer. Read
+        // from that line, as FTL gives it with full information (map_sun_loc and the others, in the game's language):
+        // its LocationEvent's fields aren't where the headers have them. FTL makes that line of the beacon under the
+        // pointer, hoverLoc, which it takes for the one asked (and reads, none: a crash): it is each beacon in turn
+        // while it's asked, then the one it was. (A nebula shows already: its clouds; and the rebel fleet's own
+        // batteries, at every beacon it holds: its mark.) Under the beacon, or above it when that would cover another's
+        // label. Drawn only.
+        void RenderHazards(StarMap *map)
+        {
+            if (!g_watching || g_rewound || SeekScreen() || !map->bOpen) return;
+            struct Hazard
+            {
+                const char *key, *name;
+                GL_Color color;
+            };
+            static const Hazard hazards[] = {
+                {"map_sun_loc", "SUN", GL_Color(1.f, 0.62f, 0.3f, 1.f)},
+                {"map_ion_loc", "ION STORM", GL_Color(0.55f, 0.85f, 1.f, 1.f)},
+                {"map_asteroid_loc", "ASTEROIDS", GL_Color(0.85f, 0.8f, 0.72f, 1.f)},
+                {"map_pulsar_loc", "PULSAR", GL_Color(0.8f, 0.65f, 1.f, 1.f)},
+                {"map_pds_loc", "ANTI-SHIP BATTERY", GL_Color(1.f, 0.5f, 0.45f, 1.f)},
+            };
+            static std::string texts[sizeof(hazards) / sizeof(hazards[0])];
+            static std::string language;
+            TextLibrary *library = G_->GetTextLibrary();
+            if (!library) return;
+            if (texts[0].empty() || language != library->currentLanguage)
+            {
+                language = library->currentLanguage;
+                for (size_t i = 0; i < sizeof(hazards) / sizeof(hazards[0]); ++i) texts[i] = library->GetText(hazards[i].key);
+            }
+            const float ox = (float)map->position.x + map->translation.x, oy = (float)map->position.y + map->translation.y;
+            std::vector<Style::Box> drawn;
+            Location *const hover = map->hoverLoc;
+            auto covers = [&drawn](const Style::Box &b) {
+                for (const Style::Box &d : drawn)
+                {
+                    if (b.x < d.x + d.w && d.x < b.x + b.w && b.y < d.y + d.h && d.y < b.y + b.h) return true;
+                }
+                return false;
+            };
+            for (Location *loc : map->locations)
+            {
+                if (!loc || !loc->event) continue;
+                map->hoverLoc = loc;
+                const std::string text = map->GetLocationText(loc);   // (full information: the hook below)
+                map->hoverLoc = hover;
+                for (size_t i = 0; i < sizeof(hazards) / sizeof(hazards[0]); ++i)
+                {
+                    if (texts[i].empty() || text.find(texts[i]) == std::string::npos) continue;
+                    const Hazard &h = hazards[i];
+                    const float w = (float)freetype::easy_measureWidth(10, h.name) + 12.f;
+                    Style::Box box(ox + loc->loc.x - w / 2.f, oy + loc->loc.y + 12.f, w, 16.f);
+                    if (covers(box)) box.y = oy + loc->loc.y - 12.f - 16.f;
+                    drawn.push_back(box);
+                    Style::Label(box.x, box.y, box.h, h.name, 10, h.color);
+                    break;
+                }
+            }
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
         // The star map's buttons, at its top right over the map, drawn with it: PLAYER'S VIEW
         // or FULL INFO (M): every beacon's store, ship, hazard and distress signal, as on a map revealed, and every
         // sector's name; and SECTOR MAP or BEACON MAP: the whole sector map drawn in the beacon map's place (drawn
@@ -982,6 +1045,14 @@ namespace Rewind
             bool sectors = map->bChoosingNewSector || g_sectorView;
             float right, top;
             MapCorner(map, sectors, right, top);
+            // (At the sector's exit beacon FTL's NEXT SECTOR takes the beacon map's top right: they go above the map's
+            // frame then, at the screen's right, and their line of text above them.)
+            const bool atExit = !sectors && map->currentLoc && map->currentLoc->beacon;
+            if (atExit)
+            {
+                right = 1270.f;
+                top -= 33.f;
+            }
             float x = right;
             if (!map->bChoosingNewSector)
             {
@@ -1009,7 +1080,7 @@ namespace Rewind
             if (!hint.empty())
             {
                 float w = (float)freetype::easy_measureWidth(10, hint) + 12.f;
-                Style::Label(right - w, top + SENSORS_H + 4.f, 18.f, hint, 10, white);
+                Style::Label(right - w, atExit ? top - 22.f : top + SENSORS_H + 4.f, 18.f, hint, 10, white);
             }
             else if (sectors && !(g_looking && map->bChoosingNewSector))
             {
@@ -1502,6 +1573,7 @@ namespace Rewind
                 return false;
             }
             if (!Input::StartPlayback(path)) return false;
+            Input::MouseAsRecorded(-1);   // (not where the watching player clicked WATCH: the recorded game's mouse)
             g_watching = true;
             g_leaving = false;
             g_paused = false;
@@ -1926,6 +1998,7 @@ namespace Rewind
             g_lookTick = tick;
             g_lookWindows = OpenWindows();
             Log("Player: looking around at tick %u, paused (the game's own screens and tooltips; undone as it plays on)", tick);
+            Input::ReleaseHeldButtons();   // (paused between the demo's press and release: no selection box to drag)
             return true;
         }
 
@@ -2143,9 +2216,10 @@ namespace Rewind
         }
 
         // The playback out of step with the recorded game (Input's state hashes no longer match the recording's): what
-        // follows isn't what was played, and the recorded clicks land where the game isn't any more (on, in a seek far
-        // past one, that can crash the game). So it stops there, paused, with a notice; playing or seeking past it is
-        // refused, seeking back works.
+        // follows isn't what was played, and the recorded clicks land where the game isn't any more. So it stops there,
+        // paused, with a notice: PLAY ON (Enter) watches on anyway, STOP WATCHING leaves the demo; closed with Escape,
+        // it stays paused there, free to play on. Until the notice is answered, playing or seeking past it is refused,
+        // seeking back works.
         // In the hangar (before the run, which watching begins with), PLAY ON goes on unseen to the run.
         static void OutOfStep()
         {
@@ -2160,19 +2234,26 @@ namespace Rewind
             ApplyRate();
             Log("Player: out of step at tick %u%s; the playback stops there", g_outOfStepAt, hangar ? " (in the hangar, before the run)" : "");
             std::string where = hangar ? "In the hangar, before the run," : "From " + Clock(RunTime(g_outOfStepAt)) + " on,";
-            Windows::ShowNotice("OUT OF STEP", where + " this playback no longer follows the game that was played "
-                                "(FTL: Rewind missed something there: the demo file helps to find it). STOP HERE keeps it there; seeking back "
-                                "still works. PLAY ON goes on anyway: what it shows from there may not be what was played.",
-                                {"STOP HERE", "PLAY ON"}, [hangar](int choice) {
-                                    if (choice != 1) return;
+            Windows::ShowNotice("OUT OF STEP", where + " this playback no longer matches the game that was played. FTL: Rewind "
+                                "checks the game against the demo every two seconds, and here they differ.\n\n"
+                                "Watching on, the demo's clicks and keys go into a game that has drifted from the recorded one: what "
+                                "you see may soon not be what happened (a shot that missed, a fight that ends otherwise).",
+                                {"PLAY ON", "STOP WATCHING"}, [hangar](int choice) {
+                                    if (choice == 1)
+                                    {
+                                        Leave();
+                                        return;
+                                    }
                                     g_outOfStep = false;
                                     g_playOnOutOfStep = true;
-                                    Log("Player: played on past where it went out of step (the watching player's choice)");
+                                    Log("Player: %s past where it went out of step (the watching player's choice)",
+                                        choice == 0 ? "played on" : "free to play on");
+                                    if (choice != 0) return;   // (Escape: paused there)
+                                    g_paused = false;
+                                    ApplyRate();
                                     if (!hangar) return;
                                     g_seek = Seek::ToRun;
                                     g_seekStarted = RealMs();
-                                    g_paused = false;
-                                    ApplyRate();
                                     Tick::SetFast(true);
                                     Tick::SetHeadless(true);
                                 });
@@ -3030,6 +3111,7 @@ HOOK_METHOD_PRIORITY(StarMap, OnRender, -9000, () -> void)
         bChoosingNewSector = false;
         sectorHitBoxes = boxes;
     }
+    if (full && !sectors && !bChoosingNewSector) Rewind::Player::RenderHazards(this);
     Rewind::Player::RenderMapButtons(this);
 }
 

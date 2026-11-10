@@ -11,8 +11,10 @@ Every run is recorded on its own. You don't need to start or stop anything.
   where the run's time starts. Time in the hangar doesn't count.
 - **Saving and continuing:** if you leave a run with its save (Main Menu, Save and Quit, or by closing the game) and
   carry on with Continue later, the run stays one demo. Until the run is over, its demo shows as one that goes on.
-- **The end of a run:** after a victory or a defeat, a window asks for your name and a comment for the demo. If you
-  give up a run by starting a new one, you're asked whether to keep its demo, with a name and a comment, or delete it.
+- **The end of a run:** after a victory or a defeat, a window asks for your name and a comment for the demo. The
+  name you gave last time is filled in. SAVE (Enter) keeps them; SKIP asks first, and keeps the demo without them.
+  If you give up a run by starting a new one, you're asked whether to keep its demo, with a name and a comment, or
+  delete it (asked again first: a deleted demo is gone).
 - **Notes:** press **F11** while you play to write a note into the demo, such as "should have bought the defense
   drone here". A line opens at the bottom of the screen: type the note and press Enter to keep it, or Escape to drop
   it. The game doesn't pause for it, so pause first if you want to. Each note shows at its moment when the demo is
@@ -32,20 +34,16 @@ folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My Games\FTL-Rewi
 
 - **The list:** each demo shows its date, play time, length, player, comment, ship, score, result, sector reached and
   whether the run was paused. Click a column's heading to sort by it, and click again to reverse the order. The
-  checkboxes add more columns: the difficulty, the run's seed and its dives.
+  checkboxes add more columns: the difficulty and the run's seed.
 - **Searching:** the search field finds text in one column or in all of them. That includes each demo's whole
   comment, its notes and its file name.
 - **Watching:** click a row to pick it, then click WATCH, click the row again, or press Enter. A demo that can't be
   watched here is grey and says why when you pick it: for example, one recorded with another version of FTL: Rewind.
-- **FROM:** shows the demos of another profile, the demos from elsewhere (EXTERNAL), or all of them (ALL). When the
-  list mixes them, a PROFILE column says where each demo is from.
+- **FROM:** a list that drops down: all demos (ALL), the demos from elsewhere (EXTERNAL), this profile's, then the
+  other profiles'. When the list mixes them, a PROFILE column says where each demo is from.
 - **Demos from elsewhere:** put demos you download, or a friend's, into `Documents\My Games\FTL-Rewind\external`.
   Subfolders work too, for example one per player: the PROFILE column then shows `External/<subfolder>`. These demos
   belong to no profile, and any profile can watch them.
-- **Dives:** the DIVES column (one of the checkboxes) counts each demo's jumps into beacons the rebels held. With it
-  on, the line under the list adds them up over the demos it shows, so with FROM you can compare profiles, and
-  picking a demo shows how its dives went: won (the fight there was over before you left), fled (you jumped away
-  during the fight) or lost (the run ended there), the most dives in a row, and the dives in each sector.
 - **FRAGMENTS:** the second tab (Tab switches) lists the fragments you kept from REWIND, with the name and comment
   you gave them, the demo they came from, and how long you played on.
 - **OPTIONS:** recording on or off, the run timer, and how demos start when you watch them: full sensors, the star
@@ -83,14 +81,19 @@ plays. These keys steer it:
   play), and then every seek is quick.
 - **Full sensors:** the two buttons in the enemy window's header switch between what your sensors showed and the
   enemy ship's whole interior: its crew, rooms and power. This changes only what's drawn.
-- **The star map:** FULL INFO shows every beacon's store, ship, hazard and distress signal. SECTOR MAP and BEACON MAP
-  switch between the two maps.
+- **The star map:** FULL INFO shows every beacon's store, ship and distress signal, and names each hazard under its
+  beacon: a sun, an ion storm, asteroids, a pulsar or anti-ship batteries. SECTOR MAP and BEACON MAP switch between
+  the two maps.
 - **Looking around:** while the demo is paused, your mouse and keys reach the game again. Open the ship's screens,
   read tooltips, look at the crew. Everything you change that way is undone as soon as the demo plays on.
 - **Following the demo's input:** the game's cursor shows where the recorded mouse was, with a ring where it clicked.
   Your own pointer is the small dot. The log panel lists the run's choices, store visits, equipment, crew, upgrades
   and notes. With "Input log" in OPTIONS, it also lists every key, click and wheel turn as the demo plays them.
 - **The end:** at its last tick the demo stops, paused. Seek back, or press Escape to leave.
+- **Out of step:** every two seconds, the game being watched is checked against the demo. If they ever differ, the
+  demo pauses and says OUT OF STEP: from there on, the demo's clicks and keys go into a game that has drifted from
+  the recorded one, so what you see may soon not be what happened. PLAY ON watches on anyway; STOP WATCHING leaves
+  the demo.
 
 ## REWIND
 

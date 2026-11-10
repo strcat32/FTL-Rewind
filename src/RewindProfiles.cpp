@@ -803,6 +803,20 @@ namespace Rewind
         return std::string();
     }
 
+    // (A new profile has none yet: the name the player entered in another profile then, the active one's first.)
+    std::string PlayerName()
+    {
+        std::string name = Setting("player");
+        for (const Profiles::Profile &p : Profiles::g_profiles)
+        {
+            for (const auto &s : p.settings)
+            {
+                if (name.empty() && s.first == "player") name = s.second;
+            }
+        }
+        return name;
+    }
+
     void SetSetting(const std::string &key, const std::string &value)
     {
         Profiles::Profile *p = Profiles::Find(Profiles::g_active);

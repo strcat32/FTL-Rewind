@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.54 (2026-11-10)
+
+Watching fixes, hazards on the star map, a FROM list in the demo browser.
+
+### Fixed
+
+- **OUT OF STEP at once:** a demo could go out of step in its first seconds when the mouse, as WATCH was clicked,
+  stood where the recorded game's didn't: the demo's first click then went to the wrong place. Watching now starts
+  with the recorded mouse.
+- **A selection box after looking around:** pausing while the demo held a mouse button down left that button held for
+  the look, so the mouse dragged a selection box. The look lets it go first.
+- **OUT OF STEP's choices:** PLAY ON watches on; STOP WATCHING leaves the demo (STOP HERE stayed in it with nothing
+  to do). The notice says what being out of step means.
+- **NEXT SECTOR** at a sector's exit beacon is no longer covered by PLAYER'S VIEW, FULL INFO and SECTOR MAP.
+
+### Changed
+
+- **Hazards on the star map:** with FULL INFO, each beacon's sun, ion storm, asteroids, pulsar or anti-ship
+  batteries is named under it.
+- **FROM** in the demo browser is a list that drops down: ALL, EXTERNAL, this profile, then the other profiles.
+- **The DIVES column** is gone from the demo browser (the time line still marks dives).
+- **The end of a run:** SAVE is marked yellow (Enter). SKIP asks first: the demo is kept, without your name and a
+  comment. DELETE for a given-up run asks first too. The name you gave last is filled in, also in a new profile.
+
 ## 0.53 (2026-11-09)
 
 Hyperspace's ship unlocks can be imported.

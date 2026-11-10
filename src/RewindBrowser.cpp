@@ -7,19 +7,18 @@
 #include <cstdlib>
 #include <ctime>
 #include <functional>
-#include <map>
 
 // The way in from FTL's title screen, and the demo browser.
 //
 // FTL's main menu gets DEMOS and PROFILES among its own buttons, after STATS: DEMOS opens the browser (F9 still plays
 // the newest demo at once), PROFILES the profile manager (RewindProfiles.cpp). The browser lists the profile's demos (Library::List), a row each;
-// FROM picks another profile's, the external folder's (demos from elsewhere, subfolders too) or all of them, with the
-// profile (or the external folder) as a column. The columns: the date, the play time (from the briefing's Continue, all of it as it was played, pauses too: a complete
+// FROM (a list that drops down: all of them, the external folder's, this profile's, then the other profiles') picks
+// where they come from: the external folder holds demos from elsewhere (subfolders too); when the list mixes places,
+// the profile (or the external folder) is a column. The columns: the date, the play time (from the briefing's Continue, all of it as it was played, pauses too: a complete
 // won run's is its speedrun time), the demo's length (its demo time: where the game stood still, cut short), the
 // player, the comment's start, the ship, the score, the result, the status (all of the run, part of it, or a run that
 // goes on), the sector reached, and whether the player paused; on request also the difficulty and the run's seed (a
-// handpicked one marked) and its dives (beacons the rebels held as the ship arrived: shown, the list's dives in all,
-// how they ended and by sector, and the picked demo's). A click on a column's head sorts by it (again: the
+// handpicked one marked). A click on a column's head sorts by it (again: the
 // other way round); the search field finds a text in one column or in all of them (the whole comment, the demo's
 // notes and the file's name too); a click on a row picks it, WATCH (or a second click on it, or Enter) watches it. Nothing here changes a
 // demo: a finished demo is final (its player and comment come from the end of its run). A demo that can't be
@@ -224,7 +223,7 @@ namespace Rewind
     namespace Browser
     {
         enum Column { DATE, PROFILE, NAME, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
-                      SECTOR, PAUSED, DIFFICULTY, SEED, DIVES, COLUMNS };
+                      SECTOR, PAUSED, DIFFICULTY, SEED, COLUMNS };
         enum Tab { DEMOS_TAB, FRAGMENTS_TAB, TABS };
         static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS"};
         static const char *const TAB_NAMES[TABS] = {"demos", "fragments"};   // (placed as "tab:<name>")
@@ -247,7 +246,6 @@ namespace Rewind
             {"RESULT", "result", 72.f, false, false, D},           {"STATUS", "status", 92.f, false, false, D},
             {"SECTOR", "sector", 62.f, true, false, D | F},        {"PAUSED", "paused", 64.f, false, false, D},
             {"DIFFICULTY", "difficulty", 72.f, true, true, D | F}, {"SEED", "seed", 128.f, true, true, D | F},
-            {"DIVES", "dives", 54.f, true, true, D},
         };
         static const float BX = 40.f, BY = 70.f, BW = 1200.f, BH = 600.f;
         static const float LX = BX + 30.f, LW = BW - 60.f, LIST_Y = BY + 104.f, ROW_H = 24.f;
@@ -409,57 +407,6 @@ namespace Rewind
 
         static double Number(const std::string &text) { return text.empty() ? -1.0 : std::atof(text.c_str()); }
 
-        // A demo's dives, from its summary (none: `dives` -1, a demo from before they were counted).
-        struct Dives
-        {
-            int dives = -1, won = 0, fled = 0, lost = 0, streak = 0;
-            std::map<int, int> sectors;   // sector: dives there
-        };
-
-        static Dives DivesOf(const Library::Summary &s)
-        {
-            Dives d;
-            std::string dives = s.Meta("dives");
-            if (dives.empty()) return d;
-            d.dives = std::atoi(dives.c_str());
-            d.won = std::atoi(s.Meta("dives_won").c_str());
-            d.fled = std::atoi(s.Meta("dives_fled").c_str());
-            d.lost = std::atoi(s.Meta("dives_lost").c_str());
-            d.streak = std::atoi(s.Meta("dive_streak").c_str());
-            // (The sector lists run from the demo's first sector to the one it reached.)
-            std::vector<int> counts;
-            std::string list = s.Meta("sector_dives");
-            for (size_t at = 0; !list.empty() && at <= list.size();)
-            {
-                size_t comma = std::min(list.find(',', at), list.size());
-                counts.push_back(std::atoi(list.substr(at, comma - at).c_str()));
-                at = comma + 1;
-            }
-            int reached = std::atoi(s.Meta("sector").c_str());
-            int first = reached >= (int)counts.size() ? reached - (int)counts.size() + 1 : 1;
-            for (size_t i = 0; i < counts.size(); ++i) d.sectors[first + (int)i] += counts[i];
-            return d;
-        }
-
-        // "12 dives (9 won, 2 fled, 1 lost), 3 in a row at most; by sector 0 2 1 3 2 4 0 0"
-        static std::string DivesText(const Dives &d)
-        {
-            if (d.dives <= 0) return d.dives == 0 ? "No dives." : std::string();
-            std::string text = std::to_string(d.dives) + (d.dives == 1 ? " dive (" : " dives (") + std::to_string(d.won) + " won, " +
-                               std::to_string(d.fled) + " fled, " + std::to_string(d.lost) + " lost)";
-            if (d.streak > 1) text += ", " + std::to_string(d.streak) + " in a row at most";
-            if (!d.sectors.empty())
-            {
-                text += "; by sector";
-                for (int sector = 1; sector <= d.sectors.rbegin()->first; ++sector)
-                {
-                    auto at = d.sectors.find(sector);
-                    text += " " + std::to_string(at == d.sectors.end() ? 0 : at->second);
-                }
-            }
-            return text + ".";
-        }
-
         // `place`: the profile's name, or the external folder's ("External", "External/<subfolder>").
         static Row MakeRow(const Library::Summary &s, const std::string &place)
         {
@@ -502,8 +449,6 @@ namespace Rewind
             std::string seed = s.Meta("run_seed");
             r.cells[SEED] = seed.empty() ? std::string() : seed + (s.Meta("run_seed_picked") == "1" ? " picked" : "");
             r.keys[SEED] = Number(seed);
-            r.cells[DIVES] = s.Meta("dives");
-            r.keys[DIVES] = Number(r.cells[DIVES]);
             // A fragment's: its name, the demo it branched from (a run's by its date, from its file's name), the run's
             // time there, and how long the player played on from there.
             r.cells[NAME] = s.Meta("name");
@@ -533,7 +478,9 @@ namespace Rewind
 
         // At the end of a run (victory or defeat), for the demo being recorded: into its META as the run goes on. The
         // demo is written when the run is left, and is final then: nothing changes a finished demo. The name entered
-        // last comes back the next time (the profile's settings).
+        // last comes back the next time (the profile's settings; a new profile's: another's). SAVE is Enter's choice,
+        // marked yellow; SKIP (or Escape) asks first: the demo is kept either way, but without a name and a comment,
+        // which can't be added later.
         struct RunOver : Windows::Window
         {
             std::string summary;               // what the run was, in a line
@@ -568,8 +515,10 @@ namespace Rewind
                 name.Render(x + 30.f, y + 74.f, 300.f, 34.f, focus == &name);
                 Text(x + 30.f, y + 122.f, "COMMENT", soft);
                 comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
-                Text(x + 30.f, y + h - 50.f, Fit("The demo can't be changed afterwards.", w - 60.f - 300.f), soft);
+                Text(x + 30.f, y + h - 58.f, Fit("The demo is kept either way.", w - 60.f - 300.f), soft);
+                Text(x + 30.f, y + h - 40.f, Fit("It can't be changed afterwards.", w - 60.f - 300.f), soft);
                 skip.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
+                save.marked = !Windows::Hover(skip.box);
                 save.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
                 CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             }
@@ -586,17 +535,27 @@ namespace Rewind
                 Close();
             }
 
+            void AskSkip()
+            {
+                Windows::ShowNotice("NO NAME, NO COMMENT", "The run's demo is kept, but without your name and a comment: they can't be "
+                                    "added to it later.", {"BACK", "SKIP"}, [this](int choice) {
+                                        if (choice != 1) return;
+                                        Log("Browser: the run's demo: no player, no comment (skipped)");
+                                        Close();
+                                    });
+            }
+
             void Click(int x, int y) override
             {
                 if (name.box.Contains(x, y)) focus = &name;
                 else if (comment.box.Contains(x, y)) focus = &comment;
                 else if (save.Hit(x, y)) Save();
-                else if (skip.Hit(x, y)) Close();
+                else if (skip.Hit(x, y)) AskSkip();
             }
 
             void Key(int key) override
             {
-                if (key == 27) Close();
+                if (key == 27) AskSkip();
                 else if (key == 9) focus = focus == &name ? &comment : &name;   // Tab
                 else if (key == 13 || key == 271) Save();                        // (in the name: in the comment, a new line)
             }
@@ -612,15 +571,15 @@ namespace Rewind
                          (gui && gui->starMap ? ", sector " + std::to_string(gui->starMap->worldLevel + 1) : std::string()) +
                          ", score " + std::to_string(G_->GetScoreKeeper()->CalculateScore()) + ".";
             std::string player = Input::GetMeta("player");   // (a restart in the same demo: what was entered before)
-            d->name.Set(player.empty() ? Setting("player") : player);
+            d->name.Set(player.empty() ? PlayerName() : player);
             d->comment.Set(Input::GetMeta("comment"));
             Windows::Open(d);
             Log("Browser: the run's demo asks for its player (\"%s\") and a comment", d->name.Get().c_str());
         }
 
         // A run given up (New Game over a run saved for Continue, or the pause menu's Hangar), over the new run's
-        // hangar: its demo, finished as given up, is kept with the player's name and a comment, or deleted. Escape
-        // keeps it as it is.
+        // hangar: its demo, finished as given up, is kept with the player's name and a comment (KEEP, Enter's choice,
+        // marked yellow), or deleted (DELETE, asked first). Escape keeps it as it is.
         struct GivenUp : Windows::Window
         {
             std::string path, file, summary;
@@ -658,6 +617,7 @@ namespace Rewind
                 comment.Render(x + 30.f, y + 160.f, w - 60.f, 190.f, focus == &comment);
                 Text(x + 30.f, y + h - 50.f, Fit("The demo can't be changed afterwards.", w - 60.f - 300.f), soft);
                 remove.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
+                keep.marked = !Windows::Hover(remove.box);
                 keep.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
                 CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             }
@@ -674,6 +634,14 @@ namespace Rewind
                 Close();
             }
 
+            void AskDelete()
+            {
+                Windows::ShowNotice("DELETE THE DEMO", "Delete the given-up run's demo? It goes for good: it can't be watched or "
+                                    "uploaded afterwards.", {"BACK", "DELETE"}, [this](int choice) {
+                                        if (choice == 1) Delete();
+                                    });
+            }
+
             void Delete()
             {
                 bool deleted = std::remove(path.c_str()) == 0;
@@ -686,7 +654,7 @@ namespace Rewind
                 if (name.box.Contains(x, y)) focus = &name;
                 else if (comment.box.Contains(x, y)) focus = &comment;
                 else if (keep.Hit(x, y)) Keep();
-                else if (remove.Hit(x, y)) Delete();
+                else if (remove.Hit(x, y)) AskDelete();
             }
 
             void Key(int key) override
@@ -727,7 +695,7 @@ namespace Rewind
                          (score.empty() ? std::string() : ", score " + score) +
                          (from >= 0.0 && ticks >= from ? ", played " + Duration((ticks - from) * 1000.0 / Tick::RATE) : std::string()) + ".";
             std::string player = get("player");
-            d->name.Set(player.empty() ? Setting("player") : player);
+            d->name.Set(player.empty() ? PlayerName() : player);
             d->comment.Set(get("comment"));
             Windows::Open(d);
             Log("Browser: the given-up run's demo %s asks whether to keep it, with its player (\"%s\") and a comment", d->file.c_str(),
@@ -853,7 +821,9 @@ namespace Rewind
             std::vector<Source> sources;
             int source = 0;
             Windows::Button from;
-            std::string diveTotals;        // the shown demos' dives (with the DIVES column)
+            bool fromOpen = false;         // FROM's list, dropped down under it
+            std::vector<Style::Box> fromRows;   // its rows, as drawn
+            size_t activeSource = 2;       // the active profile's (ALL and EXTERNAL come first)
 
             Window()
             {
@@ -877,13 +847,15 @@ namespace Rewind
                     checks[c].label = label;
                 }
                 const std::string active = Profiles::ActiveId();
+                sources.push_back(Source{"all", "ALL"});
+                sources.push_back(Source{"external", "EXTERNAL"});
+                activeSource = sources.size();
                 sources.push_back(Source{"profile:" + active, Profiles::ActiveName()});
                 for (const auto &p : Profiles::All())
                 {
                     if (p.first != active) sources.push_back(Source{"profile:" + p.first, p.second});
                 }
-                sources.push_back(Source{"external", "EXTERNAL"});
-                sources.push_back(Source{"all", "ALL"});
+                source = (int)activeSource;   // (this profile's demos, unless FROM was set to another this game)
                 for (size_t i = 0; i < sources.size(); ++i)
                 {
                     if (sources[i].key == g_source) source = (int)i;
@@ -989,19 +961,6 @@ namespace Rewind
                 }
                 list.Show(list.picked);
                 searched = search.Get();
-                Dives totals;
-                for (int i : shown)
-                {
-                    Dives d = DivesOf(all[i].s);
-                    if (d.dives < 0) continue;
-                    totals.dives = std::max(totals.dives, 0) + d.dives;
-                    totals.won += d.won;
-                    totals.fled += d.fled;
-                    totals.lost += d.lost;
-                    totals.streak = std::max(totals.streak, d.streak);
-                    for (const auto &sector : d.sectors) totals.sectors[sector.first] += sector.second;
-                }
-                diveTotals = DivesText(totals);
                 Log("Browser: %s: %u of %u %s shown%s, by %s %s; first %s, last %s", why, (unsigned)shown.size(), (unsigned)all.size(), Things(),
                     needle.empty() ? "" : (" (\"" + needle + "\" in " + (searchIn < 0 ? std::string("all") : INFO[searchIn].name) + ")").c_str(),
                     INFO[sortColumn].name, descending ? "descending" : "ascending",
@@ -1060,7 +1019,7 @@ namespace Rewind
                     if (!label.empty() && (unsigned char)label.back() >= 0xC0) label.pop_back();
                     label += "..";
                 }
-                from.label = "FROM " + label;
+                from.label = "FROM " + label + (fromOpen ? "  ^" : "  v");
                 from.Render(LX + 552.f, BY + 26.f, 230.f, 30.f);
                 float cx = LX + LW;
                 for (int c = COLUMNS - 1; c >= 0; --c)
@@ -1117,22 +1076,19 @@ namespace Rewind
                 const std::string &key = sources[source].key;
                 std::string none = key == "external" ? (fragments ? "No fragments here." : "No demos here yet: put demos from elsewhere into " + ExternalPath() + " (subfolders too).")
                                  : key == "all"      ? (fragments ? "No fragments yet." : "No demos yet.")
-                                 : source != 0       ? (fragments ? "No fragments in this profile." : "No demos in this profile.")
+                                 : source != (int)activeSource ? (fragments ? "No fragments in this profile." : "No demos in this profile.")
                                  : fragments         ? "No fragments yet: pause a demo, REWIND to play on from there, KEEP it at RETURN."
                                                      : "No demos yet: every run you play is recorded here.";
                 std::string count = all.empty() ? none
                                   : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? (fragments ? " fragment." : " demo.") : things)
                                                                : std::to_string(shown.size()) + " of " + std::to_string(all.size()) + things;
-                if (!fragments && optional[DIVES] && !diveTotals.empty() && !shown.empty()) count += "  " + diveTotals;
                 Text(LX, sy, Fit(count, LW), light);
                 const Row *picked = Picked();
                 float by = BY + BH - 58.f;
                 std::string status = picked ? StatusNote(picked->s) : std::string();
-                std::string dives = picked && !fragments && optional[DIVES] ? DivesText(DivesOf(picked->s)) : std::string();
                 std::string note = !message.empty() ? message
                                  : picked ? (!picked->s.problem.empty() ? picked->s.problem
                                              : !status.empty()          ? status
-                                             : !dives.empty()           ? "This run: " + dives
                                                                         : "WATCH, a second click on it, or Enter watches it.")
                                  : key == "external" ? "Demos from elsewhere: " + ExternalPath() + " (subfolders too)."
                                                      : "A click on a row picks it; a click on a column's head sorts by it.";
@@ -1141,7 +1097,50 @@ namespace Rewind
                 close.Render(BX + BW - 30.f - 160.f - 12.f - 130.f, by, 130.f, 34.f);
                 watch.enabled = picked && picked->s.problem.empty();
                 watch.Render(BX + BW - 30.f - 160.f, by, 160.f, 34.f);
+                if (fromOpen) RenderSources(white, gold, soft);
                 CSurface::GL_SetColor(white);
+            }
+
+            // FROM's list, under the button: ALL, EXTERNAL, this profile, the other profiles; the one shown in gold, the
+            // one under the mouse in FTL's yellow. Its rows are placed as "from:all", "from:external", "from:this" and
+            // "from:<n>" (the other profiles, from 1).
+            void RenderSources(const GL_Color &white, const GL_Color &gold, const GL_Color &soft)
+            {
+                const float x = LX + 552.f, y = BY + 26.f + 32.f, w = 230.f, rowH = 26.f;
+                const size_t fits = (size_t)((BY + BH - 70.f - y) / rowH);
+                const size_t rows = std::min(sources.size(), fits);
+                const float h = rowH * (float)rows + 10.f;
+                Style::CutRect(x, y, w, h, 4.f, Style::ButtonBody(Style::Look::Idle));
+                Style::CutRect(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 3.f, Rgb(18, 26, 32));
+                fromRows.assign(rows, Style::Box());
+                for (size_t i = 0; i < rows; ++i)
+                {
+                    Style::Box row(x + 5.f, y + 5.f + rowH * (float)i, w - 10.f, rowH);
+                    fromRows[i] = row;
+                    bool hover = Windows::Hover(row);
+                    if (hover) Style::CutRect(row.x, row.y, row.w, row.h, 2.f, Style::ButtonBody(Style::Look::Hover));
+                    std::string text = sources[i].label + (i == activeSource ? "  (this profile)" : "");
+                    Text(row.x + 8.f, row.y + 7.f, Fit(text, row.w - 16.f),
+                         hover ? Style::ButtonText() : (int)i == source ? gold : i < activeSource ? soft : white);
+                    std::string name = i == 0 ? "all" : i == 1 ? "external" : i == activeSource ? "this" : std::to_string(i - activeSource);
+                    Windows::Place("from:" + name, row);
+                }
+                if (rows > activeSource)
+                {
+                    // (A line between the folders and the profiles.)
+                    Style::CutRect(x + 10.f, y + 5.f + rowH * (float)activeSource - 1.f, w - 20.f, 1.f, 0.f, Style::FrameLine());
+                }
+            }
+
+            void PickSource(int to)
+            {
+                fromOpen = false;
+                if (to == source) return;
+                source = to;
+                g_source = sources[source].key;
+                if (!Mixed() && sortColumn == PROFILE) sortColumn = DATE;
+                if (!Mixed() && searchIn == PROFILE) searchIn = -1;
+                Load(("from " + g_source).c_str());
             }
 
             void Watch()
@@ -1157,6 +1156,15 @@ namespace Rewind
             void Click(int x, int y) override
             {
                 message.clear();
+                if (fromOpen)
+                {
+                    fromOpen = false;
+                    for (size_t i = 0; i < fromRows.size(); ++i)
+                    {
+                        if (fromRows[i].Contains(x, y)) PickSource((int)i);
+                    }
+                    return;
+                }
                 for (int t = 0; t < TABS; ++t)
                 {
                     if (tabs[t].Contains(x, y))
@@ -1167,11 +1175,7 @@ namespace Rewind
                 }
                 if (from.Hit(x, y))
                 {
-                    source = (source + 1) % (int)sources.size();
-                    g_source = sources[source].key;
-                    if (!Mixed() && sortColumn == PROFILE) sortColumn = DATE;
-                    if (!Mixed() && searchIn == PROFILE) searchIn = -1;
-                    Load(("from " + g_source).c_str());
+                    fromOpen = true;
                     return;
                 }
                 if (in.Hit(x, y))
@@ -1218,10 +1222,18 @@ namespace Rewind
                 else if (options.Hit(x, y)) OpenOptions();
             }
 
-            void Wheel(int steps) override { list.Wheel(steps); }
+            void Wheel(int steps) override
+            {
+                if (!fromOpen) list.Wheel(steps);
+            }
 
             void Key(int key) override
             {
+                if (fromOpen)
+                {
+                    fromOpen = key != 27 && key != 13 && key != 271;   // (Escape or Enter: closed)
+                    return;
+                }
                 if (key == 27) Close();
                 else if (key == 13 || key == 271) Watch();
                 else if (key == 9) SwitchTab((tab + 1) % TABS);   // Tab

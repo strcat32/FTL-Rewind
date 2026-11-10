@@ -1265,6 +1265,37 @@ namespace Rewind
             if (!loaded) Player::RestoreProfile();
         }
 
+        static bool IsMouse(int kind)
+        {
+            return kind == MOUSE_MOVE || kind == L_DOWN || kind == L_UP || kind == R_DOWN || kind == R_UP || kind == M_DOWN ||
+                   kind == M_UP;
+        }
+
+        // The demo's buttons the game holds down now (pressed, not yet released), and where its mouse is: a pause
+        // between a press and its release (or a stop where the playback went out of step) leaves FTL with the button
+        // held, and the watching player's mouse, looking around, dragged the crew's selection box from the press.
+        // A look lets them go first (Player::Look); its undo brings them back held, as the demo has them.
+        static int g_heldButtons = 0;   // bits: 1 left, 2 right, 4 middle
+        static int g_mouseX = 0, g_mouseY = 0;
+
+        static void NoteButtons(const Event &event)
+        {
+            const int *a = event.args;
+            if (!IsMouse(event.kind)) return;
+            g_mouseX = a[0];
+            g_mouseY = a[1];
+            switch (event.kind)
+            {
+            case L_DOWN: g_heldButtons |= 1; break;
+            case L_UP: g_heldButtons &= ~1; break;
+            case R_DOWN: g_heldButtons |= 2; break;
+            case R_UP: g_heldButtons &= ~2; break;
+            case M_DOWN: g_heldButtons |= 4; break;
+            case M_UP: g_heldButtons &= ~4; break;
+            default: break;
+            }
+        }
+
         static bool BeginPlayback(const std::string &path, std::vector<Event> &events);
 
         // A demo's input and state hashes.
@@ -1380,6 +1411,7 @@ namespace Rewind
             LogWindowTranslation();
             g_mode = Mode::Play;
             g_worldFromPlayback = true;
+            g_heldButtons = 0;
             g_meta.clear();
             Index::Reset();
             LoadDemoProfile();
@@ -1541,6 +1573,7 @@ namespace Rewind
             Injected injected;
             Played played;
             GameCoordinates gameCoordinates(app);
+            NoteButtons(event);
             switch (event.kind)
             {
             case KEY_DOWN: app->OnKeyDown((SDLKey)a[0]); break;
@@ -1619,6 +1652,12 @@ namespace Rewind
         // next and sets as the mouse moves over it (the weapon boxes' hover, which a release of the button goes by) is
         // then as the recording had it, not as the seek's starting point left it (otherwise a release right after a
         // checkpoint, its press before it, arms the weapon the seek's start had the mouse on).
+        // A demo that begins with its load (every demo since the run's first beacon became its start) has no mouse
+        // event before it: the recorded game's mouse was where the demo's first mouse event finds it (a button's, or
+        // where a move set out from). Watching it from the browser, the game's mouse was where the watching player
+        // clicked WATCH or the row: a release right after the load (the click that answered the run's first event, its
+        // press before the demo) went by what that left under the mouse, a weapon box armed, and the playback went out
+        // of step at its first state hash. So a playback's start (Player::Open) puts it there too.
         void MouseAsRecorded(long event)
         {
             if (g_mode != Mode::Play || g_events.empty()) return;
@@ -1633,12 +1672,29 @@ namespace Rewind
             for (size_t i = std::min(at, g_events.size()); i-- > 0;)
             {
                 const Event &e = g_events[i];
-                if (e.kind != MOUSE_MOVE && e.kind != L_DOWN && e.kind != L_UP && e.kind != R_DOWN && e.kind != R_UP &&
-                    e.kind != M_DOWN && e.kind != M_UP)
-                    continue;
+                if (!IsMouse(e.kind)) continue;
                 Apply(Event{e.tick, MOUSE_MOVE, {e.args[0], e.args[1], 0, 0, 0, 0, 0}, 7});
                 return;
             }
+            for (size_t i = at; i < g_events.size(); ++i)
+            {
+                const Event &e = g_events[i];
+                if (!IsMouse(e.kind)) continue;
+                int x = e.args[0], y = e.args[1];
+                if (e.kind == MOUSE_MOVE) x -= e.args[2], y -= e.args[3];   // (where the move set out from)
+                Apply(Event{e.tick, MOUSE_MOVE, {x, y, 0, 0, 0, 0, 0}, 7});
+                return;
+            }
+        }
+
+        void ReleaseHeldButtons()
+        {
+            if (g_mode != Mode::Play || !g_heldButtons) return;
+            int held = g_heldButtons;
+            Log("Input: the demo's %s let go at %d,%d for the look", held == 1 ? "left button" : "buttons", g_mouseX, g_mouseY);
+            if (held & 1) Apply(Event{RunTick(), L_UP, {g_mouseX, g_mouseY, 0, 0, 0, 0, 0}, 2});
+            if (held & 2) Apply(Event{RunTick(), R_UP, {g_mouseX, g_mouseY, 0, 0, 0, 0, 0}, 2});
+            if (held & 4) Apply(Event{RunTick(), M_UP, {g_mouseX, g_mouseY, 0, 0, 0, 0, 0}, 2});
         }
 
         void BeforeTick()

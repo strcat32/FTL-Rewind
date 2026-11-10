@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.53";  // in demos' HEAD
+    constexpr const char *VERSION = "0.54";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -30,6 +30,7 @@ namespace Rewind
     // entered, for one.
     std::string Setting(const std::string &key);
     void SetSetting(const std::string &key, const std::string &value);
+    std::string PlayerName();   // the name entered last for a demo: the active profile's, else another profile's
     bool MainThread();
     void *GameWindow();                              // the game's window (an HWND), or null
     // Points one import of `module` (an HMODULE: GetModuleHandleA(nullptr) for FTLGame.exe; on Linux a link_map, as
@@ -146,6 +147,7 @@ namespace Rewind
         std::vector<std::pair<uint32_t, size_t>> Checkpoints();
         void RestartPlaybackAt(size_t event);   // the playback from that load on (the game in the main menu)
         void MouseAsRecorded(long event);       // the game's mouse where the recording's was at that load (-1: the first)
+        void ReleaseHeldButtons();              // the buttons the demo holds down let go, for a look (its undo: held again)
         // REWIND: the playback taken over at its tick (between ticks): the demo's input no longer played, the watching
         // player's played and kept (the fragment), the playback's sandbox as it was. False if it can't be.
         bool TakeOver();
@@ -317,6 +319,7 @@ namespace Rewind
         bool FullMap();                  // the star map drawn as if every beacon and sector were known
         bool SectorView();               // the beacon map drawn as the sector map
         void RenderMapButtons(StarMap *map);   // the star map's buttons, with it
+        void RenderHazards(StarMap *map);      // full information: each beacon's hazard by name, beside it
         bool InputLogShown();            // the input log is on (an option) and the game is shown
         bool Rewound();                  // REWIND: the player plays on from the demo
         void NoteInput(const std::string &text);   // a line of it: the demo's key, click or wheel as it plays
