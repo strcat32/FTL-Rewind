@@ -24,9 +24,10 @@ Every run is recorded on its own. You don't need to start or stop anything.
   millisecond, for speedruns. It counts the same way while you play and while you watch.
 - **Turning recording off:** OPTIONS in the demo browser, "Record every run".
 
-Demos are saved in `Documents\My Games\FTL-Rewind\demos\<profile>\` as `.dem` files. The game writes them as it goes,
-so a crash loses little: at the next start, an unfinished demo is kept as far as it got. (On Linux, FTL: Rewind's
-folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My Games\FTL-Rewind\` throughout.)
+Demos are saved in `Documents\My Games\FTL-Rewind\demos\<profile>\` as `.dem` files, named for when the run began,
+the ship and the player: `2026-11-10_21-04-33_The-Kestrel_Ace.dem` (`unnamed` until a name is given). The game writes
+them as it goes, so a crash loses little: at the next start, an unfinished demo is kept as far as it got. (On Linux,
+FTL: Rewind's folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My Games\FTL-Rewind\` throughout.)
 
 ## The demo browser
 

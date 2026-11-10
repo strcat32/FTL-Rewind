@@ -485,8 +485,12 @@ namespace Rewind
             {
                 AddMark(BEACON, (int)(std::find(map->locations.begin(), map->locations.end(), now.beacon) - map->locations.begin()));
                 // A dive: the beacon is the rebels' as the ship arrives (StarMap::GetNewLocation moved the fleet on
-                // first, so a beacon taken in this jump is one too). Caught by the fleet while waiting isn't a dive.
-                if (now.beacon->dangerZone) AddMark(DIVE, 1);
+                // first, so a beacon taken in this jump is one too). Caught by the fleet while waiting isn't a dive,
+                // nor is following the flagship in the last sector: a jump to the beacon it holds (its place on its
+                // way to the base, as StarMap::LocationHasBoss finds it), the rebels' though that beacon is.
+                bool flagship = map->bossLevel && map->bossLoc >= 0 && map->bossLoc < (int)map->boss_path.size() &&
+                                map->boss_path[map->bossLoc] == now.beacon;
+                if (now.beacon->dangerZone && !flagship) AddMark(DIVE, 1);
             }
             if (now.fight != was.fight) AddMark(FIGHT, now.fight ? 1 : 0);
             if (now.store != was.store) AddMark(STORE, now.store ? 1 : 0);

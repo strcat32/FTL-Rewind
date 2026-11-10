@@ -14,6 +14,7 @@ Watching fixes, hazards on the star map, a FROM list in the demo browser.
 - **OUT OF STEP's choices:** PLAY ON watches on; STOP WATCHING leaves the demo (STOP HERE stayed in it with nothing
   to do). The notice says what being out of step means.
 - **NEXT SECTOR** at a sector's exit beacon is no longer covered by PLAYER'S VIEW, FULL INFO and SECTOR MAP.
+- **Dives:** following the flagship in the last sector, a jump to the rebels' beacon it holds, is no longer a dive.
 
 ### Changed
 
@@ -23,6 +24,8 @@ Watching fixes, hazards on the star map, a FROM list in the demo browser.
 - **The DIVES column** is gone from the demo browser (the time line still marks dives).
 - **The end of a run:** SAVE is marked yellow (Enter). SKIP asks first: the demo is kept, without your name and a
   comment. DELETE for a given-up run asks first too. The name you gave last is filled in, also in a new profile.
+- **Demo file names** say when the run began, the ship and the player: `2026-11-10_21-04-33_The-Kestrel_Ace.dem`
+  (`unnamed` until a name is given). A fragment's say `fragment` and its name in place of the player's.
 
 ## 0.53 (2026-11-09)
 

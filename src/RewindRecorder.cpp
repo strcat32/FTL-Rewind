@@ -103,11 +103,13 @@ namespace Rewind
 
         static std::string Folder() { return Profiles::DemosFolder(); }
 
+        // The demo's name while it is recorded (its journal's, and a demo a crash left keeps it): when it began. It
+        // is named for its ship and player when it is written (Input::DemoFileName).
         static std::string NewDemo()
         {
             char name[64];
             std::time_t now = std::time(nullptr);
-            std::strftime(name, sizeof(name), "run-%Y-%m-%d-%H%M%S.dem", std::localtime(&now));
+            std::strftime(name, sizeof(name), "%Y-%m-%d_%H-%M-%S.dem", std::localtime(&now));
             Files::MakeFolder(Folder());
             return Folder() + name;
         }
@@ -207,8 +209,9 @@ namespace Rewind
         {
             if (!Enabled() || Input::GetMode() == Input::Mode::Play) return;
             std::vector<std::string> givenUp;
-            if (g_active && g_runBegun && g_outcome.empty() && !Input::RecordingPath().empty()) givenUp.push_back(Input::RecordingPath());
+            bool going = g_active && g_runBegun && g_outcome.empty() && !Input::RecordingPath().empty();
             End("abandoned");   // a run that was going on is over: a new one starts
+            if (going && !Input::WrittenDemo().empty()) givenUp.push_back(Input::WrittenDemo());   // (as it is named now)
             // FTL keeps one save: a run waiting for Continue was given up when the player chose New Game over it.
             for (const std::string &demo : Waiting())
             {
@@ -234,7 +237,7 @@ namespace Rewind
             {
                 // The run's start, loaded again: its demo begins here, with the run's time.
                 g_start = Start::None;
-                if (!Input::StartRecording(NewDemo())) return;
+                if (!Input::StartRecording(NewDemo(), true)) return;
                 g_active = true;
                 g_runBegun = true;
                 g_outcome.clear();
@@ -262,7 +265,7 @@ namespace Rewind
                 return;
             }
             // A save no journal waits for (a run begun before Rewind, or its journal lost): a demo of the rest of it.
-            if (!Input::StartRecording(NewDemo())) return;
+            if (!Input::StartRecording(NewDemo(), true)) return;
             g_active = true;
             Input::SetMeta("begins", "save");
         }

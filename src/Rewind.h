@@ -114,7 +114,9 @@ namespace Rewind
         bool WorldFromPlayback();        // the world in memory is a watched demo's (until the next recording)
         void NoteFocusPause(bool paused, bool autoPause);   // a pause from the window's focus, while recording
         uint32_t RunTick();              // ticks since the recording (playback) began
-        bool StartRecording(const std::string &path);
+        // `name`: the demo is named for its META when it is written (DemoFileName, in the folder of `path`): the
+        // recorder's demos; otherwise written to `path` as it is.
+        bool StartRecording(const std::string &path, bool name = false);
         void StopRecording();            // writes the file
         void DiscardRecording();         // no file
         void SetMeta(const std::string &key, const std::string &value);   // a demo's META entry (result, ship, ...)
@@ -137,8 +139,15 @@ namespace Rewind
         std::string WaitingFor(const std::string &demo); // the CRC of the save that partial demo waits for
         bool FinishWaiting(const std::string &demo, const std::string &result);   // its run was given up
         std::string RecordingPath();     // the demo being recorded ("" when none)
-        // A finished demo's META with these entries set (a given-up run's player and comment, asked for after).
-        bool SetDemoMeta(const std::string &demo, const std::vector<std::pair<std::string, std::string>> &entries);
+        std::string WrittenDemo();       // the demo the last recording was written to ("" when it wasn't)
+        // A finished demo's META with these entries set (a given-up run's player and comment, asked for after): the
+        // demo's path then (renamed for its META: DemoFileName), "" when it couldn't be written.
+        std::string SetDemoMeta(const std::string &demo, const std::vector<std::pair<std::string, std::string>> &entries);
+        // A demo's file name, from its META, given when it is written (the end of a run, Save and Quit, a given-up
+        // run kept, a fragment kept): the run's start by the player's clock, the ship's name and the player's
+        // ("unnamed" until one is given), e.g. "2026-11-10_21-04-33_The-Kestrel_Ace.dem"; a fragment's has
+        // "fragment" and its own name in place of the player's. Letters, digits, '.' and '-' only (a space: '-').
+        std::string DemoFileName(const std::vector<std::pair<std::string, std::string>> &meta);
         void BeforeLoad(const std::string &file);        // Continue: seeds, and records LOAD with the save
         void AfterLoad();                // ...and the save is loaded
         void RecordCheckpointLeave();    // the recorder's checkpoint: LEAVE 1 (the playback goes to the main menu too)

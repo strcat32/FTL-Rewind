@@ -22,8 +22,8 @@ if", just for learning, which never counts toward your saves, scores, achievemen
 - **Cycle runs:** CYCLE CODE in the hangar takes a run's code from the demo server (ftlrewind.link) and sets the run
   up as it says: the ship, the difficulty, Advanced Edition and the seed.
 - **A summary of the run** in every demo, sector by sector: scrap gained and spent, jumps, fights, the hull, and dives
-  (jumps into beacons the rebels hold): how many, how they ended, the most in a row. The browser's DIVES column adds
-  them up over the demos it lists.
+  (jumps into beacons the rebels hold, following the flagship aside): how many, how they ended, the most in a row.
+  The time line marks them.
 - **Profiles** (PROFILES): import your progress from FTL, and export it back.
 
 The game plays and looks as vanilla FTL does, vanilla bugs included; a few that would hang or crash a run, or carry

@@ -455,7 +455,8 @@ namespace Rewind
             std::string of = s.Meta("fragment_of");
             int y, mo, d, h, mi, sec;
             char when[32];
-            if (std::sscanf(of.c_str(), "run-%4d-%2d-%2d-%2d%2d%2d.dem", &y, &mo, &d, &h, &mi, &sec) == 6)
+            if (std::sscanf(of.c_str(), "%4d-%2d-%2d_%2d-%2d-%2d", &y, &mo, &d, &h, &mi, &sec) == 6 ||
+                std::sscanf(of.c_str(), "run-%4d-%2d-%2d-%2d%2d%2d.dem", &y, &mo, &d, &h, &mi, &sec) == 6)   // (before 0.54's names)
             {
                 std::snprintf(when, sizeof(when), "%04d-%02d-%02d %02d:%02d", y, mo, d, h, mi);
                 r.cells[FROM] = when;
@@ -625,12 +626,12 @@ namespace Rewind
             void Keep()
             {
                 std::string player = name.Get(), text = comment.Get();
-                bool written = Input::SetDemoMeta(path, {{"player", player}, {"comment", text}});
+                std::string written = Input::SetDemoMeta(path, {{"player", player}, {"comment", text}});
                 if (!player.empty()) SetSetting("player", player);
                 std::string shown;
                 for (char c : text) shown += c == '\n' ? std::string("\\n") : std::string(1, c);
-                Log("Browser: the given-up run's demo %s %s: player \"%s\", comment \"%s\"", file.c_str(), written ? "kept" : "NOT changed",
-                    player.c_str(), shown.c_str());
+                Log("Browser: the given-up run's demo %s %s: player \"%s\", comment \"%s\"%s", file.c_str(), !written.empty() ? "kept" : "NOT changed",
+                    player.c_str(), shown.c_str(), written.empty() || written == path ? "" : (", as " + written.substr(written.find_last_of("/\\") + 1)).c_str());
                 Close();
             }
 

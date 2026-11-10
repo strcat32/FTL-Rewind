@@ -71,7 +71,10 @@ namespace Rewind
         static uint32_t g_origin = 0;            // Tick::Count() when the recording (playback) began
         static std::vector<Event> g_events;
         static size_t g_next = 0;                // playback: the next event due
+        typedef std::vector<std::pair<std::string, std::string>> PairList;
         static std::string g_path;
+        static std::string g_written;            // the demo the last recording was written to (named for its META)
+        static bool g_name = false;              // the recording is named for its META when written (StartRecording)
         static bool g_ended = false;
         static bool g_skipped = false;           // playback: the rest of the input left out (a seek leaves the run)
         static bool g_frozen = false;            // an idle stretch frozen (FREEZE): the game's loop stands still
@@ -299,6 +302,76 @@ namespace Rewind
             char text[32];
             std::strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
             return text;
+        }
+
+        // UtcNow's text back as a time (now, if it isn't one). (Days from the civil date: H. Hinnant's.)
+        static std::time_t FromUtc(const std::string &text)
+        {
+            int y, mo, d, h, mi, s;
+            if (std::sscanf(text.c_str(), "%d-%d-%dT%d:%d:%dZ", &y, &mo, &d, &h, &mi, &s) != 6 || mo < 1 || mo > 12)
+                return std::time(nullptr);
+            y -= mo <= 2;
+            long long era = (y >= 0 ? y : y - 399) / 400;
+            long long yoe = y - era * 400;
+            long long doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+            long long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+            long long days = era * 146097 + doe - 719468;
+            return (std::time_t)(days * 86400 + h * 3600 + mi * 60 + s);
+        }
+
+        // A part of a demo's file name: letters, digits and '.', anything else (a space) a '-'; at most `max`
+        // characters. A name on every system, and in a link as it is.
+        static std::string NamePart(const std::string &text, size_t max)
+        {
+            std::string part;
+            for (char c : text)
+            {
+                unsigned char u = (unsigned char)c;
+                if ((u < 128 && std::isalnum(u)) || c == '.') part += c;
+                else if (!part.empty() && part.back() != '-') part += '-';
+            }
+            if (part.size() > max) part.resize(max);
+            while (!part.empty() && (part.back() == '-' || part.back() == '.')) part.pop_back();
+            return part;
+        }
+
+        std::string DemoFileName(const PairList &meta)
+        {
+            auto get = [&](const char *key) {
+                for (const auto &p : meta)
+                {
+                    if (p.first == key) return p.second;
+                }
+                return std::string();
+            };
+            std::time_t start = FromUtc(get("start"));
+            char when[32];
+            std::strftime(when, sizeof(when), "%Y-%m-%d_%H-%M-%S", std::localtime(&start));
+            std::string name = when;
+            std::string ship = NamePart(get("ship_name"), 32);
+            if (ship.empty()) ship = NamePart(get("ship"), 32);
+            if (!ship.empty()) name += "_" + ship;
+            if (get("result") == "fragment")
+            {
+                std::string title = NamePart(get("name"), 32);
+                return name + "_fragment" + (title.empty() ? "" : "_" + title) + ".dem";
+            }
+            std::string player = NamePart(get("player"), 32);
+            return name + "_" + (player.empty() ? "unnamed" : player) + ".dem";
+        }
+
+        // Where a demo with that META is written: its name (DemoFileName) in `path`'s folder; with another demo there
+        // under that name, _2, _3 and so on. `path` itself when it has that name already.
+        static std::string Named(const std::string &path, const Demo::Chunk &meta)
+        {
+            PairList pairs;
+            if (!Demo::ParsePairs(meta.data, pairs)) return path;
+            std::string folder = path.substr(0, path.find_last_of("/\\") + 1);
+            std::string name = DemoFileName(pairs), stem = name.substr(0, name.size() - 4);
+            std::string target = folder + name;
+            for (int n = 2; target != path && Files::Exists(target) && n < 1000; ++n)
+                target = folder + stem + "_" + std::to_string(n) + ".dem";
+            return target;
         }
 
         // The game itself, so a demo says what played it.
@@ -603,7 +676,7 @@ namespace Rewind
             Add(CONSOLE, {0});
         }
 
-        bool StartRecording(const std::string &path)
+        bool StartRecording(const std::string &path, bool name)
         {
             LogWindowTranslation();
             g_mode = Mode::Record;
@@ -613,6 +686,8 @@ namespace Rewind
             g_events.clear();
             g_lastSave.clear();   // (each recording's first save whole)
             g_path = path;
+            g_written.clear();
+            g_name = name;
             g_ended = false;
             g_sync.clear();
             g_journaledEvents = g_journaledSync = 0;
@@ -743,8 +818,6 @@ namespace Rewind
             Log("Input: playback stopped at tick %u; the player's options are back", RunTick());
         }
 
-        typedef std::vector<std::pair<std::string, std::string>> PairList;
-
         // META: the run as the recorder saw it last (`meta`, which wins), over what the recording knows itself.
         static Demo::Chunk MetaChunk(const std::string &start, const std::string &end, uint32_t seed, uint32_t ticks,
                                      int sessions, const std::string &result, const PairList &meta)
@@ -775,11 +848,13 @@ namespace Rewind
                 Journal();
                 g_journal.Close();
                 Demo::Chunk meta = MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, g_ended ? "ended" : "stopped", g_meta);
-                std::string error;
-                bool written = Demo::Finish(g_path + ".part", g_path, meta, error);
+                std::string error, target = g_name ? Named(g_path, meta) : g_path;
+                bool written = Demo::Finish(g_path + ".part", target, meta, error);
                 if (written) std::remove((g_path + ".part").c_str());
+                if (written && target != g_path) std::remove(g_path.c_str());   // (the partial demo of its sessions before)
+                g_written = written ? target : std::string();
                 Log("Input: recording stopped at tick %u, %u events, demo %s %s%s", RunTick(), (unsigned)g_events.size(),
-                    written ? "written to" : "NOT written to", g_path.c_str(), written ? "" : (" (" + error + ")").c_str());
+                    written ? "written to" : "NOT written to", target.c_str(), written ? "" : (" (" + error + ")").c_str());
                 g_mode = Mode::Off;
                 g_demo = false;
                 return;
@@ -866,11 +941,13 @@ namespace Rewind
             PairList meta = g_meta;
             meta.emplace_back("continue_save", saveCrc);
             meta.emplace_back("saves", std::to_string(g_saveCount));
-            std::string error;
-            bool written = Demo::Finish(g_path + ".part", g_path, MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, "partial", meta),
-                                        error, {EndChunk(RunTick())});
+            Demo::Chunk chunk = MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, "partial", meta);
+            std::string error, target = g_name ? Named(g_path, chunk) : g_path;
+            bool written = Demo::Finish(g_path + ".part", target, chunk, error, {EndChunk(RunTick())});
             if (written) std::remove((g_path + ".part").c_str());
-            Log("Input: recording to %s suspended at tick %u: the run is saved (%s) for Continue; %s", g_path.c_str(), RunTick(),
+            if (written && target != g_path) std::remove(g_path.c_str());
+            g_written = written ? target : std::string();
+            Log("Input: recording to %s suspended at tick %u: the run is saved (%s) for Continue; %s", target.c_str(), RunTick(),
                 saveCrc.c_str(), written ? "a partial demo" : ("NOT written as a partial demo (" + error + "), its journal kept").c_str());
             g_mode = Mode::Off;
             g_demo = false;
@@ -930,6 +1007,8 @@ namespace Rewind
             g_worldFromPlayback = false;
             g_demo = true;
             g_path = demo;
+            g_written.clear();
+            g_name = true;   // (a partial demo: the recorder's)
             g_events.clear();
             g_sync.clear();
             g_journaledEvents = g_journaledSync = 0;
@@ -962,8 +1041,9 @@ namespace Rewind
         }
 
         std::string RecordingPath() { return g_mode == Mode::Record && g_demo ? g_path : std::string(); }
+        std::string WrittenDemo() { return g_written; }
 
-        bool SetDemoMeta(const std::string &demo, const PairList &entries)
+        std::string SetDemoMeta(const std::string &demo, const PairList &entries)
         {
             std::vector<Demo::Chunk> chunks;
             std::string error;
@@ -976,7 +1056,7 @@ namespace Rewind
             if (!read || meta.empty())
             {
                 Log("Input: can't set the META of %s (%s)", demo.c_str(), error.empty() ? "it has none" : error.c_str());
-                return false;
+                return "";
             }
             for (const auto &entry : entries)
             {
@@ -985,9 +1065,13 @@ namespace Rewind
                 if (at != meta.end()) at->second = entry.second;
                 else meta.push_back(entry);
             }
-            bool written = Demo::Finish(demo, demo, Demo::Chunk{"META", Demo::Pairs(meta)}, error);
-            if (!written) Log("Input: can't write %s (%s)", demo.c_str(), error.c_str());
-            return written;
+            // (Named for its new META: a player given now is in its name.)
+            Demo::Chunk chunk{"META", Demo::Pairs(meta)};
+            std::string target = Named(demo, chunk);
+            bool written = Demo::Finish(demo, target, chunk, error);
+            if (written && target != demo) std::remove(demo.c_str());
+            if (!written) Log("Input: can't write %s (%s)", target.c_str(), error.c_str());
+            return written ? target : std::string();
         }
 
         static bool WriteFile(const std::string &path, const std::string &bytes)
@@ -1168,11 +1252,12 @@ namespace Rewind
             pairs.emplace_back("fragment_from", std::to_string(base));
             pairs.emplace_back("fragment_branch", std::to_string(g_branchTick - base));
             pairs.emplace_back("timer_start", "0");
-            std::string error;
-            bool written = Demo::Finish(path + ".part", path, MetaChunk(UtcNow(), UtcNow(), (uint32_t)from.args[1], ticks, 1, "fragment", pairs), error);
+            Demo::Chunk chunk = MetaChunk(UtcNow(), UtcNow(), (uint32_t)from.args[1], ticks, 1, "fragment", pairs);
+            std::string error, target = Named(path, chunk);
+            bool written = Demo::Finish(path + ".part", target, chunk, error);
             std::remove((path + ".part").c_str());
             Log("Input: the fragment (ticks %u to %u of the demo, %u of them played) %s %s%s", base, RunTick(), RunTick() - g_branchTick,
-                written ? "written to" : "NOT written to", path.c_str(), written ? "" : (" (" + error + ")").c_str());
+                written ? "written to" : "NOT written to", target.c_str(), written ? "" : (" (" + error + ")").c_str());
             return written;
         }
         bool Reloading() { return g_mode == Mode::Play && g_reloading; }

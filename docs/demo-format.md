@@ -209,7 +209,7 @@ A tick here is the number of ticks run when it was seen, as for `SYNC`.
 | 8 | `timer` | the speedrun timer: 1 starts, 0 stops |
 | 9 | `restart` | FTL's Restart began a new run with the same ship, in the same demo: the restart's number |
 | 10 | `idle` | an idle stretch: more than 0, it has been seen, and began that many ticks before; 0, it ends |
-| 11 | `dive` | 1: the beacon just reached (its `beacon` marker comes first) is rebel-controlled as the ship arrives, a beacon the fleet took in that jump included; being caught by the fleet while waiting isn't a dive |
+| 11 | `dive` | 1: the beacon just reached (its `beacon` marker comes first) is rebel-controlled as the ship arrives, a beacon the fleet took in that jump included; being caught by the fleet while waiting isn't a dive, nor is a jump to the flagship's beacon in the last sector (following it) |
 
 An idle stretch is at least 600 ticks (10 s) of a run without any of the player's input (keys, the mouse's moves
 and buttons, the wheel, text, the window's focus) and without a change in the game: the recorder compares the state
@@ -331,7 +331,8 @@ written once more, with that result and without `continue_save`.
 
 A watcher who pauses a demo can take it over there (REWIND) and play on from that moment; that play counts for
 nothing. Back at the demo (RETURN), they can keep it as a fragment, with a name and a comment: a demo of its own,
-`fragment-<date>-<time>.dem` in the `fragments` folder inside the profile's demos folder (the browser's FRAGMENTS).
+`<date>_<time>_<ship>_fragment_<name>.dem` in the `fragments` folder inside the profile's demos folder (the
+browser's FRAGMENTS; a run's demo is `<date>_<time>_<ship>_<player>.dem`, by when the run began).
 It begins at the demo's last `LOAD` before the branch (the run's start or a checkpoint): its
 save 0 is that load's save, its events are the demo's from there to the branch and then the player's own, all with
 ticks counted from that load, and its `SYNC` hashes are the demo's to the branch and those of the play after it. It

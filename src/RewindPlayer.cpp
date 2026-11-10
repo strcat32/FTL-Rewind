@@ -2653,7 +2653,8 @@ namespace Rewind
             Input::SkipRest();
         }
 
-        // The fragment: a demo of its own in the profile's fragments folder, named for when it was kept; its META has
+        // The fragment: a demo of its own in the profile's fragments folder, named as Input::DemoFileName names it (when
+        // it was kept, the ship, "fragment" and its name; `name` here only its journal's); its META has
         // the name and comment given, where it branched from (the demo, the run's time there) and the demo's ship and
         // difficulty, and the sector and score as the play left them, for the browser.
         static void KeepFragment(const std::string &title, const std::string &comment)
