@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.54";  // in demos' HEAD
+    constexpr const char *VERSION = "0.55";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -182,6 +182,12 @@ namespace Rewind
         void AfterTick();                // a demo's state hashes: taken, or checked
         bool Desynced();                 // a playback's state differed from the recording's
         void ClearDesync();              // (the player goes again from further back)
+        // A playback's state hashes: the demo's, and how many of them were compared so far.
+        void SyncCounts(size_t &checked, size_t &total);
+        // A playback's demo as its input has it: the sessions (its loads but the checkpoints') and the first
+        // load's seed (the seed of Rewind's generators, META "seed").
+        int PlaybackSessions();
+        uint32_t PlaybackSeed();
         // The stretches of a playback's demo from `from` to `to` without the player's input for `length` ticks or more.
         std::vector<std::pair<uint32_t, uint32_t>> QuietStretches(uint32_t from, uint32_t to, uint32_t length);
         uint32_t LastInputTick();        // the tick of a playback's last input of the player's (NO_ACTION: none)
@@ -264,7 +270,7 @@ namespace Rewind
         void AddNote(uint32_t opened, const std::string &text);
         std::vector<std::pair<uint32_t, std::string>> ReadNotes(const std::string &demo);   // (the ticks they opened)
         // The annotation log (LOGS): what the run did, for the player's log panel. Kinds as LOGS has them.
-        enum LogKind { LOG_CHOICE, LOG_BOUGHT, LOG_SOLD, LOG_GAINED, LOG_LOST, LOG_UPGRADED, LOG_NOTE };
+        enum LogKind { LOG_CHOICE, LOG_BOUGHT, LOG_SOLD, LOG_GAINED, LOG_LOST, LOG_UPGRADED, LOG_NOTE, LOG_DIED, LOG_DISMISSED, LOG_CLONED };
         struct LogLine
         {
             uint32_t tick;               // (a note's: when its box opened)
@@ -274,6 +280,10 @@ namespace Rewind
         };
         std::vector<LogLine> ReadLog(const std::string &demo);
         void AfterTick();                // recording or playing: what changed
+        // What a playback worked out again: its markers and log so far (the demo's INDX and LOGS, but for its idle
+        // stretches and notes, which only a recording sees), and the pauses it counted (the player's, the game's).
+        void Replayed(std::vector<Mark> &marks, std::vector<LogLine> &log);
+        void PauseCounts(int &pauses, int &autoPauses);
         std::string TakeMarkers();       // the INDX payload of the markers since the last take ("" if none)
         std::string TakeLog();           // the LOGS payload likewise
         // A recording that goes on in a partial demo (Continue): the demo's markers and log so far, for the summary.
@@ -316,6 +326,7 @@ namespace Rewind
         void Leave();
         void ShowNote(const std::string &text);   // a note just written while recording: shown where a watcher sees it
         void SeekTo(uint32_t tick);      // re-simulated: on from here, or from the demo's start
+        void BackInStep();               // one of the demo's saves is loaded: out of step no longer (Input's)
         void Mouse(int x, int y);        // the watching player's mouse (game coordinates)
         bool Press(int x, int y);        // ... and its click: on the controls (the time line: a seek); false: not theirs
         bool LookAllows(bool key, bool down, bool left, int a, int b);   // a look's key or button: one to look with
@@ -355,6 +366,39 @@ namespace Rewind
         std::string ProfileSummary();    // the profile in memory, in a few words (for the log)
         std::string Layouts();           // its layouts unlocked, ship by ship (for the log)
         void AfterTick();                // the demo's end, or leaving it: back to the main menu
+        // Verifying (Verify's): the demo played through from its start, in line, as fast as a seek goes, unseen; no
+        // keyframe, no checkpoint jumped to, no retry where it goes out of step. From the main menu.
+        bool OpenToVerify(const std::string &path);
+        bool Verifying();
+        void StopVerifying();            // the check over (or stopped): the playback is left, back to the main menu
+    }
+
+    // Verifying a demo (RewindVerify.cpp): that it is a real, unedited run. Its input is played in this game, from its
+    // start, and each state hash, the end of the run against META, the markers and the log, and each save it loads
+    // after the first against the game's own save there are checked; a report (JSON) says how it went. From the
+    // demo browser (VERIFY), or from the command line: FTLGame.exe -verify <demo> [<report>] (docs/usage.md), a game
+    // without a window that exits with 0 (verified), 1 (not) or 2 (it couldn't be checked).
+    namespace Verify
+    {
+        bool CommandLine();              // this game was started to verify a demo
+        std::string Folder();            // ... and its Rewind folder of its own, for this game only ("" otherwise)
+        std::string LogFile();           // ... and its log (rewind_log.txt otherwise)
+        void InstallWindow();            // ... and its window made hidden (as the DLL loads, before FTL makes it)
+        std::string ReportPath(const std::string &demo);   // the browser's: <demo>.verify.json
+        // The browser's VERIFY: the check from the main menu, its progress in place of the game, Escape stops it; the
+        // result in a notice, the report beside the demo.
+        bool Start(const std::string &demo);
+        bool Active();
+        void AfterTick();                // every tick: the command line's check begins once the main menu is open
+        // What the playback found: a problem at a tick ("out_of_step", "save", ...: the report's kinds).
+        void Problem(uint32_t tick, const std::string &kind, const std::string &detail);
+        // Input's, at each load of a playback being checked, before it writes the demo's save there: the game's own
+        // save (what the run saved as it was left; "" none) and the demo's.
+        bool CheckSave(int index, const std::string &own, bool saved, const std::string &demos);
+        void Ended(bool cancelled);      // Player's: the playback is at its end (or stopped, or out of step)
+        // The seek box's lines while it runs.
+        std::string ProgressText(float &done);
+        void AfterLeft();                // Player's: the playback left, the main menu back (the result's notice)
     }
 
     // The profile's demos for the browser (RewindLibrary.cpp): a summary each, kept in a cache file.
@@ -413,6 +457,7 @@ namespace Rewind
         // A code as typed (any case, dashes and spaces left out, O for 0, I and L for 1): false and why when it isn't
         // one; `text` is the code as the server writes it (XXXX-XXXX-XXXXX).
         bool Decode(const std::string &typed, Code &code, std::string &text, std::string &problem);
+        std::string ShipBlueprint(int ship);   // a code's ship (0-27): its blueprint ("" for none)
         std::string Describe(const Code &code);   // "Kestrel B, Hard, AE, seed 123456789, no pause"
         void HangarOpens();              // a new hangar: no code in it yet
         // ...and open: never on a ship the profile hasn't unlocked (one a cycle run was played with, left in it)

@@ -1,0 +1,853 @@
+#include "Global.h"
+#include "Rewind.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+// Verifying a demo: that it is a real, unedited run. A demo's checksums catch damage and a plain edit, not an edit
+// sealed again, and a run played with its memory edited (scrap, a hull that never goes down) can only be seen by
+// playing it again. So its input is played in this game, unmodified, from the demo's start to its end, in line (no
+// keyframe, no seek from a checkpoint, no retry where it goes out of step: Player's), unseen and as fast as a seek
+// goes, and checked:
+// - every state hash the demo holds (SYNC): the first that differs is out of step;
+// - each save it loads after its first (a checkpoint's, a continued session's) against the save the game itself made
+//   where the run was left just before: an edited save would give the run what it never had;
+// - the end against META: the result, the score, the ship, the sector, the run's summary (scrap, hull, items, ...),
+//   the pauses, the timer's start and stop, the ticks, the seed, the difficulty, a cycle code's rules;
+// - the markers (INDX) and the log (LOGS) against those the playback works out again (but the idle stretches and the
+//   notes, which only the recording sees).
+// What isn't checked: the run's start (save 0) is taken as the demo has it, and what only the player wrote (their
+// name, comment, notes) or the clock said (start, end).
+// The report is JSON (Report below). From the command line the game has no window, a Rewind folder of its own (in the
+// system's temporary folder, removed after) and exits with 0 (verified), 1 (not) or 2 (it couldn't be checked).
+namespace Rewind
+{
+    namespace Verify
+    {
+        typedef std::vector<std::pair<std::string, std::string>> PairList;
+
+        // ---- The command line: FTLGame.exe -verify <demo> [<report>]
+
+        struct CommandLineOptions
+        {
+            bool parsed = false, on = false;
+            std::string demo, report, folder, log;
+        };
+
+        static std::vector<std::string> Arguments()
+        {
+            std::vector<std::string> args;
+#ifdef _WIN32
+            // (Windows' rules: spaces part them, quotes group, a backslash before a quote escapes it.)
+            const char *p = GetCommandLineA();
+            while (p && *p)
+            {
+                while (*p == ' ' || *p == '\t') ++p;
+                if (!*p) break;
+                std::string arg;
+                bool quoted = false;
+                for (; *p && (quoted || (*p != ' ' && *p != '\t')); ++p)
+                {
+                    if (*p == '\\')
+                    {
+                        size_t n = 0;
+                        while (p[n] == '\\') ++n;
+                        if (p[n] == '"')
+                        {
+                            arg.append(n / 2, '\\');
+                            p += n;
+                            if (n % 2)
+                            {
+                                arg += '"';
+                                continue;
+                            }
+                            --p;
+                            continue;
+                        }
+                        arg.append(n, '\\');
+                        p += n - 1;
+                        continue;
+                    }
+                    if (*p == '"')
+                    {
+                        if (quoted && p[1] == '"')
+                        {
+                            arg += '"';
+                            ++p;
+                            continue;
+                        }
+                        quoted = !quoted;
+                        continue;
+                    }
+                    arg += *p;
+                }
+                args.push_back(arg);
+            }
+#else
+            FILE *f = std::fopen("/proc/self/cmdline", "rb");
+            if (f)
+            {
+                std::string all;
+                char buffer[4096];
+                for (size_t n; (n = std::fread(buffer, 1, sizeof(buffer), f)) > 0;) all.append(buffer, n);
+                std::fclose(f);
+                for (size_t at = 0; at < all.size();)
+                {
+                    size_t end = all.find('\0', at);
+                    if (end == std::string::npos) end = all.size();
+                    args.push_back(all.substr(at, end - at));
+                    at = end + 1;
+                }
+            }
+#endif
+            return args;
+        }
+
+        static bool IsVerifyFlag(std::string arg)
+        {
+            for (char &c : arg) c = (char)std::tolower((unsigned char)c);
+            return arg == "-verify" || arg == "--verify" || arg == "/verify";
+        }
+
+        static std::string Absolute(const std::string &path)
+        {
+            if (path.empty() || Files::IsAbsolute(path)) return path;
+            return Files::CurrentFolder() + "/" + path;
+        }
+
+        static std::string WithoutExtension(const std::string &path, const char *extension)
+        {
+            size_t n = std::strlen(extension);
+            if (path.size() > n)
+            {
+                std::string end = path.substr(path.size() - n);
+                for (char &c : end) c = (char)std::tolower((unsigned char)c);
+                if (end == extension) return path.substr(0, path.size() - n);
+            }
+            return path;
+        }
+
+        std::string ReportPath(const std::string &demo) { return WithoutExtension(demo, ".dem") + ".verify.json"; }
+
+        static CommandLineOptions &Options()
+        {
+            static CommandLineOptions o;
+            if (o.parsed) return o;
+            o.parsed = true;
+            std::vector<std::string> args = Arguments();
+            for (size_t i = 1; i < args.size(); ++i)
+            {
+                if (!IsVerifyFlag(args[i])) continue;
+                o.on = true;
+                if (i + 1 < args.size()) o.demo = Absolute(args[i + 1]);
+                if (i + 2 < args.size() && !args[i + 2].empty() && args[i + 2][0] != '-') o.report = Absolute(args[i + 2]);
+                break;
+            }
+            if (!o.on) return o;
+            if (o.report.empty() && !o.demo.empty()) o.report = ReportPath(o.demo);
+            if (o.report.empty()) o.report = Absolute("verify.json");
+            o.log = WithoutExtension(o.report, ".json") + ".log";
+#ifdef _WIN32
+            char temp[MAX_PATH] = {};
+            DWORD n = GetTempPathA(MAX_PATH, temp);
+            std::string base = n && n < MAX_PATH ? std::string(temp, n) : Files::CurrentFolder() + "/";
+            o.folder = base + "FTL-Rewind-verify-" + std::to_string((unsigned long)GetCurrentProcessId()) + "/";
+#else
+            const char *tmp = std::getenv("TMPDIR");
+            o.folder = std::string(tmp && *tmp ? tmp : "/tmp") + "/FTL-Rewind-verify-" + std::to_string((long)getpid()) + "/";
+#endif
+            for (char &c : o.folder)
+            {
+                if (c == '\\') c = '/';
+            }
+            return o;
+        }
+
+        bool CommandLine() { return Options().on; }
+        std::string Folder() { return Options().on ? Options().folder : std::string(); }
+        std::string LogFile() { return Options().on ? Options().log : std::string(); }
+
+#ifdef _WIN32
+        // The game's window off every screen, never activated, not on the taskbar: FTL makes, shows and moves it
+        // through FTLGame.exe's imports of user32, patched here. (Shown, not hidden: FTL's start-up can wait forever
+        // on a hidden window.)
+        static void OffScreen(int &x, int &y)
+        {
+            x = GetSystemMetrics(SM_XVIRTUALSCREEN) - 4000;
+            y = GetSystemMetrics(SM_YVIRTUALSCREEN) - 4000;
+        }
+
+        static HWND WINAPI OffScreenCreate(DWORD exStyle, LPCWSTR className, LPCWSTR name, DWORD style, int x, int y, int width,
+                                           int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID param)
+        {
+            if (!(style & WS_CHILD))
+            {
+                exStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+                exStyle &= ~WS_EX_APPWINDOW;
+                OffScreen(x, y);
+            }
+            return CreateWindowExW(exStyle, className, name, style, x, y, width, height, parent, menu, instance, param);
+        }
+
+        static BOOL WINAPI OffScreenShow(HWND window, int command)
+        {
+            switch (command)
+            {
+            case SW_HIDE: break;
+            case SW_SHOWMINIMIZED: case SW_MINIMIZE: case SW_SHOWMINNOACTIVE: case SW_FORCEMINIMIZE: command = SW_SHOWMINNOACTIVE; break;
+            default: command = SW_SHOWNOACTIVATE; break;
+            }
+            return ShowWindow(window, command);
+        }
+
+        static BOOL WINAPI OffScreenMove(HWND window, HWND after, int x, int y, int width, int height, UINT flags)
+        {
+            if (!(GetWindowLongW(window, GWL_STYLE) & WS_CHILD) && !(flags & SWP_NOMOVE)) OffScreen(x, y);
+            return SetWindowPos(window, after, x, y, width, height, flags | SWP_NOACTIVATE);
+        }
+
+        static BOOL WINAPI NoForeground(HWND) { return FALSE; }
+
+        // FTL runs no frame while its window hasn't the focus, and its window procedure takes that from WM_ACTIVATE:
+        // a window no one uses may still be deactivated (another game starting, say), and the check would wait for
+        // ever. Its class's procedure is wrapped so that the window is always the active one.
+        static WNDPROC g_gameProc = nullptr;
+
+        static LRESULT CALLBACK AlwaysActive(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+        {
+            if (message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) wParam = MAKEWPARAM(WA_ACTIVE, HIWORD(wParam));
+            if (message == WM_ACTIVATEAPP && !wParam) return 0;
+            return CallWindowProcW(g_gameProc, window, message, wParam, lParam);
+        }
+
+        static ATOM WINAPI WrappedRegister(const WNDCLASSEXW *wanted)
+        {
+            if (!wanted || !wanted->lpfnWndProc || g_gameProc) return RegisterClassExW(wanted);
+            WNDCLASSEXW copy = *wanted;
+            g_gameProc = copy.lpfnWndProc;
+            copy.lpfnWndProc = &AlwaysActive;
+            return RegisterClassExW(&copy);
+        }
+#endif
+
+        void InstallWindow()
+        {
+            if (!CommandLine()) return;
+            Files::MakeFolder(Options().folder);
+#ifdef _WIN32
+            void *game = GetModuleHandleA(nullptr);
+            PatchImport(game, "user32.dll", "CreateWindowExW", (void *)&OffScreenCreate);
+            PatchImport(game, "user32.dll", "ShowWindow", (void *)&OffScreenShow);
+            PatchImport(game, "user32.dll", "SetWindowPos", (void *)&OffScreenMove);
+            PatchImport(game, "user32.dll", "SetForegroundWindow", (void *)&NoForeground);
+            PatchImport(game, "user32.dll", "RegisterClassExW", (void *)&WrappedRegister);
+#endif
+        }
+
+        // ---- The check
+
+        struct Value
+        {
+            std::string key, claimed, replayed;
+            bool ok;
+        };
+
+        struct Found
+        {
+            uint32_t tick;
+            std::string kind, detail;
+        };
+
+        enum class State { Idle, Waiting, Running, Done };
+        static State g_state = State::Idle;
+        static bool g_fromCommandLine = false;
+        static std::string g_demo, g_report;
+        static PairList g_head, g_meta;
+        static std::vector<Found> g_found;
+        static int g_savesChecked = 0;
+        static int g_savesDiffering = 0;   // (the demo's save not byte for byte the game's: the game's was loaded)
+        static double g_started = 0.0;
+        static uint32_t g_menuTicks = 0;
+        static unsigned g_progressShown = 0;
+        // The result, for the browser's notice once the playback is left.
+        static int g_code = -1;                         // 0 verified, 1 not, 2 not checked, 3 stopped
+        static std::string g_summary;
+
+        bool Active() { return g_state == State::Running; }
+
+        static std::string Find(const PairList &pairs, const std::string &key)
+        {
+            for (const auto &p : pairs)
+            {
+                if (p.first == key) return p.second;
+            }
+            return std::string();
+        }
+
+        static std::string Clock(uint32_t ticks)
+        {
+            unsigned seconds = ticks / Tick::RATE;
+            char text[32];
+            std::snprintf(text, sizeof(text), "%u:%02u:%02u", seconds / 3600, seconds / 60 % 60, seconds % 60);
+            return text;
+        }
+
+        void Problem(uint32_t tick, const std::string &kind, const std::string &detail)
+        {
+            if (g_state != State::Running) return;
+            Log("Verify: PROBLEM at tick %u (%s): %s", tick, kind.c_str(), detail.c_str());
+            if (g_found.size() < 50) g_found.push_back(Found{tick, kind, detail});
+        }
+
+        // A save after the first is loaded where the game left the run and saved it. True: the game's own save is
+        // loaded, not the demo's. (A few of a save's bytes are the game's drawing, an animation's time, and differ
+        // between a game drawn and one run unseen; the state hashes after the load are the check.)
+        bool CheckSave(int index, const std::string &own, bool saved, const std::string &demos)
+        {
+            if (g_state != State::Running) return false;
+            ++g_savesChecked;
+            uint32_t tick = Input::RunTick();
+            if (!saved)
+            {
+                Problem(tick, "save", "save " + std::to_string(index) + " is loaded where the game saved nothing (the run wasn't left there)");
+                return false;
+            }
+            if (own == demos)
+            {
+                Log("Verify: save %d is the game's own save there (%u bytes)", index, (unsigned)own.size());
+                return true;
+            }
+            size_t differ = 0;
+            std::string where;
+            for (size_t i = 0; i < std::max(own.size(), demos.size()); ++i)
+            {
+                if (i < own.size() && i < demos.size() && own[i] == demos[i]) continue;
+                if (++differ <= 6)
+                {
+                    char at[48];
+                    std::snprintf(at, sizeof(at), "%s%u: %02x/%02x", where.empty() ? "" : ", ", (unsigned)i,
+                                  i < demos.size() ? (unsigned)(uint8_t)demos[i] : 0u, i < own.size() ? (unsigned)(uint8_t)own[i] : 0u);
+                    where += at;
+                }
+            }
+            ++g_savesDiffering;
+            Log("Verify: save %d differs from the game's own save there in %u of %u bytes (at %s, the demo's/the game's); "
+                "the game's is loaded", index, (unsigned)differ, (unsigned)demos.size(), where.c_str());
+            return true;
+        }
+
+        // ---- JSON
+
+        static std::string Json(const std::string &text)
+        {
+            std::string out = "\"";
+            for (unsigned char c : text)
+            {
+                switch (c)
+                {
+                case '"': out += "\\\""; break;
+                case '\\': out += "\\\\"; break;
+                case '\n': out += "\\n"; break;
+                case '\r': out += "\\r"; break;
+                case '\t': out += "\\t"; break;
+                default:
+                    if (c < 0x20)
+                    {
+                        char esc[8];
+                        std::snprintf(esc, sizeof(esc), "\\u%04x", c);
+                        out += esc;
+                    }
+                    else out += (char)c;   // (UTF-8 as it is)
+                }
+            }
+            return out + "\"";
+        }
+
+        static std::string JsonPairs(const PairList &pairs, const char *indent)
+        {
+            std::string out = "{";
+            for (size_t i = 0; i < pairs.size(); ++i)
+            {
+                out += std::string(i ? "," : "") + "\n" + indent + "  " + Json(pairs[i].first) + ": " + Json(pairs[i].second);
+            }
+            return out + (pairs.empty() ? "}" : std::string("\n") + indent + "}");
+        }
+
+        // ---- The end of the run against META
+
+        static std::vector<Index::Mark> Filtered(const std::vector<Index::Mark> &marks)
+        {
+            std::vector<Index::Mark> out;
+            for (const Index::Mark &m : marks)
+            {
+                if (m.kind != Index::IDLE && m.kind != Index::SESSION) out.push_back(m);   // (the recording's alone)
+            }
+            return out;
+        }
+
+        static const char *const MARK_NAMES[] = {"sector", "beacon", "fight", "store", "event", "pause", "session", "outcome", "timer",
+                                                 "restart", "idle", "dive"};
+        static const char *const LOG_NAMES[] = {"choice", "bought", "sold", "gained", "lost", "upgraded", "note", "died",
+                                                "dismissed", "cloned"};
+
+        static std::string MarkText(const Index::Mark &m)
+        {
+            return std::string(m.kind >= 0 && m.kind < Index::MARK_KINDS ? MARK_NAMES[m.kind] : "?") + " " + std::to_string(m.value) +
+                   " at tick " + std::to_string(m.tick);
+        }
+
+        static std::string LogText(const Index::LogLine &l)
+        {
+            std::string text = l.text;
+            std::replace(text.begin(), text.end(), '\n', ' ');
+            if (text.size() > 80) text = text.substr(0, 80) + "...";
+            return std::string(l.kind >= 0 && l.kind <= Index::LOG_CLONED ? LOG_NAMES[l.kind] : "?") + " " + std::to_string(l.value) +
+                   " \"" + text + "\" at tick " + std::to_string(l.tick);
+        }
+
+        // The markers and the log as the demo has them, against the playback's.
+        static void CompareIndex(int &markers, int &lines)
+        {
+            std::vector<Index::Mark> replayedMarks;
+            std::vector<Index::LogLine> replayedLog, recordedLog;
+            Index::Replayed(replayedMarks, replayedLog);
+            std::vector<Index::Mark> recorded = Filtered(Index::ReadMarks(g_demo)), replayed = Filtered(replayedMarks);
+            markers = (int)recorded.size();
+            for (size_t i = 0; i < std::max(recorded.size(), replayed.size()); ++i)
+            {
+                if (i < recorded.size() && i < replayed.size() && recorded[i].tick == replayed[i].tick &&
+                    recorded[i].kind == replayed[i].kind && recorded[i].value == replayed[i].value)
+                    continue;
+                uint32_t tick = i < recorded.size() ? recorded[i].tick : replayed[i].tick;
+                if (i < recorded.size() && i < replayed.size()) tick = std::min(recorded[i].tick, replayed[i].tick);
+                Problem(tick, "index", "time line marker " + std::to_string(i + 1) + ": the demo has " +
+                                           (i < recorded.size() ? MarkText(recorded[i]) : std::string("none")) + ", the replay " +
+                                           (i < replayed.size() ? MarkText(replayed[i]) : std::string("none")));
+                break;
+            }
+            for (const Index::LogLine &l : Index::ReadLog(g_demo))
+            {
+                if (l.kind != Index::LOG_NOTE) recordedLog.push_back(l);
+            }
+            std::vector<Index::LogLine> mine;
+            for (const Index::LogLine &l : replayedLog)
+            {
+                if (l.kind != Index::LOG_NOTE) mine.push_back(l);
+            }
+            lines = (int)recordedLog.size();
+            for (size_t i = 0; i < std::max(recordedLog.size(), mine.size()); ++i)
+            {
+                if (i < recordedLog.size() && i < mine.size() && recordedLog[i].tick == mine[i].tick &&
+                    recordedLog[i].kind == mine[i].kind && recordedLog[i].value == mine[i].value && recordedLog[i].text == mine[i].text)
+                    continue;
+                uint32_t tick = i < recordedLog.size() ? recordedLog[i].tick : mine[i].tick;
+                if (i < recordedLog.size() && i < mine.size()) tick = std::min(recordedLog[i].tick, mine[i].tick);
+                Problem(tick, "log", "log entry " + std::to_string(i + 1) + ": the demo has " +
+                                         (i < recordedLog.size() ? LogText(recordedLog[i]) : std::string("none")) + ", the replay " +
+                                         (i < mine.size() ? LogText(mine[i]) : std::string("none")));
+                break;
+            }
+        }
+
+        static void Compare(std::vector<Value> &values, const std::string &key, const std::string &replayed)
+        {
+            std::string claimed = Find(g_meta, key);
+            values.push_back(Value{key, claimed, replayed, claimed == replayed});
+        }
+
+        // META's keys the replay works out, against it (an empty one counts as missing: META leaves those out).
+        static void CompareMeta(std::vector<Value> &values)
+        {
+            std::vector<Index::Mark> marks;
+            std::vector<Index::LogLine> log;
+            Index::Replayed(marks, log);
+            // (After FTL's Restart, the last run's: its outcome and timer.)
+            int restarts = 0;
+            size_t from = 0;
+            for (size_t i = 0; i < marks.size(); ++i)
+            {
+                if (marks[i].kind != Index::RESTART) continue;
+                ++restarts;
+                from = i;
+            }
+            std::string outcome, timerStart, timerStop;
+            for (size_t i = from; i < marks.size(); ++i)
+            {
+                const Index::Mark &m = marks[i];
+                if (m.kind == Index::OUTCOME && outcome.empty()) outcome = m.value ? "victory" : "defeat";
+                if (m.kind == Index::TIMER && m.value == 1 && timerStart.empty()) timerStart = std::to_string(m.tick);
+                if (m.kind == Index::TIMER && m.value == 0 && timerStop.empty()) timerStop = std::to_string(m.tick);
+            }
+            // The result: won or lost as the game over screen said; any other (partial, abandoned, left, ...) is a run
+            // that wasn't over.
+            std::string result = Find(g_meta, "result");
+            bool over = result == "victory" || result == "defeat";
+            std::string replayedResult = !outcome.empty() ? outcome : over ? std::string("not over") : result;
+            values.push_back(Value{"result", result, replayedResult, result == replayedResult});
+            // (The demo's length is its END event's tick, which the replay ran to: it ends after that tick.)
+            uint32_t length = Input::PlaybackLength();
+            Compare(values, "ticks", std::to_string(Input::RunTick() >= length ? length : Input::RunTick()));
+            Compare(values, "seed", std::to_string(Input::PlaybackSeed()));
+            Compare(values, "sessions", std::to_string(Input::PlaybackSessions()));
+            std::string claimedRestarts = Find(g_meta, "restarts");
+            values.push_back(Value{"restarts", claimedRestarts, restarts ? std::to_string(restarts) : std::string(),
+                                   (claimedRestarts.empty() ? 0 : std::atoi(claimedRestarts.c_str())) == restarts});
+            int pauses = 0, autoPauses = 0;
+            Index::PauseCounts(pauses, autoPauses);
+            Compare(values, "pauses", std::to_string(pauses));
+            Compare(values, "auto_pauses", std::to_string(autoPauses));
+            Compare(values, "paused", pauses > 0 ? "1" : "0");
+            if (Find(g_meta, "pausing_off") == "1") values.push_back(Value{"pausing_off", "1", pauses ? "paused" : "1", pauses == 0});
+            Compare(values, "timer_start", timerStart);
+            Compare(values, "timer_stop", timerStop);
+
+            // The game as the run's end left it.
+            WorldManager *world = G_->GetWorld();
+            SettingValues *settings = G_->GetSettings();
+            CommandGui *gui = world ? world->commandGui : nullptr;
+            ShipManager *ship = world && world->playerShip ? world->playerShip->shipManager : nullptr;
+            std::string shipName = ship ? ship->myBlueprint.blueprintName : std::string();
+            Compare(values, "ship", shipName);
+            Compare(values, "ship_name", ship ? ship->myBlueprint.name.GetText() : std::string());
+            Compare(values, "sector", gui && gui->starMap ? std::to_string(gui->starMap->worldLevel + 1) : std::string());
+            Compare(values, "score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
+            Compare(values, "difficulty", std::to_string(settings->difficulty));
+            Compare(values, "advanced_edition", settings->bDlcEnabled ? "1" : "0");
+            if (!Find(g_meta, "run_seed").empty())
+            {
+                Compare(values, "run_seed", std::to_string(Global::currentSeed));
+                Compare(values, "run_seed_picked", Global::isCustomSeed ? "1" : "0");
+            }
+            // A cycle code: the run as it says (the ship, the difficulty, Advanced Edition, the seed; no pause if it
+            // says so).
+            std::string cycle = Find(g_meta, "cycle_code");
+            if (!cycle.empty())
+            {
+                Cycle::Code code;
+                std::string text, problem, differs;
+                if (!Cycle::Decode(cycle, code, text, problem)) differs = "not a code: " + problem;
+                else
+                {
+                    if (Cycle::ShipBlueprint(code.ship) != shipName) differs += " ship";
+                    if (code.difficulty != settings->difficulty) differs += " difficulty";
+                    if (code.advanced != settings->bDlcEnabled) differs += " advanced_edition";
+                    if (code.seed != (uint32_t)Global::currentSeed || !Global::isCustomSeed) differs += " seed";
+                    if (code.noPause && pauses > 0) differs += " paused";
+                }
+                values.push_back(Value{"cycle_code", cycle, differs.empty() ? cycle : "differs:" + differs, differs.empty()});
+            }
+            // The run's summary (summary=1): the playback works it out as the recording did.
+            if (Find(g_meta, "summary") == "1")
+            {
+                for (const auto &pair : Index::Summary()) Compare(values, pair.first, pair.second);
+            }
+        }
+
+        // ---- The report
+
+        static bool WriteText(const std::string &path, const std::string &text)
+        {
+            FILE *f = std::fopen(path.c_str(), "wb");
+            if (!f) return false;
+            bool written = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+            return std::fclose(f) == 0 && written;
+        }
+
+        static std::string Cut(const std::string &text)
+        {
+            const size_t MOST = 16384;   // (a value of the report: the whole report stays far below 256 KB)
+            return text.size() <= MOST ? text : text.substr(0, MOST) + "...";
+        }
+
+        // `code`: 0 verified, 1 not, 2 not checked. `why`: what kept it from being checked.
+        static std::string Report(int code, const std::string &why, const std::vector<Value> &values, size_t hashes,
+                                  size_t hashesTotal, int markers, int lines, bool reachedEnd)
+        {
+            std::sort(g_found.begin(), g_found.end(), [](const Found &a, const Found &b) { return a.tick < b.tick; });
+            const uint32_t ticks = Input::GetMode() == Input::Mode::Play ? Input::RunTick() : 0;
+            int differ = 0;
+            for (const Value &v : values) differ += v.ok ? 0 : 1;
+            if (code == 2) g_summary = "Not checked: " + why;
+            else if (g_found.empty())
+            {
+                g_summary = "Verified: " + Clock(ticks) + " of the demo replayed as recorded (" + std::to_string(hashes) +
+                            " state hashes, " + std::to_string(g_savesChecked) + " saves, " + std::to_string(values.size()) +
+                            " META values, " + std::to_string(markers) + " markers, " + std::to_string(lines) + " log entries)";
+            }
+            else
+            {
+                const Found &first = g_found.front();
+                g_summary = "NOT verified: " + first.detail + " (tick " + std::to_string(first.tick) + ", " + Clock(first.tick) + ")";
+                if (g_found.size() > 1) g_summary += "; " + std::to_string(g_found.size() - 1) + " more problem" + (g_found.size() > 2 ? "s" : "");
+            }
+            std::string out = "{\n";
+            out += "  \"format\": 1,\n";
+            out += std::string("  \"ok\": ") + (code == 0 ? "true" : "false") + ",\n";
+            out += std::string("  \"checked\": ") + (code == 2 ? "false" : "true") + ",\n";
+            out += "  \"summary\": " + Json(g_summary) + ",\n";
+            std::string file = g_demo.substr(g_demo.find_last_of("/\\") + 1);
+            out += "  \"demo\": " + Json(file) + ",\n";
+            if (g_found.empty()) out += "  \"first_problem\": null,\n";
+            else
+            {
+                const Found &f = g_found.front();
+                out += "  \"first_problem\": {\"tick\": " + std::to_string(f.tick) + ", \"time\": " + Json(Clock(f.tick)) +
+                       ", \"kind\": " + Json(f.kind) + ", \"detail\": " + Json(f.detail) + "},\n";
+            }
+            out += "  \"problems\": [";
+            for (size_t i = 0; i < g_found.size(); ++i)
+            {
+                const Found &f = g_found[i];
+                out += std::string(i ? "," : "") + "\n    {\"tick\": " + std::to_string(f.tick) + ", \"kind\": " + Json(f.kind) +
+                       ", \"detail\": " + Json(f.detail) + "}";
+            }
+            out += g_found.empty() ? "],\n" : "\n  ],\n";
+            out += "  \"replay\": {\"ticks\": " + std::to_string(ticks) + ", \"reached_end\": " + (reachedEnd ? "true" : "false") +
+                   ", \"state_hashes_checked\": " + std::to_string(hashes) + ", \"state_hashes\": " + std::to_string(hashesTotal) +
+                   ", \"saves_checked\": " + std::to_string(g_savesChecked) +
+                   ", \"saves_differing\": " + std::to_string(g_savesDiffering) + ", \"markers\": " + std::to_string(markers) +
+                   ", \"log_entries\": " + std::to_string(lines) + ", \"seconds\": " + std::to_string((int)((RealMs() - g_started) / 1000.0)) + "},\n";
+            out += "  \"meta\": {";
+            for (size_t i = 0; i < values.size(); ++i)
+            {
+                const Value &v = values[i];
+                out += std::string(i ? "," : "") + "\n    " + Json(v.key) + ": {\"claimed\": " + Json(Cut(v.claimed)) +
+                       ", \"replayed\": " + Json(Cut(v.replayed)) + ", \"ok\": " + (v.ok ? "true" : "false") + "}";
+            }
+            out += values.empty() ? "},\n" : "\n  },\n";
+            // META's other keys: what only the player wrote or the clock said, as the demo has them.
+            PairList other;
+            for (const auto &p : g_meta)
+            {
+                bool compared = false;
+                for (const Value &v : values) compared = compared || v.key == p.first;
+                if (!compared) other.emplace_back(p.first, Cut(p.second));
+            }
+            out += "  \"meta_not_checked\": " + JsonPairs(other, "  ") + ",\n";
+            out += "  \"not_checked\": \"the run's start (save 0) is taken as the demo has it; META's other keys as listed\",\n";
+            out += "  \"recorded_with\": " + JsonPairs(g_head, "  ") + ",\n";
+            PairList ours = Input::Head();
+            out += "  \"verified_with\": " + JsonPairs(ours, "  ") + "\n";
+            out += "}\n";
+            (void)differ;
+            return out;
+        }
+
+        // The check over: the report written; from the command line, the game ends there.
+        static void Finish(int code, const std::string &why, const std::vector<Value> &values = std::vector<Value>(), size_t hashes = 0,
+                           size_t hashesTotal = 0, int markers = 0, int lines = 0, bool reachedEnd = false)
+        {
+            std::string report = Report(code, why, values, hashes, hashesTotal, markers, lines, reachedEnd);
+            bool written = WriteText(g_report, report);
+            g_code = code;
+            g_state = State::Done;
+            Log("Verify: %s; the report %s %s", g_summary.c_str(), written ? "is in" : "can't be written to", g_report.c_str());
+            if (!written && code != 2) g_code = 2;
+            if (!g_fromCommandLine) return;
+            // (The command line's game: no save, no profile, no settings written; its own folder removed.)
+            std::string folder = Options().folder;
+            std::function<void(const std::string &)> remove = [&](const std::string &dir) {
+                for (const Files::Entry &e : Files::List(dir))
+                {
+                    if (e.folder) remove(dir + e.name + "/");
+                    else std::remove((dir + e.name).c_str());
+                }
+#ifdef _WIN32
+                RemoveDirectoryA(dir.c_str());
+#else
+                rmdir(dir.c_str());
+#endif
+            };
+            if (!folder.empty()) remove(folder);
+            Log("Verify: the game ends (exit code %d)", g_code);
+#ifdef _WIN32
+            TerminateProcess(GetCurrentProcess(), (UINT)g_code);
+#else
+            std::fflush(nullptr);
+            std::_Exit(g_code);
+#endif
+        }
+
+        void Ended(bool cancelled)
+        {
+            if (g_state != State::Running) return;
+            if (cancelled)
+            {
+                g_state = State::Done;
+                g_code = 3;
+                g_summary = "Stopped: the demo wasn't checked.";
+                Log("Verify: stopped at tick %u", Input::RunTick());
+                Player::StopVerifying();
+                return;
+            }
+            size_t hashes = 0, total = 0;
+            Input::SyncCounts(hashes, total);
+            const bool reachedEnd = Input::PlaybackEnded();
+            std::vector<Value> values;
+            int markers = 0, lines = 0;
+            bool outOfStep = false;
+            for (const Found &f : g_found) outOfStep = outOfStep || f.kind == "out_of_step";
+            if (reachedEnd && !outOfStep)
+            {
+                CompareMeta(values);
+                for (const Value &v : values)
+                {
+                    if (!v.ok) Problem(Input::RunTick(), "meta", "META's " + v.key + " is \"" + Cut(v.claimed).substr(0, 60) + "\", the replay's \"" +
+                                                                   Cut(v.replayed).substr(0, 60) + "\"");
+                }
+                CompareIndex(markers, lines);
+                if (total == 0 && Input::RunTick() > 1200) Problem(0, "sync", "the demo holds no state hashes");
+                else if (hashes < total)
+                    Log("Verify: %u of the demo's %u state hashes were at ticks the replay didn't check", (unsigned)(total - hashes), (unsigned)total);
+            }
+            else if (!reachedEnd && !outOfStep)
+                Problem(Input::RunTick(), "end", "the replay stopped before the demo's end");
+            Finish(g_found.empty() ? 0 : 1, std::string(), values, hashes, total, markers, lines, reachedEnd);
+            if (!g_fromCommandLine) Player::StopVerifying();
+        }
+
+        // Before the playback: the file, its HEAD and META, whether this game plays it.
+        static bool Begin(const std::string &demo, const std::string &report, bool fromCommandLine)
+        {
+            g_demo = demo;
+            g_report = report;
+            g_fromCommandLine = fromCommandLine;
+            g_head.clear();
+            g_meta.clear();
+            g_found.clear();
+            g_savesChecked = g_savesDiffering = 0;
+            g_started = RealMs();
+            g_progressShown = 0;
+            g_summary.clear();
+            g_state = State::Running;
+            Log("Verify: %s, the report to %s", demo.c_str(), report.c_str());
+            std::vector<Demo::Chunk> chunks;
+            bool complete = false;
+            std::string error;
+            if (demo.empty() || !Files::Exists(demo))
+            {
+                Finish(2, "the demo isn't there (" + demo + ")");
+                return false;
+            }
+            if (!Demo::Read(demo, chunks, complete, error) && chunks.empty())
+            {
+                Finish(2, "it isn't a demo that can be read (" + error + ")");
+                return false;
+            }
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                if (chunk.tag == "HEAD" && g_head.empty()) Demo::ParsePairs(chunk.data, g_head);
+                else if (chunk.tag == "META" && g_meta.empty()) Demo::ParsePairs(chunk.data, g_meta);
+            }
+            if (!complete)
+            {
+                // (A demo the checksums don't hold for was changed after it was written, and not sealed again: an edit.)
+                Problem(0, "damaged", "the file isn't a finished demo, or was changed after it was written: " + error);
+                Finish(1, std::string());
+                return false;
+            }
+            PairList ours = Input::Head();
+            if (Input::Rules(g_head) != Find(ours, "rules"))
+            {
+                Finish(2, "it was recorded with another game (" + Find(g_head, "game") + ")");
+                return false;
+            }
+            if (!Input::PlaysVersion(Find(g_head, "rewind")))
+            {
+                Finish(2, "it was recorded with FTL: Rewind " + Find(g_head, "rewind") + "; this is " + VERSION);
+                return false;
+            }
+            std::remove(Input::PlaybackSaveFile().c_str());   // (a save there is the game's own from now on)
+            if (!Player::OpenToVerify(demo))
+            {
+                Finish(2, "its playback didn't start (the log says why)");
+                return false;
+            }
+            return true;
+        }
+
+        bool Start(const std::string &demo)
+        {
+            if (g_state == State::Running || g_state == State::Waiting) return false;
+            g_code = -1;
+            if (Begin(demo, ReportPath(demo), false)) return true;
+            AfterLeft();   // (not started: its notice at once)
+            return false;
+        }
+
+        void AfterTick()
+        {
+            if (!CommandLine()) return;
+            if (g_state == State::Idle) g_state = State::Waiting;
+            if (g_state == State::Running)
+            {
+                // (A line in the log every tenth of the way.)
+                uint32_t length = Input::PlaybackLength();
+                unsigned tenth = length ? (unsigned)(10ull * Input::RunTick() / length) : 0;
+                if (tenth > g_progressShown && tenth < 10)
+                {
+                    g_progressShown = tenth;
+                    Log("Verify: %u0%% (tick %u of %u, %.0f s)", tenth, Input::RunTick(), length, (RealMs() - g_started) / 1000.0);
+                }
+                return;
+            }
+            if (g_state != State::Waiting) return;
+            // At the main menu, a moment after it opened (FTL's start-up done), nothing playing.
+            CApp *app = G_->GetCApp();
+            if (!app || !app->menu.bOpen || app->menu.shipBuilder.bOpen || Input::GetMode() != Input::Mode::Off)
+            {
+                g_menuTicks = 0;
+                return;
+            }
+            if (++g_menuTicks < 30) return;
+            Begin(Options().demo, Options().report, true);
+        }
+
+        std::string ProgressText(float &done)
+        {
+            uint32_t length = Input::PlaybackLength(), now = Input::RunTick();
+            done = length ? std::min(1.f, (float)now / (float)length) : 0.f;
+            if (g_state != State::Running) return "Done.";
+            return "Checked " + Clock(now) + " of " + Clock(length) + ", every state hash.";
+        }
+
+        void AfterLeft()
+        {
+            if (g_fromCommandLine || g_code < 0) return;
+            const int code = g_code;
+            g_code = -1;
+            g_state = State::Idle;
+            std::string file = g_report.substr(g_report.find_last_of("/\\") + 1);
+            const char *title = code == 0 ? "VERIFIED" : code == 1 ? "NOT VERIFIED" : code == 2 ? "NOT CHECKED" : "VERIFY";
+            std::string text = g_summary + (code <= 2 ? ". The report is beside the demo: " + file : std::string());
+            Log("Verify: the notice %s: %s", title, text.c_str());
+            Windows::ShowNotice(title, text, {"OK"});
+        }
+    }
+}
+
+// A game that verifies a demo from the command line never waits for a player: should FTL find no language in its
+// settings (settings.ini missing, or caught half written by another game), it would open its language chooser and
+// wait there. The main menu opens instead, in the language the game has.
+HOOK_METHOD_PRIORITY(LanguageChooser, Open, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> LanguageChooser::Open -> Begin (RewindVerify.cpp)\n")
+    if (!Rewind::Verify::CommandLine())
+    {
+        super();
+        return;
+    }
+    Rewind::Log("Verify: FTL's language chooser skipped (no language in its settings): the main menu");
+    G_->GetCApp()->menu.Open();
+}

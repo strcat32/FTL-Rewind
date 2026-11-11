@@ -251,7 +251,8 @@ namespace Rewind
         bool Startup()
         {
             if (!g_userFolder.empty()) return true;   // (Linux: already, from SIL's first question below)
-            std::string folder = Config("rewind_folder");
+            std::string folder = Verify::Folder();   // (a game that verifies a demo: a folder of its own, for a moment)
+            if (folder.empty()) folder = Config("rewind_folder");
             if (folder.empty()) folder = Config("user_folder");   // (the same setting, by its other name)
             if (!folder.empty())
             {

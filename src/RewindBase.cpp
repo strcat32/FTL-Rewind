@@ -29,12 +29,17 @@ void RewindAttach(bool withTheGame)
     Rewind::Memory::LoadedWithTheGame(withTheGame);
     // The hook runtime: it finds FTL's functions by their signatures and puts every hook in place. A signature it
     // can't find stops the game with a message box.
-    std::remove("zhl.log.bak");
-    std::rename("zhl.log", "zhl.log.bak");
-    ZHL::SetLogPath("zhl.log");
+    // (A game that verifies a demo leaves the game folder's zhl.log to the player's game.)
+    if (!Rewind::Verify::CommandLine())
+    {
+        std::remove("zhl.log.bak");
+        std::rename("zhl.log", "zhl.log.bak");
+        ZHL::SetLogPath("zhl.log");
+    }
     ZHL::Init();
     Rewind::OwnInstanceLock();
     Rewind::NoControllers();
+    Rewind::Verify::InstallWindow();
 }
 #endif
 

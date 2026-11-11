@@ -86,6 +86,11 @@ namespace Rewind
         va_end(again);
         va_end(args);
 
+        if (!g_log && Verify::CommandLine())
+        {
+            // (A game started to verify a demo: its log beside the report, the game folder's left to the player's.)
+            g_log = fopen(Verify::LogFile().c_str(), "w");
+        }
         if (!g_log)
         {
             // The last two sessions' logs stay.
@@ -554,6 +559,8 @@ namespace Rewind
         }
         char own[96];
         std::snprintf(own, sizeof(own), "%s_rewind_%016llx", FTL_INSTANCE, (unsigned long long)hash);
+        // (A game that verifies a demo shares nothing with another game: as many as wanted, beside the player's.)
+        if (Verify::CommandLine()) std::snprintf(own, sizeof(own), "%s_rewind_verify_%lu", FTL_INSTANCE, (unsigned long)GetCurrentProcessId());
         g_ownLock = true;
         return CreateMutexA(security, owner, own);   // (its GetLastError is what FTL reads next)
     }

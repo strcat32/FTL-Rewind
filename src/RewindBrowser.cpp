@@ -808,7 +808,7 @@ namespace Rewind
             std::string searched;
             Windows::List list;
             Windows::CheckBox checks[COLUMNS];
-            Windows::Button in, watch, close, options;
+            Windows::Button in, watch, verify, close, options;
             Style::Box heads[COLUMNS];
             std::string message;
             int tab = DEMOS_TAB;
@@ -835,6 +835,8 @@ namespace Rewind
                 in.name = "in";
                 watch.name = "watch";
                 watch.label = "WATCH";
+                verify.name = "verify";
+                verify.label = "VERIFY";
                 close.name = "close";
                 close.label = "CLOSE";
                 options.name = "options";
@@ -1070,7 +1072,7 @@ namespace Rewind
                     (void)rh;
                 });
 
-                // Under the list: how many; the picked demo's problem, if it has one; CLOSE and WATCH.
+                // Under the list: how many; the picked demo's problem, if it has one; OPTIONS, CLOSE, VERIFY and WATCH.
                 float sy = LIST_Y + ROW_H * ROWS + 16.f;
                 bool fragments = tab == FRAGMENTS_TAB;
                 std::string things = fragments ? " fragments." : " demos.";
@@ -1093,9 +1095,12 @@ namespace Rewind
                                                                         : "WATCH, a second click on it, or Enter watches it.")
                                  : key == "external" ? "Demos from elsewhere: " + ExternalPath() + " (subfolders too)."
                                                      : "A click on a row picks it; a click on a column's head sorts by it.";
-                Text(LX, by + 12.f, Fit(note, LW - 490.f), picked && !picked->s.problem.empty() ? red : soft);
-                options.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 138.f, by, 138.f, 34.f);
-                close.Render(BX + BW - 30.f - 160.f - 12.f - 130.f, by, 130.f, 34.f);
+                Text(LX, by + 12.f, Fit(note, LW - 632.f), picked && !picked->s.problem.empty() ? red : soft);
+                options.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 130.f - 12.f - 138.f, by, 138.f, 34.f);
+                close.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 130.f, by, 130.f, 34.f);
+                // (VERIFY: the demo played through unseen and checked against itself: a real, unedited run or not.)
+                verify.enabled = picked && picked->s.problem.empty();
+                verify.Render(BX + BW - 30.f - 160.f - 12.f - 130.f, by, 130.f, 34.f);
                 watch.enabled = picked && picked->s.problem.empty();
                 watch.Render(BX + BW - 30.f - 160.f, by, 160.f, 34.f);
                 if (fromOpen) RenderSources(white, gold, soft);
@@ -1152,6 +1157,18 @@ namespace Rewind
                 Log("Browser: watching %s", picked->s.file.c_str());
                 Close();
                 if (!Player::Open(path)) Windows::ShowNotice("DEMOS", "The demo didn't start: the log (rewind_log.txt) says why.", {"OK"});
+            }
+
+            // VERIFY: the picked demo played through and checked (Verify), its progress in place of the game; the
+            // result in a notice, the report beside the demo.
+            void VerifyPicked()
+            {
+                const Row *picked = Picked();
+                if (!picked || !picked->s.problem.empty()) return;
+                std::string path = picked->s.path;
+                Log("Browser: verifying %s", picked->s.file.c_str());
+                Close();
+                Verify::Start(path);
             }
 
             void Click(int x, int y) override
@@ -1219,6 +1236,7 @@ namespace Rewind
                     return;
                 }
                 if (watch.Hit(x, y)) Watch();
+                else if (verify.Hit(x, y)) VerifyPicked();
                 else if (close.Hit(x, y)) Close();
                 else if (options.Hit(x, y)) OpenOptions();
             }

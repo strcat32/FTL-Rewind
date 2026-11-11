@@ -525,7 +525,7 @@ namespace Rewind
         void OfferOnce()
         {
             static bool offered = false;
-            if (offered) return;
+            if (offered || Verify::CommandLine()) return;
             offered = true;
             Log("Profiles: playing \"%s\": %s; layouts: %s", Profiles::ActiveName().c_str(), Player::ProfileSummary().c_str(),
                 Player::Layouts().c_str());

@@ -225,12 +225,15 @@ nothing.
 | Code | Entry | Value | Text |
 |---|---|---|---|
 | 0 | `choice` | the choice's number, from 1 | the event's text (its first 160 bytes), a line break, the choice's text |
-| 1 | `bought` | the scrap it cost | what: a blueprint name, `crew <species> <name>`, `system <name>`, or supplies (`fuel 2`) |
-| 2 | `sold` | the scrap it brought | a blueprint name |
+| 1 | `bought` | the scrap it cost | what: `weapon`, `drone` or `augment` and its blueprint name (`weapon LASER_BURST_3`; `item` for a blueprint of another kind), `crew <species> <name>`, `system <name>`, or supplies (`fuel 2`). Demos of before 0.55 have the blueprint name alone |
+| 2 | `sold` | the scrap it brought | as for `bought` |
 | 3 | `gained` | 0 | as for `bought`, away from a store |
-| 4 | `lost` | 0 | as for `bought` |
+| 4 | `lost` | 0 | as for `bought`. A crew member: gone otherwise than below (an event's). Demos of before 0.55: any crew member gone, a boarder beamed to the enemy's ship among them |
 | 5 | `upgraded` | the new level | a system's name, or `reactor` |
 | 6 | `note` | the tick its box opened (the entry's own tick is when it was saved, so the log keeps its order) | the player's note |
+| 7 | `died` | 0 | `crew <species> <name>`: dead, aboard or boarding the enemy's ship (gone with that ship too; a boarder not back by the next beacon). Since 0.55 |
+| 8 | `dismissed` | 0 | `crew <species> <name>`: sent away in the crew screen. Since 0.55 |
+| 9 | `cloned` | 0 | `crew <species> <name>`: back from the clone bay after a `died`. Since 0.55 (before: `gained`) |
 
 Texts are in the game's language when recorded (`OPT`); names are the game's blueprint names.
 
@@ -260,7 +263,7 @@ goes, or is the ship as the run's last tick left it.
 | `events` | `event` markers (event boxes opened) |
 | `choices` | `choice` log entries |
 | `scrap_spent`, `scrap_sold` | the `bought` and `sold` entries' scrap, once per tick (things bought in one tick share that tick's scrap, so the tick's largest value counts) |
-| `crew_gained`, `crew_lost` | `bought` or `gained` entries, and `lost` entries, whose text begins with `crew ` (the starting crew isn't counted) |
+| `crew_gained`, `crew_lost` | the entries whose text begins with `crew `: `bought` or `gained`; `lost`, `died` or `dismissed`, less the `cloned` (lost for good). The starting crew isn't counted |
 | `sector_ticks` | where each sector began, in ticks from the run's timer start (its first `timer` 1 marker, else its first marker; 0 for a sector seen before it): `0,45662,80897,...` |
 | `sector_types` | each sector's blueprint name, in the same order: `CIVILIAN_SECTOR,ENGI_SECTOR,...` |
 | `sector_scrap` | FTL's scrap collected in each sector (stores and sales don't count), in the same order |
@@ -277,7 +280,7 @@ goes, or is the ship as the run's last tick left it.
 | `augments` | at the end, in name order (as the game keeps them) |
 | `crew` | the crew's species at the end, in the ship's order: `human,engi,mantis` |
 | `equipment` | every weapon, drone and augment the ship held at any moment of the run, the starting ones included, each once, in name order |
-| `items` | a line each (separated by a line break) for every `bought`, `sold`, `gained` and `lost` entry, in order: `<sector> <kind> <scrap> <name>`, the scrap as the entry's value (0 away from stores), the name as its text (`2 bought 30 LASER_BURST_1`, `3 gained 0 crew engi Oni`, `4 bought 9 fuel 3`) |
+| `items` | a line each (separated by a line break) for every `bought`, `sold`, `gained`, `lost`, `died`, `dismissed` and `cloned` entry, in order: `<sector> <kind> <scrap> <name>`, the scrap as the entry's value (0 away from stores), the name as its text (`2 bought 30 weapon LASER_BURST_1`, `3 gained 0 crew engi Oni`, `4 bought 9 fuel 3`) |
 | `upgrades` | the highest level each system (or `reactor`) was upgraded to, from the `upgraded` entries, in name order |
 | `death` | a lost run: `hull` (the ship was destroyed) or `crew` (the crew died); none when the flagship reached the base |
 | `killer` | a lost run with a ship fighting it in its last tick: that ship's blueprint |

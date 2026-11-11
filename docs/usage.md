@@ -49,6 +49,7 @@ FTL: Rewind's folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My 
   you gave them, the demo they came from, and how long you played on.
 - **OPTIONS:** recording on or off, the run timer, and how demos start when you watch them: full sensors, the star
   map's full information, the log panel, the input log, and quick seeks.
+- **VERIFY:** checks the picked demo (see "Verifying a demo" below). Escape stops the check.
 
 A finished demo is never changed: nothing in the browser edits or rewrites it.
 
@@ -92,9 +93,9 @@ plays. These keys steer it:
   and notes. With "Input log" in OPTIONS, it also lists every key, click and wheel turn as the demo plays them.
 - **The end:** at its last tick the demo stops, paused. Seek back, or press Escape to leave.
 - **Out of step:** every two seconds, the game being watched is checked against the demo. If they ever differ, the
-  demo pauses and says OUT OF STEP: from there on, the demo's clicks and keys go into a game that has drifted from
-  the recorded one, so what you see may soon not be what happened. PLAY ON watches on anyway; STOP WATCHING leaves
-  the demo.
+  player goes there again by itself, from the demo's save before. If they differ again, it plays on, with a line
+  saying so: what you see may differ from the run for a while. The demo's next checkpoint (two minutes apart) puts
+  it back in step.
 
 ## REWIND
 
@@ -152,6 +153,43 @@ A demo is a single `.dem` file. Send it as it is: the other player puts it into 
 under FROM EXTERNAL in the demo browser. A demo plays on FTL 1.6.9, 1.6.14 and 1.6.22 and on Linux's 1.6.13
 alike, whichever of them recorded it. It plays with the version of FTL: Rewind that recorded it or a newer one; a demo of a newer version than
 yours shows in the browser as one you can't watch until you update.
+
+## Verifying a demo
+
+Verifying replays a demo from its start, unseen and as fast as a seek, in your unmodified game. It checks that:
+
+- every state hash in the demo matches the game's state at that tick;
+- each checkpoint's and each continued session's save is one the game made itself (the game's own save is loaded,
+  and the state hashes after it must still match);
+- the run's end matches the demo's details: result, score, scrap, sector, ship, seed, difficulty, ticks, pauses,
+  the run timer and the rest of the run's summary;
+- the time line's markers and the run's log are the ones the replay makes.
+
+An edited demo fails, even one sealed again with new checksums. The run's start (its first save) is taken as the demo
+has it.
+
+**From the demo browser:** pick a demo and click VERIFY. A progress box shows while it runs, and Escape stops it. The
+result shows in a notice, and the report is written beside the demo as `<demo>.verify.json`.
+
+**From the command line:** start the game with `-verify`, the demo and, optionally, where to write the report:
+
+```
+FTLGame.exe -verify "C:\Demos\run.dem" "C:\Demos\run.verify.json"
+```
+
+On Linux, run `./FTLRewind -verify run.dem run.verify.json` in the game's folder. Without a report path, the report
+goes beside the demo as `<demo>.verify.json`, and the log goes beside the report (`.log` in place of `.json`). On
+Windows the game's window stays out of sight, and the game uses a folder of its own in the temp folder, so your
+profiles and settings aren't touched. Several can run at once, and alongside a game you're playing. The exit code is:
+
+| Code | Meaning |
+|---|---|
+| 0 | Verified |
+| 1 | Not verified: the report says what differs and where (the first problem's tick and kind, each detail as the demo has it and as replayed) |
+| 2 | Couldn't be checked: no such demo, not a demo, or one recorded with another game or a newer FTL: Rewind |
+
+The report is JSON. `ok` and `summary` give the result, `first_problem` and `problems` what failed, `meta` each
+detail claimed and replayed, and `recorded_with` and `verified_with` the FTL: Rewind and FTL builds of each.
 
 ## Where things are
 

@@ -110,6 +110,7 @@ namespace Rewind
         static std::vector<std::pair<uint32_t, uint64_t>> g_takenSync;
 
         static size_t g_syncNext = 0;
+        static size_t g_syncChecked = 0;             // (a playback's hashes compared so far)
         static bool g_desynced = false;
         static uint32_t g_seed = 0;
         static std::string g_startUtc;
@@ -1128,7 +1129,11 @@ namespace Rewind
             Random::SeedAll(seed);
         }
 
-        void AfterLoad() { g_reloading = false; }
+        void AfterLoad()
+        {
+            g_reloading = false;
+            if (g_mode == Mode::Play && !g_takenOver) Player::BackInStep();
+        }
 
         static std::string Described(const Event &event);
 
@@ -1310,10 +1315,21 @@ namespace Rewind
         static void Load(int index, uint32_t seed)
         {
             CApp *app = G_->GetCApp();
+            bool useOwn = false;
+            if (Verify::Active() && index > 0)
+            {
+                // (Checked: the run was left there, and the game saved it as it was left. A save after the first is
+                // that save, or the demo's run isn't the one played: an edited save loads what the game never had.)
+                // The game's own save is what's loaded then, not the demo's: the run goes on from what the game
+                // had, and the state hashes after it say whether the demo's run went on from the same.
+                std::string own;
+                bool saved = Demo::ReadFile(PlaybackSaveFile(), own) && !own.empty();
+                useOwn = Verify::CheckSave(index, own, saved, index < (int)g_saves.size() ? g_saves[index] : std::string());
+            }
             const char *problem = index < 0 || index >= (int)g_saves.size() ? "the demo doesn't hold that save"
                                   : !app->menu.bOpen                        ? "the main menu isn't open"
-                                  : !WriteFile(PlaybackSaveFile(), g_saves[index]) ? "it can't be written"
-                                                                                   : nullptr;
+                                  : !useOwn && !WriteFile(PlaybackSaveFile(), g_saves[index]) ? "it can't be written"
+                                                                                              : nullptr;
             if (problem)
             {
                 Log("Input: Continue (save %d) at tick %u: %s; the playback ends here", index, RunTick(), problem);
@@ -1450,6 +1466,7 @@ namespace Rewind
             std::vector<Event> events;
             g_sync.clear();
             g_syncNext = 0;
+            g_syncChecked = 0;
             g_desynced = false;
             g_saves.clear();
             g_profile.clear();
@@ -1551,6 +1568,7 @@ namespace Rewind
                 if (g_syncNext < g_sync.size() && g_sync[g_syncNext].first == RunTick())
                 {
                     uint64_t now = Hash::Now();
+                    ++g_syncChecked;
                     if (now != g_sync[g_syncNext].second && !g_desynced)
                     {
                         g_desynced = true;
@@ -1563,6 +1581,37 @@ namespace Rewind
         }
 
         bool Desynced() { return g_desynced; }
+
+        void SyncCounts(size_t &checked, size_t &total)
+        {
+            checked = g_syncChecked;
+            total = g_mode == Mode::Play ? g_sync.size() : 0;
+        }
+
+        // (A load after a checkpoint's LEAVE 1 is that checkpoint's: no session of its own.)
+        int PlaybackSessions()
+        {
+            int sessions = 0;
+            bool checkpoint = false;
+            for (const Event &e : g_events)
+            {
+                if (e.kind == LEAVE) checkpoint = e.count > 0 && e.args[0] == 1;
+                if (e.kind != LOAD) continue;
+                if (!checkpoint) ++sessions;
+                checkpoint = false;
+            }
+            return sessions;
+        }
+
+        uint32_t PlaybackSeed()
+        {
+            for (const Event &e : g_events)
+            {
+                if (e.kind == LOAD && e.count > 1) return (uint32_t)e.args[1];
+                if (e.kind == SEED && e.count > 0) return (uint32_t)e.args[0];
+            }
+            return 0;
+        }
 
         // (The player seeks again from further back, where it went out of step after a checkpoint's load.)
         void ClearDesync() { g_desynced = false; }
@@ -2041,6 +2090,8 @@ HOOK_STATIC_PRIORITY(Settings, SaveSettings, -9000, () -> void)
 {
     LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::SaveSettings -> Begin (RewindInput.cpp)\n")
     if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play) return;
+    // (Nor from a game that verifies a demo: the game folder's settings.ini is the player's, and other games read it.)
+    if (Rewind::Verify::CommandLine()) return;
     super();
 }
 

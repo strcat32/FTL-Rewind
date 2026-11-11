@@ -1,6 +1,7 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <cstring>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -138,6 +139,11 @@ namespace Rewind
         static uint32_t g_prepareEvery = 0;             // (the spacing it took last)
         static uint32_t g_preparedTo = 0;               // how far it got (a stopped pass: not to the end)
 
+        // Verifying (Verify): the demo run through from the start to its end in line, unseen, as one seek; nothing of
+        // the watching player's reaches it but Escape, which stops it.
+        static bool g_verifying = false;
+        static bool g_verifyOver = false;               // (its result is in: the playback is being left)
+
         static bool g_outOfStep = false;                // the playback went out of step with the recorded game
         static uint32_t g_outOfStepAt = 0;              // (where Input's state hashes saw it)
         static bool g_playOnOutOfStep = false;          // the watching player chose to play on past it
@@ -169,8 +175,9 @@ namespace Rewind
 
         bool Watching() { return g_watching; }
         bool Seeking() { return g_seek != Seek::None; }
-        bool Quiet() { return g_watching && g_seek != Seek::None; }
-        bool SeekScreen() { return g_watching && g_seek != Seek::None; }
+        bool Quiet() { return g_watching && (g_seek != Seek::None || g_verifying); }
+        bool SeekScreen() { return g_watching && (g_seek != Seek::None || g_verifying); }
+        bool Verifying() { return g_watching && g_verifying; }
         uint32_t SeekingTo() { return g_watching && g_seek == Seek::Running && !g_backPending ? g_seekTarget : Input::NO_ACTION; }
 
         bool FullSensors() { return g_watching && g_fullSensors && !g_rewound; }
@@ -461,7 +468,7 @@ namespace Rewind
 
         bool Press(int x, int y)
         {
-            if (!g_watching || g_leaving) return true;
+            if (!g_watching || g_leaving || g_verifying) return true;
             if (g_rewound)
             {
                 if (!g_rewindButton.Contains(x, y)) return false;   // (the game's: the player plays)
@@ -1109,6 +1116,15 @@ namespace Rewind
                 if (Input::GetMode() == Input::Mode::Record) RenderNote();
                 return;
             }
+            if (g_verifying)
+            {
+                // (Verifying: the check's box alone, none of the player's controls.)
+                ClearControls();
+                g_viewButton.w = g_sensorsButton.w = g_rewindButton.w = 0.f;
+                g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = 0.f;
+                g_barDrawn = g_targetDrawn = g_rewindDrawn = g_mapDrawn = false;
+                return;
+            }
             FollowLookScreens();
             if (!g_targetDrawn) g_viewButton.w = g_sensorsButton.w = 0.f;   // (no enemy window this frame)
             g_targetDrawn = false;
@@ -1243,7 +1259,27 @@ namespace Rewind
                 return member.empty() ? kind : member + " (" + kind + ")";
             }
             if (name.compare(0, 7, "system ") == 0) return Title(name.substr(7));
+            // ("<type> <blueprint>", as the log has its items since 0.55.)
+            for (const char *type : {"weapon ", "drone ", "augment ", "item "})
+            {
+                size_t n = std::strlen(type);
+                if (name.compare(0, n, type) == 0 && name.find(' ', n) == std::string::npos) return Title(name.substr(n));
+            }
             return name;
+        }
+
+        // What a log line's thing is, before its name: "Weapon: ", "Crew: ", ... ("" for supplies, and for an item of a
+        // demo from before the log said).
+        static std::string TypeLabel(const std::string &text)
+        {
+            static const char *const TYPES[][2] = {{"weapon ", "Weapon: "}, {"drone ", "Drone: "}, {"augment ", "Augment: "},
+                                                   {"item ", "Item: "}, {"crew ", "Crew: "}, {"system ", "System: "}};
+            if (text.compare(0, 12, "drone parts ") == 0) return "";
+            for (const auto &type : TYPES)
+            {
+                if (text.compare(0, std::strlen(type[0]), type[0]) == 0) return type[1];
+            }
+            return "";
         }
 
         // A line of the run's log, as the panel shows it.
@@ -1253,6 +1289,8 @@ namespace Rewind
             const GL_Color gold(1.f, 0.84f, 0.3f, 1.f), blue(0.55f, 0.85f, 1.f, 1.f), green(0.5f, 0.95f, 0.5f, 1.f),
                 red(1.f, 0.5f, 0.45f, 1.f), cyan(0.45f, 0.9f, 1.f, 1.f);
             std::string scrap = std::to_string(line.value < 0 ? -line.value : line.value);
+            const std::string what = line.kind == Index::LOG_CHOICE || line.kind == Index::LOG_NOTE ? std::string()
+                                                                                                    : TypeLabel(line.text) + Title(line.text);
             switch (line.kind)
             {
             case Index::LOG_CHOICE:
@@ -1265,10 +1303,13 @@ namespace Rewind
                 AddLogged("Choice: " + chosen, blue, line.tick);
                 break;
             }
-            case Index::LOG_BOUGHT: AddLogged("Bought " + Title(line.text) + (line.value ? ", " + scrap + " scrap" : ""), gold, line.tick); break;
-            case Index::LOG_SOLD: AddLogged("Sold " + Title(line.text) + (line.value ? ", " + scrap + " scrap" : ""), gold, line.tick); break;
-            case Index::LOG_GAINED: AddLogged("Got " + Title(line.text), green, line.tick); break;
-            case Index::LOG_LOST: AddLogged("Lost " + Title(line.text), red, line.tick); break;
+            case Index::LOG_BOUGHT: AddLogged("Bought " + what + (line.value ? ", " + scrap + " scrap" : ""), gold, line.tick); break;
+            case Index::LOG_SOLD: AddLogged("Sold " + what + (line.value ? ", " + scrap + " scrap" : ""), gold, line.tick); break;
+            case Index::LOG_GAINED: AddLogged("Got " + what, green, line.tick); break;
+            case Index::LOG_LOST: AddLogged("Lost " + what, red, line.tick); break;
+            case Index::LOG_DIED: AddLogged("Died " + what, red, line.tick); break;
+            case Index::LOG_DISMISSED: AddLogged("Dismissed " + what, red, line.tick); break;
+            case Index::LOG_CLONED: AddLogged("Cloned " + what, green, line.tick); break;
             case Index::LOG_UPGRADED: AddLogged(Title(line.text) + " upgraded to " + std::to_string(line.value), cyan, line.tick); break;
             case Index::LOG_NOTE: AddLogged("Note: " + line.text.substr(0, line.text.find('\n')), blue); break;
             default: break;
@@ -1418,11 +1459,12 @@ namespace Rewind
         {
             const float w = 470.f, h = 150.f, x = (1280.f - w) / 2.f, y = 230.f;
             const bool toRun = g_seek == Seek::ToRun, preparing = g_preparing || g_prepareBack;
-            Style::Dialog(x, y, w, h, toRun ? "STARTING THE DEMO" : preparing ? "PREPARING THE TIME LINE" : "SEEKING", false);
+            Style::Dialog(x, y, w, h, g_verifying ? "VERIFYING" : toRun ? "STARTING THE DEMO" : preparing ? "PREPARING THE TIME LINE" : "SEEKING", false);
             const uint32_t now = Input::RunTick();
             std::string where;
             float done = 0.f;
-            if (toRun)
+            if (g_verifying) where = Verify::ProgressText(done);
+            else if (toRun)
             {
                 where = "Loading the run's start.";
                 uint32_t begins = RunBegins();
@@ -1449,7 +1491,8 @@ namespace Rewind
             Rect(bx + 2.f, by + 2.f, bw - 4.f, bh - 4.f, GL_Color(0.f, 0.f, 0.f, 1.f));
             if (done > 0.f) Rect(bx + 3.f, by + 3.f, (bw - 6.f) * done, bh - 6.f, GL_Color(0.45f, 0.75f, 1.f, 1.f));
             CSurface::GL_SetColor(GL_Color(0.7f, 0.73f, 0.77f, 1.f));
-            freetype::easy_print(10, x + 30.f, y + 104.f, toRun ? std::string("The demo begins at the run's first beacon.")
+            freetype::easy_print(10, x + 30.f, y + 104.f, g_verifying ? std::string("Escape stops the check.")
+                                                          : toRun ? std::string("The demo begins at the run's first beacon.")
                                                           : preparing ? std::string("Escape, a click or Space stops it there: watching begins.")
                                                                       : std::string("A click or Space stops it where it has got to."));
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
@@ -1603,6 +1646,7 @@ namespace Rewind
             FindVisits();
             g_skipFrom = g_skipTo = Input::NO_ACTION;
             g_outOfStep = g_playOnOutOfStep = g_backPending = false;
+            g_verifying = g_verifyOver = false;
             g_badCheckpoint = g_routeLoad = g_routePending = 0;
             g_checkpointsDoubtful = false;
             Memory::DropKeyframes();
@@ -1621,6 +1665,23 @@ namespace Rewind
             Tick::SetHeadless(true);
             UpdateSound();
             return true;
+        }
+
+        bool OpenToVerify(const std::string &path)
+        {
+            if (!Open(path)) return false;
+            g_verifying = true;
+            g_prepare = false;   // (no prepared pass, no keyframes: one run through, in line)
+            Log("Player: verifying %s: played through from its start, in line, unseen", path.c_str());
+            return true;
+        }
+
+        void StopVerifying()
+        {
+            if (!g_verifying || g_verifyOver) return;
+            g_verifyOver = true;
+            g_paused = false;
+            Leave();
         }
 
         static void NotesFrom(uint32_t tick)
@@ -1923,6 +1984,7 @@ namespace Rewind
 
         // RETURN's question (REWIND again, or Escape; the game held meanwhile): keep the play as a fragment (its name
         // and a comment asked for first; BACK asks this again), just go back to the demo, or play on (Escape too).
+        // Asked by itself once the play is over (a game over screen): then without PLAY ON.
         static void AskReturn()
         {
             if (!g_rewound || g_asking) return;
@@ -1930,11 +1992,17 @@ namespace Rewind
             g_paused = true;
             ApplyRate();
             uint32_t played = Input::RunTick() - g_rewindTick;
+            // (The play over, the ship lost or the flagship beaten: nothing to play on with, so no PLAY ON; Escape asks
+            // again.)
+            CommandGui *gui = G_->GetCApp()->gui;
+            const bool over = gui && gui->gameOverScreen.bOpen;
+            std::vector<std::string> choices = {"SAVE FRAGMENT", "RETURN"};
+            if (!over) choices.push_back("PLAY ON");
             Windows::ShowNotice("REWIND",
-                                "Back to the demo at " + Clock(RunTime(g_rewindTick)) + ", where you took over? Your " +
-                                    Clock(played) + " of play counts for nothing. SAVE FRAGMENT keeps it as a demo of its own "
-                                    "(in DEMOS, under FRAGMENTS); RETURN just goes back.",
-                                {"SAVE FRAGMENT", "RETURN", "PLAY ON"}, [played](int button) {
+                                std::string(over ? "Your play is over. " : "") + "Back to the demo at " + Clock(RunTime(g_rewindTick)) +
+                                    ", where you took over? Your " + Clock(played) + " of play counts for nothing. SAVE FRAGMENT "
+                                    "keeps it as a demo of its own (in DEMOS, under FRAGMENTS); RETURN just goes back.",
+                                choices, [played](int button) {
                                     if (button == 0)
                                     {
                                         Browser::OpenFragment("Your play from " + Clock(RunTime(g_rewindTick)) + " in the demo, " +
@@ -2196,67 +2264,78 @@ namespace Rewind
             g_skipTo = g_seekTarget;
         }
 
-        // Out of step after a seek went to one of the demo's checkpoints: that load didn't give what the recording had
-        // there (SeekTo's note). The seek goes again, from further back, to where it was going (or where the demo was).
+        // Out of step: the playback's state no longer matches the recording's (Input's state hashes). First the way
+        // there is taken again, by itself, from a save of the demo:
+        // - after a seek went to one of the demo's checkpoints, that load didn't give what the recording had (SeekTo's
+        //   note): from the checkpoint before, through the doubtful one in line; a second time, from the demo's start;
+        // - otherwise (played in line, or on from keyframes): once from the checkpoint before, loaded afresh, which
+        //   leaves behind whatever this watch's own doings (a look, a REWIND, seeks) left in the game.
+        // It goes to where the seek was going, or to where the demo was, and plays on from there.
+        static uint32_t g_retriedAt = Input::NO_ACTION;   // the tick a playback in line went out of step at, tried again once
+
         static bool SeekAgain()
         {
-            if (g_routeLoad == 0 || g_playOnOutOfStep || g_seek == Seek::ToRun) return false;
+            if (g_playOnOutOfStep || g_seek == Seek::ToRun) return false;
             uint32_t at = Input::RunTick(), target = g_seek == Seek::Running ? g_seekTarget : at;
-            if (g_badCheckpoint != 0) g_checkpointsDoubtful = true;   // (a second one: the start, from now on)
-            g_badCheckpoint = g_routeLoad;
-            Log("Player: out of step at tick %u, %u ticks after the checkpoint at %u a seek loaded: its save doesn't hold all "
-                "the run had there; the seek goes again from %s", at, at - g_routeLoad, g_routeLoad,
-                g_checkpointsDoubtful ? "the start" : "the checkpoint before, through that one");
+            if (g_routeLoad != 0)
+            {
+                if (g_badCheckpoint != 0) g_checkpointsDoubtful = true;   // (a second one: the start, from now on)
+                g_badCheckpoint = g_routeLoad;
+                Log("Player: out of step at tick %u, %u ticks after the checkpoint at %u a seek loaded: its save doesn't hold all "
+                    "the run had there; the seek goes again from %s", at, at - g_routeLoad, g_routeLoad,
+                    g_checkpointsDoubtful ? "the start" : "the checkpoint before, through that one");
+            }
+            else
+            {
+                if (at == g_retriedAt || g_checkpointsDoubtful) return false;   // (again there, or from the start already)
+                g_retriedAt = at;
+                Log("Player: out of step at tick %u, played in line: it goes there again from the checkpoint before, loaded afresh", at);
+            }
+            const bool paused = g_paused;
             Input::ClearDesync();
             Memory::DropKeyframes();   // (all taken since that load)
             g_routeLoad = 0;
             g_forceBack = true;
             SeekTo(target);
+            g_paused = paused;   // (as it was: playing on once it is there)
             return true;
         }
 
-        // The playback out of step with the recorded game (Input's state hashes no longer match the recording's): what
-        // follows isn't what was played, and the recorded clicks land where the game isn't any more. So it stops there,
-        // paused, with a notice: PLAY ON (Enter) watches on anyway, STOP WATCHING leaves the demo; closed with Escape,
-        // it stays paused there, free to play on. Until the notice is answered, playing or seeking past it is refused,
-        // seeking back works.
-        // In the hangar (before the run, which watching begins with), PLAY ON goes on unseen to the run.
+        // Out of step and not put right by going there again (SeekAgain): the playback goes on, with a line where the
+        // notes show and one in the log, and no question. What follows may differ from the run that was played (a shot
+        // that missed, a click that lands elsewhere) until the demo's next save is loaded, in line or by a seek: every checkpoint
+        // (two minutes apart) puts the game back as the recording had it (BackInStep), and the hashes are checked again.
         static void OutOfStep()
         {
+            if (g_verifying)
+            {
+                // (Verifying: where it went out of step is the finding. No retry from a save: that would hide it.)
+                g_outOfStepAt = Input::RunTick();
+                g_playOnOutOfStep = true;
+                if (!g_verifyOver)
+                {
+                    Verify::Problem(g_outOfStepAt, "out_of_step", "the game's state differs from the recording's state hash");
+                    Verify::Ended(false);
+                }
+                return;
+            }
             if (SeekAgain()) return;
-            bool hangar = g_seek == Seek::ToRun;
-            g_outOfStep = true;
             g_outOfStepAt = Input::RunTick();
-            g_seek = Seek::None;
-            Tick::SetFast(false);
-            Tick::SetHeadless(false);
-            g_paused = true;
-            ApplyRate();
-            Log("Player: out of step at tick %u%s; the playback stops there", g_outOfStepAt, hangar ? " (in the hangar, before the run)" : "");
-            std::string where = hangar ? "In the hangar, before the run," : "From " + Clock(RunTime(g_outOfStepAt)) + " on,";
-            Windows::ShowNotice("OUT OF STEP", where + " this playback no longer matches the game that was played. FTL: Rewind "
-                                "checks the game against the demo every two seconds, and here they differ.\n\n"
-                                "Watching on, the demo's clicks and keys go into a game that has drifted from the recorded one: what "
-                                "you see may soon not be what happened (a shot that missed, a fight that ends otherwise).",
-                                {"PLAY ON", "STOP WATCHING"}, [hangar](int choice) {
-                                    if (choice == 1)
-                                    {
-                                        Leave();
-                                        return;
-                                    }
-                                    g_outOfStep = false;
-                                    g_playOnOutOfStep = true;
-                                    Log("Player: %s past where it went out of step (the watching player's choice)",
-                                        choice == 0 ? "played on" : "free to play on");
-                                    if (choice != 0) return;   // (Escape: paused there)
-                                    g_paused = false;
-                                    ApplyRate();
-                                    if (!hangar) return;
-                                    g_seek = Seek::ToRun;
-                                    g_seekStarted = RealMs();
-                                    Tick::SetFast(true);
-                                    Tick::SetHeadless(true);
-                                });
+            g_playOnOutOfStep = true;
+            Log("Player: out of step at tick %u%s; the playback goes on (what it shows may differ from the run until the demo's next "
+                "save is loaded)", g_outOfStepAt, g_seek == Seek::ToRun ? " (in the hangar, before the run)" : "");
+            if (g_seek != Seek::ToRun) AddLogged("Out of step: this may differ from the run until its next checkpoint", GL_Color(1.f, 0.55f, 0.3f, 1.f));
+        }
+
+        // One of the demo's saves is loaded (a checkpoint or a Continue in line, or a seek's): the game is the
+        // recording's again, whatever went out of step before.
+        void BackInStep()
+        {
+            if (!g_watching || !g_playOnOutOfStep) return;
+            g_playOnOutOfStep = false;
+            Input::ClearDesync();
+            Log("Player: a save of the demo is loaded at tick %u: back in step, checked again from here", Input::RunTick());
+            if (g_seek == Seek::None) AddLogged("Back in step", GL_Color(1.f, 0.84f, 0.3f, 1.f));
         }
 
         // After each tick of the run: the log panel's lines and the notes whose moment came; at the demo's end, a stop
@@ -2315,6 +2394,12 @@ namespace Rewind
         bool Key(int key)
         {
             if (key == 305 || key == 306) g_ctrl = true;   // (Ctrl, the right one or the left: a second on or back)
+            if (g_watching && g_verifying)
+            {
+                // (Escape stops the check; nothing else reaches the demo.)
+                if (key == 27 && !g_leaving && !g_verifyOver) Verify::Ended(true);
+                return true;
+            }
             if (!g_watching || g_leaving) return false;
             if (g_rewound)
             {
@@ -2453,6 +2538,18 @@ namespace Rewind
                     (unsigned long long)Hash::Now(), RealMs() - g_seekStarted);
                 NotesFrom(g_runStart);
                 RunLogFrom(g_runStart);
+                if (g_verifying)
+                {
+                    // (On to the demo's end, in line: a seek with no target but the end, never from a save.)
+                    g_seek = Seek::Running;
+                    g_seekTarget = Input::NO_ACTION - 1;
+                    g_seekFrom = Input::RunTick();
+                    g_backPending = false;
+                    Tick::SetFast(true);
+                    Tick::SetHeadless(true);
+                    if (Input::PlaybackEnded()) Verify::Ended(false);
+                    return;
+                }
                 if (g_prepare && Memory::Keyframes() && LastTick() > g_runStart + KEYFRAME_TICKS)
                 {
                     BeginPrepare();   // (a seek asked for already goes once it is back: g_afterRun)
@@ -2465,7 +2562,16 @@ namespace Rewind
             if (g_seek == Seek::Leaving)
             {
                 // (Before the run is left: the mouse where the recording's was at the load the seek goes on from.)
-                if (!G_->GetCApp()->menu.bOpen) Input::MouseAsRecorded(g_jumpTo);
+                if (!G_->GetCApp()->menu.bOpen)
+                {
+                    Input::MouseAsRecorded(g_jumpTo);
+                    // The ship's screens closed, FTL's own way: left open (the upgrades, some of them pending), they
+                    // stay open through the load, which only closes the window around them (CarryOver::Restore), and
+                    // the demo's first click after it lands in them. The recording never had them open at a load: a
+                    // checkpoint waits for a moment without a window (Recorder), a run begins without one.
+                    CommandGui *gui = G_->GetCApp()->gui;
+                    if (gui && gui->shipScreens.bOpen) gui->shipScreens.Close();
+                }
                 if (!ToMainMenu()) return;
                 // (The playback starts over from a save: the keyframes go. They are taken in order, and those further on
                 // would keep new ones from being taken before them, REWIND's among them.)
@@ -2480,6 +2586,11 @@ namespace Rewind
             }
             if (g_backPending || g_prepareBack) return;   // (back to a keyframe first; after the prepared pass, at the start)
             if (Input::RunTick() < g_seekTarget && !Input::PlaybackEnded()) return;
+            if (g_verifying)
+            {
+                if (!g_verifyOver) Verify::Ended(false);
+                return;
+            }
             if (g_preparing)
             {
                 EndPrepare(false);
@@ -2720,7 +2831,7 @@ namespace Rewind
 
         bool BeforeTick()
         {
-            if (!g_watching) return true;
+            if (!g_watching || g_verifying) return true;   // (verifying: no keyframe, no look)
             if (g_lookUndo)
             {
                 UndoLook();
@@ -2824,6 +2935,11 @@ namespace Rewind
             g_watching = false;
             Log("Player: the playback is over; back in the main menu; %s", Memory::KeyframeSummary().c_str());
             Memory::DropKeyframes();
+            if (g_verifying)
+            {
+                g_verifying = g_verifyOver = false;
+                Verify::AfterLeft();
+            }
         }
     }
 }

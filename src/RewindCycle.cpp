@@ -119,6 +119,8 @@ namespace Rewind
             return true;
         }
 
+        std::string ShipBlueprint(int ship) { return ship >= 0 && ship < SHIP_COUNT ? SHIPS[ship].blueprint : ""; }
+
         std::string Describe(const Code &code)
         {
             return std::string(SHIPS[code.ship].name) + ", " + DIFFICULTIES[code.difficulty] + ", " + (code.advanced ? "AE" : "no AE") +

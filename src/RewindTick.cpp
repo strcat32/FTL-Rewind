@@ -254,6 +254,7 @@ namespace Rewind
                 Input::AfterTick();
                 Recorder::AfterTick();
                 Player::AfterTick();
+                Verify::AfterTick();
                 // Paused during this frame (a watched demo): no tick after this one, but the single steps.
                 if (!fastFrame && g_rate == 0.0 && ran >= g_frameSteps) break;
                 bool budgetSpent = g_drawEvery == 0 && RealMs() - frameStart >= budget;

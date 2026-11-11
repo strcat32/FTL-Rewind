@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.55 (2026-11-11)
+
+VERIFY checks a demo, a playback that goes out of step finds its way back, the run's log says what each thing is.
+
+### New
+
+- **VERIFY:** checks that a demo is a real, unedited run. It replays the demo unseen from its start and compares
+  every state hash, save and end value. Use VERIFY in the demo browser, or `FTLGame.exe -verify <demo>` from the
+  command line (see "Verifying a demo" in the usage guide).
+
+### Fixed
+
+- **OUT OF STEP after a seek:** a seek back or far on that left while the ship's upgrade screen was open went out of
+  step right after it landed, from every save it tried. The seek closes the ship's screens first.
+- **Out of step, recovered:** when a playback does go out of step, the player goes there again by itself from the
+  demo's save before. If that doesn't help, it plays on with a line in the log panel, and is back in step at the
+  demo's next checkpoint. No more OUT OF STEP notice.
+- **REWIND, the ship lost:** the question after your play is over no longer offers PLAY ON.
+
+### Changed
+
+- **The run's log says what a thing is:** a weapon, a drone, an augment, a crew member, a system.
+- **The crew in the log:** a crew member who dies is "died", one back from the clone bay "cloned", one sent away
+  "dismissed", one an event took "lost". Boarders beamed to the enemy's ship are no longer "lost" and "gained".
+
 ## 0.54 (2026-11-10)
 
 Watching fixes, hazards on the star map, a FROM list in the demo browser.
