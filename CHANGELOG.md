@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.57 (2026-11-15)
+
+RUN CODE in the hangar, a PASTE button, and a simpler window to start a code's run.
+
+### New
+
+- **RUN CODE** is the hangar's button for ftlrewind.link's codes (it was CYCLE CODE): a code may be a cycle's or the
+  weekly tournament's. Its window has a **PASTE** button, which puts the copied code in place of what the field holds.
+- **A code's run in one window:** "Tournament run:" or "Cycle run:", then the difficulty, the ship and the seed in
+  bold. START RUN sets the hangar up as the code says and starts the run; CANCEL leaves the hangar as it was. A
+  no-pause cycle code adds a checkbox that disables the pause key for the run.
+
 ## 0.56 (2026-11-14)
 
 Tournament codes for ftlrewind.link's weekly tournament, a question before START, text fields that work as in an editor.

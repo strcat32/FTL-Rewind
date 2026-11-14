@@ -9,7 +9,7 @@
 // Run codes (the demo server's; docs/demo-format.md, "Cycle codes"). A cycle is 28 wins in a row, one with each
 // ship; a weekly tournament is the same map and ships for everyone. Before a run the player asks the server for its
 // code, which names the run: the ship (its layout too), the seed, the difficulty, Advanced Edition, and whether
-// pausing is allowed. In the hangar, CYCLE CODE takes the code and sets the run up as it says, the seed in the
+// pausing is allowed. In the hangar, RUN CODE (CYCLE CODE until 0.57) takes the code and sets the run up as it says, the seed in the
 // hangar's seed box (RewindSeeds.cpp). If the run starts as the code says, its demo keeps the code (META cycle_code,
 // as the server writes it) and the server checks the demo against it; if the hangar was changed since, START asks
 // first, and the run it then starts has no code. While a code's run is played, FTL's menu (Escape) shows the code and
@@ -201,8 +201,40 @@ namespace Rewind
         }
 
         static void Ask(const std::string &typed);
-        static void SetUp(const Code &code, const std::string &text);
 
+        // A key's name as the window says it ("Space", "P", "F5").
+        static std::string KeyLabel(int key)
+        {
+            if (key == 32) return "Space";
+            if (key == 13) return "Enter";
+            if (key == 9) return "Tab";
+            if (key > 32 && key < 127) return std::string(1, (char)std::toupper(key));
+            if (key >= 282 && key <= 296) return "F" + std::to_string(key - 281);
+            if (key >= 256 && key <= 265) return "Keypad " + std::to_string(key - 256);
+            return "key " + std::to_string(key);
+        }
+
+        // The hangar set up as the code says (pausing off if the player asked for it): false if it couldn't be.
+        static bool SetUp(const Code &code, const std::string &text, bool pauseOff)
+        {
+            std::string problem;
+            if (!Apply(code, problem))
+            {
+                Log("Cycle: the code %s can't be set up: %s", text.c_str(), problem.c_str());
+                Windows::ShowNotice("RUN CODE", problem, {"OK"});
+                return false;
+            }
+            g_code = code;
+            g_text = text;
+            g_set = true;
+            g_pauseOff = code.noPause && pauseOff;
+            Log("Cycle: the code %s set up the hangar: %s", text.c_str(), Describe(code).c_str());
+            if (code.noPause) Log("Cycle: pausing %s for the run", g_pauseOff ? "off" : "kept");
+            return true;
+        }
+
+        // A code typed: the run it names, to start or not: "Tournament run:" or "Cycle run:", then the difficulty, the
+        // ship and the seed in bold; for a no-pause cycle code a checkbox that disables the pause key. START RUN sets the hangar up as the code says and starts the run.
         static void Enter(const std::string &typed)
         {
             Code code;
@@ -210,76 +242,43 @@ namespace Rewind
             if (!Decode(typed, code, text, problem))
             {
                 Log("Cycle: \"%s\" isn't a code: %s", typed.c_str(), problem.c_str());
-                Windows::ShowNotice("CYCLE CODE", problem, {"TRY AGAIN", "CANCEL"}, [typed](int button) {
+                Windows::ShowNotice("RUN CODE", problem, {"TRY AGAIN", "CANCEL"}, [typed](int button) {
                     if (button == 0) Ask(typed);
                 });
                 return;
             }
-            if (!Unlocked(code))
+            const std::string ship = SHIPS[code.ship].name;
+            std::string bold = std::string(DIFFICULTIES[code.difficulty]) + " - " + ship + " - Seed " + std::to_string(code.seed);
+            if (!code.advanced) bold += " - AE off";
+            std::string note;
+            const bool locked = !Unlocked(code);
+            if (locked)
             {
                 // (The run starts with it all the same, but the profile doesn't get it: nothing here unlocks, and
                 // nothing unlocks in a run with a typed seed: RewindSeeds.cpp.)
-                std::string ship = SHIPS[code.ship].name;
                 Log("Cycle: the code %s is for the %s, which the profile hasn't unlocked: asked", text.c_str(), ship.c_str());
-                Windows::ShowNotice("CYCLE CODE",
-                                    "This " + Kind(code) + " is with the " + ship + ", which this profile hasn't unlocked.\n\n"
-                                    "The run starts with it all the same, for this " + Kind(code) + " only: the " + ship +
-                                    " stays locked in your profile, and the hangar won't offer it again afterwards.",
-                                    {"START WITH IT", "CANCEL"}, [code, text](int button) {
-                                        if (button == 0) SetUp(code, text);
-                                        else Log("Cycle: the code %s not set up (the ship isn't unlocked)", text.c_str());
-                                    });
-                return;
+                note = "This profile hasn't unlocked the " + ship + ": the run is with it all the same, and it stays locked.";
             }
-            SetUp(code, text);
-        }
-
-        static void SetUp(const Code &code, const std::string &text)
-        {
-            std::string problem;
-            if (!Apply(code, problem))
-            {
-                Log("Cycle: the code %s can't be set up: %s", text.c_str(), problem.c_str());
-                Windows::ShowNotice("CYCLE CODE", problem, {"OK"});
-                return;
-            }
-            g_code = code;
-            g_text = text;
-            g_set = true;
-            g_pauseOff = false;
-            Log("Cycle: the code %s set up the hangar: %s", text.c_str(), Describe(code).c_str());
-            const bool tournament = code.version == 2;
-            const std::string title = tournament ? "TOURNAMENT RUN" : "CYCLE RUN";
-            std::string notice = Kind(code, true) + " " + text + ": " + Describe(code) + ".\n\n";
-            if (tournament)
-            {
-                notice += "This code is your own: the run's demo keeps it. Upload the demo to ftlrewind.link within 12 "
-                          "hours of asking for the code. FTL's Restart keeps the run the code's.";
-            }
-            else notice += "The run's demo keeps the code: upload the demo to ftlrewind.link when the run is over.";
-            if (!Recorder::Enabled()) notice += "\n\nRewind's recording is off (OPTIONS): this run would have no demo.";
-            if (!code.noPause)
-            {
-                Windows::ShowNotice(title, "Pausing is allowed. " + notice, {"OK"});
-                return;
-            }
-            // A no-pause run: a pause makes a cycle run fail its cycle, and takes a tournament run off the no-pause
-            // board; the pause FTL makes when its window loses the focus too.
-            notice += tournament ? "\n\nNo pause: with a pause the run counts for the pause-allowed board only, the game's own "
-                                   "pause when its window loses the focus too."
-                                 : "\n\nNo pause: a pause makes the run fail its cycle, the game's own when its window loses the "
-                                   "focus too.";
-            notice += " Switch pausing off for this run? The pause key then does nothing, and the game runs on "
-                      "while its window isn't in front. (The menu, Escape, still stops the game; it isn't a pause.)";
-            Windows::ShowNotice(title, notice, {"PAUSING OFF", "KEEP PAUSING"}, [](int button) {
-                g_pauseOff = button == 0;
-                Log("Cycle: pausing %s for the run", g_pauseOff ? "off" : "kept");
-            });
+            if (!Recorder::Enabled()) note += std::string(note.empty() ? "" : "\n") + "Rewind's recording is off (OPTIONS): this run would have no demo.";
+            // (A cycle code's only: a tournament run without a pause just counts on the no-pause boards too.)
+            std::string check = code.noPause && code.version == 1 ? "Disable the pause button (" + KeyLabel((int)Settings::GetHotkey("pause")) + ")" : "";
+            Log("Cycle: the code %s: %s", text.c_str(), Describe(code).c_str());
+            Windows::ShowRun("RUN CODE", code.version == 2 ? "Tournament run:" : "Cycle run:", bold, note, check,
+                             [code, text, locked](bool start, bool checked) {
+                                 if (!start)
+                                 {
+                                     Log("Cycle: the code %s not set up (%s)", text.c_str(), locked ? "the ship isn't unlocked" : "cancelled");
+                                     return;
+                                 }
+                                 if (!SetUp(code, text, checked)) return;
+                                 Log("Cycle: START RUN: the run of %s starts", text.c_str());
+                                 G_->GetCApp()->menu.shipBuilder.Finish();   // (as START does)
+                             });
         }
 
         static void Ask(const std::string &typed)
         {
-            Windows::ShowPrompt("CYCLE CODE", "The run's code from ftlrewind.link (a cycle's or a tournament's):", typed, 32, Enter);
+            Windows::ShowPrompt("RUN CODE", "The run's code from ftlrewind.link (a cycle's or a tournament's):", typed, 32, Enter, true);
         }
 
         // The hangar as a player uses it: no demo watched, nothing else of the hangar's open, the seed box there.
@@ -322,7 +321,7 @@ namespace Rewind
             }
             g_button = Style::Box(BUTTON_X, BUTTON_Y, BUTTON_W, BUTTON_H);
             bool hover = Windows::Hover(g_button) && !Windows::IsOpen();
-            Style::Button(BUTTON_X, BUTTON_Y, BUTTON_W, BUTTON_H, "CYCLE CODE", 12,
+            Style::Button(BUTTON_X, BUTTON_Y, BUTTON_W, BUTTON_H, "RUN CODE", 12,
                           hover ? Style::Look::Hover : g_set ? Style::Look::Pressed : Style::Look::Idle);
             if (g_set)
             {
@@ -348,11 +347,11 @@ namespace Rewind
             std::string differs = Differs(hangar, g_code);
             if (differs.empty()) return false;
             Log("Cycle: START with the %s changed since the code %s was set up: asked", differs.c_str(), g_text.c_str());
-            Windows::ShowNotice("CYCLE CODE",
+            Windows::ShowNotice("RUN CODE",
                                 "Since the code " + g_text + " was entered, the " + differs + " changed.\n\n"
                                 "This run would NOT be the code's " + Kind(g_code) + ": its demo won't carry the code, and it "
                                 "counts for nothing on ftlrewind.link.\n\n"
-                                "Go back to enter the code again (CYCLE CODE), or start this run anyway?",
+                                "Go back to enter the code again (RUN CODE), or start this run anyway?",
                                 {"GO BACK", "START ANYWAY"}, [](int button) {
                                     if (button != 1)
                                     {

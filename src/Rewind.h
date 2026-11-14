@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.56";  // in demos' HEAD
+    constexpr const char *VERSION = "0.57";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -471,7 +471,7 @@ namespace Rewind
         void HangarOpens();              // a new hangar: no code in it yet
         // ...and open: never on a ship the profile hasn't unlocked (one a cycle run was played with, left in it)
         void HangarOpened();
-        void RenderHangar();             // the hangar's CYCLE CODE button, and what it set
+        void RenderHangar();             // the hangar's RUN CODE button, and what it set
         // True when the button took it, or START did: it asks first when the hangar isn't as the code set up says.
         bool HangarClick(int x, int y);
         void RunBegins();                // the hangar's Start: the code holds if the run is set up as it says
@@ -720,8 +720,13 @@ namespace Rewind
         void ShowNotice(const std::string &title, const std::string &text, const std::vector<std::string> &buttons,
                         std::function<void(int)> done = nullptr);
         // A prompt for a line of text (a name): `done` gets it on OK (Enter); nothing on CANCEL (Escape).
+        // paste: a PASTE button too, which puts the clipboard's text in place of the field's (the run code's prompt).
         void ShowPrompt(const std::string &title, const std::string &text, const std::string &value, size_t max,
-                        std::function<void(const std::string &)> done);
+                        std::function<void(const std::string &)> done, bool paste = false);
+        // A run to start (a run code's): `lead` ("Tournament run:"), `bold` (difficulty, ship, seed) in bold, a `note`
+        // (may be empty), a checkbox if `check` names one; START RUN or CANCEL. `done` gets the choice and the checkbox.
+        void ShowRun(const std::string &title, const std::string &lead, const std::string &bold, const std::string &note,
+                     const std::string &check, std::function<void(bool start, bool checked)> done);
     }
 
     // Files and folders on Windows and on Linux (RewindFiles.cpp): Rewind's own folder, its profiles and demos. Paths

@@ -953,13 +953,97 @@ namespace Rewind
             Open(notice);
         }
 
-        // ---- A prompt: a title, a line of text, a field, OK and CANCEL
+        // ---- A run to start: a line, the run in bold, a note, perhaps a checkbox; START RUN and CANCEL
+
+        struct RunWindow : Window
+        {
+            std::string title, lead, bold, note;
+            bool checking = false;
+            CheckBox check;
+            Button start, cancel;
+            std::function<void(bool, bool)> done;
+
+            std::string Name() const override { return "run \"" + title + "\""; }
+
+            void Finish(bool started)
+            {
+                Log("Windows: %s: %s%s", Name().c_str(), started ? "START RUN" : "CANCEL",
+                    checking ? (check.on ? " (checked)" : " (not checked)") : "");
+                Close();
+                if (done) done(started, checking && check.on);
+            }
+
+            void Render() override
+            {
+                const float w = 560.f, textW = w - 60.f;
+                float noteH = note.empty() ? 0.f : freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)textW, note).y + 16.f;
+                float h = 34.f + 26.f + 34.f + noteH + (checking ? 36.f : 0.f) + 74.f;
+                float x = (1280.f - w) / 2.f, y = std::max(60.f, (720.f - h) / 2.f);
+                Style::Dialog(x, y, w, h, title);
+                float at = y + 34.f;
+                CSurface::GL_SetColor(GL_Color(0.75f, 0.8f, 0.84f, 1.f));
+                freetype::easy_print(FONT, x + 30.f, at, lead);
+                at += 26.f;
+                // (Bold: the line drawn twice, a pixel apart: FTL's fonts have no bold of this size.)
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+                freetype::easy_print(FONT, x + 30.f, at, bold);
+                freetype::easy_print(FONT, x + 31.f, at, bold);
+                at += 34.f;
+                if (!note.empty())
+                {
+                    CSurface::GL_SetColor(GL_Color(0.75f, 0.8f, 0.84f, 1.f));
+                    freetype::easy_printAutoNewlines(FONT, x + 30.f, at, (int)textW, note);
+                    at += noteH;
+                }
+                if (checking) check.Render(x + 30.f, at);
+                bool cancelHovered = Hover(cancel.box);
+                start.marked = !cancelHovered;
+                start.Render(x + w - 30.f - 150.f, y + h - 64.f, 150.f, 34.f);
+                cancel.Render(x + w - 30.f - 150.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
+            void Click(int x, int y) override
+            {
+                if (start.Hit(x, y)) Finish(true);
+                else if (cancel.Hit(x, y)) Finish(false);
+                else if (checking) check.Toggle(x, y);
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27) Finish(false);
+                else if (key == 13 || key == 271) Finish(true);
+            }
+        };
+
+        void ShowRun(const std::string &title, const std::string &lead, const std::string &bold, const std::string &note,
+                     const std::string &check, std::function<void(bool, bool)> done)
+        {
+            RunWindow *run = new RunWindow();
+            run->title = title;
+            run->lead = lead;
+            run->bold = bold;
+            run->note = note;
+            run->checking = !check.empty();
+            run->check.name = "check";
+            run->check.label = check;
+            run->start.name = "start run";
+            run->start.label = "START RUN";
+            run->cancel.name = "cancel";
+            run->cancel.label = "CANCEL";
+            run->done = done;
+            Open(run);
+        }
+
+        // ---- A prompt: a title, a line of text, a field, OK and CANCEL (and PASTE, if asked for)
 
         struct Prompt : Window
         {
             std::string title, text;
             TextEdit field;
-            Button cancel, ok;
+            Button cancel, ok, paste;
+            bool pasting = false;
             std::function<void(const std::string &)> done;
 
             std::string Name() const override { return "prompt \"" + title + "\""; }
@@ -972,6 +1056,7 @@ namespace Rewind
                 CSurface::GL_SetColor(GL_Color(0.88f, 0.9f, 0.92f, 1.f));
                 freetype::easy_print(10, x + 30.f, y + 30.f, text);
                 field.Render(x + 30.f, y + 52.f, w - 60.f, 34.f, true);
+                if (pasting) paste.Render(x + 30.f, y + h - 64.f, 120.f, 34.f);
                 cancel.Render(x + w - 30.f - 130.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
                 ok.Render(x + w - 30.f - 130.f, y + h - 64.f, 130.f, 34.f);
                 CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
@@ -989,6 +1074,12 @@ namespace Rewind
             {
                 if (ok.Hit(x, y)) Finish(true);
                 else if (cancel.Hit(x, y)) Finish(false);
+                else if (pasting && paste.Hit(x, y))
+                {
+                    // (In place of what the field holds: a code is pasted whole.)
+                    field.Set("");
+                    field.Paste(ReadClipboard());
+                }
             }
 
             void Key(int key) override
@@ -999,7 +1090,7 @@ namespace Rewind
         };
 
         void ShowPrompt(const std::string &title, const std::string &text, const std::string &value, size_t max,
-                        std::function<void(const std::string &)> done)
+                        std::function<void(const std::string &)> done, bool paste)
         {
             Prompt *prompt = new Prompt();
             prompt->title = title;
@@ -1011,6 +1102,9 @@ namespace Rewind
             prompt->cancel.label = "CANCEL";
             prompt->ok.name = "ok";
             prompt->ok.label = "OK";
+            prompt->paste.name = "paste";
+            prompt->paste.label = "PASTE";
+            prompt->pasting = paste;
             prompt->done = done;
             Open(prompt);
         }

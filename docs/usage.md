@@ -142,20 +142,21 @@ and the rest of the run gets a demo of its own.
 
 ## Cycle and tournament runs
 
-**CYCLE CODE** in the hangar (left of the difficulty) takes a run's code from the demo server,
-[ftlrewind.link](https://ftlrewind.link), and sets the run up as the code says: the ship, the difficulty, Advanced
-Edition, the seed, and whether pausing is allowed. Copy the code on the site and paste it with Ctrl+V. While you play
+**RUN CODE** in the hangar (left of the difficulty) takes a run's code from the demo server,
+[ftlrewind.link](https://ftlrewind.link). Copy the code on the site and paste it with Ctrl+V or the window's PASTE
+button. A window then shows the run: "Tournament run:" or "Cycle run:", with the difficulty, the ship and the seed.
+**START RUN** sets the hangar up as the code says (the ship, the difficulty, Advanced Edition, the seed) and starts
+the run; CANCEL leaves the hangar as it was. While you play
 the run, FTL's menu (Escape) shows its code and rules at the top.
 
-- **A cycle run's code** has 13 characters (`XXXX-XXXX-XXXXX`).
+- **A cycle run's code** has 13 characters (`XXXX-XXXX-XXXXX`). Ask for it shortly before you play: the site takes
+  the run's demo within 12 hours of your asking for the code.
 - **A tournament run's code** has 20 (`XXXXX-XXXXX-XXXXX-XXXXX`). It is your own: the site gives it to you alone, and
-  takes the run's demo only from you, within 12 hours of your asking for the code. You may start the run again as
-  often as you like in that time, with FTL's Restart or from the hangar with the same code.
-- **Under the button** the hangar says what the code set up. If you change the ship, the difficulty, Advanced Edition
-  or the seed afterwards, it says so in red, and **START asks first**: the run would not be the code's, its demo
-  would not carry the code, and it would count for nothing on the site. GO BACK lets you enter the code again.
-- **No pause:** a pause makes a cycle run fail its cycle. A tournament run with a pause still counts, for the boards
-  that allow pausing. For either, you can switch pausing off for the run when you enter the code.
+  takes the run's won demo only from you, until the week ends. You may start the run again as often as you like, with
+  FTL's Restart or from the hangar with the same code.
+- **No pause:** a pause makes a no-pause cycle run fail its cycle. Its window has a checkbox, "Disable the pause
+  button", which makes the pause key do nothing for the run. A tournament run without a pause counts on the no-pause
+  boards too.
 
 ## Text fields
 

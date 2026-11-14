@@ -481,7 +481,7 @@ namespace Rewind
             case MOUSE_MOVE: return Windows::MouseMove(a[0], a[1]);
             case L_DOWN: case L_UP: case R_DOWN: case R_UP:
                 if (kind == L_DOWN && Menu::Click(a[0], a[1])) return true;   // (Rewind's panel on the title screen)
-                if (kind == L_DOWN && Cycle::HangarClick(a[0], a[1])) return true;   // (the hangar's CYCLE CODE)
+                if (kind == L_DOWN && Cycle::HangarClick(a[0], a[1])) return true;   // (the hangar's RUN CODE)
                 return Windows::MouseButton(a[0], a[1], kind == R_DOWN || kind == R_UP, kind == L_DOWN || kind == R_DOWN);
             case KEY_DOWN: case KEY_UP: return Windows::Key(a[0], kind == KEY_DOWN);
             case WHEEL: return Windows::Wheel(a[0] ? -3 : a[1] ? 3 : 0);

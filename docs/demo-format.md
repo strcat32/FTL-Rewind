@@ -104,7 +104,7 @@ Keys in format 1:
     it out: ships beaten, beacons explored and scrap collected, by the difficulty);
   - `cycle_code`: the code of a cycle run or a tournament run, as the demo server ftlrewind.link gives it out and
     writes it (`XXXX-XXXX-XXXXX` or `XXXXX-XXXXX-XXXXX-XXXXX`, upper case), when the player entered it in the hangar
-    (CYCLE CODE) and the run began as it says: the ship and layout, the difficulty, Advanced Edition and the seed typed
+    (RUN CODE) and the run began as it says: the ship and layout, the difficulty, Advanced Edition and the seed typed
     into the seed box. The code also says whether pausing is allowed; the server checks the demo against it. Its
     format is below, under "Cycle codes". The ship may be one the profile hasn't unlocked (the player is asked
     first): the run is with it, the profile doesn't get it. A run started after the hangar was changed (the player is
