@@ -8,6 +8,10 @@
 #include <string>
 #include <zlib.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 // Seeded runs, from FTL: Hyperspace (src/game/Gameplay/World/Seeds.cpp and the seed boxes of
 // src/game/UserInterface/CustomShipSelect.cpp, commit 1b05a07a), GPL-3.0-or-later. A run has a seed: typed
 // into the hangar's seed box, or drawn for it. Every sector's map comes from the run's seed and the sectors taken
@@ -20,6 +24,9 @@
 //   continue.sav stays one vanilla FTL reads as its own; one without it (vanilla's) continues with a fresh seed.
 // - The hangar's seed box is drawn by Rewind (vanilla's images have no place for it): a field under the START box.
 // - The seed for a run without a typed one comes from Rewind's random numbers (RewindRandom.cpp seeds seededRng).
+// - The seed box is edited as a text field is: a key held down repeats (FTL's platform layer sends a held key once),
+//   Ctrl+V pastes the clipboard's digits, Ctrl+C copies the seed, Ctrl+X cuts it, and after Ctrl+A the next digit or
+//   Backspace replaces all of it.
 
 TextInput *SeedInputBox::seedInput = nullptr;
 Pointf SeedInputBox::drawLocation;
@@ -40,6 +47,86 @@ namespace
     bool g_loadingMap = false;
     bool g_startingNewGame = false;
     bool g_starMapSaved = false;
+
+    // The seed box's editing: the key held down in it (repeated from real time while the hangar runs), Ctrl as the
+    // keys left it, and whether all of the seed is selected (Ctrl+A).
+    const double REPEAT_AFTER_MS = 400.0, REPEAT_EVERY_MS = 33.0;
+    int g_heldKey = 0;
+    double g_heldNext = 0.0;
+    bool g_ctrl = false;
+    bool g_all = false;
+
+    bool SeedActive() { return SeedInputBox::seedInput && SeedInputBox::seedInput->bActive; }
+
+    // The box's text set, the caret at its end (FTL's SetText leaves the caret where it was: past the end of a
+    // shorter text, where the next character typed would be written outside it).
+    void SetSeedText(const std::string &text)
+    {
+        TextInput *box = SeedInputBox::seedInput;
+        box->SetText(text);
+        box->pos = box->lastPos = (int)text.size();
+    }
+
+    // A digit typed: at most 4294967295. With all of the seed selected, in its place.
+    void SeedDigit(int ch)
+    {
+        TextInput *box = SeedInputBox::seedInput;
+        if (ch >= '0' && ch <= '9')
+        {
+            if (g_all) SetSeedText("");
+            g_all = false;
+            box->OnTextInput(ch);
+        }
+        std::string text = box->GetText();
+        if (!text.empty() && strtoull(text.c_str(), nullptr, 10) > 4294967295ULL) SetSeedText("4294967295");
+    }
+
+    // FTL's editing events (Backspace, Delete, the arrows, Enter...). With all of the seed selected, Backspace and
+    // Delete empty the box; anything else lets the selection go.
+    void SeedEvent(CEvent::TextEvent te)
+    {
+        TextInput *box = SeedInputBox::seedInput;
+        bool all = g_all;
+        g_all = false;
+        if (all && (te == CEvent::TEXT_BACKSPACE || te == CEvent::TEXT_DELETE || te == CEvent::TEXT_CLEAR))
+        {
+            SetSeedText("");
+            return;
+        }
+        box->OnTextEvent(te);
+        if (!box->bActive && box->GetText().empty())
+        {
+            box->prompt = SeedInputBox::prompt;
+            SeedInputBox::firstClick = true;
+        }
+    }
+
+    // What a held key does again: a digit (the keypad's too), or an editing event (-1: nothing).
+    int HeldDigit(int key) { return key >= '0' && key <= '9' ? key : key >= 256 && key <= 265 ? '0' + key - 256 : 0; }
+    int HeldEvent(int key)
+    {
+        return key == 8 ? CEvent::TEXT_BACKSPACE : key == 127 ? CEvent::TEXT_DELETE : key == 276 ? CEvent::TEXT_LEFT
+               : key == 275 ? CEvent::TEXT_RIGHT : -1;
+    }
+
+    void SeedRepeat()
+    {
+        if (!g_heldKey) return;
+        if (!SeedActive())
+        {
+            g_heldKey = 0;
+            return;
+        }
+        double now = Rewind::RealMs();
+        for (int i = 0; i < 8 && now >= g_heldNext; ++i)
+        {
+            if (int digit = HeldDigit(g_heldKey)) SeedDigit(digit);
+            else SeedEvent((CEvent::TextEvent)HeldEvent(g_heldKey));
+            g_heldNext += REPEAT_EVERY_MS;
+            if (!SeedActive()) break;
+        }
+        if (now >= g_heldNext) g_heldNext = now + REPEAT_EVERY_MS;
+    }
 
     // FTL's text in its current language (Rewind's own: English).
     std::string Text(const std::string &name)
@@ -103,6 +190,71 @@ namespace
 
 unsigned int SeededRandom32() { return Global::seededRng(); }
 
+namespace Rewind
+{
+    namespace Seeds
+    {
+        // A key while the hangar's seed box has the keyboard (Input::Allow's, outside demos): true when the box took
+        // it (the clipboard's keys and Ctrl+A). A key that edits is held from now on: it repeats until its release.
+        bool Key(int key, bool down)
+        {
+            if (key == 305 || key == 306) g_ctrl = down;
+            if (!SeedActive())
+            {
+                g_heldKey = 0;
+                return false;
+            }
+            if (!down)
+            {
+                if (key == g_heldKey) g_heldKey = 0;
+                return false;
+            }
+            if (key >= 300 && key <= 313) return false;   // (Shift, Ctrl, Alt: they hold nothing up)
+            bool ctrl = g_ctrl;
+#ifdef _WIN32
+            ctrl = ctrl || (GetKeyState(VK_CONTROL) & 0x8000);
+#endif
+            g_heldKey = 0;
+            TextInput *box = SeedInputBox::seedInput;
+            if (ctrl && (key == 'v' || key == 'c' || key == 'x' || key == 'a'))
+            {
+                if (key == 'a') g_all = !box->GetText().empty();
+                if (key == 'c' || key == 'x') Windows::SetClipboardText(box->GetText());
+                if (key == 'x')
+                {
+                    SetSeedText("");
+                    g_all = false;
+                }
+                if (key == 'v')
+                {
+                    std::string pasted = Windows::ClipboardText();
+                    for (char c : pasted)
+                    {
+                        if (c >= '0' && c <= '9') SeedDigit(c);
+                    }
+                    Log("Seeds: pasted into the seed box: \"%s\" now", box->GetText().c_str());
+                    g_heldKey = key;   // (a held Ctrl+V pastes again, as in any field)
+                    g_heldNext = RealMs() + REPEAT_AFTER_MS;
+                    return true;
+                }
+                return true;
+            }
+            if (HeldDigit(key) || HeldEvent(key) >= 0)
+            {
+                g_heldKey = key;
+                g_heldNext = RealMs() + REPEAT_AFTER_MS;
+            }
+            return false;
+        }
+
+        void LostFocus()
+        {
+            g_heldKey = 0;
+            g_ctrl = false;
+        }
+    }
+}
+
 // A store's stock from its beacon's place and the sector's seed.
 HOOK_METHOD_PRIORITY(Store, OnInit, -900, (ShipManager *shopper, Equipment *equip, int worldLevel) -> void)
 {
@@ -131,8 +283,10 @@ HOOK_METHOD(ShipBuilder, Open, () -> void)
     LOG_HOOK("HOOK_METHOD -> ShipBuilder::Open -> Begin (RewindSeeds.cpp)\n")
     super();
     SeedInputBox::firstClick = true;
+    g_all = false;
+    g_heldKey = 0;
     SeedInputBox::prompt = Text("rewind_seed_prompt");
-    SeedInputBox::seedInput->SetText("");
+    SetSeedText("");
     SeedInputBox::seedInput->prompt = SeedInputBox::prompt;
 }
 
@@ -142,12 +296,7 @@ HOOK_METHOD(CApp, OnTextInput, (int charCode) -> void)
     LOG_HOOK("HOOK_METHOD -> CApp::OnTextInput -> Begin (RewindSeeds.cpp)\n")
     if (SeedInputBox::seedInput && SeedInputBox::seedInput->bActive)
     {
-        if (charCode >= '0' && charCode <= '9') SeedInputBox::seedInput->OnTextInput(charCode);
-        std::string text = SeedInputBox::seedInput->GetText();
-        if (!text.empty() && strtoull(text.c_str(), nullptr, 10) > 4294967295ULL)
-        {
-            SeedInputBox::seedInput->SetText("4294967295");
-        }
+        SeedDigit(charCode);
         return;
     }
     super(charCode);
@@ -158,12 +307,7 @@ HOOK_METHOD(CApp, OnTextEvent, (CEvent::TextEvent te) -> void)
     LOG_HOOK("HOOK_METHOD -> CApp::OnTextEvent -> Begin (RewindSeeds.cpp)\n")
     if (SeedInputBox::seedInput && SeedInputBox::seedInput->bActive)
     {
-        SeedInputBox::seedInput->OnTextEvent(te);
-        if (!SeedInputBox::seedInput->bActive && SeedInputBox::seedInput->GetText().empty())
-        {
-            SeedInputBox::seedInput->prompt = SeedInputBox::prompt;
-            SeedInputBox::firstClick = true;
-        }
+        SeedEvent(te);
         return;
     }
     super(te);
@@ -181,6 +325,7 @@ HOOK_METHOD(ShipBuilder, OnLoop, () -> void)
     LOG_HOOK("HOOK_METHOD -> ShipBuilder::OnLoop -> Begin (RewindSeeds.cpp)\n")
     super();
     if (SeedInputBox::seedInput && !bRenaming) SeedInputBox::seedInput->OnLoop();
+    SeedRepeat();
     G_->GetMouseControl()->bHideMouse = bRenaming || SeedInputBox::seedInput->GetActive();
 }
 
@@ -195,6 +340,8 @@ HOOK_METHOD(ShipBuilder, MouseClick, (int x, int y) -> void)
 {
     LOG_HOOK("HOOK_METHOD -> ShipBuilder::MouseClick -> Begin (RewindSeeds.cpp)\n")
     if (!SeedInputBox::seedsEnabled) return super(x, y);
+    g_all = false;
+    g_heldKey = 0;
     if (SeedInputBox::seedInput && !bRenaming)
     {
         const Pointf &at = SeedInputBox::drawLocation;
@@ -231,6 +378,12 @@ HOOK_METHOD(ShipBuilder, OnRender, () -> void)
     const Pointf &at = SeedInputBox::drawLocation;
     Rewind::Style::Field(at.x, at.y, SeedInputBox::width, SeedInputBox::height, SeedInputBox::seedInput->GetActive());
     std::string typed = SeedInputBox::seedInput->GetText();
+    if (g_all && !typed.empty() && SeedInputBox::seedInput->GetActive())
+    {
+        // (All of it selected, Ctrl+A.)
+        CSurface::GL_DrawRect(at.x + 4.f, at.y + 3.f, SeedInputBox::width - 8.f, SeedInputBox::height - 6.f, GL_Color(0.25f, 0.55f, 0.9f, 0.55f));
+        CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+    }
     SeedInputBox::seedInput->OnRender(typed.empty() ? 12 : 0,
                                       Point((int)(at.x + SeedInputBox::width / 2.f), (int)at.y + (typed.empty() ? 3 : 5)));
     if (!typed.empty() && !SeedInputBox::seedsAllowUnlocks)

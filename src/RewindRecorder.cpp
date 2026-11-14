@@ -542,6 +542,7 @@ HOOK_METHOD_PRIORITY(WorldManager, Restart, -9000, () -> void)
     LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::Restart -> Begin (RewindRecorder.cpp)\n")
     super();
     Rewind::Index::NoteRestart();
+    Rewind::Cycle::Restarted();
     Rewind::Recorder::AfterRestart();
 }
 

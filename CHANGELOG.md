@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.56 (2026-11-14)
+
+Tournament codes for ftlrewind.link's weekly tournament, a question before START, text fields that work as in an editor.
+
+### New
+
+- **Tournament runs:** CYCLE CODE in the hangar takes the codes of ftlrewind.link's weekly tournament too (20
+  characters, `XXXXX-XXXXX-XXXXX-XXXXX`). A tournament code is your own; its run's demo keeps it. FTL's Restart
+  keeps the run the code's.
+- **START asks first** when a code was entered and the ship, the difficulty, Advanced Edition or the seed was changed
+  afterwards: that run would not be the code's and would count for nothing on the site.
+- **Text fields work as in a text editor:** a key held down repeats; Ctrl+A selects all; Shift with the arrow keys,
+  Home and End, a drag of the mouse and a double click select; Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste; Ctrl
+  with the arrow keys, Backspace and Delete goes by words; a click places the caret. The hangar's seed box repeats
+  held keys, pastes digits, copies the seed and replaces it after Ctrl+A.
+
 ## 0.55 (2026-11-11)
 
 VERIFY checks a demo, a playback that goes out of step finds its way back, the run's log says what each thing is.

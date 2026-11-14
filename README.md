@@ -19,8 +19,9 @@ if", just for learning, which never counts toward your saves, scores, achievemen
   there as in a normal game. REWIND again (or Escape) brings you back to the replay where you took over, and can keep
   your play as a fragment with a name and a comment: a small demo of its own, under FRAGMENTS in the demo browser.
 - **A run timer** for speedruns, to the millisecond, the same while playing and while watching.
-- **Cycle runs:** CYCLE CODE in the hangar takes a run's code from the demo server (ftlrewind.link) and sets the run
-  up as it says: the ship, the difficulty, Advanced Edition and the seed.
+- **Cycle and tournament runs:** CYCLE CODE in the hangar takes a run's code from the demo server (ftlrewind.link),
+  a cycle's or the weekly tournament's, and sets the run up as it says: the ship, the difficulty, Advanced Edition
+  and the seed.
 - **A summary of the run** in every demo, sector by sector: scrap gained and spent, jumps, fights, the hull, and dives
   (jumps into beacons the rebels hold, following the flagship aside): how many, how they ended, the most in a row.
   The time line marks them.

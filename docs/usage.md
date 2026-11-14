@@ -1,7 +1,7 @@
 # Using FTL: Rewind
 
 FTL: Rewind plays like FTL. This guide covers what it adds: recording, the demo browser, watching a demo, REWIND,
-notes, profiles and cycle runs. [The README](../README.md) says how to install it.
+notes, profiles, cycle and tournament runs. [The README](../README.md) says how to install it.
 
 ## Recording
 
@@ -140,12 +140,37 @@ and a run saved for Continue in one build continues in the other, in the same de
 Updating FTL: Rewind itself is different: a run saved for Continue goes on, but its demo is finished where it stands
 and the rest of the run gets a demo of its own.
 
-## Cycle runs
+## Cycle and tournament runs
 
 **CYCLE CODE** in the hangar (left of the difficulty) takes a run's code from the demo server,
 [ftlrewind.link](https://ftlrewind.link), and sets the run up as the code says: the ship, the difficulty, Advanced
-Edition, the seed, and whether pausing is allowed. While you play a cycle run, FTL's menu (Escape) shows its code and
-rules at the top.
+Edition, the seed, and whether pausing is allowed. Copy the code on the site and paste it with Ctrl+V. While you play
+the run, FTL's menu (Escape) shows its code and rules at the top.
+
+- **A cycle run's code** has 13 characters (`XXXX-XXXX-XXXXX`).
+- **A tournament run's code** has 20 (`XXXXX-XXXXX-XXXXX-XXXXX`). It is your own: the site gives it to you alone, and
+  takes the run's demo only from you, within 12 hours of your asking for the code. You may start the run again as
+  often as you like in that time, with FTL's Restart or from the hangar with the same code.
+- **Under the button** the hangar says what the code set up. If you change the ship, the difficulty, Advanced Edition
+  or the seed afterwards, it says so in red, and **START asks first**: the run would not be the code's, its demo
+  would not carry the code, and it would count for nothing on the site. GO BACK lets you enter the code again.
+- **No pause:** a pause makes a cycle run fail its cycle. A tournament run with a pause still counts, for the boards
+  that allow pausing. For either, you can switch pausing off for the run when you enter the code.
+
+## Text fields
+
+Rewind's text fields (a demo's name and comment, notes, the search field, profile names, the code) work as in a text
+editor:
+
+- A key held down repeats: letters, Backspace, Delete, the arrow keys.
+- **Ctrl+A** selects all. Shift with the arrow keys, Home or End selects, as does dragging the mouse; a double click
+  selects a word. Typing replaces what is selected.
+- **Ctrl+C** copies, **Ctrl+X** cuts, **Ctrl+V** pastes (Shift+Insert too).
+- Ctrl with Left or Right moves by words; Ctrl with Backspace or Delete deletes a word.
+- A click puts the caret where you click.
+
+The hangar's seed box takes digits only: a held key repeats there too, Ctrl+V pastes the digits of what you copied,
+Ctrl+C copies the seed, and after Ctrl+A the next digit or Backspace replaces all of it.
 
 ## Sharing demos
 

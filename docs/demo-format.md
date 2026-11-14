@@ -102,13 +102,14 @@ Keys in format 1:
   - the run as it was last seen: `difficulty`, `advanced_edition`, `ship` (its blueprint), `ship_name` (the name the
     player gave it in the hangar, UTF-8), `sector`, `score` (FTL's score for it so far, as the game works
     it out: ships beaten, beacons explored and scrap collected, by the difficulty);
-  - `cycle_code`: the code of a cycle run, as the demo server ftlrewind.link gives it out and writes it
-    (`XXXX-XXXX-XXXXX`, upper case), when the player entered it in the hangar (CYCLE CODE) and the run began as it
-    says: the ship and layout, the difficulty, Advanced Edition and the seed typed into the seed box. The code also
-    says whether pausing is allowed; the server checks the demo against it. Its format is below, under "Cycle codes".
-    The ship may be one the profile hasn't unlocked (the player is asked first): the run is with it, the profile
-    doesn't get it;
-  - `pausing_off` (`1`): a no-pause cycle run whose player switched pausing off in the hangar: the pause
+  - `cycle_code`: the code of a cycle run or a tournament run, as the demo server ftlrewind.link gives it out and
+    writes it (`XXXX-XXXX-XXXXX` or `XXXXX-XXXXX-XXXXX-XXXXX`, upper case), when the player entered it in the hangar
+    (CYCLE CODE) and the run began as it says: the ship and layout, the difficulty, Advanced Edition and the seed typed
+    into the seed box. The code also says whether pausing is allowed; the server checks the demo against it. Its
+    format is below, under "Cycle codes". The ship may be one the profile hasn't unlocked (the player is asked
+    first): the run is with it, the profile doesn't get it. A run started after the hangar was changed (the player is
+    asked first) has no `cycle_code`. FTL's Restart keeps it: the new run has the same ship, settings and seed;
+  - `pausing_off` (`1`): a no-pause run of a code whose player switched pausing off in the hangar: the pause
     key did nothing, nor did the window losing its focus (FTL's own pause there, which counts as the player's);
   - the run's summary (`summary` and the keys under "The run's summary" below).
 - `INIT`:
@@ -304,6 +305,25 @@ The 13 characters are 65 bits: 8 bytes from the most significant bit, then a 0 b
 | 6-7 | the low 16 bits of the CRC-32C of bytes 0-5, big-endian |
 
 For example, no pause, Hard, Advanced Edition, Kestrel B, seed 123456789: `780G-EPYD-2QHZP`.
+
+A tournament run's code, version 2: 20 characters of the same alphabet, read the same way, shown as
+`XXXXX-XXXXX-XXXXX-XXXXX`. They are 100 bits: 12 bytes from the most significant bit, then four 0 bits. The code is
+the player's own: the server gives each request its token, and takes the run's demo only from the player it gave the
+code to.
+
+| Byte | Content |
+|---|---|
+| 0 | as version 1's, with the version `010` |
+| 1 | the ship, 0-27, as version 1's |
+| 2-5 | the seed, unsigned, big-endian |
+| 6-9 | the token, unsigned, big-endian: the server's, for this request (Rewind only carries it) |
+| 10-11 | the low 16 bits of the CRC-32C of bytes 0-9, big-endian |
+
+For example, no pause, Hard, Advanced Edition, Kestrel B, seed 123456789, token `DEADBEEF` (hexadecimal):
+`B80GE-PYD2Q-FAVFQ-FFC0G`.
+
+In a tournament run a pause breaks no rule: a no-pause code's run with a pause counts for the boards that allow
+pausing.
 
 ### State hashes (`SYNC`)
 

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 
 #ifdef _WIN32
@@ -20,7 +21,11 @@
 // text input is on: a hidden FTL TextInput is started while one of our fields has the keyboard (TextInput::Start
 // turns it on, Stop off). The editing keys come as key presses (Backspace, Delete, the arrows, Home, End, Enter);
 // FTL's text events for the same keys are ignored, so a key never counts twice. Ctrl+V and Shift+Insert paste the
-// system's clipboard into the field, Ctrl+C copies the field's text (FTL's platform layer has no clipboard: Windows').
+// system's clipboard into the field, Ctrl+C copies what is selected (the field's text when nothing is), Ctrl+X cuts it
+// (FTL's platform layer has no clipboard: Windows'). Shift with the arrows, Home and End selects, as do Ctrl+A, a drag
+// of the mouse and a double click (a word); Ctrl with the arrows, Backspace and Delete goes by words. A key held down
+// repeats: FTL's platform layer sends a held key once, so the layer repeats it itself, from real time, while the
+// windows are drawn. None of it reaches the game or a demo.
 namespace Rewind
 {
     namespace Windows
@@ -34,6 +39,16 @@ namespace Rewind
         static bool g_typingOn = false;
         static bool g_shift = false, g_ctrl = false;               // as the keys the windows took left them
         static int g_dropText = 0;                                 // the text event of a Ctrl key taken (its letter)
+        // The key held down in a field, repeated while it stays down: an editing key, or the character it typed.
+        static const double REPEAT_AFTER_MS = 400.0, REPEAT_EVERY_MS = 33.0;
+        static int g_heldKey = 0;
+        static uint32_t g_heldChar = 0;
+        static bool g_heldRepeats = false, g_heldShift = false, g_heldCtrl = false;
+        static double g_heldNext = 0.0;
+        static struct TextEdit *g_heldField = nullptr;
+        static struct TextEdit *g_dragging = nullptr;              // the field the mouse selects in, its button held
+        static double g_clickAt = -1e9;                            // the last click in a field (a second one soon: a word)
+        static int g_clickX = 0, g_clickY = 0;
 
         static const int FONT = 12;
 
@@ -159,6 +174,14 @@ namespace Rewind
 #endif
         }
 
+        std::string ClipboardText()
+        {
+            std::u32string text = ReadClipboard();
+            return Utf8(text, 0, text.size());
+        }
+
+        void SetClipboardText(const std::string &utf8) { WriteClipboard(Decode(utf8)); }
+
         // ---- The layer
 
         int MouseX() { return g_mouseX; }
@@ -202,7 +225,10 @@ namespace Rewind
                 g_windows.erase(g_windows.begin() + i);
                 g_quiet = true;
             }
-            bool typing = !g_windows.empty() && g_windows.back()->Focus() != nullptr;
+            TextEdit *focus = g_windows.empty() ? nullptr : g_windows.back()->Focus();
+            if (focus != g_heldField) g_heldKey = 0;   // (the key held belongs to the field it was pressed in)
+            if (g_dragging && focus != g_dragging) g_dragging = nullptr;
+            bool typing = focus != nullptr;
             if (typing == g_typingOn) return;
             if (!g_typing) g_typing = new struct TextInput(4096, TextInput::ALLOW_ANY, "");
             if (typing) g_typing->Start();
@@ -228,6 +254,72 @@ namespace Rewind
 
         bool IsOpen() { return Top() != nullptr; }
 
+        // Shift and Ctrl, as the keys the windows took left them or as the keyboard has them (they may have been
+        // pressed for the game).
+        static bool Shift()
+        {
+#ifdef _WIN32
+            if (GetKeyState(VK_SHIFT) & 0x8000) return true;
+#endif
+            return g_shift;
+        }
+
+        static bool Ctrl()
+        {
+#ifdef _WIN32
+            if (GetKeyState(VK_CONTROL) & 0x8000) return true;
+#endif
+            return g_ctrl;
+        }
+
+        // A key for the field that has the keyboard: the clipboard's keys, then the field's own. True if it took it.
+        static bool FieldKey(TextEdit *field, int key, bool shift, bool ctrl, bool first)
+        {
+            if ((ctrl && key == 'v') || (shift && key == 277))
+            {
+                field->Paste(ReadClipboard());
+                if (first) Log("Windows: pasted into \"%s\": %u characters now", field->name.c_str(), (unsigned)field->text.size());
+                return true;
+            }
+            if (ctrl && (key == 'c' || key == 277))
+            {
+                WriteClipboard(field->Selected() ? field->Selection() : field->text);
+                return true;
+            }
+            if ((ctrl && key == 'x') || (shift && key == 127))
+            {
+                // (Cut: what is selected; nothing when nothing is.)
+                if (field->Selected())
+                {
+                    WriteClipboard(field->Selection());
+                    field->Erase();
+                }
+                return true;
+            }
+            return field->Key(key, shift, ctrl);
+        }
+
+        // The key held down, again: after a moment, then many times a second, as a keyboard repeats it.
+        static void Repeat()
+        {
+            if (!g_heldKey) return;
+            Window *top = Top();
+            if (!top || top->Focus() != g_heldField)
+            {
+                g_heldKey = 0;
+                return;
+            }
+            if (!g_heldRepeats && !g_heldChar) return;
+            double now = RealMs();
+            for (int i = 0; i < 8 && now >= g_heldNext; ++i)   // (a few at once after a slow frame, no more)
+            {
+                if (g_heldChar) g_heldField->Insert(g_heldChar);
+                else FieldKey(g_heldField, g_heldKey, g_heldShift, g_heldCtrl, false);
+                g_heldNext += REPEAT_EVERY_MS;
+            }
+            if (now >= g_heldNext) g_heldNext = now + REPEAT_EVERY_MS;
+        }
+
         void Render()
         {
             g_closed.clear();
@@ -240,6 +332,7 @@ namespace Rewind
             }
             g_drawing = nullptr;
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            Repeat();
         }
 
         // Each of these: true when Rewind's windows took the input (the game doesn't see it).
@@ -247,14 +340,32 @@ namespace Rewind
         {
             g_mouseX = x;
             g_mouseY = y;
+            if (g_dragging && Top() && Top()->Focus() == g_dragging) g_dragging->Drag(x, y);
             return IsOpen() || g_quiet;
         }
 
         bool MouseButton(int x, int y, bool right, bool down)
         {
             Window *top = Top();
+            if (!right && !down) g_dragging = nullptr;
             if (!top) return g_quiet;
-            if (down && !right) top->Click(x, y);
+            if (down && !right)
+            {
+                g_heldKey = 0;
+                top->Click(x, y);
+                // (A click in the field that has the keyboard, perhaps since this click: the caret goes there.)
+                TextEdit *field = top->closed ? nullptr : top->Focus();
+                if (field && field->box.Contains(x, y))
+                {
+                    double now = RealMs();
+                    bool twice = now - g_clickAt < 400.0 && std::abs(x - g_clickX) < 4 && std::abs(y - g_clickY) < 4;
+                    field->Press(x, y, Shift(), twice);
+                    g_dragging = field;
+                    g_clickAt = twice ? -1e9 : now;
+                    g_clickX = x;
+                    g_clickY = y;
+                }
+            }
             Settle();
             return true;
         }
@@ -266,26 +377,42 @@ namespace Rewind
             if (key == 305 || key == 306) g_ctrl = down;
             Window *top = Top();
             if (!top) return g_quiet;
-            if (down)
+            bool modifier = key >= 300 && key <= 313;   // (Shift, Ctrl, Alt and the lock keys: they hold nothing up)
+            if (!down && key == g_heldKey) g_heldKey = 0;
+            if (!down && key == g_dropText) g_dropText = 0;   // (its text event comes with the press, if at all)
+            if (down && !modifier)
             {
-                bool shift = g_shift, ctrl = g_ctrl;
-#ifdef _WIN32
-                shift = shift || (GetKeyState(VK_SHIFT) & 0x8000);
-                ctrl = ctrl || (GetKeyState(VK_CONTROL) & 0x8000);
-#endif
+                bool shift = Shift(), ctrl = Ctrl();
                 g_dropText = 0;
+                g_heldKey = 0;
                 TextEdit *field = top->Focus();
-                if (field && ((ctrl && key == 'v') || (shift && key == 277)))
-                {
-                    field->Paste(ReadClipboard());
-                    Log("Windows: pasted into \"%s\": %u characters now", field->name.c_str(), (unsigned)field->text.size());
-                }
-                else if (field && ctrl && key == 'c') WriteClipboard(field->text);
-                else if (!field || !field->Key(key)) top->Key(key);
+                bool taken = field && FieldKey(field, key, shift, ctrl, true);
+                if (!taken) top->Key(key);
                 if (ctrl && key >= 'a' && key <= 'z') g_dropText = key;
+                // (Held from now on: an editing key repeats; any other key's character does, once it has come as text.
+                // Not the window's keys, nor the clipboard's but the paste.)
+                bool windows = key == 13 || key == 271 || key == 27 || key == 9;
+                bool once = (ctrl && key >= 'a' && key <= 'z' && key != 'v') || (taken && (key == 13 || key == 271));
+                if (field && !top->closed && top->Focus() == field && (taken || !windows) && !once)
+                {
+                    g_heldKey = key;
+                    g_heldChar = 0;
+                    g_heldRepeats = taken;
+                    g_heldShift = shift;
+                    g_heldCtrl = ctrl;
+                    g_heldField = field;
+                    g_heldNext = RealMs() + REPEAT_AFTER_MS;
+                }
             }
             Settle();
             return true;
+        }
+
+        void LostFocus()
+        {
+            g_heldKey = 0;
+            g_dragging = nullptr;
+            g_shift = g_ctrl = false;
         }
 
         bool Wheel(int steps)
@@ -306,7 +433,12 @@ namespace Rewind
             TextEdit *field = top->Focus();
             bool dropped = g_dropText && (ch == g_dropText || ch == g_dropText - 32);
             g_dropText = 0;
-            if (field && ch >= 32 && ch != 127 && !dropped) field->Insert((uint32_t)ch);
+            if (field && ch >= 32 && ch != 127 && !dropped)
+            {
+                field->Insert((uint32_t)ch);
+                // (The character of the key held down: it repeats while the key stays down.)
+                if (g_heldKey && g_heldField == field && !g_heldRepeats && !g_heldChar) g_heldChar = (uint32_t)ch;
+            }
             Settle();
             return true;
         }
@@ -361,18 +493,113 @@ namespace Rewind
             text = Decode(utf8);
             if (text.size() > max) text.resize(max);
             if (!multiline) text.erase(std::remove(text.begin(), text.end(), U'\n'), text.end());
-            caret = text.size();
+            caret = mark = text.size();
             wrapped = -1.f;
         }
 
         std::string TextEdit::Get() const { return Utf8(text, 0, text.size()); }
 
+        std::u32string TextEdit::Selection() const
+        {
+            size_t from = std::min(std::min(mark, caret), text.size()), to = std::min(std::max(mark, caret), text.size());
+            return text.substr(from, to - from);
+        }
+
+        void TextEdit::SelectAll()
+        {
+            mark = 0;
+            caret = text.size();
+        }
+
+        bool TextEdit::Erase()
+        {
+            size_t from = std::min(std::min(mark, caret), text.size()), to = std::min(std::max(mark, caret), text.size());
+            caret = mark = from;
+            if (to == from) return false;
+            text.erase(from, to - from);
+            wrapped = -1.f;
+            return true;
+        }
+
         void TextEdit::Insert(uint32_t ch)
         {
-            if ((ch == '\n' && !multiline) || text.size() >= max) return;
+            if (ch == '\n' && !multiline) return;
+            // (What is selected makes room for it, in a full field too.)
+            if (text.size() >= max && !Selected()) return;
+            Erase();
+            if (text.size() >= max) return;
             text.insert(text.begin() + caret, (char32_t)ch);
-            ++caret;
+            mark = ++caret;
             wrapped = -1.f;
+        }
+
+        static bool Blank(char32_t c) { return c == U' ' || c == U'\n' || c == U'\t'; }
+
+        // The edge of the word before or after a place: over the blanks next to it, then over the word.
+        size_t TextEdit::Word(size_t from, bool forward) const
+        {
+            size_t at = std::min(from, text.size());
+            if (forward)
+            {
+                while (at < text.size() && !Blank(text[at])) ++at;
+                while (at < text.size() && Blank(text[at])) ++at;
+            }
+            else
+            {
+                while (at > 0 && Blank(text[at - 1])) --at;
+                while (at > 0 && !Blank(text[at - 1])) --at;
+            }
+            return at;
+        }
+
+        // The character at a place of the field as it was last drawn: the nearest gap between two characters.
+        size_t TextEdit::At(int x, int y) const
+        {
+            float tx = (float)x - (box.x + 10.f);
+            size_t from = std::min(first, text.size()), to = text.size();
+            if (multiline)
+            {
+                if (lines.empty()) return std::min(caret, text.size());
+                float lineHeight = Style::LineHeight(FONT);
+                int row = (int)std::floor(((float)y - (box.y + 6.f)) / lineHeight) + (int)first;
+                row = std::max(0, std::min(row, (int)lines.size() - 1));
+                from = lines[row].first;
+                to = lines[row].second;
+            }
+            size_t best = from;
+            float bestGap = std::fabs(tx);
+            for (size_t i = from + 1; i <= to; ++i)
+            {
+                float width = Width(text, from, i), gap = std::fabs(width - tx);
+                if (gap < bestGap)
+                {
+                    bestGap = gap;
+                    best = i;
+                }
+                else if (width > tx) break;
+            }
+            return best;
+        }
+
+        void TextEdit::Press(int x, int y, bool shift, bool twice)
+        {
+            size_t at = At(x, y);
+            if (twice)
+            {
+                size_t from = at, to = at;   // (the word there)
+                while (from > 0 && !Blank(text[from - 1])) --from;
+                while (to < text.size() && !Blank(text[to])) ++to;
+                mark = from;
+                caret = to;
+                return;
+            }
+            caret = at;
+            if (!shift) mark = caret;
+        }
+
+        void TextEdit::Drag(int x, int y)
+        {
+            caret = At(x, y);
         }
 
         // Pasted text: without the white space around it; a line break a new line where the field has them (else a
@@ -383,6 +610,7 @@ namespace Rewind
             size_t from = 0, to = pasted.size();
             while (from < to && blank(pasted[from])) ++from;
             while (to > from && blank(pasted[to - 1])) --to;
+            if (from < to) Erase();   // (over what is selected)
             for (size_t i = from; i < to; ++i)
             {
                 char32_t c = pasted[i];
@@ -436,20 +664,54 @@ namespace Rewind
             return line;
         }
 
-        bool TextEdit::Key(int key)
+        bool TextEdit::Key(int key, bool shift, bool ctrl)
         {
+            caret = std::min(caret, text.size());
+            mark = std::min(mark, text.size());
+            // (Left and Right without Shift let a selection go at its end on that side, as editors do.)
+            size_t from = std::min(mark, caret), to = std::max(mark, caret);
+            bool had = Selected();
             switch (key)
             {
-            case 8:   // Backspace
-                if (caret > 0) text.erase(--caret, 1);
+            case 8:   // Backspace: what is selected, else the character (with Ctrl: the word) before the caret
+                if (!Erase() && caret > 0)
+                {
+                    size_t start = ctrl ? Word(caret, false) : caret - 1;
+                    text.erase(start, caret - start);
+                    caret = mark = start;
+                }
                 break;
-            case 127:   // Delete
-                if (caret < text.size()) text.erase(caret, 1);
+            case 127:   // Delete: what is selected, else the character (with Ctrl: the word) after the caret
+                if (!Erase() && caret < text.size())
+                {
+                    size_t end = ctrl ? Word(caret, true) : caret + 1;
+                    text.erase(caret, end - caret);
+                }
                 break;
-            case 276: if (caret > 0) --caret; break;               // Left
-            case 275: if (caret < text.size()) ++caret; break;     // Right
-            case 278: caret = multiline && !lines.empty() ? lines[CaretLine()].first : 0; break;              // Home
-            case 279: caret = multiline && !lines.empty() ? lines[CaretLine()].second : text.size(); break;   // End
+            case 276:   // Left
+                if (had && !shift && !ctrl) caret = from;
+                else if (ctrl) caret = Word(caret, false);
+                else if (caret > 0) --caret;
+                if (!shift) mark = caret;
+                return true;
+            case 275:   // Right
+                if (had && !shift && !ctrl) caret = to;
+                else if (ctrl) caret = Word(caret, true);
+                else if (caret < text.size()) ++caret;
+                if (!shift) mark = caret;
+                return true;
+            case 278:   // Home: the line's start (with Ctrl: the text's)
+                caret = multiline && !lines.empty() && !ctrl ? lines[CaretLine()].first : 0;
+                if (!shift) mark = caret;
+                return true;
+            case 279:   // End
+                caret = multiline && !lines.empty() && !ctrl ? lines[CaretLine()].second : text.size();
+                if (!shift) mark = caret;
+                return true;
+            case 'a':   // Ctrl+A: all of it
+                if (!ctrl) return false;
+                SelectAll();
+                return true;
             case 13: case 271:   // Enter: a new line in a multi-line field; the window's otherwise
                 if (!multiline || !newlines) return false;
                 Insert('\n');
@@ -458,15 +720,21 @@ namespace Rewind
             {
                 if (!multiline || lines.empty()) return false;
                 size_t line = CaretLine();
-                if ((key == 273 && line == 0) || (key == 274 && line + 1 >= lines.size())) return true;
-                float x = Width(text, lines[line].first, caret);
-                const auto &to = lines[key == 273 ? line - 1 : line + 1];
-                size_t best = to.first;
-                for (size_t i = to.first; i <= to.second; ++i)
+                if ((key == 273 && line == 0) || (key == 274 && line + 1 >= lines.size()))
                 {
-                    if (std::fabs(Width(text, to.first, i) - x) < std::fabs(Width(text, to.first, best) - x)) best = i;
+                    if (shift) caret = key == 273 ? 0 : text.size();   // (no line there: selects to the text's end)
+                    else mark = caret;
+                    return true;
+                }
+                float x = Width(text, lines[line].first, caret);
+                const auto &row = lines[key == 273 ? line - 1 : line + 1];
+                size_t best = row.first;
+                for (size_t i = row.first; i <= row.second; ++i)
+                {
+                    if (std::fabs(Width(text, row.first, i) - x) < std::fabs(Width(text, row.first, best) - x)) best = i;
                 }
                 caret = best;
+                if (!shift) mark = caret;
                 return true;
             }
             default: return false;   // (the characters come as text)
@@ -481,6 +749,9 @@ namespace Rewind
             if (framed) Style::Field(x, y, w, h, focus);
             Place(name, box);
             const float lineHeight = Style::LineHeight(FONT), room = w - 20.f;
+            const GL_Color selected(0.25f, 0.55f, 0.9f, 0.55f);
+            caret = std::min(caret, text.size());
+            mark = std::min(mark, text.size());
             bool blink = focus && std::fmod(RealMs(), 1000.0) < 600.0;
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             if (!multiline)
@@ -491,6 +762,12 @@ namespace Rewind
                 size_t to = text.size();
                 while (to > first && Width(text, first, to) > room) --to;
                 float ty = y + std::floor((h - lineHeight) / 2.f) + 3.f;
+                size_t selFrom = std::max(std::min(mark, caret), first), selTo = std::min(std::max(mark, caret), to);
+                if (focus && selTo > selFrom)
+                {
+                    CSurface::GL_DrawRect(x + 10.f + Width(text, first, selFrom), y + 6.f, Width(text, selFrom, selTo) + 1.f, h - 12.f, selected);
+                    CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+                }
                 freetype::easy_print(FONT, x + 10.f, ty, Utf8(text, first, to));
                 if (blink) CSurface::GL_DrawRect(x + 10.f + Width(text, first, caret) + 1.f, y + 6.f, 1.f, h - 12.f, GL_Color(1.f, 1.f, 1.f, 1.f));
                 return;
@@ -503,6 +780,15 @@ namespace Rewind
             for (size_t i = first; i < lines.size() && i < first + rows; ++i)
             {
                 float ly = y + 6.f + (float)(i - first) * lineHeight;
+                size_t low = std::min(mark, caret), high = std::max(mark, caret);
+                if (focus && high > low && high > lines[i].first && low <= lines[i].second)
+                {
+                    // (A line the selection runs past shows a little more: its end is selected too.)
+                    size_t selFrom = std::max(low, lines[i].first), selTo = std::min(high, lines[i].second);
+                    float more = high > lines[i].second ? 6.f : 1.f;
+                    CSurface::GL_DrawRect(x + 10.f + Width(text, lines[i].first, selFrom), ly + 1.f, Width(text, selFrom, selTo) + more, lineHeight - 2.f, selected);
+                    CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+                }
                 freetype::easy_print(FONT, x + 10.f, ly + 3.f, Utf8(text, lines[i].first, lines[i].second));
                 if (blink && i == line) CSurface::GL_DrawRect(x + 10.f + Width(text, lines[i].first, caret) + 1.f, ly + 1.f, 1.f, lineHeight - 2.f, GL_Color(1.f, 1.f, 1.f, 1.f));
             }

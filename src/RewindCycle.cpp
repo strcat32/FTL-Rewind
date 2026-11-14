@@ -6,17 +6,24 @@
 #include <cstring>
 #include <string>
 
-// Cycle codes (the demo server's; docs/demo-format.md, "Cycle codes"): a cycle is 28 wins in a row, one with each
-// ship. Before each run the player asks the server for its code, which names the run: the ship (its layout too), the
-// seed, the difficulty, Advanced Edition, and whether pausing is allowed. In the hangar, CYCLE CODE takes the code and
-// sets the run up as it says, the seed in the hangar's seed box (RewindSeeds.cpp). If the run starts as the code says, its demo keeps
-// the code (META cycle_code, as the server writes it) and the server checks the demo against it; while a run of a
-// code's run is played, FTL's menu (Escape) shows the code and its rules at the top; the run itself looks as FTL's does.
+// Run codes (the demo server's; docs/demo-format.md, "Cycle codes"). A cycle is 28 wins in a row, one with each
+// ship; a weekly tournament is the same map and ships for everyone. Before a run the player asks the server for its
+// code, which names the run: the ship (its layout too), the seed, the difficulty, Advanced Edition, and whether
+// pausing is allowed. In the hangar, CYCLE CODE takes the code and sets the run up as it says, the seed in the
+// hangar's seed box (RewindSeeds.cpp). If the run starts as the code says, its demo keeps the code (META cycle_code,
+// as the server writes it) and the server checks the demo against it; if the hangar was changed since, START asks
+// first, and the run it then starts has no code. While a code's run is played, FTL's menu (Escape) shows the code and
+// its rules at the top; the run itself looks as FTL's does. FTL's Restart keeps the run the code's: the same seed,
+// ship and settings, in the same demo.
 //
-// The code (version 1): 13 characters of Crockford's base32, shown as XXXX-XXXX-XXXXX: 65 bits, 8 bytes from the most
-// significant bit, then a 0 bit. Byte 0: the version in bits 7-5 (001), no pause (bit 4), the difficulty (bits 3-2: 0
-// easy, 1 normal, 2 hard), Advanced Edition (bit 1), 0. Byte 1: the ship, 0-27 in the order of SHIPS. Bytes 2-5: the
-// seed, big-endian. Bytes 6-7: the low 16 bits of the CRC-32C of bytes 0-5, big-endian (against typing errors).
+// The code, version 1 (a cycle run): 13 characters of Crockford's base32, shown as XXXX-XXXX-XXXXX: 65 bits, 8 bytes
+// from the most significant bit, then a 0 bit. Byte 0: the version in bits 7-5 (001), no pause (bit 4), the
+// difficulty (bits 3-2: 0 easy, 1 normal, 2 hard), Advanced Edition (bit 1), 0. Byte 1: the ship, 0-27 in the order of
+// SHIPS. Bytes 2-5: the seed, big-endian. Bytes 6-7: the low 16 bits of the CRC-32C of bytes 0-5, big-endian (against
+// typing errors).
+// Version 2 (a tournament run): 20 characters, XXXXX-XXXXX-XXXXX-XXXXX: 100 bits, 12 bytes, then four 0 bits. Bytes
+// 0-5 as version 1's, with the version 010. Bytes 6-9: the token, big-endian: the server's, for the one player who
+// asked for the code (Rewind only carries it). Bytes 10-11: the low 16 bits of the CRC-32C of bytes 0-9.
 namespace Rewind
 {
     namespace Cycle
@@ -66,57 +73,69 @@ namespace Rewind
                 if (c == '-' || std::isspace((unsigned char)c)) continue;
                 s += c == 'O' ? '0' : c == 'I' || c == 'L' ? '1' : c;
             }
-            if (s.size() != 13)
+            if (s.size() != 13 && s.size() != 20)
             {
-                problem = "A cycle code has 13 letters and digits (XXXX-XXXX-XXXXX); this one has " + std::to_string(s.size()) + ".";
+                problem = "A code has 13 letters and digits (a cycle run's: XXXX-XXXX-XXXXX) or 20 (a tournament run's: "
+                          "XXXXX-XXXXX-XXXXX-XXXXX); this one has " + std::to_string(s.size()) + ".";
                 return false;
             }
-            uint8_t b[8] = {};
-            for (int i = 0; i < 13; ++i)
+            // (Version 1: 8 bytes in 13 characters; version 2: 12 bytes in 20. The bits after them are padding.)
+            const int version = s.size() == 13 ? 1 : 2, chars = (int)s.size(), bytes = version == 1 ? 8 : 12, bits = bytes * 8;
+            uint8_t b[12] = {};
+            for (int i = 0; i < chars; ++i)
             {
                 const char *at = s[i] ? std::strchr(DIGITS, s[i]) : nullptr;
                 if (!at)
                 {
-                    problem = std::string("\"") + s[i] + "\" isn't in cycle codes: a typing error?";
+                    problem = std::string("\"") + s[i] + "\" isn't in codes: a typing error?";
                     return false;
                 }
                 int v = (int)(at - DIGITS);
                 for (int k = 0; k < 5; ++k)
                 {
-                    int bit = i * 5 + k;   // (the 65th is the padding)
-                    if (bit < 64 && (v >> (4 - k) & 1)) b[bit / 8] |= (uint8_t)(0x80 >> bit % 8);
+                    int bit = i * 5 + k;
+                    if (bit < bits && (v >> (4 - k) & 1)) b[bit / 8] |= (uint8_t)(0x80 >> bit % 8);
                 }
             }
-            if (b[0] >> 5 != 1)
+            if (b[0] >> 5 != version)
             {
-                problem = "This code is of a version this build of Rewind doesn't know: a newer one does.";
+                problem = b[0] >> 5 == 1 || b[0] >> 5 == 2 ? "This code doesn't check out: a typing error?"
+                                                           : "This code is of a version this build of Rewind doesn't know: a newer one does.";
                 return false;
             }
             if ((b[0] & 1) || (b[0] >> 2 & 3) > 2 || b[1] >= SHIP_COUNT ||
-                (uint16_t)(b[6] << 8 | b[7]) != (Demo::Crc32c(b, 6, 0) & 0xFFFF))
+                (uint16_t)(b[bytes - 2] << 8 | b[bytes - 1]) != (Demo::Crc32c(b, (size_t)bytes - 2, 0) & 0xFFFF))
             {
                 problem = "This code doesn't check out: a typing error?";
                 return false;
             }
+            code.version = version;
             code.noPause = (b[0] & 0x10) != 0;
             code.difficulty = b[0] >> 2 & 3;
             code.advanced = (b[0] & 2) != 0;
             code.ship = b[1];
             code.seed = (uint32_t)b[2] << 24 | (uint32_t)b[3] << 16 | (uint32_t)b[4] << 8 | b[5];
-            // (Written again from its bytes: as the server wrote it, whatever the padding bit was typed as.)
+            code.token = version == 2 ? (uint32_t)b[6] << 24 | (uint32_t)b[7] << 16 | (uint32_t)b[8] << 8 | b[9] : 0;
+            // (Written again from its bytes: as the server wrote it, whatever the padding bits were typed as.)
             text.clear();
-            for (int i = 0; i < 13; ++i)
+            for (int i = 0; i < chars; ++i)
             {
                 int v = 0;
                 for (int k = 0; k < 5; ++k)
                 {
                     int bit = i * 5 + k;
-                    v = v << 1 | (bit < 64 ? b[bit / 8] >> (7 - bit % 8) & 1 : 0);
+                    v = v << 1 | (bit < bits ? b[bit / 8] >> (7 - bit % 8) & 1 : 0);
                 }
                 text += DIGITS[v];
-                if (i == 3 || i == 7) text += '-';
+                if (version == 1 ? i == 3 || i == 7 : i == 4 || i == 9 || i == 14) text += '-';
             }
             return true;
+        }
+
+        // What a code's run is called: a cycle's (version 1) or the weekly tournament's (version 2).
+        static std::string Kind(const Code &code, bool capital = false)
+        {
+            return code.version == 2 ? (capital ? "Tournament run" : "tournament run") : (capital ? "Cycle run" : "cycle run");
         }
 
         std::string ShipBlueprint(int ship) { return ship >= 0 && ship < SHIP_COUNT ? SHIPS[ship].blueprint : ""; }
@@ -166,6 +185,8 @@ namespace Rewind
             hangar.advancedOffButton.SetActive(code.advanced);
             hangar.advancedOnButton.SetActive(!code.advanced);
             SeedInputBox::seedInput->SetText(std::to_string(code.seed));
+            // (The caret at its end: FTL's SetText leaves it where it was, perhaps past the new text's end.)
+            SeedInputBox::seedInput->pos = SeedInputBox::seedInput->lastPos = (int)std::to_string(code.seed).size();
             SeedInputBox::seedInput->prompt = "";   // (as a click into the box leaves it)
             SeedInputBox::firstClick = false;
             std::string differs = Differs(hangar, code);
@@ -201,8 +222,8 @@ namespace Rewind
                 std::string ship = SHIPS[code.ship].name;
                 Log("Cycle: the code %s is for the %s, which the profile hasn't unlocked: asked", text.c_str(), ship.c_str());
                 Windows::ShowNotice("CYCLE CODE",
-                                    "This cycle run is with the " + ship + ", which this profile hasn't unlocked.\n\n"
-                                    "The run starts with it all the same, for this cycle run only: the " + ship +
+                                    "This " + Kind(code) + " is with the " + ship + ", which this profile hasn't unlocked.\n\n"
+                                    "The run starts with it all the same, for this " + Kind(code) + " only: the " + ship +
                                     " stays locked in your profile, and the hangar won't offer it again afterwards.",
                                     {"START WITH IT", "CANCEL"}, [code, text](int button) {
                                         if (button == 0) SetUp(code, text);
@@ -227,19 +248,30 @@ namespace Rewind
             g_set = true;
             g_pauseOff = false;
             Log("Cycle: the code %s set up the hangar: %s", text.c_str(), Describe(code).c_str());
-            std::string notice = "Cycle run " + text + ": " + Describe(code) + ".\n\n";
-            notice += "The run's demo keeps the code: upload the demo to ftlrewind.link when the run is over.";
+            const bool tournament = code.version == 2;
+            const std::string title = tournament ? "TOURNAMENT RUN" : "CYCLE RUN";
+            std::string notice = Kind(code, true) + " " + text + ": " + Describe(code) + ".\n\n";
+            if (tournament)
+            {
+                notice += "This code is your own: the run's demo keeps it. Upload the demo to ftlrewind.link within 12 "
+                          "hours of asking for the code. FTL's Restart keeps the run the code's.";
+            }
+            else notice += "The run's demo keeps the code: upload the demo to ftlrewind.link when the run is over.";
             if (!Recorder::Enabled()) notice += "\n\nRewind's recording is off (OPTIONS): this run would have no demo.";
             if (!code.noPause)
             {
-                Windows::ShowNotice("CYCLE RUN", "Pausing is allowed. " + notice, {"OK"});
+                Windows::ShowNotice(title, "Pausing is allowed. " + notice, {"OK"});
                 return;
             }
-            // A no-pause run: pausing makes it fail its cycle, the pause FTL makes when its window loses the focus too.
-            notice += "\n\nNo pause: a pause makes the run fail its cycle, the game's own when its window loses the "
-                      "focus too. Switch pausing off for this run? The pause key then does nothing, and the game runs on "
+            // A no-pause run: a pause makes a cycle run fail its cycle, and takes a tournament run off the no-pause
+            // board; the pause FTL makes when its window loses the focus too.
+            notice += tournament ? "\n\nNo pause: with a pause the run counts for the pause-allowed board only, the game's own "
+                                   "pause when its window loses the focus too."
+                                 : "\n\nNo pause: a pause makes the run fail its cycle, the game's own when its window loses the "
+                                   "focus too.";
+            notice += " Switch pausing off for this run? The pause key then does nothing, and the game runs on "
                       "while its window isn't in front. (The menu, Escape, still stops the game; it isn't a pause.)";
-            Windows::ShowNotice("CYCLE RUN", notice, {"PAUSING OFF", "KEEP PAUSING"}, [](int button) {
+            Windows::ShowNotice(title, notice, {"PAUSING OFF", "KEEP PAUSING"}, [](int button) {
                 g_pauseOff = button == 0;
                 Log("Cycle: pausing %s for the run", g_pauseOff ? "off" : "kept");
             });
@@ -247,7 +279,7 @@ namespace Rewind
 
         static void Ask(const std::string &typed)
         {
-            Windows::ShowPrompt("CYCLE CODE", "The run's code from ftlrewind.link (XXXX-XXXX-XXXXX):", typed, 24, Enter);
+            Windows::ShowPrompt("CYCLE CODE", "The run's code from ftlrewind.link (a cycle's or a tournament's):", typed, 32, Enter);
         }
 
         // The hangar as a player uses it: no demo watched, nothing else of the hangar's open, the seed box there.
@@ -296,8 +328,8 @@ namespace Rewind
             {
                 // What it set, while the hangar is still so (otherwise what changed: the run won't be the cycle's).
                 std::string differs = Differs(G_->GetCApp()->menu.shipBuilder, g_code);
-                std::string text = !differs.empty() ? "Not the cycle run: the " + differs + " changed"
-                                   : "Cycle run: " + Describe(g_code) + (g_pauseOff ? " (pausing off)" : "") +
+                std::string text = !differs.empty() ? "Not the " + Kind(g_code) + ": the " + differs + " changed"
+                                   : Kind(g_code, true) + ": " + Describe(g_code) + (g_pauseOff ? " (pausing off)" : "") +
                                          (Unlocked(g_code) ? "" : "; the ship isn't unlocked");
                 float w = (float)freetype::easy_measureWidth(10, text) + 12.f;
                 Style::Label(BUTTON_X + BUTTON_W - w, BUTTON_Y + BUTTON_H + 4.f, 16.f, text, 10,
@@ -306,9 +338,39 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
+        // START with a code set up and the hangar changed since: the run wouldn't be the code's. Asked first.
+        static bool StartAsks(int x, int y)
+        {
+            if (!g_set) return false;
+            ShipBuilder &hangar = G_->GetCApp()->menu.shipBuilder;
+            const Globals::Rect &start = hangar.startButton.hitbox;
+            if (!hangar.startButton.bActive || x < start.x || x >= start.x + start.w || y < start.y || y >= start.y + start.h) return false;
+            std::string differs = Differs(hangar, g_code);
+            if (differs.empty()) return false;
+            Log("Cycle: START with the %s changed since the code %s was set up: asked", differs.c_str(), g_text.c_str());
+            Windows::ShowNotice("CYCLE CODE",
+                                "Since the code " + g_text + " was entered, the " + differs + " changed.\n\n"
+                                "This run would NOT be the code's " + Kind(g_code) + ": its demo won't carry the code, and it "
+                                "counts for nothing on ftlrewind.link.\n\n"
+                                "Go back to enter the code again (CYCLE CODE), or start this run anyway?",
+                                {"GO BACK", "START ANYWAY"}, [](int button) {
+                                    if (button != 1)
+                                    {
+                                        Log("Cycle: not started (the hangar isn't as the code says)");
+                                        return;
+                                    }
+                                    Log("Cycle: started anyway, without the code %s", g_text.c_str());
+                                    g_set = false;
+                                    G_->GetCApp()->menu.shipBuilder.Finish();   // (as START does)
+                                });
+            return true;
+        }
+
         bool HangarClick(int x, int y)
         {
-            if (Windows::IsOpen() || !Visible() || !g_button.Contains(x, y)) return false;
+            if (Windows::IsOpen() || !Visible()) return false;
+            if (StartAsks(x, y)) return true;
+            if (!g_button.Contains(x, y)) return false;
             Ask(std::string());
             return true;
         }
@@ -330,7 +392,7 @@ namespace Rewind
             g_armedPauseOff = g_armed && g_pauseOff;
             if (g_armed)
             {
-                Log("Cycle: the run is the cycle run of %s (%s)%s", g_text.c_str(), Describe(g_code).c_str(),
+                Log("Cycle: the run is the %s of %s (%s)%s", Kind(g_code).c_str(), g_text.c_str(), Describe(g_code).c_str(),
                     g_armedPauseOff ? ", pausing off" : "");
             }
             else Log("Cycle: the run isn't set up as %s says (its %s): its demo won't have the code", g_text.c_str(), differs);
@@ -342,6 +404,32 @@ namespace Rewind
             Input::SetMeta("cycle_code", g_text);
             if (g_armedPauseOff) Input::SetMeta("pausing_off", "1");
             g_armed = false;   // (the demo's META has it from now on)
+        }
+
+        // FTL's Restart: a new run in the same demo, with the same ship and settings and, as the seed box still holds
+        // the code's seed, on the same seed. Checked all the same: a run that isn't the code's must not carry the code.
+        void Restarted()
+        {
+            if (Input::GetMode() != Input::Mode::Record) return;
+            std::string typed = Input::GetMeta("cycle_code"), text, problem;
+            Code code;
+            if (typed.empty() || !Decode(typed, code, text, problem)) return;
+            WorldManager *world = G_->GetWorld();
+            ShipManager *ship = world && world->playerShip ? world->playerShip->shipManager : nullptr;
+            SettingValues *settings = G_->GetSettings();
+            const char *differs = !ship || ship->myBlueprint.blueprintName != SHIPS[code.ship].blueprint ? "ship"
+                                  : settings->difficulty != code.difficulty                            ? "difficulty"
+                                  : settings->bDlcEnabled != code.advanced                             ? "Advanced Edition"
+                                  : !Global::isCustomSeed || Global::currentSeed != code.seed         ? "seed"
+                                                                                                       : nullptr;
+            if (!differs)
+            {
+                Log("Cycle: FTL's Restart: the new run is still the %s of %s (seed %u)", Kind(code).c_str(), text.c_str(), Global::currentSeed);
+                return;
+            }
+            Log("Cycle: FTL's Restart: the new run isn't as %s says (its %s): the demo gives the code up", text.c_str(), differs);
+            Input::SetMeta("cycle_code", "");
+            Input::SetMeta("pausing_off", "");
         }
 
         // The run's code ("" if none): its demo's, or (before the demo begins, or without one) the hangar's.
@@ -384,10 +472,14 @@ namespace Rewind
             Code code;
             if (typed.empty() || !app->gui || !app->gui->menuBox.bOpen || !Decode(typed, code, text, problem)) return;
             bool paused = code.noPause && recording && Input::GetMeta("paused") == "1";
-            std::string label = "CYCLE RUN " + text + ": " + Describe(code) + (off ? " (pausing off)" : "") +
-                                (paused ? ". PAUSED: THIS RUN FAILS ITS CYCLE" : "");
+            std::string label = std::string(code.version == 2 ? "TOURNAMENT RUN " : "CYCLE RUN ") + text + ": " + Describe(code) +
+                                (off ? " (pausing off)" : "") +
+                                (!paused ? "" : code.version == 2 ? ". PAUSED: THIS RUN COUNTS FOR PAUSE ALLOWED ONLY"
+                                                                   : ". PAUSED: THIS RUN FAILS ITS CYCLE");
             float w = (float)freetype::easy_measureWidth(10, label) + 12.f;
-            Style::Label(640.f - w / 2.f, 1.f, 16.f, label, 10, paused ? GL_Color(1.f, 0.45f, 0.35f, 1.f) : GL_Color(1.f, 0.84f, 0.3f, 1.f));
+            // (Red for a paused cycle run, which fails its cycle; a paused tournament run broke no rule.)
+            Style::Label(640.f - w / 2.f, 1.f, 16.f, label, 10,
+                         paused && code.version != 2 ? GL_Color(1.f, 0.45f, 0.35f, 1.f) : GL_Color(1.f, 0.84f, 0.3f, 1.f));
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
     }

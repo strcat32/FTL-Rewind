@@ -541,6 +541,8 @@ namespace Rewind
                 return true;
             }
             if (g_mode != Mode::Play && Recorder::Reloading()) return false;   // (the main menu, for a moment: not the player's)
+            // (The hangar's seed box: its clipboard keys, and the key held down in it.)
+            if (g_mode == Mode::Off && (kind == KEY_DOWN || kind == KEY_UP) && Seeds::Key(*args.begin(), kind == KEY_DOWN)) return false;
             if (g_mode == Mode::Off && kind == KEY_DOWN && Player::MenuKey(*args.begin())) return false;   // (F9: a demo)
             if (kind == KEY_DOWN && Cycle::PauseKey(*args.begin())) return false;   // (a no-pause cycle run, pausing off)
             if (kind == KEY_DOWN && Notes::Key(*args.begin())) return false;   // (a demo note: its box opens)
@@ -2017,6 +2019,8 @@ HOOK_METHOD_PRIORITY(CApp, OnInputFocus, -9000, () -> void)
 HOOK_METHOD_PRIORITY(CApp, OnInputBlur, -9000, () -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnInputBlur -> Begin (RewindInput.cpp)\n")
+    Rewind::Windows::LostFocus();   // (a key held in one of Rewind's fields: its release won't come)
+    Rewind::Seeds::LostFocus();
     if (!Allow(Rewind::Input::BLUR, {})) return;
     Handler handler;
     super();

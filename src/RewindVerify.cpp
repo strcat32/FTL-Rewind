@@ -543,7 +543,7 @@ namespace Rewind
                     if (code.difficulty != settings->difficulty) differs += " difficulty";
                     if (code.advanced != settings->bDlcEnabled) differs += " advanced_edition";
                     if (code.seed != (uint32_t)Global::currentSeed || !Global::isCustomSeed) differs += " seed";
-                    if (code.noPause && pauses > 0) differs += " paused";
+                    if (code.noPause && code.version != 2 && pauses > 0) differs += " paused";   // (a tournament run: no rule broken)
                 }
                 values.push_back(Value{"cycle_code", cycle, differs.empty() ? cycle : "differs:" + differs, differs.empty()});
             }

@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.55";  // in demos' HEAD
+    constexpr const char *VERSION = "0.56";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -442,12 +442,21 @@ namespace Rewind
         void Close();                    // the game closes
     }
 
+    // The hangar's seed box as a text field (RewindSeeds.cpp): its keys, outside demos.
+    namespace Seeds
+    {
+        bool Key(int key, bool down);    // Input::Allow's: true when the box took the key (Ctrl+V, C, X, A)
+        void LostFocus();                // the game's window lost the keyboard: no key is held any more
+    }
+
     // Cycle codes (RewindCycle.cpp): a run the demo server gave out (its ship, difficulty, Advanced Edition, seed and
     // whether pausing is allowed), set up in the hangar from its code; the run's demo keeps the code (META cycle_code).
     namespace Cycle
     {
         struct Code
         {
+            int version = 1;             // 1: a cycle run's; 2: a tournament run's (with the server's token)
+            uint32_t token = 0;
             bool noPause = false;
             int difficulty = 0;          // 0 easy, 1 normal, 2 hard
             bool advanced = false;       // Advanced Edition
@@ -455,7 +464,7 @@ namespace Rewind
             uint32_t seed = 0;
         };
         // A code as typed (any case, dashes and spaces left out, O for 0, I and L for 1): false and why when it isn't
-        // one; `text` is the code as the server writes it (XXXX-XXXX-XXXXX).
+        // one; `text` is the code as the server writes it (XXXX-XXXX-XXXXX, or XXXXX-XXXXX-XXXXX-XXXXX).
         bool Decode(const std::string &typed, Code &code, std::string &text, std::string &problem);
         std::string ShipBlueprint(int ship);   // a code's ship (0-27): its blueprint ("" for none)
         std::string Describe(const Code &code);   // "Kestrel B, Hard, AE, seed 123456789, no pause"
@@ -463,9 +472,11 @@ namespace Rewind
         // ...and open: never on a ship the profile hasn't unlocked (one a cycle run was played with, left in it)
         void HangarOpened();
         void RenderHangar();             // the hangar's CYCLE CODE button, and what it set
-        bool HangarClick(int x, int y);  // true when the button took it
+        // True when the button took it, or START did: it asks first when the hangar isn't as the code set up says.
+        bool HangarClick(int x, int y);
         void RunBegins();                // the hangar's Start: the code holds if the run is set up as it says
         void DemoBegins();               // the run's demo begins: META cycle_code (and pausing_off)
+        void Restarted();                // FTL's Restart: the new run stays the code's if it is set up as the code says
         // A no-pause run whose player switched pausing off: the pause key does nothing, nor the window's focus.
         bool PausingOff();
         bool PauseKey(int key);          // Input::Allow's: the pause key, taken while pausing is off
@@ -632,10 +643,22 @@ namespace Rewind
             Style::Box box;
             void Set(const std::string &utf8);
             std::string Get() const;     // UTF-8
-            void Insert(uint32_t ch);
+            void Insert(uint32_t ch);    // at the caret, in place of what is selected
             void Paste(const std::u32string &pasted);   // at the caret, by the field's rules (Ctrl+V, Shift+Insert)
-            bool Key(int key);           // Backspace, Delete, the arrows, Home, End, Enter (several lines): true if taken
+            // Backspace, Delete, the arrows, Home, End, Enter (several lines): true if taken. Shift selects; Ctrl moves
+            // and deletes by words, and Ctrl+A selects all.
+            bool Key(int key, bool shift = false, bool ctrl = false);
             void Render(float x, float y, float w, float h, bool focus);
+            // What is selected: from `mark` to the caret (nothing when they are the same).
+            size_t mark = 0;
+            bool Selected() const { return mark != caret; }
+            std::u32string Selection() const;
+            void SelectAll();
+            bool Erase();                // what is selected goes: true if there was something
+            void Press(int x, int y, bool shift, bool twice);   // a click in it: the caret there (twice: the word)
+            void Drag(int x, int y);     // the mouse moved with the button held: selects up to there
+            size_t At(int x, int y) const;   // the character at a place of the field as last drawn
+            size_t Word(size_t from, bool forward) const;   // the word's edge before or after
             // (Drawing's: the first character or line shown, the lines of a multi-line field and the width they fit.)
             size_t first = 0;
             std::vector<std::pair<size_t, size_t>> lines;
@@ -689,6 +712,9 @@ namespace Rewind
         bool Key(int key, bool down);
         bool Wheel(int steps);
         bool Text(int ch);
+        void LostFocus();                // the game's window lost the keyboard: no key is held any more
+        std::string ClipboardText();     // the system's clipboard as UTF-8 (Windows; "" elsewhere)
+        void SetClipboardText(const std::string &utf8);
         bool OtherInput();               // the middle button, FTL's text events
         // A notice: a title, a text, buttons; `done` gets the button's number (-1: closed with Escape).
         void ShowNotice(const std::string &title, const std::string &text, const std::vector<std::string> &buttons,
