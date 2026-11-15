@@ -457,6 +457,9 @@ namespace Rewind
         bool PauseKey(int key)
         {
             if (key != (int)Settings::GetHotkey("pause") || !PausingOff()) return false;
+            // (Paused all the same, by the window's focus or else: the key still takes the pause away.)
+            CommandGui *gui = G_->GetCApp()->gui;
+            if (gui && gui->bPaused) return false;
             Log("Cycle: the pause key at tick %u: pausing is off for this run", Input::RunTick());
             return true;
         }

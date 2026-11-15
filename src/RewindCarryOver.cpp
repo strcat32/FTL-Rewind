@@ -93,9 +93,12 @@ namespace Rewind
             CommandGui *gui = G_->GetCApp()->gui;
             if (gui)
             {
+                g_start.windowsOpen.clear();
                 for (FocusWindow *window : gui->focusWindows) g_start.windowsOpen.push_back(window && window->bOpen);
-                g_start.paused = gui->bPaused;
-                g_start.autoPaused = gui->bAutoPaused;
+                // (Not paused, whatever start-up left: a game started behind another window was paused by the blur
+                // (CApp::OnInputBlur), and every run's start, loaded again for its demo, came back paused.)
+                g_start.paused = false;
+                g_start.autoPaused = false;
                 g_start.menuPause = gui->menu_pause;
                 g_start.eventPause = gui->event_pause;
                 g_start.touchPause = gui->touch_pause;

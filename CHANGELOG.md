@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.57.1 (2026-11-15)
+
+A fix: a run started paused after its first message.
+
+### Fixed
+
+- **A run no longer starts paused** after its first message when the game had been started behind another window.
+  With a no-pause cycle code's pause key disabled, such a run couldn't go on; the disabled key now still takes away
+  a pause the game made itself (the window losing its focus, say).
+
 ## 0.57 (2026-11-15)
 
 RUN CODE in the hangar, a PASTE button, and a simpler window to start a code's run.
