@@ -1264,7 +1264,8 @@ namespace Rewind
 
         // Rewind's options, the profile's (its settings in profiles.ini; each "on" or "off", the default as the
         // table has it). Recording: whether runs are recorded, the run's timer. Watching: the sensors and the star map
-        // a demo begins with, the log panel, the input log. Each takes effect with the next run or demo.
+        // a demo begins with, the log panel, the input log, the clicks, quick seeks. Each takes effect with the next run
+        // or demo.
         struct Options : Windows::Window
         {
             struct Option
@@ -1273,7 +1274,7 @@ namespace Rewind
                 bool byDefault;
                 bool watching;               // (under "Watching demos"; otherwise "Playing")
             };
-            static const int COUNT = 7;
+            static const int COUNT = 8;
             const Option options[COUNT] = {
                 {"record", "Record every run (its demo, in DEMOS)", true, false},
                 {"run_timer", "The run's timer at the top of the screen (hh:mm:ss.mmm, for speedruns)", false, false},
@@ -1281,7 +1282,8 @@ namespace Rewind
                 {"full_map", "The star map's full information when a demo begins (M switches while watching)", false, true},
                 {"run_log", "Log panel: choices, the store, equipment, crew, upgrades, notes", true, true},
                 {"input_log", "Input log: the demo's keys, clicks and wheel as it plays", false, true},
-                {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens (a minute an hour)", false, true},
+                {"click_marks", "Clicks: a ring where each of the demo's clicks lands (blue left, orange right)", true, true},
+                {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens (a minute an hour)", true, true},
             };
             Windows::CheckBox checks[COUNT];
             Windows::Button close;
@@ -1303,7 +1305,7 @@ namespace Rewind
 
             void Render() override
             {
-                const float w = 760.f, h = 440.f, x = (1280.f - w) / 2.f, y = 140.f;
+                const float w = 760.f, h = 476.f, x = (1280.f - w) / 2.f, y = 122.f;
                 Style::Dialog(x, y, w, h, "OPTIONS");
                 const GL_Color soft = Rgb(178, 186, 196);
                 float row = y + 30.f;

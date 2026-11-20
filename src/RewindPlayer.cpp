@@ -33,8 +33,8 @@
 // open; Rewind's are drawn with them, dimmed alike, the time line in front while the pointer is on it. While the demo
 // is paused, the watching player's own mouse and keys reach the game: its tooltips, the ship's screens, whatever FTL
 // shows, to look at; a keyframe taken there undoes all of it as the demo plays on, steps, seeks or is left (Look). The
-// game's cursor shows the recorded mouse (the ghost), with a ring where it clicked; the watching player's own pointer
-// is drawn as a small dot.
+// game's cursor shows the recorded mouse (the ghost), with rings where it clicks (OPTIONS' "click_marks", on unless
+// switched off); the watching player's own pointer is drawn as a small dot.
 // Watching begins with the run: what comes before it (the load of the run's start; the hangar, in a demo that begins
 // there) runs unseen, as fast as it goes, and the time line, the clock, Home and the seeks count from the run's
 // beginning. A demo plays as it was played, in real time. Where nothing happened for ten seconds and more, no input
@@ -127,10 +127,11 @@ namespace Rewind
         static uint32_t g_routeLoad = 0;                // the checkpoint the playback's state was loaded from by a seek (0: the start)
         static uint32_t g_routePending = 0;             // (the one a seek under way goes to)
         static bool g_forceBack = false;                // (a seek again: not on from here)
-        // The prepared pass (OPTIONS' "prepare_demos"; rewind.cfg "prepare_demos on" too): as the run begins, the demo is
-        // run through to its end, fast and unseen, a keyframe every so often (PrepareSpacing), then back to the run's
-        // start through them, where watching begins: every seek after it goes from a keyframe. Escape, a click or Space
-        // stops it where it has got to, back to the start with what it kept; a seek asked for takes over from it.
+        // The prepared pass (OPTIONS' "prepare_demos", on unless switched off; rewind.cfg "prepare_demos on|off" goes
+        // before it, QuickSeeks): as the run begins, the demo is run through to its end, fast and unseen, a keyframe every
+        // so often (PrepareSpacing), then back to the run's start through them, where watching begins: every seek after
+        // it goes from a keyframe. Escape, a click or Space stops it where it has got to, back to the start with what it
+        // kept; a seek asked for takes over from it.
         static bool g_prepare = false;                  // the option, as the demo opened
         static bool g_preparing = false;                // the pass under way (a seek to the demo's end)
         static bool g_prepared = false;                 // it ran, or ran some way: seeks keep to the keyframes
@@ -227,6 +228,7 @@ namespace Rewind
             double started;
         };
         static std::vector<Ring> g_rings;               // the recorded clicks, as they are played
+        static bool g_clickMarks = true;                // (OPTIONS' "click_marks", as the demo opened)
 
         static void Beacon(int direction);
         static void Second(int direction);
@@ -504,7 +506,8 @@ namespace Rewind
 
         void RecordedClick(int x, int y, bool right)
         {
-            if (!g_watching || g_seek != Seek::None) return;
+            if (!g_watching || g_seek != Seek::None || !g_clickMarks) return;
+            if (g_rings.size() >= 16) g_rings.erase(g_rings.begin());   // (the oldest goes: at 16x clicks come thick)
             g_rings.push_back(Ring{x, y, right, RealMs()});
         }
 
@@ -1425,21 +1428,70 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
-        // The recorded clicks: a ring that widens and fades for half a second.
+        // A ring around (x, y), its outer edge at radius, width wide inwards. FTL's shapes take whole pixels: the ring
+        // is drawn in eighths of one (a matrix scaled down), so it stays round while it grows.
+        static void DrawRing(int x, int y, float radius, float width, const GL_Color &color)
+        {
+            if (radius <= 0.f || width <= 0.f || color.a <= 0.f) return;
+            const int SEGMENTS = 40;
+            const float FINE = 8.f;
+            const float outer = radius * FINE, inner = std::max(0.f, radius - width) * FINE;
+            CSurface::GL_PushMatrix();
+            CSurface::GL_Translate((float)x, (float)y, 0.f);
+            CSurface::GL_Scale(1.f / FINE, 1.f / FINE, 1.f);
+            Point lastIn, lastOut;
+            for (int i = 0; i <= SEGMENTS; ++i)
+            {
+                double angle = 6.283185307179586 * i / SEGMENTS;
+                float c = (float)cos(angle), s = (float)sin(angle);
+                Point in((int)std::floor(inner * c + 0.5f), (int)std::floor(inner * s + 0.5f));
+                Point out((int)std::floor(outer * c + 0.5f), (int)std::floor(outer * s + 0.5f));
+                if (i > 0)
+                {
+                    CSurface::GL_DrawTriangle(lastIn, lastOut, out, color);
+                    CSurface::GL_DrawTriangle(lastIn, out, in, color);
+                }
+                lastIn = in;
+                lastOut = out;
+            }
+            CSurface::GL_PopMatrix();
+        }
+
+        // The recorded clicks (OPTIONS' "click_marks"), each where it landed, in real time whatever the speed: a dot
+        // that is pressed in and shrinks away, a ring that springs out from it and fades (a dark rim under it, for light
+        // backgrounds), and a fainter second ring after it. Blue for the left button, orange for the right.
         static void RenderRings()
         {
+            const double LIFE_MS = 700.0, ECHO = 0.2;
             double nowMs = RealMs();
             std::vector<Ring> live;
             for (const Ring &ring : g_rings)
             {
-                double age = (nowMs - ring.started) / 500.0;
-                if (age >= 1.0) continue;
+                double t = (nowMs - ring.started) / LIFE_MS;
+                if (t >= 1.0) continue;
+                if (t < 0.0) t = 0.0;
                 live.push_back(ring);
-                float a = (float)(0.6 * (1.0 - age));
-                GL_Color color = ring.right ? GL_Color(1.f, 0.6f, 0.2f, a) : GL_Color(0.3f, 0.9f, 1.f, a);
-                CSurface::GL_DrawCircle(ring.x, ring.y, (float)(6.0 + 14.0 * age), color);
+                const float r = ring.right ? 1.f : 0.35f, g = ring.right ? 0.62f : 0.85f, b = ring.right ? 0.2f : 1.f;
+                const double out = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);   // (quick, then slowing)
+                const float fade = (float)((1.0 - t) * (1.0 - t));
+                if (t < 0.3)
+                {
+                    float press = (float)(1.0 - t / 0.3);
+                    CSurface::GL_DrawCircle(ring.x, ring.y, 2.f + 3.5f * press, GL_Color(0.f, 0.f, 0.f, 0.45f * press));
+                    CSurface::GL_DrawCircle(ring.x, ring.y, 1.f + 3.f * press, GL_Color(r, g, b, 0.95f * press));
+                }
+                float radius = (float)(5.0 + 21.0 * out), width = (float)(3.5 - 2.0 * t);
+                DrawRing(ring.x, ring.y, radius + 1.f, width + 2.f, GL_Color(0.f, 0.f, 0.f, 0.35f * fade));
+                DrawRing(ring.x, ring.y, radius, width, GL_Color(r, g, b, 0.95f * fade));
+                if (t > ECHO)
+                {
+                    double e = (t - ECHO) / (1.0 - ECHO);
+                    double eOut = 1.0 - (1.0 - e) * (1.0 - e) * (1.0 - e);
+                    DrawRing(ring.x, ring.y, (float)(4.0 + 13.0 * eOut), 1.6f, GL_Color(r, g, b, (float)(0.6 * (1.0 - e) * (1.0 - e))));
+                }
             }
             g_rings.swap(live);
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
         // Where the run begins on the time line (the first sector's marker; 0: not known): the hangar is before it.
@@ -1606,6 +1658,16 @@ namespace Rewind
 
         static void ApplyRate() { Tick::SetRate(g_paused ? 0.0 : SPEEDS[g_speed]); }
 
+        // Whether a demo opened now gets the prepared pass: rewind.cfg's "prepare_demos on|off", else the profile's
+        // option, on unless switched off.
+        static bool QuickSeeks()
+        {
+            std::string config = Config("prepare_demos");
+            if (config == "on" || config == "off") return config == "on";
+            std::string option = Setting("prepare_demos");
+            return option != "off";
+        }
+
         bool Open(const std::string &path)
         {
             CApp *app = G_->GetCApp();
@@ -1629,7 +1691,7 @@ namespace Rewind
             g_looking = g_lookUndo = g_lookWanted = g_leaveWanted = g_askingLeave = g_retractedByLook = false;
             g_jumpTo = -1;
             g_rewound = g_rewindWanted = g_returnWanted = g_asking = false;
-            g_prepare = Setting("prepare_demos") == "on" || Config("prepare_demos") == "on";
+            g_prepare = QuickSeeks();
             g_preparing = g_prepared = g_prepareBack = false;
             g_preparedTo = 0;
             g_prepareEvery = 0;
@@ -1640,6 +1702,8 @@ namespace Rewind
             g_sectorView = false;
             g_inputLog = Setting("input_log") == "on";
             g_runLogShown = Setting("run_log") != "off";
+            g_clickMarks = Setting("click_marks") != "off";
+            g_rings.clear();
             g_logged.clear();
             g_runLog = Index::ReadLog(path);
             g_runLogNext = 0;

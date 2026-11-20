@@ -48,7 +48,7 @@ FTL: Rewind's folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My 
 - **FRAGMENTS:** the second tab (Tab switches) lists the fragments you kept from REWIND, with the name and comment
   you gave them, the demo they came from, and how long you played on.
 - **OPTIONS:** recording on or off, the run timer, and how demos start when you watch them: full sensors, the star
-  map's full information, the log panel, the input log, and quick seeks.
+  map's full information, the log panel, the input log, the clicks, and quick seeks.
 - **VERIFY:** checks the picked demo (see "Verifying a demo" below). Escape stops the check.
 
 A finished demo is never changed: nothing in the browser edits or rewrites it.
@@ -79,8 +79,10 @@ plays. These keys steer it:
   the beacons (white), stores (green), fights (a red band along the top), dives (red) and notes.
 - **Seeking** runs the game ahead without drawing it, as fast as it goes, and shows how far it has got. It's silent
   meanwhile. Seeking back starts from the nearest saved moment before the target, so it usually takes a moment, not
-  the whole run. With "Quick seeks" in OPTIONS, a demo runs through once as it opens (about a minute per hour of
-  play), and then every seek is quick.
+  the whole run. With "Quick seeks" in OPTIONS (on unless you switch it off), a demo runs through once as it opens
+  (about a minute per hour of play), and then every seek is quick. Escape, a click or Space stops that pass early.
+- **Clicks:** where the demo's player clicks, a ring springs out and fades: blue for the left button, orange for the
+  right. "Clicks" in OPTIONS switches the rings off.
 - **Full sensors:** the two buttons in the enemy window's header switch between what your sensors showed and the
   enemy ship's whole interior: its crew, rooms and power. This changes only what's drawn.
 - **The star map:** FULL INFO shows every beacon's store, ship and distress signal, and names each hazard under its

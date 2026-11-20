@@ -2,13 +2,20 @@
 
 ## 0.58 (2026-11-20)
 
-Hull and kills in the run's summary.
+Hull and kills in the run's summary, the demo's clicks shown while watching, and quick seeks by default.
 
 ### New
 
 - **Hull and kills in the run's summary:** each sector's hull lost and hull repaired, and how many enemy ships were
   beaten by destroying their hull or by killing their crew (whichever came first; the flagship isn't counted).
   ftlrewind.link charts them. VERIFY checks them for demos that have them.
+- **Clicks while watching:** where the demo's player clicks, a ring springs out and fades (blue for the left button,
+  orange for the right). "Clicks" in OPTIONS switches them off.
+
+### Changed
+
+- **Quick seeks are on by default:** a demo runs through once as it opens, and then every seek is quick. Switch it
+  off in OPTIONS.
 
 ## 0.57.1 (2026-11-15)
 
