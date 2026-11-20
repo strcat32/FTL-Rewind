@@ -286,6 +286,15 @@ namespace Rewind
 
         bool Active() { return g_state == State::Running; }
 
+        static bool HasKey(const PairList &pairs, const std::string &key)
+        {
+            for (const auto &p : pairs)
+            {
+                if (p.first == key) return true;
+            }
+            return false;
+        }
+
         static std::string Find(const PairList &pairs, const std::string &key)
         {
             for (const auto &p : pairs)
@@ -550,7 +559,13 @@ namespace Rewind
             // The run's summary (summary=1): the playback works it out as the recording did.
             if (Find(g_meta, "summary") == "1")
             {
-                for (const auto &pair : Index::Summary()) Compare(values, pair.first, pair.second);
+                // (Keys newer than the demo's FTL: Rewind, which its META doesn't have: 0.58's hull and kills.)
+                static const std::set<std::string> NEWER = {"sector_damage", "sector_repaired", "kills_hull", "kills_crew"};
+                for (const auto &pair : Index::Summary())
+                {
+                    if (NEWER.count(pair.first) && !HasKey(g_meta, pair.first)) continue;
+                    Compare(values, pair.first, pair.second);
+                }
             }
         }
 

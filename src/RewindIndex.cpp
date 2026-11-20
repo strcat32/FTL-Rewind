@@ -99,17 +99,18 @@ namespace Rewind
         };
         static Last g_last;
         // Seen as the run goes, for the summary (and kept in META across sessions): each sector's blueprint name, its
-        // numbers (the scrap collected in it, what scrap went on, the hull when it was left), the flagship's highest
-        // phase fought, and how a lost run ended.
+        // numbers (the scrap collected in it, what scrap went on, the hull when it was left, the hull lost and the hull
+        // repaired in it), the flagship's highest phase fought, the enemy ships beaten by their hull or their crew, and
+        // how a lost run ended.
         enum SectorList
         {
             SCRAP, SPENT_UPGRADES, SPENT_REACTOR, SPENT_SYSTEMS, SPENT_EQUIPMENT, SPENT_CREW, SPENT_SUPPLIES, SPENT_REPAIR,
-            SPENT_EVENTS, SALES, HULL, SECTOR_LISTS
+            SPENT_EVENTS, SALES, HULL, DAMAGE, REPAIRED, SECTOR_LISTS
         };
         static const char *const SECTOR_KEYS[SECTOR_LISTS] = {
             "sector_scrap", "sector_spent_upgrades", "sector_spent_reactor", "sector_spent_systems",
             "sector_spent_equipment", "sector_spent_crew", "sector_spent_supplies", "sector_spent_repair",
-            "sector_spent_events", "sector_sold", "sector_hull"};
+            "sector_spent_events", "sector_sold", "sector_hull", "sector_damage", "sector_repaired"};
         static std::vector<std::string> g_sectorTypes;
         static std::vector<int> g_sector[SECTOR_LISTS];   // -1: not seen (missing from a continued run's META)
         static int g_sectorSeen = 0;            // the sector the lists are at
@@ -120,6 +121,10 @@ namespace Rewind
         static int g_scrapSeen = -1;            // FTL's scrap collected, the last tick (-1: not seen since a reset)
         static int g_flagship = 0;
         static std::string g_death, g_killer;
+        // Enemy ships beaten (the flagship aside): their hull destroyed, or their crew killed (whichever came first);
+        // and whether the enemy there now is beaten already (counted once).
+        static int g_killsHull = 0, g_killsCrew = 0;
+        static bool g_enemyBeaten = false;
 
         static bool Recording() { return Input::GetMode() == Input::Mode::Record; }
 
@@ -202,6 +207,8 @@ namespace Rewind
             ClearSectors();
             g_scrapSeen = -1;
             g_flagship = 0;
+            g_killsHull = g_killsCrew = 0;
+            g_enemyBeaten = false;
             g_death.clear();
             g_killer.clear();
             if (!Recording()) return;
@@ -215,6 +222,8 @@ namespace Rewind
                 if (!numbers.empty() && numbers.back() < 0) numbers.back() = 0;
             }
             g_flagship = std::atoi(Input::GetMeta("flagship_phase").c_str());
+            g_killsHull = std::atoi(Input::GetMeta("kills_hull").c_str());
+            g_killsCrew = std::atoi(Input::GetMeta("kills_crew").c_str());
         }
 
         // A demo that begins where the run's time begins (the recorder's start, the first message answered): its
@@ -240,6 +249,8 @@ namespace Rewind
             g_last = Last();
             ClearSectors();
             g_flagship = 0;
+            g_killsHull = g_killsCrew = 0;
+            g_enemyBeaten = false;
             g_death.clear();
             g_killer.clear();
             if (Recording())
@@ -407,6 +418,21 @@ namespace Rewind
             }
         }
 
+        // An enemy ship's crew all dead (CompleteShip::DeadCrew, as FTL ends a fight by it): none of its own crew alive,
+        // on its ship or boarding the player's; an automated ship has none to kill.
+        static bool CrewDead(ShipManager *enemy, ShipManager *ship)
+        {
+            if (enemy->bAutomated) return false;
+            for (ShipManager *on : {enemy, ship})
+            {
+                for (CrewMember *member : on->vCrewList)
+                {
+                    if (member && member->iShipId == 1 && !member->IsDrone() && !member->bDead && member->health.first > 0.f) return false;
+                }
+            }
+            return true;
+        }
+
         // A lost run (the game over screen opens): its ship destroyed, or its crew dead, as the screen says it (FTL's
         // texts gameover_blowup, gameover_crew; gameover_fedbase, the flagship at the base, is neither); a game over of
         // a mod's own, from the ship. Lost to a ship if one was fighting it in the tick before.
@@ -540,6 +566,22 @@ namespace Rewind
                 if (now.beacon->dangerZone && !flagship) AddMark(DIVE, 1);
             }
             if (now.fight != was.fight) AddMark(FIGHT, now.fight ? 1 : 0);
+            // The hull lost and repaired, each sector's.
+            if (now.hull < was.hull) AddToSector(DAMAGE, was.hull - now.hull);
+            if (now.hull > was.hull) AddToSector(REPAIRED, now.hull - was.hull);
+            // An enemy beaten: its hull destroyed or its crew dead, whichever comes first, once (the next ship, alive,
+            // can be another).
+            if (now.beacon != was.beacon) g_enemyBeaten = false;
+            if (enemy && !(world->bossShip && enemyShip == (CompleteShip *)world->bossShip))
+            {
+                bool hull = enemy->bDestroyed || enemy->ship.hullIntegrity.first <= 0, crew = !hull && CrewDead(enemy, ship);
+                if (!hull && !crew) g_enemyBeaten = false;
+                else if (!g_enemyBeaten && (was.fight || now.fight))
+                {
+                    g_enemyBeaten = true;
+                    ++(hull ? g_killsHull : g_killsCrew);
+                }
+            }
             if (now.store != was.store) AddMark(STORE, now.store ? 1 : 0);
             if (now.event && !was.event) AddMark(EVENT, now.eventChoices);
             if (now.pause != was.pause)
@@ -1077,6 +1119,10 @@ namespace Rewind
             put("sector_fights", Join(counts(sectorFights)));
             put("sector_dives", Join(counts(sectorDives)));
             put(SECTOR_KEYS[HULL], Join(numbers[HULL]));
+            put(SECTOR_KEYS[DAMAGE], Join(numbers[DAMAGE]));
+            put(SECTOR_KEYS[REPAIRED], Join(numbers[REPAIRED]));
+            number("kills_hull", g_killsHull);
+            number("kills_crew", g_killsCrew);
             if (l.valid)
             {
                 number("hull", l.hull);

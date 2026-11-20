@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.58 (2026-11-20)
+
+Hull and kills in the run's summary.
+
+### New
+
+- **Hull and kills in the run's summary:** each sector's hull lost and hull repaired, and how many enemy ships were
+  beaten by destroying their hull or by killing their crew (whichever came first; the flagship isn't counted).
+  ftlrewind.link charts them. VERIFY checks them for demos that have them.
+
 ## 0.57.1 (2026-11-15)
 
 A fix: a run started paused after its first message.
