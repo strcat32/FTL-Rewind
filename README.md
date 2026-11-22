@@ -15,7 +15,7 @@ if", just for learning, which never counts toward your saves, scores, achievemen
   the whole sector map). Look into the ship's screens and tooltips while paused. Skip stores, event boxes, pauses and
   idle stretches. A log panel follows the run's choices, store visits, equipment, crew and upgrades, and, as an
   option, its keys and clicks.
-- **REWIND:** the REWIND button at the top of a replay (or Enter) takes over at that moment, and you play on from
+- **REWIND:** the REWIND button under the scrap count (or Enter) takes over at that moment, and you play on from
   there as in a normal game. REWIND again (or Escape) brings you back to the replay where you took over, and can keep
   your play as a fragment with a name and a comment: a small demo of its own, under FRAGMENTS in the demo browser.
 - **A run timer** for speedruns, to the millisecond, the same while playing and while watching.

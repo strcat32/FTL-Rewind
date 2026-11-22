@@ -252,6 +252,47 @@ namespace Rewind
             g_heldKey = 0;
             g_ctrl = false;
         }
+
+        Location *PreviewSector(StarMap *map, int index)
+        {
+            if (!map || index < 0 || index >= (int)map->sectors.size() || !map->sectors[index]) return nullptr;
+            Sector *target = map->sectors[index];
+            const int level = target->level;
+            // The world's seed engine as the sector choices from here to the sector's column leave it (one draw for
+            // each, AdvanceWorldLevel's; a secret sector on the way to a sector already behind isn't counted), less
+            // the one AdvanceWorldLevel draws below.
+            const int draws = std::max(0, worldRng.counter + (level - map->worldLevel));
+            worldRng.reset(worldRng.seed);
+            for (int i = 0; i + 1 < draws; ++i) worldRng();
+            // (FTL's own steps: StarMap::OnLoop at a sector's choice, then WorldManager::CheckForNewLocation's map. The
+            // beacons there were are set aside, not deleted: the game's other parts may still point at them.)
+            std::vector<Location *> before;
+            before.swap(map->locations);
+            map->bSecretSector = false;
+            map->SelectNewSector(index);
+            if (level > 0)
+            {
+                map->worldLevel = level - 1;
+                map->AdvanceWorldLevel();
+            }
+            else
+            {
+                map->worldLevel = 0;
+                g_startingNewGame = true;   // (the first sector's map is the run's seed's: StarMap::GenerateMap below)
+            }
+            Location *start = map->GenerateMap(false, false);
+            g_startingNewGame = false;
+            if (start) map->currentLoc = start;
+            map->bChoosingNewSector = false;
+            map->readyToTravel = false;
+            map->potentialLoc = nullptr;
+            map->hoverLoc = nullptr;
+            map->potentialSectorChoice = -1;
+            map->finalSectorChoice = -1;
+            Log("Seeds: sector %d previewed (%s): seed %d, world level %d, %u beacons", level + 1,
+                target->description.name.GetText().c_str(), map->currentSectorSeed, map->worldLevel, (unsigned)map->locations.size());
+            return start;
+        }
     }
 }
 

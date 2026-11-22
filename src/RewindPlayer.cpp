@@ -81,6 +81,17 @@ namespace Rewind
         static bool g_lookUndo = false;                 // the look over: back to its keyframe, between ticks (UndoLook)
         static bool g_lookWanted = false;               // a look's keyframe asked for, at the frame's end (PausedFrame)
         static uint32_t g_lookWindows = 0;              // FTL's windows open as the look began (a bit each): the demo's
+        // A sector's preview (a look's): its beacon map as the run would find it there, from a click on it on the
+        // sector map (Preview). What a click asked for, at the frame's end: a sector (its index in StarMap::sectors),
+        // back to the demo's sector, or the preview's map closed. The preview's sector, and the demo's (-1: none).
+        static const int NO_PREVIEW = -1, PREVIEW_BACK = -2, PREVIEW_CLOSED = -3;
+        static int g_previewWanted = NO_PREVIEW;
+        static int g_preview = -1, g_previewHome = -1;
+        // FTL's pause menu while watching (a look's: the run's difficulty and seed to see), with MAIN MENU (out of the
+        // demo) and CONTINUE WATCHING only: asked for by its button (at the frame's end), open, and whether the demo
+        // played as it was asked for (CONTINUE WATCHING plays on then). The ship's screens asked for by SHIP.
+        static bool g_watchMenuWanted = false, g_watchMenu = false, g_watchMenuResume = false;
+        static bool g_shipScreensWanted = false;
         static long g_jumpTo = -1;                      // a seek through the main menu: the load it goes on from (-1: the start)
         static bool g_leaveWanted = false;              // leaving asked for during a look: once it is undone (PausedFrame)
         static bool g_askingLeave = false;              // the question whether to leave open
@@ -211,7 +222,7 @@ namespace Rewind
             g_sensorsButton, g_line, g_rewindButton;
         // The star map's buttons (drawn with it, at its top right: RenderMapButtons): the player's view or full
         // information, and the sector map or the beacon map.
-        static Style::Box g_mapViewButton, g_mapFullButton, g_mapSwitchButton, g_sectorClose;
+        static Style::Box g_mapViewButton, g_mapFullButton, g_mapSwitchButton, g_sectorClose, g_previewBackButton;
         static Style::Box g_skipPlace;                  // (SKIP's place, grey or not: for its hint)
         static bool g_retracted = false;                // the controls slid away to the left (the handle stays)
         static bool g_retractedByLook = false;          // (by a look's screen: back once it closes)
@@ -245,6 +256,16 @@ namespace Rewind
         static bool CanStartRewind();
         static void EndLook();
         static void UndoLook();
+        static int ClickedSector(int x, int y);
+        static void AskPreview(int what);
+        static void Preview(int what);
+        static std::string SectorLabel(StarMap *map, int index);
+        static bool HudButtonAt(const Globals::Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+        static void AskScreen(bool menu);
+        static bool WatchMenuClick(int x, int y);
+        static void CloseWatchMenu(bool leave);
+        static void OpenWatchMenu();
+        static void OpenShipScreens();
         static void Skip();
         static bool CanSkip();
         enum class Skippable { None, Store, Event, Pause, Idle };   // (what SKIP skips where the demo is)
@@ -482,6 +503,7 @@ namespace Rewind
                 StopSeek();
                 return true;
             }
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (g_handle.Contains(x, y)) ToggleRetract();
             else if (g_previous.Contains(x, y)) Beacon(-1);
             else if (g_play.Contains(x, y)) TogglePause();
@@ -499,7 +521,15 @@ namespace Rewind
                 g_sectorView = !g_sectorView;
                 Log("Player: the %s map, tick %u", g_sectorView ? "sector" : "beacon", Input::RunTick());
             }
+            else if (g_previewBackButton.Contains(x, y)) AskPreview(PREVIEW_BACK);
             else if (g_line.Contains(x, y)) SeekTo(BarTick(x));
+            else if (ClickedSector(x, y) >= 0) AskPreview(ClickedSector(x, y));
+            else if (g_watchMenu) WatchMenuClick(x, y);   // (nothing else of the game's while it is open)
+            else if (!gui || gui->menuBox.bOpen || gui->choiceBox.bOpen || gui->gameOverScreen.bOpen) return false;
+            else if (HudButtonAt(gui->optionsButton.hitbox, x, y)) AskScreen(true);
+            // (SHIP: FTL's own way while it can be used and the demo is paused, a look's; Rewind's otherwise, as when
+            // the demo's player couldn't use it.)
+            else if (HudButtonAt(gui->upgradeButton.hitbox, x, y) && !gui->shipScreens.bOpen && (!gui->upgradeButton.bActive || !g_paused)) AskScreen(false);
             else return false;   // (not the controls': the game's, while the demo is paused, Look)
             return true;
         }
@@ -580,30 +610,22 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
-        // REWIND, a button of its own among FTL's at the top: FTL's STORE button frame right of the options button, as
-        // far from it as FTL's top buttons are from each other: the frame starts the ship button's and the options
-        // button's hit-box gap after the options button's hit box, less 6 px, which leaves 17 px between the frames,
-        // as between theirs (measured in a screenshot). FTL draws the STORE frame 12 px above the button's own place.
-        // As wide as its label needs. Its body FTL's light one while it can be used, FTL's yellow under the pointer,
-        // grey while it can't (a seek, out of step); gold while the player plays on.
+        // REWIND, a button of its own under FTL's scrap box, as wide as that box and as high as the fuel, missiles and
+        // drone parts boxes beside it, level with them: FTL draws them from ShipStatus' place (0,0 in FTL; measured in a
+        // screenshot: the scrap box's frame x 383-504, those boxes y 50-75). Among FTL's buttons at the top, right of
+        // the options button, the flagship's window hid it. A button like the bar's: its body FTL's light one while it
+        // can be used, FTL's yellow under the pointer, grey while it can't (a seek, out of step); gold while the player
+        // plays on.
         static const char *const REWIND_LABEL = "REWIND";
-        static const int REWIND_FONT = 62;
-        static float g_rewindFrameX = 0.f, g_rewindFrameY = 0.f, g_rewindFrameW = 0.f;
+        static const float REWIND_X = 383.f, REWIND_Y = 50.f, REWIND_W = 122.f;
 
         static bool PlaceRewindButton()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             g_rewindButton.w = 0.f;
             if (!gui || G_->GetCApp()->menu.bOpen || SeekScreen()) return false;
-            const Globals::Rect &options = gui->optionsButton.hitbox, &ship = gui->upgradeButton.hitbox;
-            int gap = options.x - (ship.x + ship.w);
-            if (gap < 0 || gap > 40) gap = 3;   // (not where FTL puts them: a narrow gap)
-            float field = std::max(40.f, (float)freetype::easy_measureWidth(REWIND_FONT, REWIND_LABEL) + 10.f);
-            g_rewindFrameW = field + 2.f * Style::TOP_FIELD_INSET;
-            g_rewindFrameX = (float)(options.x + options.w + gap - 6);
-            g_rewindFrameY = (float)gui->storeButton.position.y - Style::TOP_FIELD_INSET;
-            g_rewindButton = Style::Box{g_rewindFrameX + Style::TOP_FRAME_GLOW, g_rewindFrameY + Style::TOP_FRAME_GLOW,
-                                        g_rewindFrameW - 2.f * Style::TOP_FRAME_GLOW, Style::TOP_FRAME_HEIGHT - 2.f * Style::TOP_FRAME_GLOW};
+            const Point &at = gui->shipStatus.location;
+            g_rewindButton = Style::Box{(float)at.x + REWIND_X, (float)at.y + REWIND_Y, REWIND_W, H};
             return true;
         }
 
@@ -617,16 +639,18 @@ namespace Rewind
             g_rewindDrawn = true;
             bool usable = g_rewound || CanStartRewind();
             bool hover = usable && g_rewindButton.Contains(g_pointerX, g_pointerY);
+            const Style::Box &b = g_rewindButton;
+            if (!g_rewound)
+            {
+                Style::Button(b.x, b.y, b.w, b.h, REWIND_LABEL, 12, !usable ? Style::Look::Off : hover ? Style::Look::Hover : Style::Look::Idle);
+                return;
+            }
+            // (Playing on: the bar's button with a gold body.)
             const GL_Color white(1.f, 1.f, 1.f, 1.f), gold(1.f, 196 / 255.f, 70 / 255.f, 1.f), lightGold(1.f, 222 / 255.f, 130 / 255.f, 1.f);
-            Style::TopFrame(g_rewindFrameX, g_rewindFrameY, g_rewindFrameW, white);
-            float fx = g_rewindFrameX + Style::TOP_FIELD_INSET, fy = g_rewindFrameY + Style::TOP_FIELD_INSET;
-            float fw = g_rewindFrameW - 2.f * Style::TOP_FIELD_INSET, fh = Style::TOP_FIELD_HEIGHT;
-            if (g_rewound) Style::CutRect(fx, fy, fw, fh, 2.f, hover ? lightGold : gold);
-            else Style::CutRect(fx, fy, fw, fh, 2.f, Style::ButtonBody(!usable ? Style::Look::Off : hover ? Style::Look::Hover : Style::Look::Idle));
-            GL_Color ink = Style::ButtonText();
-            if (!usable) ink.a = 0.55f;
-            CSurface::GL_SetColor(ink);
-            freetype::easy_printCenter(REWIND_FONT, fx + fw / 2.f, fy + std::floor((fh - Style::LineHeight(REWIND_FONT)) / 2.f) + 1.f, REWIND_LABEL);
+            Style::Button(b.x, b.y, b.w, b.h, "", 12, Style::Look::Idle);
+            Style::CutRect(b.x + 5.f, b.y + 5.f, b.w - 10.f, b.h - 10.f, 2.f, hover ? lightGold : gold);
+            CSurface::GL_SetColor(Style::ButtonText());
+            freetype::easy_printCenter(12, b.x + b.w / 2.f, b.y + std::floor((b.h - Style::LineHeight(12)) / 2.f) + 3.f, REWIND_LABEL);
             CSurface::GL_SetColor(white);
         }
 
@@ -642,7 +666,7 @@ namespace Rewind
                                       : "REWIND can take over once the seek is done, before where the demo went out of step";
             float w = (float)freetype::easy_measureWidth(10, hint) + 12.f;
             float hx = std::max(BAR_X, std::min(g_rewindButton.x + g_rewindButton.w / 2.f - w / 2.f, 1268.f - w));
-            Style::Label(hx, g_rewindButton.y + g_rewindButton.h + 22.f, 18.f, hint, 10, GL_Color(1.f, 0.9f, 0.4f, 1.f));   // (below FTL's CHARGING)
+            Style::Label(hx, g_rewindButton.y + g_rewindButton.h + 6.f, 18.f, hint, 10, GL_Color(1.f, 0.9f, 0.4f, 1.f));
         }
 
         // A button with a media player's symbol in FTL's dark button letters: a bar and a triangle to the left (the
@@ -830,7 +854,8 @@ namespace Rewind
         {
             float end = g_retracted || g_retractedByLook ? BAR_X + W_HANDLE : BarEnd();
             if (g_pointerX >= BAR_X - 6.f && g_pointerX <= end + 6.f && g_pointerY >= g_barY - 26.f && g_pointerY <= g_barY + H + 6.f) return true;
-            for (const Style::Box *b : {&g_viewButton, &g_sensorsButton, &g_mapViewButton, &g_mapFullButton, &g_mapSwitchButton, &g_sectorClose})
+            for (const Style::Box *b : {&g_viewButton, &g_sensorsButton, &g_mapViewButton, &g_mapFullButton, &g_mapSwitchButton, &g_sectorClose,
+                                        &g_previewBackButton})
             {
                 if (b->w > 0.f && g_pointerX >= b->x - 3.f && g_pointerX <= b->x + b->w + 3.f && g_pointerY >= b->y - 3.f &&
                     g_pointerY <= b->y + b->h + 3.f)
@@ -958,17 +983,21 @@ namespace Rewind
             return G_->GetTextLibrary()->GetText(unknown[sector->type]);
         }
 
-        // The sector under the watching player's pointer on the sector map (FTL's way: the nearest within reach of
-        // the pointer, from its sectors' offset), or none.
-        static Sector *SectorAtPointer(StarMap *map)
+        // Where FTL draws the sector map's sectors from (StarMap::RenderSectorMap sets sectorMapOffset to it while
+        // drawing; UiLogic's StarMapTick too, at a sector's exit). In the beacon map's place (the watcher's), the map
+        // keeps its own offset: drawing it there puts it back (StarMap::OnRender's hook).
+        static const Point SECTOR_MAP_AT(415, 300);
+
+        // The sector at a point of the sector map (FTL's way: the nearest within reach of the point), or none.
+        static Sector *SectorAt(StarMap *map, int x, int y)
         {
             Sector *nearest = nullptr;
             float best = 14.f * 14.f;
             for (Sector *sector : map->sectors)
             {
                 if (!sector) continue;
-                float dx = (float)(g_pointerX - map->sectorMapOffset.x - sector->location.x);
-                float dy = (float)(g_pointerY - map->sectorMapOffset.y - sector->location.y);
+                float dx = (float)(x - SECTOR_MAP_AT.x - sector->location.x);
+                float dy = (float)(y - SECTOR_MAP_AT.y - sector->location.y);
                 if (dx * dx + dy * dy < best)
                 {
                     best = dx * dx + dy * dy;
@@ -976,6 +1005,26 @@ namespace Rewind
                 }
             }
             return nearest;
+        }
+
+        static Sector *SectorAtPointer(StarMap *map) { return SectorAt(map, g_pointerX, g_pointerY); }
+
+        // The star map, while it is open.
+        static StarMap *OpenStarMap()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            return gui && gui->starMap && gui->starMap->bOpen ? gui->starMap : nullptr;
+        }
+
+        // The sector a click on the sector map shown (the watcher's, or FTL's at the demo's sector exit) is on, by its
+        // index in StarMap::sectors; -1: none.
+        static int ClickedSector(int x, int y)
+        {
+            StarMap *map = OpenStarMap();
+            if (!map || !(g_sectorView || map->bChoosingNewSector)) return -1;
+            Sector *sector = SectorAt(map, x, y);
+            auto at = std::find(map->sectors.begin(), map->sectors.end(), sector);
+            return sector && at != map->sectors.end() ? (int)(at - map->sectors.begin()) : -1;
         }
 
         // Full information on the beacon map: each beacon's hazard by name beside it (a sun, an ion storm, an asteroid
@@ -1050,7 +1099,7 @@ namespace Rewind
         void RenderMapButtons(StarMap *map)
         {
             g_mapDrawn = true;
-            g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = 0.f;
+            g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = g_previewBackButton.w = 0.f;
             if (!g_watching || g_rewound || SeekScreen() || !map->bOpen) return;
             bool sectors = map->bChoosingNewSector || g_sectorView;
             float right, top;
@@ -1075,6 +1124,15 @@ namespace Rewind
             SensorButton(g_mapFullButton, x, top, MAP_FULL_LABEL, g_fullMap);
             x -= 4.f + SensorsWidth(VIEW_LABEL);
             SensorButton(g_mapViewButton, x, top, VIEW_LABEL, !g_fullMap);
+            // (A sector's preview: the way back to the demo's sector, left of them.)
+            const bool previewing = g_preview >= 0 && g_previewHome >= 0 && g_previewHome < (int)map->sectors.size() && map->sectors[g_previewHome];
+            std::string back;
+            if (previewing)
+            {
+                back = "BACK TO SECTOR " + std::to_string(map->sectors[g_previewHome]->level + 1);
+                x -= 10.f + SensorsWidth(back.c_str());
+                SensorButton(g_previewBackButton, x, top, back.c_str(), true);
+            }
             if (g_sectorView)
             {
                 // (FTL's CLOSE under the sector map drawn here goes back to the beacon map.)
@@ -1085,22 +1143,26 @@ namespace Rewind
             if (g_mapViewButton.Contains(g_pointerX, g_pointerY)) hint = "What the player knew of the beacons and sectors (M)";
             else if (g_mapFullButton.Contains(g_pointerX, g_pointerY)) hint = "Every beacon's store, ship, hazard and distress signal; every sector's name (M)";
             else if (g_mapSwitchButton.Contains(g_pointerX, g_pointerY))
-                hint = g_sectorView ? "Back to the beacon map" : "The sector map, all of it (the player sees it at the sector's exit)";
+                hint = g_sectorView ? "Back to the beacon map" : "The sector map, all of it (a click on a sector shows its beacons)";
+            else if (g_previewBackButton.Contains(g_pointerX, g_pointerY)) hint = "The demo's own sector again, as it was";
+            else if (sectors && SectorAtPointer(map)) hint = "A click shows its beacons";
+            else if (previewing && !sectors)
+                hint = "A preview: " + SectorLabel(map, g_preview) + " as the run would find it, entered from here";
             const GL_Color white(1.f, 1.f, 1.f, 1.f);
             if (!hint.empty())
             {
                 float w = (float)freetype::easy_measureWidth(10, hint) + 12.f;
                 Style::Label(right - w, atExit ? top - 22.f : top + SENSORS_H + 4.f, 18.f, hint, 10, white);
             }
-            else if (sectors && !(g_looking && map->bChoosingNewSector))
+            if (sectors && !(g_looking && map->bChoosingNewSector))
             {
                 // (The sector under the watching player's pointer, by its name: but where a look has FTL's own sector
                 // map open, FTL's line under the pointer says it, GetPotentialSectorChoiceName below.)
                 Sector *sector = SectorAtPointer(map);
                 if (sector)
                 {
-                    Style::Label((float)(map->sectorMapOffset.x + sector->location.x) + 14.f,
-                                 (float)(map->sectorMapOffset.y + sector->location.y) - 24.f, 18.f, SectorName(map, sector), 10, white);
+                    Style::Label((float)(SECTOR_MAP_AT.x + sector->location.x) + 14.f,
+                                 (float)(SECTOR_MAP_AT.y + sector->location.y) - 24.f, 18.f, SectorName(map, sector), 10, white);
                 }
             }
             CSurface::GL_SetColor(white);
@@ -1114,7 +1176,7 @@ namespace Rewind
             {
                 ClearControls();
                 g_viewButton.w = g_sensorsButton.w = g_rewindButton.w = 0.f;
-                g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = 0.f;
+                g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = g_previewBackButton.w = 0.f;
                 g_barDrawn = g_targetDrawn = g_rewindDrawn = g_mapDrawn = false;
                 if (Input::GetMode() == Input::Mode::Record) RenderNote();
                 return;
@@ -1124,14 +1186,14 @@ namespace Rewind
                 // (Verifying: the check's box alone, none of the player's controls.)
                 ClearControls();
                 g_viewButton.w = g_sensorsButton.w = g_rewindButton.w = 0.f;
-                g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = 0.f;
+                g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = g_previewBackButton.w = 0.f;
                 g_barDrawn = g_targetDrawn = g_rewindDrawn = g_mapDrawn = false;
                 return;
             }
             FollowLookScreens();
             if (!g_targetDrawn) g_viewButton.w = g_sensorsButton.w = 0.f;   // (no enemy window this frame)
             g_targetDrawn = false;
-            if (!g_mapDrawn) g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = 0.f;   // (no map)
+            if (!g_mapDrawn) g_mapViewButton.w = g_mapFullButton.w = g_mapSwitchButton.w = g_sectorClose.w = g_previewBackButton.w = 0.f;   // (no map)
             g_mapDrawn = false;
             CommandGui *mapGui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (g_sectorView && !(mapGui && mapGui->starMap && mapGui->starMap->bOpen)) g_sectorView = false;   // (the map closed)
@@ -2174,6 +2236,8 @@ namespace Rewind
             if (!gui) return false;
             auto in = [&](const Globals::Rect &r) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
             if (gui->choiceBox.bOpen || gui->menuBox.bOpen || gui->gameOverScreen.bOpen || gui->optionsBox.bOpen) return false;
+            // (A sector's preview: its map, to look at and close, nothing else: its beacons aren't the demo's.)
+            if (g_preview >= 0) return gui->starMap && gui->starMap->bOpen && (gui->starMap->closeButton.bHover || gui->starMap->closeSectorButton.bHover);
             for (TabbedWindow *tabs : {&gui->shipScreens, &gui->storeScreens})
             {
                 if (!tabs->bOpen) continue;
@@ -2200,6 +2264,7 @@ namespace Rewind
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui) return false;
+            if (g_preview >= 0) return key == 27;   // (a sector's preview: Escape closes its map, and the preview with it)
             // (With one of the demo's screens open, its keys would close it, or turn it into another.)
             for (FocusWindow *window : {(FocusWindow *)&gui->shipScreens, (FocusWindow *)&gui->storeScreens, (FocusWindow *)gui->starMap})
             {
@@ -2268,6 +2333,24 @@ namespace Rewind
             {
                 g_returnWanted = false;
                 ReturnToDemo();
+            }
+            // (A preview's map closed, by its CLOSE or Escape: the preview over.)
+            if (g_preview >= 0 && g_looking && !g_lookUndo && g_previewWanted == NO_PREVIEW && !OpenStarMap()) g_previewWanted = PREVIEW_CLOSED;
+            if (g_previewWanted != NO_PREVIEW && !g_lookUndo)
+            {
+                int wanted = g_previewWanted;
+                g_previewWanted = NO_PREVIEW;
+                Preview(wanted);
+            }
+            if (g_watchMenuWanted && !g_lookUndo)
+            {
+                g_watchMenuWanted = false;
+                OpenWatchMenu();
+            }
+            if (g_shipScreensWanted && !g_lookUndo)
+            {
+                g_shipScreensWanted = false;
+                OpenShipScreens();
             }
             if (!g_lookWanted) return;
             g_lookWanted = false;
@@ -2487,6 +2570,11 @@ namespace Rewind
                 if (g_preparing)
                 {
                     EndPrepare(true);   // (the prepared pass stops: back to the run's start)
+                    return true;
+                }
+                if (g_watchMenu)
+                {
+                    CloseWatchMenu(false);   // (as CONTINUE WATCHING)
                     return true;
                 }
                 // (A screen the look opened: Escape closes it, as in FTL: LookKey.)
@@ -2801,9 +2889,9 @@ namespace Rewind
 
         // The look undone: the game back at its keyframe, the player's controls as they are now. If the keyframe has
         // gone after all (keyframes stopped), the demo starts over to there, as a seek back without keyframes does.
-        static void UndoLook()
+        // The game back at the look's keyframe, Rewind's own state as it is now; false: the keyframe has gone.
+        static bool LookKeyframe()
         {
-            g_lookUndo = false;
             Keep player = Kept();
             Tick::Keep tick = Tick::Kept();
             Sound::Keep sound = Sound::Kept();   // (BASS plays on: Sound::PutBack)
@@ -2811,6 +2899,13 @@ namespace Rewind
             Sound::PutBack(sound);
             PutBack(player);
             Tick::PutBack(tick);
+            return back;
+        }
+
+        static void UndoLook()
+        {
+            g_lookUndo = false;
+            bool back = LookKeyframe();
             if (back && Input::RunTick() == g_lookTick)
             {
                 Log("Player: the look around at tick %u undone", g_lookTick);
@@ -2830,6 +2925,222 @@ namespace Rewind
             Log("Player: the look around at tick %u has no keyframe to go back to; the demo starts over to there", g_lookTick);
             g_seek = Seek::Leaving;
             Input::SkipRest();
+        }
+
+        // A look begun here (the frame's end: PausedFrame) for what Rewind opens in it: a sector's preview, the pause
+        // menu, the ship's screens. Its keyframe taken now if the tick has none; false: no look (keyframes off).
+        static bool BeginLookHere(const char *what)
+        {
+            if (g_looking) return true;
+            const uint32_t tick = Input::RunTick();
+            if (Memory::Keyframes() && Memory::Position() != tick) Memory::TakeKeyframe(tick, true);
+            if (!Memory::Keyframes() || Memory::Position() != tick)
+            {
+                Log("Player: not looking around for %s: no keyframe at tick %u", what, tick);
+                return false;
+            }
+            g_lookWanted = false;   // (this one serves the look: none taken once the look has changed the game)
+            g_looking = true;
+            g_lookTick = tick;
+            g_lookWindows = OpenWindows();
+            Input::ReleaseHeldButtons();
+            Log("Player: looking around at tick %u, paused (%s)", tick, what);
+            return true;
+        }
+
+        // The pause menu (its button, true) or the ship's screens (SHIP), asked for: the demo paused first; the frame's
+        // end opens them in a look (OpenWatchMenu, OpenShipScreens).
+        static void AskScreen(bool menu)
+        {
+            if (g_rewound || g_verifying || g_leaving) return;
+            if (menu) g_watchMenuResume = !g_paused;
+            if (!g_paused) TogglePause();
+            (menu ? g_watchMenuWanted : g_shipScreensWanted) = true;
+        }
+
+        // FTL's box for the pause menu, for its first two buttons alone: FTL draws it from optionsUI/escape_main.png (162 x
+        // 295, a slot for each of its seven buttons), stretched to the menu's width by a column in its middle
+        // (MenuScreen::OnRender: x 0-81, 81-82 stretched, 82-162; CSurface::AddTexVertices takes x, y, w, h, u1, u2, v1,
+        // v2). Here its rows down to the second slot's end (0-97) and its bottom edge after the last slot (282-295), in
+        // the same columns. Another picture (a mod's): FTL's box left as it is.
+        static void TwoButtonMenuBox(MenuScreen &menu)
+        {
+            GL_Texture *picture = menu.mainImage;
+            if (!picture || picture->width_ != 162 || picture->height_ != 295)
+            {
+                Log("Player: the pause menu's picture isn't FTL's (%dx%d): its box left whole", picture ? picture->width_ : 0, picture ? picture->height_ : 0);
+                return;
+            }
+            const float W = 162.f, H_ = 295.f, x = (float)menu.position.x, middle = std::max(0.f, (float)menu.menuWidth - 161.f);
+            const float rows[2][2] = {{0.f, 97.f}, {282.f, 295.f}};
+            std::vector<GL_TexVertex> vertices;
+            float y = (float)menu.position.y;
+            for (const auto &row : rows)
+            {
+                float h = row[1] - row[0], v1 = row[0] / H_, v2 = row[1] / H_;
+                CSurface::AddTexVertices(&vertices, x, y, 81.f, h, 0.f, 81.f / W, v1, v2);
+                CSurface::AddTexVertices(&vertices, x + 81.f, y, middle, h, 81.f / W, 82.f / W, v1, v2);
+                CSurface::AddTexVertices(&vertices, x + 81.f + middle, y, 80.f, h, 82.f / W, 1.f, v1, v2);
+                y += h;
+            }
+            if (menu.menuPrimitive) CSurface::GL_DestroyPrimitive(menu.menuPrimitive);
+            menu.menuPrimitive = CSurface::GL_CreateMultiImagePrimitive(picture, &vertices, GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        // FTL's pause menu, opened as its button opens it (CommandGui::LButtonDown: MenuScreen::Open), its buttons then
+        // CONTINUE WATCHING and MAIN MENU only (in FTL's first two slots, where Open put them), its box cut to them
+        // (TwoButtonMenuBox). The others stay as Open made them, undone with the look.
+        static void OpenWatchMenu()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!gui || !g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || g_outOfStep || gui->menuBox.bOpen) return;
+            if (!BeginLookHere("the pause menu")) return;
+            MenuScreen &menu = gui->menuBox;
+            menu.Open();
+            std::vector<TextButton *> buttons;
+            std::vector<int> commands;
+            TextButton *resume = nullptr;
+            for (int command : {4, 5})   // (Continue, Main Menu: CommandGui::GetCommand's)
+            {
+                for (size_t i = 0; i < menu.buttons.size() && i < menu.commands.size(); ++i)
+                {
+                    if (menu.commands[i] != command || !menu.buttons[i]) continue;
+                    buttons.push_back(menu.buttons[i]);
+                    commands.push_back(command);
+                    if (command == 4) resume = menu.buttons[i];
+                }
+            }
+            if (buttons.size() != 2)
+            {
+                Log("Player: the pause menu has no Main Menu or Continue (%u buttons): left as it is", (unsigned)menu.buttons.size());
+                g_watchMenu = true;
+                return;
+            }
+            // (In the case FTL's own labels have: its Continue's.)
+            std::string text = resume->label.GetText();
+            bool upper = std::none_of(text.begin(), text.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+            menu.buttons = buttons;
+            menu.commands = commands;
+            resume->label.data = upper ? "CONTINUE WATCHING" : "Continue Watching";
+            resume->label.isLiteral = true;
+            menu.OnLanguageChange();
+            TwoButtonMenuBox(menu);
+            g_watchMenu = true;
+            Log("Player: the pause menu opened while watching, tick %u (Continue Watching, Main Menu)", Input::RunTick());
+        }
+
+        // A click while that menu is open: on MAIN MENU or CONTINUE WATCHING (CloseWatchMenu); anywhere else, nothing.
+        static bool WatchMenuClick(int x, int y)
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!gui || !gui->menuBox.bOpen) return false;
+            const MenuScreen &menu = gui->menuBox;
+            for (size_t i = 0; i < menu.buttons.size() && i < menu.commands.size(); ++i)
+            {
+                if (!menu.buttons[i] || !HudButtonAt(menu.buttons[i]->hitbox, x, y)) continue;
+                if (menu.commands[i] == 5) CloseWatchMenu(true);
+                else if (menu.commands[i] == 4) CloseWatchMenu(false);
+                return true;
+            }
+            return false;
+        }
+
+        // The menu closed with the look: MAIN MENU leaves the demo (as STOP WATCHING does, once the look is undone:
+        // PausedFrame); CONTINUE WATCHING (and Escape) plays on if the demo played as the menu opened.
+        static void CloseWatchMenu(bool leave)
+        {
+            g_watchMenu = false;
+            Log("Player: the pause menu's %s, tick %u", leave ? "Main Menu: out of the demo" : "Continue Watching", Input::RunTick());
+            if (leave)
+            {
+                EndLook();
+                g_leaveWanted = true;
+                return;
+            }
+            if (g_watchMenuResume && g_paused) TogglePause();   // (it undoes the look first)
+            else EndLook();
+        }
+
+        // SHIP while FTL has it off (or the demo plays): the ship's screens opened as SHIP opens them
+        // (CommandGui::LButtonDown: shipScreens' TabbedWindow::Open), in a look: to look at, nothing bought (LookClick).
+        static void OpenShipScreens()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!gui || !g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || g_outOfStep || gui->shipScreens.bOpen) return;
+            if (!BeginLookHere("the ship's screens")) return;
+            gui->shipScreens.Open();
+            Log("Player: the ship's screens opened while watching, tick %u%s", Input::RunTick(),
+                gui->upgradeButton.bActive ? "" : " (the demo's SHIP was off)");
+        }
+
+        // A sector's preview: its beacon map as the run would find it (a sector it never entered, too), asked for by a
+        // click on it on the sector map, and BACK TO SECTOR n. The demo pauses; the frame's end makes it (Preview).
+        static void AskPreview(int what)
+        {
+            if (g_rewound || g_verifying || g_leaving) return;
+            if (!g_paused) TogglePause();
+            g_previewWanted = what;
+        }
+
+        // The sector's number and name, as the sector map has it.
+        static std::string SectorLabel(StarMap *map, int index)
+        {
+            if (!map || index < 0 || index >= (int)map->sectors.size() || !map->sectors[index]) return std::string();
+            return "sector " + std::to_string(map->sectors[index]->level + 1) + " (" + map->sectors[index]->description.name.GetText() + ")";
+        }
+
+        // In a look (one begun for it, if there is none), from the look's keyframe, the demo's state: the sector's
+        // beacon map made as FTL makes it on arrival (Seeds::PreviewSector) and the star map open on it. The demo's
+        // own sector: its beacon map, no preview. Back: the keyframe again and the demo's beacon map, open; the
+        // preview's map closed: the keyframe again. The look's input can't jump, buy or choose (LookClick), and
+        // playing on or a seek undoes the look and the preview with it.
+        static void Preview(int what)
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            StarMap *map = gui ? gui->starMap : nullptr;
+            if (!g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || g_outOfStep || !map) return;
+            if (what < 0 && g_preview < 0) return;
+            if (!Memory::Keyframes())
+            {
+                Log("Player: no preview of a sector: keyframes are off");
+                return;
+            }
+            const uint32_t tick = Input::RunTick();
+            if (!g_looking)
+            {
+                if (!BeginLookHere("a sector's preview")) return;
+            }
+            else if (g_preview >= 0)
+            {
+                // (On the stack: the restore takes back the heap a string's letters are in.)
+                char left[128];
+                snprintf(left, sizeof(left), "%s", SectorLabel(map, g_preview).c_str());
+                uint32_t windows = g_lookWindows;
+                if (!LookKeyframe() || Input::RunTick() != g_lookTick)
+                {
+                    EndLook();   // (UndoLook finds its way back)
+                    return;
+                }
+                g_lookWindows = windows;
+                Log("Player: the preview of %s left (%s)", left,
+                    what == PREVIEW_BACK ? "back to the demo's sector" : what == PREVIEW_CLOSED ? "its map closed" : "another sector");
+            }
+            if (what == PREVIEW_CLOSED) return;
+            g_sectorView = false;
+            int home = (int)(std::find(map->sectors.begin(), map->sectors.end(), map->currentSector) - map->sectors.begin());
+            if (what >= 0 && what != home)
+            {
+                if (!Seeds::PreviewSector(map, what))
+                {
+                    Log("Player: no preview of %s: no map was made", SectorLabel(map, what).c_str());
+                    EndLook();
+                    return;
+                }
+                g_preview = what;
+                g_previewHome = home;
+                Log("Player: %s previewed at tick %u, from %s", SectorLabel(map, what).c_str(), tick, SectorLabel(map, home).c_str());
+            }
+            if (!map->bOpen) map->Open();
         }
 
         // The fragment: a demo of its own in the profile's fragments folder, named as Input::DemoFileName names it (when
@@ -3260,7 +3571,8 @@ HOOK_METHOD_PRIORITY(ResourceControl, RenderImage, -9000, (GL_Texture *tex, int 
 // The star map as the watching player chose it (the map's buttons, Player::RenderMapButtons), drawn only: everything
 // is as it was after. Full information: as if the map were revealed (FTL's way to show the ships and dangers at
 // beacons not visited) and every beacon known (their stores, distress signals, quests); the sector map drawn in the
-// beacon map's place (its sectors' boxes, which drawing it sets, as they were). Then the map's buttons, over it.
+// beacon map's place (its sectors' boxes and their offset, which drawing it sets, as they were). Then the map's
+// buttons, over it.
 HOOK_METHOD_PRIORITY(StarMap, OnRender, -9000, () -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> StarMap::OnRender -> Begin (RewindPlayer.cpp)\n")
@@ -3268,6 +3580,7 @@ HOOK_METHOD_PRIORITY(StarMap, OnRender, -9000, () -> void)
     bool revealed = bMapRevealed;
     std::vector<char> known;
     std::vector<Globals::Rect> boxes;
+    Point offset = sectorMapOffset;
     if (full)
     {
         bMapRevealed = true;
@@ -3295,6 +3608,7 @@ HOOK_METHOD_PRIORITY(StarMap, OnRender, -9000, () -> void)
     {
         bChoosingNewSector = false;
         sectorHitBoxes = boxes;
+        sectorMapOffset = offset;
     }
     if (full && !sectors && !bChoosingNewSector) Rewind::Player::RenderHazards(this);
     Rewind::Player::RenderMapButtons(this);

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.59 (2026-11-22)
+
+Any sector's beacons while watching, the ship's screens and a short menu while watching, and REWIND under the scrap
+count.
+
+### New
+
+- **Any sector's beacons while watching:** on the sector map, click any sector, one the run never entered too, to see
+  its beacon map as the run would have found it on entering it from where it is. BACK TO SECTOR goes back to the
+  demo's own sector, and playing on puts everything back.
+- **SHIP while watching:** opens the ship's screens to look at, even where the run had SHIP switched off.
+
+### Changed
+
+- **The menu button while watching** shows the run's seed and difficulty with two buttons only: CONTINUE WATCHING and
+  MAIN MENU.
+- **REWIND sits under the scrap count**, as tall as the fuel, missiles and drone parts boxes beside it. At the top,
+  the flagship's window covered it.
+
 ## 0.58 (2026-11-20)
 
 Hull and kills in the run's summary, the demo's clicks shown while watching, quick seeks by default, and VERIFY

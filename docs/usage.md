@@ -88,8 +88,14 @@ plays. These keys steer it:
 - **The star map:** FULL INFO shows every beacon's store, ship and distress signal, and names each hazard under its
   beacon: a sun, an ion storm, asteroids, a pulsar or anti-ship batteries. SECTOR MAP and BEACON MAP switch between
   the two maps.
+- **Any sector's beacons:** on the sector map, click any sector, one the run never entered too, to see its beacon
+  map as the run would have found it on entering it from where it is. BACK TO SECTOR goes back to the demo's own
+  sector. The demo pauses for it, and playing on puts everything back as it was.
 - **Looking around:** while the demo is paused, your mouse and keys reach the game again. Open the ship's screens,
-  read tooltips, look at the crew. Everything you change that way is undone as soon as the demo plays on.
+  read tooltips, look at the crew. Everything you change that way is undone as soon as the demo plays on. SHIP opens
+  the ship's screens even where the run had it switched off, to look at.
+- **The menu button** shows the run's seed and difficulty, with two buttons only: MAIN MENU leaves the demo, and
+  CONTINUE WATCHING closes the menu.
 - **Following the demo's input:** the game's cursor shows where the recorded mouse was, with a ring where it clicked.
   Your own pointer is the small dot. The log panel lists the run's choices, store visits, equipment, crew, upgrades
   and notes. With "Input log" in OPTIONS, it also lists every key, click and wheel turn as the demo plays them.
@@ -104,8 +110,8 @@ plays. These keys steer it:
 REWIND lets you take over a demo at any moment and play on from there yourself. It's for trying a "what if": a
 different choice at an event, another weapon, a jump you didn't take.
 
-1. Pause the demo where you want to take over, then press **Enter** or click the **REWIND** button at the top of the
-   screen.
+1. Pause the demo where you want to take over, then press **Enter** or click the **REWIND** button under the scrap
+   count.
 2. Play on as in a normal game.
 3. Press **Escape** or click REWIND again. You're asked what to do:
    - **SAVE FRAGMENT** keeps what you played as a small demo of its own, with a name and a comment. It is listed

@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.58";  // in demos' HEAD
+    constexpr const char *VERSION = "0.59";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -448,6 +448,10 @@ namespace Rewind
     {
         bool Key(int key, bool down);    // Input::Allow's: true when the box took the key (Ctrl+V, C, X, A)
         void LostFocus();                // the game's window lost the keyboard: no key is held any more
+        // A sector of the sector map (its index in StarMap::sectors) entered as from here, its beacon map made as FTL
+        // makes it: the game changed for good (inside a look only, which its keyframe undoes). Returns its first
+        // beacon, or none.
+        Location *PreviewSector(StarMap *map, int index);
     }
 
     // Cycle codes (RewindCycle.cpp): a run the demo server gave out (its ship, difficulty, Advanced Edition, seed and
