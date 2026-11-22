@@ -178,6 +178,14 @@ namespace Rewind
             if (!title.empty()) TitleTab(x, y, title);
         }
 
+        float DialogWidth(float least, const std::string &title, float content)
+        {
+            // (The tab ends at frameX - 7 + 39 + (text - 16) + 51: DrawTab. 24 px of the frame's top line stay right
+            // of it.)
+            float tab = title.empty() ? 0.f : (float)freetype::easy_measureWidth(63, title) + 67.f + 24.f;
+            return std::ceil(std::max(least, std::max(content + 60.f, tab)));
+        }
+
         float SectionLabel(float x, float y, const std::string &title)
         {
             const float h = 20.f;

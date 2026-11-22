@@ -571,6 +571,9 @@ namespace Rewind
         void TitleTab(float frameX, float frameY, const std::string &title);
         // A window: the screen behind it dimmed, FTL's dark inside, its outline and title tab.
         void Dialog(float x, float y, float w, float h, const std::string &title, bool dim = true);
+        // A dialog's width: at least `least`, and wide enough for its widest line (`content`, with 30 px on each
+        // side) and for its title's tab to end inside the frame.
+        float DialogWidth(float least, const std::string &title, float content = 0.f);
         // A section's title as FTL labels its boxes (WEAPONS, DRONES): dark letters on a light band with a slanted
         // end; returns the band's height.
         float SectionLabel(float x, float y, const std::string &title);

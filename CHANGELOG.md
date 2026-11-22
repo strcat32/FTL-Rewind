@@ -23,6 +23,8 @@ right after a run fixed.
 - **VERIFY right after a run said NOT VERIFIED** when that run had its reactor at full: the replay ignored the
   verified run's reactor upgrades. Seeks and quick seeks after watching such a run could go out of step the same way.
 - **Achievement flags no longer carry over** from an earlier run into a continued run or a replay.
+- **PREPARING THE TIME LINE:** its box is wide enough for its text and title. Rewind's other windows grow with their
+  text the same way.
 
 ## 0.57.1 (2026-11-15)
 

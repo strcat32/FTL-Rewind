@@ -1509,9 +1509,7 @@ namespace Rewind
         // to stop it. The controls stay over it, their line with the way still to go in blue.
         void RenderSeekScreen()
         {
-            const float w = 470.f, h = 150.f, x = (1280.f - w) / 2.f, y = 230.f;
             const bool toRun = g_seek == Seek::ToRun, preparing = g_preparing || g_prepareBack;
-            Style::Dialog(x, y, w, h, g_verifying ? "VERIFYING" : toRun ? "STARTING THE DEMO" : preparing ? "PREPARING THE TIME LINE" : "SEEKING", false);
             const uint32_t now = Input::RunTick();
             std::string where;
             float done = 0.f;
@@ -1535,6 +1533,15 @@ namespace Rewind
                 if (g_seek == Seek::Running && g_seekTarget > g_seekFrom && now >= g_seekFrom)
                     done = std::min(1.f, (float)(now - g_seekFrom) / (float)(g_seekTarget - g_seekFrom));
             }
+            const std::string title = g_verifying ? "VERIFYING" : toRun ? "STARTING THE DEMO" : preparing ? "PREPARING THE TIME LINE" : "SEEKING";
+            const std::string how = g_verifying ? "Escape stops the check."
+                                  : toRun     ? "The demo begins at the run's first beacon."
+                                  : preparing ? "Escape, a click or Space stops it there: watching begins."
+                                              : "A click or Space stops it where it has got to.";
+            // (As wide as its lines and its title need.)
+            const float content = std::max((float)freetype::easy_measureWidth(12, where), (float)freetype::easy_measureWidth(10, how));
+            const float w = Style::DialogWidth(470.f, title, content), h = 150.f, x = std::floor((1280.f - w) / 2.f), y = 230.f;
+            Style::Dialog(x, y, w, h, title, false);
             CSurface::GL_SetColor(GL_Color(0.92f, 0.94f, 0.95f, 1.f));
             freetype::easy_print(12, x + 30.f, y + 40.f, where);
             // How far it has got: FTL's light border, the dark track, the way gone in the time line's blue.
@@ -1543,10 +1550,7 @@ namespace Rewind
             Rect(bx + 2.f, by + 2.f, bw - 4.f, bh - 4.f, GL_Color(0.f, 0.f, 0.f, 1.f));
             if (done > 0.f) Rect(bx + 3.f, by + 3.f, (bw - 6.f) * done, bh - 6.f, GL_Color(0.45f, 0.75f, 1.f, 1.f));
             CSurface::GL_SetColor(GL_Color(0.7f, 0.73f, 0.77f, 1.f));
-            freetype::easy_print(10, x + 30.f, y + 104.f, g_verifying ? std::string("Escape stops the check.")
-                                                          : toRun ? std::string("The demo begins at the run's first beacon.")
-                                                          : preparing ? std::string("Escape, a click or Space stops it there: watching begins.")
-                                                                      : std::string("A click or Space stops it where it has got to."));
+            freetype::easy_print(10, x + 30.f, y + 104.f, how);
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 

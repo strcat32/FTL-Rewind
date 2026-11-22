@@ -1305,7 +1305,9 @@ namespace Rewind
 
             void Render() override
             {
-                const float w = 760.f, h = 476.f, x = (1280.f - w) / 2.f, y = 122.f;
+                float lines = 0.f;
+                for (int i = 0; i < COUNT; ++i) lines = std::max(lines, Style::CHECK_SIZE + 10.f + (float)freetype::easy_measureWidth(12, checks[i].label));
+                const float w = Style::DialogWidth(760.f, "OPTIONS", lines), h = 476.f, x = std::floor((1280.f - w) / 2.f), y = 122.f;
                 Style::Dialog(x, y, w, h, "OPTIONS");
                 const GL_Color soft = Rgb(178, 186, 196);
                 float row = y + 30.f;

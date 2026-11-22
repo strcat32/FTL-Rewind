@@ -900,9 +900,9 @@ namespace Rewind
 
             void Render() override
             {
-                const float w = 560.f, textW = w - 60.f;
+                const float w = Style::DialogWidth(560.f, title), textW = w - 60.f;
                 float textH = freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)textW, text).y;
-                float h = 130.f + textH, x = (1280.f - w) / 2.f, y = std::max(60.f, (720.f - h) / 2.f);
+                float h = 130.f + textH, x = std::floor((1280.f - w) / 2.f), y = std::max(60.f, (720.f - h) / 2.f);
                 Style::Dialog(x, y, w, h, title);
                 CSurface::GL_SetColor(GL_Color(0.92f, 0.94f, 0.95f, 1.f));
                 freetype::easy_printAutoNewlines(FONT, x + 30.f, y + 34.f, (int)textW, text);
@@ -975,10 +975,13 @@ namespace Rewind
 
             void Render() override
             {
-                const float w = 560.f, textW = w - 60.f;
+                // (The lead, the bold line and the checkbox are one line each: the window is as wide as they need.)
+                float lines = std::max((float)freetype::easy_measureWidth(FONT, lead), (float)freetype::easy_measureWidth(FONT, bold) + 1.f);
+                if (checking) lines = std::max(lines, Style::CHECK_SIZE + 10.f + (float)freetype::easy_measureWidth(FONT, check.label));
+                const float w = Style::DialogWidth(560.f, title, lines), textW = w - 60.f;
                 float noteH = note.empty() ? 0.f : freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)textW, note).y + 16.f;
                 float h = 34.f + 26.f + 34.f + noteH + (checking ? 36.f : 0.f) + 74.f;
-                float x = (1280.f - w) / 2.f, y = std::max(60.f, (720.f - h) / 2.f);
+                float x = std::floor((1280.f - w) / 2.f), y = std::max(60.f, (720.f - h) / 2.f);
                 Style::Dialog(x, y, w, h, title);
                 float at = y + 34.f;
                 CSurface::GL_SetColor(GL_Color(0.75f, 0.8f, 0.84f, 1.f));
@@ -1051,7 +1054,8 @@ namespace Rewind
 
             void Render() override
             {
-                const float w = 520.f, h = 200.f, x = (1280.f - w) / 2.f, y = 230.f;
+                const float w = Style::DialogWidth(520.f, title, (float)freetype::easy_measureWidth(10, text)), h = 200.f;
+                const float x = std::floor((1280.f - w) / 2.f), y = 230.f;
                 Style::Dialog(x, y, w, h, title);
                 CSurface::GL_SetColor(GL_Color(0.88f, 0.9f, 0.92f, 1.f));
                 freetype::easy_print(10, x + 30.f, y + 30.f, text);
