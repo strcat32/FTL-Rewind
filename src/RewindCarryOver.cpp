@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -25,6 +26,12 @@
 // the screens' first step after the load (CrewControl::MouseMove, CombatControl::CanTargetSelf) read it: a crash once
 // the memory was handed out again. And the autofire toggle: on from a run before, its key turned it off where the
 // recording's turned it on (a seek back to a demo's start).
+//
+// And the achievement tracker's flags (AchievementTracker::gameFlags: what the run has done for achievements, read by
+// WorldManager::OnLoop, CreateLocation, StarMap::AdvanceWorldLevel and saved with the run): only a new game empties
+// them (WorldManager::CreateNewGame), and a load adds the save's to those there. A playback after another run, or a
+// seek back from later in the same one, went on with that run's flags. They are put back at every Continue only:
+// a new run's FTL empties itself.
 namespace Rewind
 {
     namespace CarryOver
@@ -65,6 +72,7 @@ namespace Rewind
             int crewSelectedRoom = -1;
             bool selectedPlayerShip = false;
             unsigned int selectedCrewBox = 0;
+            std::map<std::string, int> gameFlags;   // AchievementTracker's
         };
         static Fields g_start;
 
@@ -128,6 +136,7 @@ namespace Rewind
                 g_start.selectedPlayerShip = crew.selectedPlayerShip;
                 g_start.selectedCrewBox = crew.selectedCrewBox;
             }
+            if (AchievementTracker *tracker = G_->GetAchievementTracker()) g_start.gameFlags = tracker->gameFlags;
             g_start.captured = true;
         }
 
@@ -234,6 +243,13 @@ namespace Rewind
                 crew.selectedPlayerShip = g_start.selectedPlayerShip;
                 crew.selectedCrewBox = g_start.selectedCrewBox;
             }
+        }
+
+        void BeforeLoad()
+        {
+            AchievementTracker *tracker = G_->GetAchievementTracker();
+            if (!g_start.captured || !tracker) return;
+            tracker->gameFlags = g_start.gameFlags;
         }
     }
 }

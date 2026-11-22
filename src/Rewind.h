@@ -101,6 +101,7 @@ namespace Rewind
     {
         void Capture();                  // before the first tick, as start-up leaves them
         void Restore();                  // at every seed: the run begins as in a fresh process
+        void BeforeLoad();               // at every Continue too: the achievement tracker's flags
         void ResetEvents();              // the event generator alone
         void BeforeMap();                // a sector's map is made from what start-up left (StarMap::GenerateMap)...
         void AfterMap();                 // ...and the run's names, background and planet are put back

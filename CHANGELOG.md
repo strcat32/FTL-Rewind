@@ -2,7 +2,8 @@
 
 ## 0.58 (2026-11-20)
 
-Hull and kills in the run's summary, the demo's clicks shown while watching, and quick seeks by default.
+Hull and kills in the run's summary, the demo's clicks shown while watching, quick seeks by default, and VERIFY
+right after a run fixed.
 
 ### New
 
@@ -16,6 +17,12 @@ Hull and kills in the run's summary, the demo's clicks shown while watching, and
 
 - **Quick seeks are on by default:** a demo runs through once as it opens, and then every seek is quick. Switch it
   off in OPTIONS.
+
+### Fixed
+
+- **VERIFY right after a run said NOT VERIFIED** when that run had its reactor at full: the replay ignored the
+  verified run's reactor upgrades. Seeks and quick seeks after watching such a run could go out of step the same way.
+- **Achievement flags no longer carry over** from an earlier run into a continued run or a replay.
 
 ## 0.57.1 (2026-11-15)
 

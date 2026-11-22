@@ -1128,6 +1128,7 @@ namespace Rewind
                 Log("Input: Continue at tick %u: save %d recorded (%u bytes), seed %u", RunTick(), index, (unsigned)save.size(), seed);
             }
             CarryOver::Restore();
+            CarryOver::BeforeLoad();
             Random::SeedAll(seed);
         }
 

@@ -788,11 +788,26 @@ namespace Rewind
             g_kept.Keep("credits", credits.skipMessageTimer, true);
         }
 
+        // The upgrade screen's reactor button: ReactorButton::OnClick buys no bar while bActive is off, and besides a
+        // right click and Undo only ReactorButton::OnRender sets it: on below the reactor's 25 bars, or with a bar
+        // bought on this screen (vanilla, the same in every build). A game that drew the reactor at 25 kept it off
+        // into its next run, where a playback that doesn't draw (a verify, a seek) lost every bar the run bought.
+        static void ReactorTick(ReactorButton &reactor)
+        {
+            PowerManager *power = reactor.ship ? PowerManager::GetPowerManager(reactor.ship->iShipId) : nullptr;
+            if (!power) return;
+            reactor.bActive = power->currentPower.second + reactor.tempUpgrade <= 24 || reactor.tempUpgrade != 0;
+        }
+
         // The tab a ship or store screen draws (TabbedWindow::OnRender), and its done button's width, after the tab.
         static void TabsTick(CommandGui *gui, TabbedWindow &tabs)
         {
             FocusWindow *tab = tabs.currentTab < tabs.windows.size() ? tabs.windows[tabs.currentTab] : nullptr;
-            if (tab == &gui->upgradeScreen) gui->upgradeScreen.undoButton.UpdateAutoWidth();
+            if (tab == &gui->upgradeScreen)
+            {
+                gui->upgradeScreen.undoButton.UpdateAutoWidth();
+                ReactorTick(gui->upgradeScreen.reactorButton);
+            }
             else if (tab == &gui->crewScreen) CrewManifestTick(gui);
             else if (tab == &gui->equipScreen) EquipmentTick(gui->equipScreen);
             tabs.doneButton.UpdateAutoWidth();
@@ -801,6 +816,7 @@ namespace Rewind
         static void KeepScreens(CommandGui *gui)
         {
             g_kept.KeepTextButton("upgrades undo button", gui->upgradeScreen.undoButton);
+            g_kept.Keep("upgrades reactor button", gui->upgradeScreen.reactorButton.bActive);
             g_kept.KeepTextButton("ship screens done button", gui->shipScreens.doneButton);
             g_kept.KeepTextButton("store screens done button", gui->storeScreens.doneButton);
             KeepEquipment(gui->equipScreen);
