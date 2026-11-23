@@ -64,6 +64,24 @@ namespace Rewind
         static bool g_armed = false;             // the run began as g_code says (until its demo takes it)
         static bool g_armedPauseOff = false;
 
+        // A code as the log has it. A tournament run's (20 characters) holds the token the server gave one player:
+        // its first five characters only (the version, the difficulty, the ship, the seed's top), the rest as stars.
+        // The log goes into reports that players post. A cycle run's has nothing personal and is logged whole.
+        static std::string InLog(const std::string &text)
+        {
+            size_t characters = 0;
+            for (char ch : text) characters += ch != '-';
+            if (characters != 20) return text;
+            std::string shown = text;
+            size_t kept = 0;
+            for (char &ch : shown)
+            {
+                if (ch == '-') continue;
+                if (kept++ >= 5) ch = '*';
+            }
+            return shown;
+        }
+
         bool Decode(const std::string &typed, Code &code, std::string &text, std::string &problem)
         {
             std::string s;
@@ -220,7 +238,7 @@ namespace Rewind
             std::string problem;
             if (!Apply(code, problem))
             {
-                Log("Cycle: the code %s can't be set up: %s", text.c_str(), problem.c_str());
+                Log("Cycle: the code %s can't be set up: %s", InLog(text).c_str(), problem.c_str());
                 Windows::ShowNotice("RUN CODE", problem, {"OK"});
                 return false;
             }
@@ -228,7 +246,7 @@ namespace Rewind
             g_text = text;
             g_set = true;
             g_pauseOff = code.noPause && pauseOff;
-            Log("Cycle: the code %s set up the hangar: %s", text.c_str(), Describe(code).c_str());
+            Log("Cycle: the code %s set up the hangar: %s", InLog(text).c_str(), Describe(code).c_str());
             if (code.noPause) Log("Cycle: pausing %s for the run", g_pauseOff ? "off" : "kept");
             return true;
         }
@@ -241,7 +259,9 @@ namespace Rewind
             std::string text, problem;
             if (!Decode(typed, code, text, problem))
             {
-                Log("Cycle: \"%s\" isn't a code: %s", typed.c_str(), problem.c_str());
+                // (Not what was typed or pasted: the clipboard may have held anything. Its length says enough.)
+                Log("Cycle: what was entered (%u characters) isn't a code: %s", (unsigned)typed.size(),
+                    problem.compare(0, 1, "\"") == 0 ? "a character that isn't in codes" : problem.c_str());
                 Windows::ShowNotice("RUN CODE", problem, {"TRY AGAIN", "CANCEL"}, [typed](int button) {
                     if (button == 0) Ask(typed);
                 });
@@ -256,22 +276,22 @@ namespace Rewind
             {
                 // (The run starts with it all the same, but the profile doesn't get it: nothing here unlocks, and
                 // nothing unlocks in a run with a typed seed: RewindSeeds.cpp.)
-                Log("Cycle: the code %s is for the %s, which the profile hasn't unlocked: asked", text.c_str(), ship.c_str());
+                Log("Cycle: the code %s is for the %s, which the profile hasn't unlocked: asked", InLog(text).c_str(), ship.c_str());
                 note = "This profile hasn't unlocked the " + ship + ": the run is with it all the same, and it stays locked.";
             }
             if (!Recorder::Enabled()) note += std::string(note.empty() ? "" : "\n") + "Rewind's recording is off (OPTIONS): this run would have no demo.";
             // (A cycle code's only: a tournament run without a pause just counts on the no-pause boards too.)
             std::string check = code.noPause && code.version == 1 ? "Disable the pause button (" + KeyLabel((int)Settings::GetHotkey("pause")) + ")" : "";
-            Log("Cycle: the code %s: %s", text.c_str(), Describe(code).c_str());
+            Log("Cycle: the code %s: %s", InLog(text).c_str(), Describe(code).c_str());
             Windows::ShowRun("RUN CODE", code.version == 2 ? "Tournament run:" : "Cycle run:", bold, note, check,
                              [code, text, locked](bool start, bool checked) {
                                  if (!start)
                                  {
-                                     Log("Cycle: the code %s not set up (%s)", text.c_str(), locked ? "the ship isn't unlocked" : "cancelled");
+                                     Log("Cycle: the code %s not set up (%s)", InLog(text).c_str(), locked ? "the ship isn't unlocked" : "cancelled");
                                      return;
                                  }
                                  if (!SetUp(code, text, checked)) return;
-                                 Log("Cycle: START RUN: the run of %s starts", text.c_str());
+                                 Log("Cycle: START RUN: the run of %s starts", InLog(text).c_str());
                                  G_->GetCApp()->menu.shipBuilder.Finish();   // (as START does)
                              });
         }
@@ -346,7 +366,7 @@ namespace Rewind
             if (!hangar.startButton.bActive || x < start.x || x >= start.x + start.w || y < start.y || y >= start.y + start.h) return false;
             std::string differs = Differs(hangar, g_code);
             if (differs.empty()) return false;
-            Log("Cycle: START with the %s changed since the code %s was set up: asked", differs.c_str(), g_text.c_str());
+            Log("Cycle: START with the %s changed since the code %s was set up: asked", differs.c_str(), InLog(g_text).c_str());
             Windows::ShowNotice("RUN CODE",
                                 "Since the code " + g_text + " was entered, the " + differs + " changed.\n\n"
                                 "This run would NOT be the code's " + Kind(g_code) + ": its demo won't carry the code, and it "
@@ -358,7 +378,7 @@ namespace Rewind
                                         Log("Cycle: not started (the hangar isn't as the code says)");
                                         return;
                                     }
-                                    Log("Cycle: started anyway, without the code %s", g_text.c_str());
+                                    Log("Cycle: started anyway, without the code %s", InLog(g_text).c_str());
                                     g_set = false;
                                     G_->GetCApp()->menu.shipBuilder.Finish();   // (as START does)
                                 });
@@ -391,10 +411,10 @@ namespace Rewind
             g_armedPauseOff = g_armed && g_pauseOff;
             if (g_armed)
             {
-                Log("Cycle: the run is the %s of %s (%s)%s", Kind(g_code).c_str(), g_text.c_str(), Describe(g_code).c_str(),
+                Log("Cycle: the run is the %s of %s (%s)%s", Kind(g_code).c_str(), InLog(g_text).c_str(), Describe(g_code).c_str(),
                     g_armedPauseOff ? ", pausing off" : "");
             }
-            else Log("Cycle: the run isn't set up as %s says (its %s): its demo won't have the code", g_text.c_str(), differs);
+            else Log("Cycle: the run isn't set up as %s says (its %s): its demo won't have the code", InLog(g_text).c_str(), differs);
         }
 
         void DemoBegins()
@@ -423,10 +443,10 @@ namespace Rewind
                                                                                                        : nullptr;
             if (!differs)
             {
-                Log("Cycle: FTL's Restart: the new run is still the %s of %s (seed %u)", Kind(code).c_str(), text.c_str(), Global::currentSeed);
+                Log("Cycle: FTL's Restart: the new run is still the %s of %s (seed %u)", Kind(code).c_str(), InLog(text).c_str(), Global::currentSeed);
                 return;
             }
-            Log("Cycle: FTL's Restart: the new run isn't as %s says (its %s): the demo gives the code up", text.c_str(), differs);
+            Log("Cycle: FTL's Restart: the new run isn't as %s says (its %s): the demo gives the code up", InLog(text).c_str(), differs);
             Input::SetMeta("cycle_code", "");
             Input::SetMeta("pausing_off", "");
         }

@@ -113,26 +113,55 @@ namespace Rewind
             return list;
         }
 
-        static void Read()
+        static std::string Lower(std::string text)
+        {
+            for (char &c : text) c = (char)std::tolower((unsigned char)c);
+            return text;
+        }
+
+        static bool ValidId(const std::string &id);
+
+        // (True if profiles.ini named a folder that isn't a profile's: such an entry is left out, see ValidId.)
+        static bool Read()
         {
             g_profiles.clear();
             g_active.clear();
+            bool rejected = false;
             // (A game that died while writing it before Rewind 0.6 may have left only the new one, under .tmp.)
             std::string path = g_root + "profiles.ini";
             if (!Files::Exists(path) && Files::Exists(path + ".tmp")) path += ".tmp";
             std::ifstream in(path);
             std::string line;
             Profile *current = nullptr;
+            bool skipping = false;
             while (std::getline(in, line))
             {
                 if (!line.empty() && line.back() == '\r') line.pop_back();
                 if (line.empty() || line[0] == '#') continue;
                 if (line[0] == '[' && line.back() == ']')
                 {
-                    g_profiles.push_back(Profile{line.substr(1, line.size() - 2), std::string(), {}});
+                    // A profile's id is its folders' name, and only a name FolderName could have made is one: the
+                    // file may come from elsewhere, and "..\..\Documents" would make another folder the profile's (to
+                    // rename, to play in, to delete). Such an entry, with its lines, is left out; so is a second
+                    // entry of a name (in any case: one folder).
+                    std::string id = line.substr(1, line.size() - 2);
+                    bool twice = false;
+                    for (const Profile &p : g_profiles) twice = twice || Lower(p.id) == Lower(id);
+                    if (!ValidId(id) || twice)
+                    {
+                        Log("Profiles: profiles.ini names a profile folder of %u characters that %s: left out", (unsigned)id.size(),
+                            twice ? "another entry has" : "isn't a profile folder's name");
+                        rejected = true;
+                        skipping = true;
+                        current = nullptr;
+                        continue;
+                    }
+                    skipping = false;
+                    g_profiles.push_back(Profile{id, std::string(), {}});
                     current = &g_profiles.back();
                     continue;
                 }
+                if (skipping) continue;
                 std::istringstream words(line);
                 std::string key, value;
                 words >> key;
@@ -144,6 +173,13 @@ namespace Rewind
                 else if (key == "name") current->name = value;
                 else current->settings.emplace_back(key, value);
             }
+            if (!g_active.empty() && !ValidId(g_active))
+            {
+                Log("Profiles: profiles.ini's active profile isn't a profile folder's name: the first profile instead");
+                g_active.clear();
+                rejected = true;
+            }
+            return rejected;
         }
 
         static bool Write()
@@ -175,12 +211,6 @@ namespace Rewind
         static const char *const RECYCLE_BIN = "the Trash";
 #endif
 
-        static std::string Lower(std::string text)
-        {
-            for (char &c : text) c = (char)std::tolower((unsigned char)c);
-            return text;
-        }
-
         // A profile's folder name (in profiles\ and in demos\; also its id in profiles.ini), from its name, as Windows
         // allows one: ASCII only (FTL opens its files in the system's code page: ä, ö, ü and ß become ae, oe, ue and
         // ss, Ä, Ö and Ü Ae, Oe and Ue, any other character "_"), "_" for < > : " / \ | ? * and control characters,
@@ -188,7 +218,10 @@ namespace Rewind
         // or without an extension: "_" after it), at most 40 characters (the paths stay far below Windows' 260), and
         // not another profile's or another folder's there, in any case (" (2)", " (3)" after it). `self`: the
         // profile's own folder now, which doesn't count as taken.
-        static std::string FolderName(const std::string &name, const std::string &self)
+        // The devices: CON, PRN, AUX, NUL, COM0 to COM9, LPT0 to LPT9 (Windows' list has the 0s; its names with a superscript digit
+        // aren't ASCII and get "_" for it), and the console's CONIN$ and CONOUT$.
+        // CleanName: the name as a folder's, without looking at what is taken (`most`: its longest).
+        static std::string CleanName(const std::string &name, size_t most)
         {
             std::string base;
             for (size_t i = 0; i < name.size();)
@@ -196,7 +229,7 @@ namespace Rewind
                 unsigned char c = (unsigned char)name[i];
                 if (c < 0x80)
                 {
-                    base += c < 32 || std::strchr("<>:\"/\\|?*", c) ? '_' : (char)c;
+                    base += c < 32 || c == 127 || std::strchr("<>:\"/\\|?*", c) ? '_' : (char)c;
                     ++i;
                     continue;
                 }
@@ -215,17 +248,35 @@ namespace Rewind
                 text = first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
             };
             trim(base);
-            if (base.size() > 40)
+            if (base.size() > most)
             {
-                base.resize(40);
+                base.resize(most);
                 trim(base);
             }
             if (base.empty()) base = "Profile";
             std::string stem = Lower(base.substr(0, base.find('.')));
             stem.erase(stem.find_last_not_of(' ') + 1);
-            bool device = stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" ||
-                          (stem.size() == 4 && (stem.compare(0, 3, "com") == 0 || stem.compare(0, 3, "lpt") == 0) && stem[3] >= '1' && stem[3] <= '9');
+            bool device = stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" || stem == "conin$" || stem == "conout$" ||
+                          (stem.size() == 4 && (stem.compare(0, 3, "com") == 0 || stem.compare(0, 3, "lpt") == 0) && stem[3] >= '0' && stem[3] <= '9');
             if (device) base.insert(stem.size(), "_");   // (after the stem: "Aux. Team", "con.1" are devices too, whatever follows the dot)
+            return base;
+        }
+
+        // A profile's id as profiles.ini may name it: a folder name as FolderName makes them (so no path: no "/",
+        // "\", ":" or "..", no control character, nothing but ASCII, no device), with room for its " (2)".
+        static bool ValidId(const std::string &id)
+        {
+            if (id.empty() || id.size() > 48 || id == "." || id == "..") return false;
+            for (unsigned char c : id)
+            {
+                if (c < 32 || c >= 127 || std::strchr("<>:\"/\\|?*", c)) return false;
+            }
+            return CleanName(id, 48) == id;
+        }
+
+        static std::string FolderName(const std::string &name, const std::string &self)
+        {
+            const std::string base = CleanName(name, 40);
             auto taken = [&](const std::string &folder) {
                 if (Lower(folder) == Lower(self)) return false;
                 for (const Profile &p : g_profiles)
@@ -243,6 +294,7 @@ namespace Rewind
         // active profile's while the game runs (its folder is the game's): Startup does those.
         static bool Reconcile(Profile &p)
         {
+            if (!ValidId(p.id)) return false;   // (never a folder that isn't a profile's: Read leaves those out)
             const std::string wanted = FolderName(p.name, p.id);
             if (wanted == p.id) return false;
             const std::string profiles = g_root + "profiles/", demos = g_root + "demos/";
@@ -316,8 +368,9 @@ namespace Rewind
                 Stop("its folder " + g_root + " can't be made.");
                 return false;
             }
-            Read();
-            bool changed = false;
+            // (An entry left out: the file as it was stays beside the new one, once.)
+            bool changed = Read();
+            if (changed) Files::CopyNew(g_root + "profiles.ini", g_root + "profiles.ini.rejected");
             for (Profile &p : g_profiles) changed = Reconcile(p) || changed;   // (nothing is open yet)
             if (g_profiles.empty())
             {
@@ -330,15 +383,30 @@ namespace Rewind
                 g_active = g_profiles.front().id;
                 changed = true;
             }
-            if (changed && !Write())
-            {
-                Stop("its list of profiles " + g_root + "profiles.ini can't be written.");
-                return false;
-            }
+            // The active profile's folders. Should they not be there and not be made (a name the system doesn't take
+            // after all, a folder gone read-only), the first profile whose are plays instead, rather than no game.
             std::string user = Folder(g_active);
             if (!MakeFolder(user) || !MakeFolder(DemosFolder()))
             {
-                Stop("the profile's folder " + user + " can't be made.");
+                const std::string wanted = g_active;
+                for (const Profile &p : g_profiles)
+                {
+                    if (p.id == wanted || !MakeFolder(Folder(p.id)) || !MakeFolder(DemosFolderOf(p.id))) continue;
+                    g_active = p.id;
+                    break;
+                }
+                if (g_active == wanted)
+                {
+                    Stop("the profile's folder " + user + " can't be made.");
+                    return false;
+                }
+                Log("Profiles: the folder %s can't be made (%lu): \"%s\" plays instead", user.c_str(), Files::LastError(), ActiveName().c_str());
+                user = Folder(g_active);
+                changed = true;
+            }
+            if (changed && !Write())
+            {
+                Stop("its list of profiles " + g_root + "profiles.ini can't be written.");
                 return false;
             }
             if (!MakeFolder(ExternalFolder())) Log("Profiles: %s can't be made", ExternalFolder().c_str());
@@ -418,9 +486,14 @@ namespace Rewind
 
         std::string Create(const std::string &name)
         {
+            // (Empty: its folder can't be made, and there is no such profile.)
             Profile p{FolderName(name, std::string()), name, {}};
+            if (!MakeFolder(Folder(p.id)))
+            {
+                Log("Profiles: \"%s\" NOT made: its folder \"%s\" can't be made (%lu)", name.c_str(), p.id.c_str(), Files::LastError());
+                return std::string();
+            }
             g_profiles.push_back(p);
-            MakeFolder(Folder(p.id));
             Write();
             Log("Profiles: \"%s\" made, in \"%s\"", name.c_str(), p.id.c_str());
             return p.id;
@@ -448,8 +521,12 @@ namespace Rewind
             const std::string fromName = from->name;   // (the list may move as it grows)
             copy.id = FolderName(name, std::string());
             copy.name = name;
+            if (!MakeFolder(Folder(copy.id)))
+            {
+                Log("Profiles: \"%s\" NOT duplicated: the folder \"%s\" can't be made (%lu)", fromName.c_str(), copy.id.c_str(), Files::LastError());
+                return std::string();
+            }
             g_profiles.push_back(copy);
-            MakeFolder(Folder(copy.id));
             for (const Files::Entry &e : Files::List(Folder(id)))
             {
                 if (!e.folder) Files::CopyNew(Folder(id) + e.name, Folder(copy.id) + e.name);
@@ -504,6 +581,13 @@ namespace Rewind
         {
             Profile *p = Find(id);
             if (!p || id == g_active) return;
+            // (Its folder must be there for the game that starts: one that can't be made isn't switched to.)
+            if (!MakeFolder(Folder(id)))
+            {
+                Log("Profiles: NOT switched to \"%s\": its folder can't be made (%lu)", p->name.c_str(), Files::LastError());
+                Windows::ShowNotice("SWITCH PROFILE", "\"" + p->name + "\" can't be played: its folder can't be made.", {"OK"});
+                return;
+            }
             g_active = id;
             Write();
             Log("Profiles: switched to \"%s\": the game starts again", p->name.c_str());
@@ -752,7 +836,10 @@ namespace Rewind
                 {
                     Windows::ShowPrompt("NEW PROFILE", "Its name:", "Profile " + std::to_string(profiles.size() + 1), 32,
                                         [this](const std::string &value) {
-                                            if (!value.empty()) Refresh(Create(value));
+                                            if (value.empty()) return;
+                                            const std::string made = Create(value);
+                                            if (made.empty()) message = "It couldn't be made (see the log).";
+                                            Refresh(made.empty() ? g_active : made);
                                         });
                 }
                 else if (rename.Hit(x, y))
@@ -765,17 +852,23 @@ namespace Rewind
                 {
                     Windows::ShowPrompt("DUPLICATE", "The copy's name (it gets the progress and the saved run, not the demos):",
                                         name + " (copy)", 32, [this](const std::string &value) {
-                                            if (!value.empty()) Refresh(Duplicate(Picked() ? Picked()->id : std::string(), value));
+                                            if (value.empty()) return;
+                                            const std::string made = Duplicate(Picked() ? Picked()->id : std::string(), value);
+                                            if (made.empty()) message = "It couldn't be duplicated (see the log).";
+                                            Refresh(made.empty() ? g_active : made);
                                         });
                 }
                 else if (remove.Hit(x, y))
                 {
                     // (NO is Enter's: a profile goes only when DELETE is clicked.)
-                    const bool trash = Files::HasTrash(Folder(id));
+                    // (Both folders: the Recycle Bin must be there, on, and large enough for each.)
+                    const std::string demos = DemosFolderOf(id);
+                    const bool trash = Files::HasTrash(Folder(id)) && (!Exists(demos) || Files::HasTrash(demos));
                     Windows::ShowNotice("DELETE PROFILE",
                                         "Delete \"" + name + "\"? Its progress, its run saved for Continue, and its demos and fragments " +
                                             (trash ? std::string("go to ") + RECYCLE_BIN + "."
-                                                   : std::string("are deleted for good: there is no ") + RECYCLE_BIN + " for its folder."),
+                                                   : std::string("are deleted for good: ") + RECYCLE_BIN +
+                                                         " can't take them (there is none for its folder, it is switched off, or it is too small)."),
                                         {"NO", "DELETE"}, [this, id](int choice) {
                                             if (choice == 1 && !Delete(id)) message = "It couldn't be deleted (see the log).";
                                             Refresh(g_active);

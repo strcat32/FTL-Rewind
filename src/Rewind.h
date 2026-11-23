@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.6";  // in demos' HEAD
+    constexpr const char *VERSION = "0.61";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -140,6 +140,7 @@ namespace Rewind
         bool SuspendRecording(const std::string &saveCrc, bool closing);
         bool ResumeRecording(const std::string &demo);   // a partial demo SuspendRecording left
         std::string WaitingFor(const std::string &demo); // the CRC of the save that partial demo waits for
+        bool OwnWaiting(const std::string &demo);        // ... and it is the one this profile wrote (its own list says)
         // A new demo for a run another version's demo held (ResumeRecording refused it): "continues" names that demo,
         // and its cycle code goes on.
         void CarryOn(const std::string &demo);
@@ -212,9 +213,12 @@ namespace Rewind
             std::string tag;             // four characters: HEAD, META, INIT, INPT, SYNC, ...
             std::string data;            // the payload, uncompressed
         };
-        // The most a demo may hold: a file, a chunk's unpacked payload, all its chunks unpacked (a real one is under
-        // 1 MB; a crafted one declaring gigabytes is refused, not allocated).
-        const size_t MAX_FILE = 64u << 20, MAX_CHUNK = 32u << 20, MAX_UNPACKED = 64u << 20;
+        // The most a demo may hold: a file, a chunk's unpacked payload, all its chunks unpacked, how many chunks; its
+        // HEAD and META (unpacked, together), the pairs of one chunk, a save. A real demo of hours is a few MB, its
+        // META a few KB, a save under 20 KB. A crafted one declaring more is refused before anything is allocated:
+        // running out of memory ends the game.
+        const size_t MAX_FILE = 16u << 20, MAX_CHUNK = 4u << 20, MAX_UNPACKED = 32u << 20, MAX_CHUNKS = 200000;
+        const size_t MAX_SUMMARY = 256u << 10, MAX_PAIRS = 4096, MAX_SAVE = 1u << 20;
         uint32_t Crc32c(const void *data, size_t size, uint32_t crc);
         void PutU32(std::string &out, uint32_t v);
         void PutVarint(std::string &out, uint64_t v);
@@ -400,6 +404,7 @@ namespace Rewind
         bool Start(const std::string &demo);
         bool Active();
         void AfterTick();                // every tick: the command line's check begins once the main menu is open
+        void GameClosed();               // the game closes: a check not over ends as not verified
         // What the playback found: a problem at a tick ("out_of_step", "save", ...: the report's kinds).
         void Problem(uint32_t tick, const std::string &kind, const std::string &detail);
         // Input's, at each load of a playback being checked, before it writes the demo's save there: the game's own
@@ -769,8 +774,9 @@ namespace Rewind
             uint64_t size = 0;
             uint64_t written = 0;        // Windows: a FILETIME; Linux: nanoseconds since 1970 (only compared, or When)
         };
-        // What a folder holds whose name matches `pattern` (* and ?), without "." and "..". (Windows matches 8.3
-        // names too: check the name's end where it counts.)
+        // What a folder holds whose name matches `pattern` (* and ?), without "." and "..": its own files and
+        // folders only, never a link, a junction, a pipe or a device. (Windows matches 8.3 names too: check the
+        // name's end where it counts.)
         std::vector<Entry> List(const std::string &folder, const std::string &pattern = "*");
         bool Exists(const std::string &path);
         bool IsFolder(const std::string &path);
@@ -780,6 +786,11 @@ namespace Rewind
         bool Move(const std::string &from, const std::string &to);     // a rename; never over what is there
         bool Replace(const std::string &from, const std::string &to);  // a rename over what is there, in one step
         bool CopyNew(const std::string &from, const std::string &to);  // a copy, never over what is there
+        // A whole file written (through <path>.tmp, then renamed): a link at either name is replaced, never followed.
+        bool Write(const std::string &path, const std::string &bytes);
+        bool RemoveTree(const std::string &folder);   // a folder (with '/') and all in it, for good; links not entered
+        // A new folder "<name>-..." for temporary files, the user's alone (with '/'); empty if it can't be made.
+        std::string NewTempFolder(const std::string &name);
         unsigned long LastError();       // the system's code for the last failure (GetLastError, errno)
         bool IsAbsolute(const std::string &path);
         std::string CurrentFolder();     // the game folder (the game runs in it)
@@ -788,7 +799,8 @@ namespace Rewind
         std::string GamesFolder();
         std::string GameExecutable();    // FTLGame.exe's, FTL.amd64's path
         bool Trash(const std::string &folder);   // a folder (with '/') to the Recycle Bin, Linux's Trash
-        // Trash keeps it there: Windows has no Recycle Bin on some drives (a network drive), where it is deleted for good.
+        // Trash keeps it there: Windows has no Recycle Bin on some drives (a network drive), or one switched off or
+        // smaller than the folder, where it is deleted for good.
         bool HasTrash(const std::string &folder);
         void Explore(std::string path);  // a folder shown in the system's file manager
         bool StartGameAgain();           // the game started again as it was started (a profile switch)

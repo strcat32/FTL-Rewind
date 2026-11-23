@@ -3,17 +3,25 @@
 # of Steam's Linux FTL (1.6.13). Your FTL folder, your saves and any Hyperspace setup stay as they are. Run it again to
 # update.     Usage: ./install.sh ["<FTL folder>"]
 set -e
+# (A folder given or typed is meant from where the installer was started, not from the installer's own folder.)
+START="$PWD"
+absolute() { case "$1" in /* | "") printf '%s' "$1" ;; *) printf '%s' "$START/$1" ;; esac; }
 cd "$(dirname "$(readlink -f "$0")")"
+[ -f FTLRewind.so ] && [ -f FTLRewind ] || { echo "The installer can't find its own files (FTLRewind.so and FTLRewind beside install.sh). Unpack the whole archive first. Nothing was installed."; exit 1; }
 
 # 1. Find FTL: the folder given, or Steam's usual places and each library Steam lists. Otherwise ask for it.
-FTL="${1:-}"
+FTL="$(absolute "${1:-}")"
 for steam in "$HOME/.local/share/Steam" "$HOME/.steam/steam" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
     [ -z "$FTL" ] && [ -f "$steam/steamapps/libraryfolders.vdf" ] || continue
     while read -r lib; do
         [ -f "$lib/steamapps/common/FTL Faster Than Light/data/FTL.amd64" ] && FTL="$lib/steamapps/common/FTL Faster Than Light"
     done < <(echo "$steam"; sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"/\1/p' "$steam/steamapps/libraryfolders.vdf")
 done
-[ -n "$FTL" ] || read -r -p "Where is FTL installed (the folder with data/FTL.amd64)? " FTL || true
+if [ -z "$FTL" ]; then
+    read -r -p "Where is FTL installed (the folder with data/FTL.amd64)? " FTL || true
+    FTL="${FTL//[\"\']/}"
+    FTL="$(absolute "$FTL")"
+fi
 FTL="${FTL//[\"\']/}"
 [ -f "$FTL/data/FTL.amd64" ] || { echo "No data/FTL.amd64 in \"$FTL\". Nothing was installed."; exit 1; }
 GAME="$FTL/data"
@@ -24,7 +32,8 @@ echo "Installing FTL: Rewind from \"$FTL\" into \"$TARGET\""
 #    ftl.dat plays by other rules than vanilla's, so it isn't taken: its SHA-256 must be FTL 1.6's own.
 DATA="$GAME/ftl.dat"
 [ -f "$GAME/ftl.dat.vanilla" ] && DATA="$GAME/ftl.dat.vanilla"
-case "$(sha256sum "$DATA" | cut -d' ' -f1)" in
+# (From its input, not by its name: sha256sum marks the sum of a file whose name has a \ in it.)
+case "$(sha256sum < "$DATA" | cut -d' ' -f1)" in
     d7c4744f91f96303c0342b30c2dcb63843050e0f489426200c683d02fb8abc7d) ;;
     5a4c570d5d21c2cdb5919c8ffb0b067aac188d2ebe330a07f1ff824e267061cc) ;;
     *)
@@ -50,13 +59,19 @@ cp -f FTLRewind "$TARGET/" && chmod +x "$TARGET/FTLRewind"
 for f in README.md INSTALL.md CHANGELOG.md LICENSE COPYRIGHT.md; do [ -f "$f" ] && cp -f "$f" "$TARGET/"; done
 if [ -f docs/usage.md ]; then mkdir -p "$TARGET/docs" && cp -f docs/usage.md "$TARGET/docs/"; fi
 
-# 5. "FTL Rewind" in the applications menu and on the desktop.
+# 5. "FTL Rewind" in the applications menu and on the desktop. The folder's name as a desktop entry writes it: in a
+#    value every \ doubled; in Exec's quoted argument also a \ before each " ` $ and \ (so a \ becomes four), and
+#    every % doubled. A launcher then starts the file of that name, whatever characters the name has, and never
+#    takes a part of it for a command or a field code.
+case "$TARGET" in *$'\n'*) echo "FTL's folder has a line break in its name: no menu entry can name it. Nothing more was installed."; exit 1 ;; esac
+entry_value() { printf '%s' "$1" | sed -e 's/\\/\\\\/g'; }
+entry_exec() { printf '%s' "$1" | sed -e 's/\\/\\\\\\\\/g' -e 's/["`$]/\\\\&/g' -e 's/%/%%/g'; }
 ENTRY="[Desktop Entry]
 Type=Application
 Name=FTL Rewind
-Exec=\"$TARGET/FTLRewind\"
-Path=$TARGET
-Icon=$TARGET/exe_icon.bmp
+Exec=\"$(entry_exec "$TARGET/FTLRewind")\"
+Path=$(entry_value "$TARGET")
+Icon=$(entry_value "$TARGET/exe_icon.bmp")
 Categories=Game;"
 mkdir -p "$HOME/.local/share/applications"
 echo "$ENTRY" > "$HOME/.local/share/applications/ftl-rewind.desktop"

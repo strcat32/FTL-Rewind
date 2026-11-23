@@ -2564,6 +2564,17 @@ namespace Rewind
                              g_seek == Seek::ToRun ? " (in the hangar, before the run)" : g_seek != Seek::None ? " (during a seek)" : "");
                 std::fprintf(f, "keyframes: %s\n", Memory::Keyframes() ? "on" : "off");
                 std::fprintf(f, "log: %s\n", logCopied ? "rewind_log.txt (up to here)" : "not copied");
+                // (What the player is about to post, before they post it.)
+                std::fprintf(f, "\nWhat this folder holds, should you want to look before you send it:\n"
+                                "- this file;\n"
+                                "- the demo that was watched, whole: the run, its player's name, comment and notes, and the\n"
+                                "  progress (unlocked ships, achievements, scores) the run was played with. If it is someone\n"
+                                "  else's demo, it is theirs;\n"
+                                "- rewind_log.txt, this game's log since it started: what FTL: Rewind did, the names of your\n"
+                                "  profiles and of the demos you opened, names, comments and notes you typed, and the run\n"
+                                "  codes you entered (a tournament code's personal part is left out). Folders are written as\n"
+                                "  <rewind>, <game> and <home>, without your user name.\n"
+                                "No passwords, no Steam account, nothing from outside FTL: Rewind's folder and the game's.\n");
                 std::fclose(f);
             }
             Log("Player: an out-of-step report is in %s", folder.c_str());

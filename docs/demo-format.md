@@ -25,6 +25,11 @@ chunk    "END ": the SHA-256 of everything before this chunk
 - **The end:** the last chunk is `END `. Its 32-byte payload is the SHA-256 of the file from the first byte of the
   header to the last byte before `END `. A demo without `END ` is unfinished (see "Recording" below).
 
+- **Limits** (a reader refuses a file beyond them; since 0.61): the file 16 MB, a chunk's payload unpacked 4 MB, all
+  chunks unpacked 32 MB, `HEAD` and `META` together 256 KB unpacked, 4096 pairs in a chunk, a save 1 MB. A compressed
+  chunk unpacks to exactly the length it declares. `HEAD` and `META` come once each, and a key once in each (the
+  demo site and VERIFY refuse a demo otherwise). Events run to tick 21,600,000 (100 hours) at most.
+
 The checksums catch damage, and the SHA-256 catches a plain edit. Neither is a signature. What ties a demo's result
 to its input is that playing the input produces that result, and the state hashes (`SYNC`) check that as it plays.
 

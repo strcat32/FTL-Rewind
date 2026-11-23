@@ -50,12 +50,26 @@ $common = [ordered]@{
     "COPYRIGHT.md" = Join-Path $Repo "COPYRIGHT.md"
 }
 
+# Releases are packed from the public repository only, which has the release's code and nothing else. A tree whose
+# CMakeLists.txt defines the development build is refused: its binaries have code no release has, and its source
+# archive would be the development repository. (The names are put together here, so that this file has neither.)
+$devDefine = "REWIND" + "_DEV"
+$devMark = "Harn" + "ess: "
+if ((Get-Content -LiteralPath (Join-Path $Repo "CMakeLists.txt") -Raw) -match $devDefine) {
+    throw "This tree builds the development build (CMakeLists.txt defines $devDefine): release bundles are packed in the public repository."
+}
+
 # A bundle's binary must be this build's: it carries the commit id it was built at (tools/build.sh, REWIND_BUILD). A
-# build made before the commit carries the one before, and would be packed under the new name.
+# build made before the commit carries the one before, and would be packed under the new name. And it must be a release
+# build: a development build's binary has lines for its log that no release binary has.
 function Check-Build([string]$binary) {
-    if (-not $committed) { return }
+    if (-not (Test-Path -LiteralPath $binary)) { throw "Missing $binary (run build.cmd -Platform all first)" }
     $bytes = [IO.File]::ReadAllBytes($binary)
     $text = [Text.Encoding]::ASCII.GetString($bytes)
+    if ($text.Contains($devMark)) {
+        throw "$binary is a development build: build the release in the public repository (build.cmd -Platform all)"
+    }
+    if (-not $committed) { return }
     if (-not $text.Contains("$buildId$([char]0)")) {
         throw "$binary wasn't built at $buildId (build it again after the commit: build.cmd -Platform all)"
     }

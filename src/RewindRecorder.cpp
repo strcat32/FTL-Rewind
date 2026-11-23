@@ -201,7 +201,8 @@ namespace Rewind
             const std::string owner = Profiles::Owner();
             for (const Library::Summary &s : Library::List())
             {
-                if (!s.waiting && !s.Meta("continue_save").empty() && s.Meta("continue_owner") == owner) demos.push_back(s.path);
+                // (The mark, and the profile's own list: the mark alone is in every partial demo it gave away.)
+                if (!s.waiting && !s.Meta("continue_save").empty() && s.Meta("continue_owner") == owner && Input::OwnWaiting(s.path)) demos.push_back(s.path);
             }
             return demos;
         }

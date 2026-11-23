@@ -67,6 +67,95 @@ namespace Rewind
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g_start).count();
     }
 
+    // The log names files, and their paths name the user (C:\Users\<name>\Documents\..., /home/<name>/...): a log
+    // goes into reports that players post. Every line is written with Rewind's folder as <rewind>, the game's as
+    // <game> and the user's home folder as <home>, whichever kind of slash and (on Windows) case the path was written
+    // with. In place and without allocating: the crash logger writes through here too.
+    namespace
+    {
+        struct LogFolder
+        {
+            const char *tag;
+            char path[512];      // without a slash at its end; "" while it isn't known
+            size_t length;
+        };
+        LogFolder g_logFolders[3] = {{"<rewind>", "", 0}, {"<game>", "", 0}, {"<home>", "", 0}};
+        bool g_logFoldersSet = false, g_logRootSet = false;
+
+        void SetLogFolder(LogFolder &folder, const std::string &path)
+        {
+            std::string p = path;
+            while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
+            // (Not one shorter than its tag, which wouldn't fit in place, nor a drive's root: they name no one.)
+            if (p.size() < 8 || p.size() >= sizeof(folder.path)) return;
+            std::memcpy(folder.path, p.c_str(), p.size() + 1);
+            folder.length = p.size();
+        }
+
+        bool SamePathChar(char a, char b)
+        {
+            if ((a == '/' || a == '\\') && (b == '/' || b == '\\')) return true;
+#ifdef _WIN32
+            if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+            if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+#endif
+            return a == b;
+        }
+
+        void HideFolders(char *line)
+        {
+            if (!g_logFoldersSet)
+            {
+                g_logFoldersSet = true;
+                SetLogFolder(g_logFolders[1], Files::CurrentFolder());
+#ifdef _WIN32
+                const char *home = std::getenv("USERPROFILE");
+#else
+                const char *home = std::getenv("HOME");
+#endif
+                if (home) SetLogFolder(g_logFolders[2], home);
+            }
+            if (!g_logRootSet && MainThread())
+            {
+                // (Known once the profiles have started. Rewind's folder is in the home folder: looked for first.)
+                const std::string root = Profiles::Root();
+                if (!root.empty())
+                {
+                    g_logRootSet = true;
+                    SetLogFolder(g_logFolders[0], root);
+                }
+            }
+            char *out = line;
+            for (const char *in = line; *in;)
+            {
+                const LogFolder *found = nullptr;
+                // (A path begins where the text before it isn't part of a name.)
+                if (in == line || !std::isalnum((unsigned char)in[-1]))
+                {
+                    for (const LogFolder &folder : g_logFolders)
+                    {
+                        if (!folder.length) continue;
+                        size_t i = 0;
+                        while (i < folder.length && in[i] && SamePathChar(in[i], folder.path[i])) ++i;
+                        if (i < folder.length) continue;
+                        const unsigned char after = (unsigned char)in[i];
+                        if (std::isalnum(after) || after == '_' || after == '-' || after == '.') continue;   // (a longer name)
+                        found = &folder;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    *out++ = *in++;
+                    continue;
+                }
+                for (const char *t = found->tag; *t; ++t) *out++ = *t;
+                in += found->length;
+            }
+            *out = 0;
+        }
+    }
+
     void Log(const char *format, ...)
     {
         // (A line longer than the buffer is written whole: a demo's META, listed, runs past 1,024 bytes.)
@@ -85,6 +174,7 @@ namespace Rewind
         }
         va_end(again);
         va_end(args);
+        HideFolders(buffer);
 
         if (!g_log && Verify::CommandLine())
         {
@@ -713,6 +803,7 @@ HOOK_METHOD_PRIORITY(CApp, OnExecute, -9000, () -> int)
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnExecute -> Begin (RewindCore.cpp)\n")
     Rewind::Startup();
     int result = super();
+    Rewind::Verify::GameClosed();    // (a demo being checked from the command line: not verified, by its exit code too)
     // The game closes. On Windows FTL never calls CApp::OnCleanup (OnExecute ends with the sound's cleanup only), so the
     // world is still there; a run in progress was saved by CApp::OnRequestExit or Save and Quit. (Linux: below.)
     Rewind::Recorder::Close();

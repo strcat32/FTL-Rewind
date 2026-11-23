@@ -78,8 +78,9 @@ namespace Rewind
             {
                 PairList pairs;
                 if (!Demo::ParsePairs(chunk.data, pairs)) continue;
-                if (chunk.tag == "HEAD") s.head = pairs;
-                else if (chunk.tag == "META") s.meta = pairs;
+                // (The first of each, as a playback's check reads them: VERIFY refuses a demo with two.)
+                if (chunk.tag == "HEAD") { if (s.head.empty()) s.head = pairs; }
+                else if (chunk.tag == "META") { if (s.meta.empty()) s.meta = pairs; }
                 else if (chunk.tag == "SUSP")
                 {
                     // A journal waiting for Continue: META as it would be if the run ended now.
@@ -117,8 +118,24 @@ namespace Rewind
 
         // ---- The cache: META's pairs, one entry per file (its name: its size, last write, kind and summary)
 
+        // A cache file is kept only in the profiles' own demos folders. Any other folder's (the external folder's and
+        // its subfolders': files from elsewhere) summaries are kept in memory, for this game: no cache file found
+        // there is believed (it could say anything of the demos beside it), and none is written there.
+        static bool OwnFolder(const std::string &folder)
+        {
+            const std::string demos = Profiles::Root() + "demos/";
+            return folder.size() > demos.size() && folder.compare(0, demos.size(), demos) == 0 && folder.find("..") == std::string::npos;
+        }
+
+        static std::map<std::string, std::map<std::string, Summary>> &SessionCache()
+        {
+            static std::map<std::string, std::map<std::string, Summary>> cache;
+            return cache;
+        }
+
         static std::map<std::string, Summary> LoadCache(const std::string &folder)
         {
+            if (!OwnFolder(folder)) return SessionCache()[folder];
             std::map<std::string, Summary> cached;
             std::string bytes;
             PairList entries;
@@ -146,6 +163,13 @@ namespace Rewind
 
         static void SaveCache(const std::string &folder, const std::vector<Summary> &list)
         {
+            if (!OwnFolder(folder))
+            {
+                std::map<std::string, Summary> &kept = SessionCache()[folder];
+                kept.clear();
+                for (const Summary &s : list) kept[s.file] = s;
+                return;
+            }
             PairList entries = {{"format", CACHE_FORMAT}};
             for (const Summary &s : list)
             {
@@ -156,12 +180,9 @@ namespace Rewind
                 entries.emplace_back(s.file, Demo::Pairs(fields));
             }
             std::string bytes = Demo::Pairs(entries);
-            std::string path = folder + CACHE, temporary = path + ".tmp";
-            FILE *f = std::fopen(temporary.c_str(), "wb");
-            bool written = f && std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
-            if (f) std::fclose(f);
-            std::remove(path.c_str());
-            if (!written || std::rename(temporary.c_str(), path.c_str()) != 0) Log("Library: can't write %s", path.c_str());
+            // (Through a new file that takes the name: a link under either name is replaced, never written through.)
+            std::string path = folder + CACHE;
+            if (!Files::Write(path, bytes)) Log("Library: can't write %s", path.c_str());
         }
 
         std::vector<Summary> List() { return List(Profiles::DemosFolder()); }

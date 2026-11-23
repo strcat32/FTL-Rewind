@@ -19,7 +19,11 @@ case "$PLATFORM" in
     linux) TRIPLET=amd64-linux-ftl; BUILD=build-linux; OUT="$ROOT/build/linux" ;;
     *) echo "Unknown platform: $PLATFORM (windows or linux)" >&2; exit 1 ;;
 esac
-IMAGE="ghcr.io/ftl-hyperspace/hs-devcontainer:v2"
+# The build container by its digest, not by its tag: a tag can be pointed at another image, and whatever it then names
+# would compile the release (the compiler, MinGW's and GCC's libraries that go into the binaries, vcpkg, Lua). This is
+# hs-devcontainer:v2 as pulled for FTL: Rewind's releases. For a newer image: pull it, look it over, and put its digest
+# here (docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/ftl-hyperspace/hs-devcontainer:<tag>).
+IMAGE="ghcr.io/ftl-hyperspace/hs-devcontainer@sha256:647d99b23c819394480f2b0be52e386c723a9799c3e12f3b9c8f57ede198cbd8"
 
 command -v docker >/dev/null || {
     echo "Docker is not installed in this WSL distribution. Install it with: sudo apt install docker.io" >&2

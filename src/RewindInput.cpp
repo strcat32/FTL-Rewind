@@ -142,9 +142,9 @@ namespace Rewind
         static std::vector<std::string> g_saves;     // a playback's: the demo's saves
         static std::string g_lastSave;               // a recording's: its last save (the next one's dictionary)
         static uint32_t g_loadSeed = 0;              // a playback's: the seed of the LOAD under way
-        static std::string g_profile;                // a playback's: the profile file as the recording began
+        static bool g_demoPlayed = false;            // a playback's: of a demo file (not a test's text recording)
+        static int g_lastLoaded = -1;                // a playback being verified: the last save it loaded
         static bool g_timerAtStart = false;           // a playback's demo began with its run's time (META timer_start 0)
-        static void LoadDemoProfile();
         static int g_loadIndex = 0;                  // and its save
 
         Mode GetMode() { return g_mode; }
@@ -242,6 +242,41 @@ namespace Rewind
             return out;
         }
 
+        // A demo's event as the game's handlers can take it: FTL checks none of these itself. (The hangar's events are
+        // a test recording's: a demo begins at its run's first beacon, from its save.)
+        static const uint32_t MAX_DEMO_TICKS = 100u * 3600u * 60u;
+        // (The development build's tests record runs from the hangar on, the hangar's events and its input in the
+        // demo: played as they were, in a test's game only.)
+        static bool FromTheHangar()
+        {
+            return false;
+        }
+        static bool ValidEvent(const Event &e)
+        {
+            const int *a = e.args;
+            auto on = [](int v) { return v == 0 || v == 1; };
+            auto close = [](int v) { return v >= -20000 && v <= 20000; };
+            switch (e.kind)
+            {
+            case KEY_DOWN:
+            case KEY_UP: return a[0] >= 0 && a[0] <= 322;   // (SDL 1.2's key codes)
+            case MOUSE_MOVE: return close(a[0]) && close(a[1]) && close(a[2]) && close(a[3]);
+            case L_DOWN:
+            case L_UP:
+            case R_DOWN:
+            case R_UP:
+            case M_DOWN:
+            case M_UP: return close(a[0]) && close(a[1]);
+            case TEXT_INPUT: return a[0] >= 0 && a[0] <= 0x10FFFF && !(a[0] >= 0xD800 && a[0] <= 0xDFFF);
+            case TEXT_EVENT: return a[0] >= 0 && a[0] <= 16;
+            case OPTIONS: return a[0] >= 0 && a[0] <= 2 && on(a[1]) && a[2] >= 0 && a[2] <= 2;
+            case HOTKEY: return a[2] >= -1 && a[2] <= 322;
+            case HANGAR:
+            case START_RUN: return FromTheHangar();
+            default: return true;
+            }
+        }
+
         static bool DecodeEvents(const std::string &data, std::vector<Event> &events)
         {
             size_t at = 0;
@@ -259,13 +294,17 @@ namespace Rewind
                 e.tick = tick;
                 e.kind = (uint8_t)data[at++];
                 if (e.kind >= KIND_COUNT || !Demo::GetVarint(data, at, count) || count > 7) return false;
+                // (Ticks go forward, to 100 hours at most: a playback, and a check of one, ends.)
+                if (delta > MAX_DEMO_TICKS || tick > MAX_DEMO_TICKS) return false;
                 e.count = (int)count;
                 for (int k = 0; k < e.count; ++k)
                 {
                     int64_t arg;
                     if (!Demo::GetSigned(data, at, arg)) return false;
+                    if (arg < INT32_MIN || arg > INT32_MAX) return false;
                     e.args[k] = (int)arg;
                 }
+                if (!ValidEvent(e)) return false;
                 if (e.kind == MOUSE_MOVE && e.count >= 4)
                 {
                     int dx = e.args[0], dy = e.args[1];
@@ -367,7 +406,9 @@ namespace Rewind
             };
             std::time_t start = FromUtc(get("start"));
             char when[32];
-            std::strftime(when, sizeof(when), "%Y-%m-%d_%H-%M-%S", std::localtime(&start));
+            // (A date no calendar has, a crafted META's: the name without it.)
+            const std::tm *local = std::localtime(&start);
+            if (!local || !std::strftime(when, sizeof(when), "%Y-%m-%d_%H-%M-%S", local)) std::snprintf(when, sizeof(when), "0000-00-00_00-00-00");
             std::string name = when;
             // (The ship's type, not the name it was given in the hangar: "Kestrel-A".)
             std::string ship = NamePart(Library::ShipType(get("ship")), 32);
@@ -862,7 +903,6 @@ namespace Rewind
             g_shift = g_ctrl = false;
             Index::Reset();
             if (g_timerAtStart) Index::StartTimer();
-            LoadDemoProfile();   // (the replayed run changed it)
         }
 
         void SkipRest()
@@ -998,6 +1038,47 @@ namespace Rewind
             return Demo::Chunk{"INPT", data};
         }
 
+        // The profile's own list of the demo that waits for its Continue: the file's name and the CRC-32C of its
+        // bytes, in the profile's folder (rewind_waiting.txt). A demo is this profile's waiting run only if it is the
+        // one listed: its META's continue_owner alone doesn't make it so (that mark is in every partial demo the
+        // profile gave away, so a stranger's demo could carry it and be gone on with, or finished, as the player's).
+        static std::string WaitingList() { return Profiles::Folder(Profiles::ActiveId()) + "rewind_waiting.txt"; }
+
+        static std::string FileCrc(const std::string &path)
+        {
+            std::string bytes;
+            if (!Files::Exists(path) || !Demo::ReadFile(path, bytes) || bytes.size() > Demo::MAX_FILE) return std::string();
+            char text[16];
+            std::snprintf(text, sizeof(text), "%08x", (unsigned)Demo::Crc32c(bytes.data(), bytes.size(), 0));
+            return text;
+        }
+
+        static std::string BaseName(const std::string &path)
+        {
+            size_t slash = path.find_last_of("/\\");
+            return slash == std::string::npos ? path : path.substr(slash + 1);
+        }
+
+        static void ListWaiting(const std::string &demo)
+        {
+            const std::string line = BaseName(demo) + "\t" + FileCrc(demo) + "\n", path = WaitingList();
+            FILE *f = std::fopen((path + ".tmp").c_str(), "wb");
+            if (!f) return;
+            bool written = std::fwrite(line.data(), 1, line.size(), f) == line.size();
+            if (std::fclose(f) == 0 && written) Files::Replace(path + ".tmp", path);
+        }
+
+        bool OwnWaiting(const std::string &demo)
+        {
+            std::string list;
+            // (A profile of before 0.61 has no list yet: its waiting run is known by the mark, this once.)
+            if (!Files::Exists(WaitingList())) return true;
+            if (!Demo::ReadFile(WaitingList(), list) || list.size() > 4096) return false;
+            size_t tab = list.find('\t'), end = list.find('\n');
+            if (tab == std::string::npos || end == std::string::npos || end < tab) return false;
+            return list.substr(0, tab) == BaseName(demo) && list.substr(tab + 1, end - tab - 1) == FileCrc(demo) && end - tab - 1 == 8;
+        }
+
         // The run was saved and left: the partial demo, from the journal (which goes). Leaving by closing the game is
         // recorded (LEAVE): a playback, which never closes the game, goes to the main menu there.
         bool SuspendRecording(const std::string &saveCrc, bool closing)
@@ -1017,6 +1098,7 @@ namespace Rewind
             if (written) std::remove((g_path + ".part").c_str());
             if (written && target != g_path) std::remove(g_path.c_str());
             g_written = written ? target : std::string();
+            if (written) ListWaiting(target);
             Log("Input: recording to %s suspended at tick %u: the run is saved (%s) for Continue; %s", target.c_str(), RunTick(),
                 saveCrc.c_str(), written ? "a partial demo" : ("NOT written as a partial demo (" + error + "), its journal kept").c_str());
             g_mode = Mode::Off;
@@ -1414,6 +1496,12 @@ namespace Rewind
         {
             CApp *app = G_->GetCApp();
             bool useOwn = false;
+            if (Verify::Active() && index <= g_lastLoaded)
+            {
+                // (A run's loads go forward: one of an earlier save again is a run played twice from there.)
+                Verify::Problem(RunTick(), "save", "save " + std::to_string(index) + " is loaded after save " + std::to_string(g_lastLoaded));
+            }
+            if (index > g_lastLoaded) g_lastLoaded = index;
             if (Verify::Active() && index > 0)
             {
                 // (Checked: the run was left there, and the game saved it as it was left. A save after the first is
@@ -1424,7 +1512,7 @@ namespace Rewind
                 bool saved = Demo::ReadFile(PlaybackSaveFile(), own) && !own.empty();
                 useOwn = Verify::CheckSave(index, own, saved, index < (int)g_saves.size() ? g_saves[index] : std::string());
             }
-            const char *problem = index < 0 || index >= (int)g_saves.size() ? "the demo doesn't hold that save"
+            const char *problem = index < 0 || index >= (int)g_saves.size() || g_saves[index].empty() ? "the demo doesn't hold that save"
                                   : !app->menu.bOpen                        ? "the main menu isn't open"
                                   : !useOwn && !WriteFile(PlaybackSaveFile(), g_saves[index]) ? "it can't be written"
                                                                                               : nullptr;
@@ -1446,22 +1534,23 @@ namespace Rewind
         {
             CApp *app = G_->GetCApp();
             if (app->menu.bOpen || !app->world || !app->world->commandGui) return;
+            if (checkpoint && Verify::Active())
+            {
+                // (Checked: a checkpoint is the recorder's, taken where FTL's save holds the run as it is (Recorder's
+                // StepCheckpoint: no fight, no box, not paused, not jumping). Anywhere else the load after it is a
+                // run reloaded from its last save. The state can't be compared across the load: a load makes some
+                // of it anew, a genuine checkpoint's too.)
+                CommandGui *gui = app->world->commandGui;
+                WorldManager *world = app->world;
+                bool calm = !gui->gameOverScreen.bOpen && !gui->choiceBox.bOpen && !gui->IsPaused() && world->playerShip &&
+                            world->playerShip->shipManager && !world->playerShip->shipManager->bJumping &&
+                            !gui->combatControl.currentTarget;
+                for (FocusWindow *window : gui->focusWindows) calm = calm && !(window && window->bOpen);
+                if (!calm) Verify::Problem(RunTick(), "checkpoint", "a checkpoint where the recorder takes none (a fight, a box, a pause or a jump)");
+            }
             app->world->commandGui->menuBox.command = 5;
             if (checkpoint) g_reloading = true;   // (to the LOAD that follows: not drawn, silent)
             else Log("Input: the game was closed at tick %u; the playback goes to the main menu", RunTick());
-        }
-
-        // The demo's profile, in memory for the playback (the player's own comes back from its file as it stops).
-        static void LoadDemoProfile()
-        {
-            // ("demo_profile off" in rewind.cfg: the watching player's profile instead, to show what the demo's does.)
-            if (g_profile.empty() || Config("demo_profile") == "off") return;
-            std::string path = FileHelper::getUserFolder() + "rewind_playback_prof.sav";
-            bool loaded = WriteFile(path, g_profile) && Player::LoadProfile(path);
-            std::remove(path.c_str());
-            Log("Input: the demo's profile %s (%s)", loaded ? "is loaded for the playback" : "can't be loaded; the player's stays",
-                Player::ProfileSummary().c_str());
-            if (!loaded) Player::RestoreProfile();
         }
 
         static bool IsMouse(int kind)
@@ -1497,6 +1586,68 @@ namespace Rewind
 
         static bool BeginPlayback(const std::string &path, std::vector<Event> &events);
 
+        // Whether a demo's save begins as FTL 1.6 writes one: its format, the run's settings and counters, the ship's
+        // names and its first numbers, each within what a run can have. FTL's loader checks nothing of its file, so a
+        // save cut off, of another format or of random bytes crashed or hung the game. This reads the save's start
+        // only: the rest of the file (the ship's rooms, crew and systems, the sector) is FTL's to read, unchecked.
+        static bool SaveStartsRight(const std::string &save)
+        {
+            size_t at = 0;
+            bool ok = true;
+            auto number = [&](int low, int high) {
+                if (!ok || save.size() - at < 4) return ok = false, 0;
+                const uint8_t *p = (const uint8_t *)save.data() + at;
+                int v = (int)(p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24);
+                at += 4;
+                if (v < low || v > high) ok = false;
+                return v;
+            };
+            auto text = [&](size_t most) {
+                int n = number(0, (int)most);
+                if (!ok || save.size() - at < (size_t)n) return ok = false, std::string();
+                std::string s = save.substr(at, (size_t)n);
+                at += (size_t)n;
+                for (char c : s) ok = ok && (uint8_t)c >= 0x20;
+                return s;
+            };
+            auto name = [&](size_t most) {   // a blueprint's or a file's: letters, digits, _
+                std::string s = text(most);
+                for (char c : s) ok = ok && (std::isalnum((unsigned char)c) || c == '_');
+                return s;
+            };
+            number(11, 11);                  // the file's format: FTL 1.6's
+            number(0, 1);
+            number(0, 1);                    // Advanced Edition
+            number(0, 2);                    // the difficulty
+            for (int i = 0; i < 4; ++i) number(0, 10000000);
+            text(128);                       // the ship's name
+            const std::string ship = name(48);
+            ok = ok && ship.compare(0, 12, "PLAYER_SHIP_") == 0;
+            number(1, 16);                   // the sector
+            number(INT32_MIN, INT32_MAX);
+            for (int n = number(0, 512); ok && n > 0; --n)
+            {
+                name(96);
+                number(INT32_MIN, INT32_MAX);
+            }
+            ok = ok && name(48) == ship;
+            text(128);
+            name(48);
+            for (int n = number(0, 16); ok && n > 0; --n)
+            {
+                name(32);
+                text(128);
+            }
+            number(0, 1);
+            number(INT32_MIN, INT32_MAX);
+            number(0, 1);
+            number(INT32_MIN, INT32_MAX);
+            number(0, 1000);                 // hull
+            for (int i = 0; i < 4; ++i) number(0, 1000000);   // fuel, drone parts, missiles, scrap
+            number(0, 64);                   // crew aboard
+            return ok && save.size() - at >= 256;
+        }
+
         // A demo's input and state hashes.
         static bool ReadDemo(const std::string &path, std::vector<Event> &events)
         {
@@ -1510,6 +1661,7 @@ namespace Rewind
             }
             if (!complete) Log("Input: %s is unfinished or damaged (%s); playing what it holds", path.c_str(), error.c_str());
             g_sync.clear();
+            size_t saved = 0;
             for (const Demo::Chunk &chunk : chunks)
             {
                 bool ok = true;
@@ -1532,7 +1684,6 @@ namespace Rewind
                         else if (p.first == "save_delta") delta = &p.second;
                         else if (p.first == "save_from") from = std::atoi(p.second.c_str());
                         else if (p.first == "save_size") size = (size_t)std::strtoul(p.second.c_str(), nullptr, 10);
-                        else if (p.first == "profile" && g_profile.empty()) g_profile.swap(p.second);
                     }
                     if (index > 65535)   // (a checkpoint every two minutes: 65536 is 2000 hours)
                     {
@@ -1551,6 +1702,19 @@ namespace Rewind
                     }
                     if (save && index >= 0)
                     {
+                        // (A save is a few KB. One far larger, or all of them together beyond a demo's own limit,
+                        // is no run's.)
+                        saved += save->size();
+                        if (save->empty() || save->size() > Demo::MAX_SAVE || saved > Demo::MAX_UNPACKED)
+                        {
+                            Log("Input: %s: save %d is %s", path.c_str(), index, save->empty() ? "empty" : "too large");
+                            return false;
+                        }
+                        if (!SaveStartsRight(*save))
+                        {
+                            Log("Input: %s: save %d doesn't begin as a save of FTL 1.6", path.c_str(), index);
+                            return false;
+                        }
                         if (index >= (int)g_saves.size()) g_saves.resize(index + 1);
                         g_saves[index].swap(*save);
                     }
@@ -1572,14 +1736,17 @@ namespace Rewind
             g_syncChecked = 0;
             g_desynced = false;
             g_saves.clear();
-            g_profile.clear();
             g_timerAtStart = false;
-            if (Demo::IsDemo(path))
+            g_lastLoaded = -1;
+            g_demoPlayed = Demo::IsDemo(path);
+            if (g_demoPlayed)
             {
-                bool read = false;
-                try { read = ReadDemo(path, events); }
-                catch (...) { Log("Input: %s doesn't fit in memory", path.c_str()); }   // (bad_alloc: a crafted demo)
-                if (!read) return false;
+                if (!ReadDemo(path, events))
+                {
+                    g_saves.clear();
+                    g_sync.clear();
+                    return false;
+                }
                 return BeginPlayback(path, events);
             }
             std::ifstream in(path);
@@ -1622,7 +1789,6 @@ namespace Rewind
             g_heldButtons = 0;
             g_meta.clear();
             Index::Reset();
-            LoadDemoProfile();
             g_origin = Tick::Count();
             if (g_timerAtStart) Index::StartTimer();   // (as the recording's: the markers worked out again are the demo's)
             g_ended = false;
@@ -1700,14 +1866,21 @@ namespace Rewind
         // (A load after a checkpoint's LEAVE 1 is that checkpoint's: no session of its own.)
         int PlaybackSessions()
         {
+            // (A LEAVE at the main menu does nothing in the game, so it makes the load after it no checkpoint's.)
             int sessions = 0;
-            bool checkpoint = false;
+            bool checkpoint = false, inRun = false;
             for (const Event &e : g_events)
             {
-                if (e.kind == LEAVE) checkpoint = e.count > 0 && e.args[0] == 1;
+                if (e.kind == START_RUN) inRun = true;
+                if (e.kind == LEAVE && inRun)
+                {
+                    checkpoint = e.count > 0 && e.args[0] == 1;
+                    inRun = false;
+                }
                 if (e.kind != LOAD) continue;
                 if (!checkpoint) ++sessions;
                 checkpoint = false;
+                inRun = true;
             }
             return sessions;
         }
@@ -1813,6 +1986,9 @@ namespace Rewind
                 std::string text = Described(event);
                 if (!text.empty()) Player::NoteInput(text);
             }
+            // A demo's input is its run's. At the main menu (before its first load, after its run was left) it has
+            // none: FTL's menu there has Quit and the options, and a demo's clicks pressed them.
+            if (g_demoPlayed && !FromTheHangar() && app->menu.bOpen && (event.kind <= BLUR || event.kind == SCROLL || event.kind == FOCUS_PAUSE)) return;
             Injected injected;
             Played played;
             GameCoordinates gameCoordinates(app);

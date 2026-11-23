@@ -367,6 +367,11 @@ namespace Rewind
                 }
             }
             std::string id = Profiles::Create(name);
+            if (id.empty())
+            {
+                error = "the new profile's folder can't be made";
+                return std::string();
+            }
             std::string to = Profiles::Folder(id);
             int copied = 0, files = 0;
             if (s.prefix == "hs")

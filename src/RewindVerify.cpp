@@ -164,8 +164,16 @@ namespace Rewind
             std::string base = n && n < MAX_PATH ? std::string(temp, n) : Files::CurrentFolder() + "/";
             o.folder = base + "FTL-Rewind-verify-" + std::to_string((unsigned long)GetCurrentProcessId()) + "/";
 #else
-            const char *tmp = std::getenv("TMPDIR");
-            o.folder = std::string(tmp && *tmp ? tmp : "/tmp") + "/FTL-Rewind-verify-" + std::to_string((long)getpid()) + "/";
+            // A folder made now, new and this user's alone (the user's runtime folder, else TMPDIR, else /tmp): a
+            // name another user could know and make first, in a folder everyone writes, would be theirs to fill.
+            // Without one the check doesn't run: never with the player's own folder.
+            o.folder = Files::NewTempFolder("FTL-Rewind-verify");
+            if (o.folder.empty())
+            {
+                std::fprintf(stderr, "FTL: Rewind can't verify: no temporary folder can be made (XDG_RUNTIME_DIR, TMPDIR, /tmp).\n");
+                std::fflush(nullptr);
+                std::_Exit(2);
+            }
 #endif
             for (char &c : o.folder)
             {
@@ -372,6 +380,29 @@ namespace Rewind
                 if (l && l->visited) ++g_firstVisited;
             }
             Log("Verify: the first save is sector %d with %d beacons visited", g_firstLevel + 1, g_firstVisited);
+            // A run's start has its ship as its blueprint makes it: no more hull, weapons, augments, missiles, drone
+            // parts, scrap, fuel or crew than a new run gives. (No game saved this save here, so this is all that
+            // says it wasn't made up: a first save with a better ship replays in step.)
+            ShipManager *ship = world->playerShip ? world->playerShip->shipManager : nullptr;
+            if (ship && g_firstLevel == 0 && g_firstVisited <= 1 && Find(g_meta, "begins") != "save" && Find(g_meta, "result") != "fragment")
+            {
+                const ShipBlueprint &b = ship->myBlueprint;
+                std::string more;
+                auto over = [&](const char *what, int has, int may) {
+                    if (has > may) more += std::string(more.empty() ? "" : ", ") + what + " " + std::to_string(has) + " (a new run: " + std::to_string(may) + ")";
+                };
+                over("hull", ship->ship.hullIntegrity.first, b.health);
+                over("hull maximum", ship->ship.hullIntegrity.second, b.health);
+                over("weapons", (int)ship->GetWeaponList().size(), (int)b.weapons.size());
+                over("augments", (int)ship->GetAugmentationList().size(), (int)b.augments.size());
+                over("missiles", ship->GetMissileCount(), b.missiles);
+                over("drone parts", ship->GetDroneCount(), b.drone_count);
+                over("scrap", ship->currentScrap, 30);
+                over("fuel", ship->fuel_count, 16);
+                over("crew", ship->CountCrew(false), 4);
+                Log("Verify: the first save's ship %s", more.empty() ? "is no more than a new run's" : ("has more than a new run's: " + more).c_str());
+                if (!more.empty()) Problem(0, "begins", "the first save's ship has more than a new run's: " + more);
+            }
         }
 
         // ---- JSON
@@ -600,13 +631,9 @@ namespace Rewind
 
         // ---- The report
 
-        static bool WriteText(const std::string &path, const std::string &text)
-        {
-            FILE *f = std::fopen(path.c_str(), "wb");
-            if (!f) return false;
-            bool written = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-            return std::fclose(f) == 0 && written;
-        }
+        // (Beside a demo that may come from elsewhere: a link under the report's name is replaced, never written
+        // through.)
+        static bool WriteText(const std::string &path, const std::string &text) { return Files::Write(path, text); }
 
         static std::string Cut(const std::string &text)
         {
@@ -701,19 +728,7 @@ namespace Rewind
             if (!g_fromCommandLine) return;
             // (The command line's game: no save, no profile, no settings written; its own folder removed.)
             std::string folder = Options().folder;
-            std::function<void(const std::string &)> remove = [&](const std::string &dir) {
-                for (const Files::Entry &e : Files::List(dir))
-                {
-                    if (e.folder) remove(dir + e.name + "/");
-                    else std::remove((dir + e.name).c_str());
-                }
-#ifdef _WIN32
-                RemoveDirectoryA(dir.c_str());
-#else
-                rmdir(dir.c_str());
-#endif
-            };
-            if (!folder.empty()) remove(folder);
+            if (!folder.empty()) Files::RemoveTree(folder);   // (a link in it is removed, never entered)
             Log("Verify: the game ends (exit code %d)", g_code);
 #ifdef _WIN32
             TerminateProcess(GetCurrentProcess(), (UINT)g_code);
@@ -796,15 +811,34 @@ namespace Rewind
                 Finish(2, "it isn't a demo that can be read (" + error + ")");
                 return false;
             }
+            // HEAD and META once each, each key once: a reader that takes the last of two (the demo site did, the
+            // browser's list does for chunks) would show what this check never compared.
+            int heads = 0, metas = 0;
+            std::string twice;
             for (const Demo::Chunk &chunk : chunks)
             {
-                if (chunk.tag == "HEAD" && g_head.empty()) Demo::ParsePairs(chunk.data, g_head);
-                else if (chunk.tag == "META" && g_meta.empty()) Demo::ParsePairs(chunk.data, g_meta);
+                if (chunk.tag != "HEAD" && chunk.tag != "META") continue;
+                PairList pairs;
+                bool read = Demo::ParsePairs(chunk.data, pairs);
+                int &count = chunk.tag == "HEAD" ? heads : metas;
+                if (!read || ++count > 1) twice = !read ? chunk.tag + " can't be read" : "it has " + chunk.tag + " twice";
+                std::set<std::string> keys;
+                for (const auto &p : pairs)
+                {
+                    if (!keys.insert(p.first).second && twice.empty()) twice = chunk.tag + " gives \"" + p.first.substr(0, 40) + "\" twice";
+                }
+                if (count == 1) (chunk.tag == "HEAD" ? g_head : g_meta) = pairs;
             }
             if (!complete)
             {
                 // (A demo the checksums don't hold for was changed after it was written, and not sealed again: an edit.)
                 Problem(0, "damaged", "the file isn't a finished demo, or was changed after it was written: " + error);
+                Finish(1, std::string());
+                return false;
+            }
+            if (!twice.empty())
+            {
+                Problem(0, "meta", "the file isn't as FTL: Rewind writes demos: " + twice);
                 Finish(1, std::string());
                 return false;
             }
@@ -827,6 +861,15 @@ namespace Rewind
                 Finish(2, "its playback didn't start (the log says why)");
                 return false;
             }
+            // (A run is as long as its META says, give or take the ticks around its end: input far beyond it is a
+            // check that would run for ever.)
+            const uint32_t claimed = (uint32_t)std::strtoul(Find(g_meta, "ticks").c_str(), nullptr, 10);
+            if (Input::PlaybackLength() > claimed + 36000 && Input::PlaybackLength() > 2 * (claimed + 600))
+            {
+                Problem(0, "meta", "its input runs to tick " + std::to_string(Input::PlaybackLength()) + ", META's ticks say " + std::to_string(claimed));
+                Ended(false);
+                return false;
+            }
             return true;
         }
 
@@ -839,12 +882,28 @@ namespace Rewind
             return false;
         }
 
+        // The command line's game closing with its check not over (nothing of Rewind's closes it: whatever did, the
+        // demo isn't verified, and the exit code says so).
+        void GameClosed()
+        {
+            if (!g_fromCommandLine || g_state != State::Running) return;
+            Problem(Input::RunTick(), "closed", "the game closed while the demo was checked");
+            Finish(1, std::string());
+        }
+
         void AfterTick()
         {
             if (!CommandLine()) return;
             if (g_state == State::Idle) g_state = State::Waiting;
             if (g_state == State::Running)
             {
+                // (Six hours: a run of 100 hours replays in under one.)
+                if (RealMs() - g_started > 6.0 * 3600 * 1000)
+                {
+                    Problem(Input::RunTick(), "time", "the check took more than six hours");
+                    Finish(1, std::string());
+                    return;
+                }
                 // (A line in the log every tenth of the way.)
                 uint32_t length = Input::PlaybackLength();
                 unsigned tenth = length ? (unsigned)(10ull * Input::RunTick() / length) : 0;

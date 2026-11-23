@@ -780,6 +780,11 @@ namespace Rewind
             autoPauses = g_autoPauses;
         }
 
+        // The most of a demo's markers, log lines and notes that are read, and of one text: a crafted demo's millions
+        // took the memory, and a time line of them minutes a frame.
+        static const size_t MAX_MARKS = 200000, MAX_LINES = 50000, MAX_NOTES = 2000;
+        static const uint64_t MAX_TEXT = 4096;
+
         std::vector<Mark> ReadMarks(const std::string &demo)
         {
             std::vector<Mark> marks;
@@ -802,6 +807,7 @@ namespace Rewind
                     tick += (uint32_t)delta;
                     int kind = (uint8_t)chunk.data[at++];
                     if (!Demo::GetSigned(chunk.data, at, value)) break;
+                    if (marks.size() >= MAX_MARKS) return marks;   // (a real demo of hours has a few thousand)
                     marks.push_back(Mark{tick, kind, (int)value});
                 }
             }
@@ -842,10 +848,11 @@ namespace Rewind
                     if (!Demo::GetVarint(chunk.data, at, delta) || at >= chunk.data.size()) break;
                     tick += delta;
                     int kind = (uint8_t)chunk.data[at++];
-                    if (!Demo::GetSigned(chunk.data, at, value) || !Demo::GetVarint(chunk.data, at, length) || at + length > chunk.data.size()) break;
-                    std::string text = chunk.data.substr(at, (size_t)length);
+                    if (!Demo::GetSigned(chunk.data, at, value) || !Demo::GetVarint(chunk.data, at, length) || length > chunk.data.size() - at) break;
+                    std::string text = chunk.data.substr(at, (size_t)std::min<uint64_t>(length, MAX_TEXT));
                     at += (size_t)length;
                     if (kind >= LOG_COUNT) continue;
+                    if (lines.size() >= MAX_LINES) break;
                     lines.push_back(LogLine{kind == NOTE ? (uint32_t)value : (uint32_t)tick, kind, (int)value, text});
                 }
             }
@@ -872,8 +879,8 @@ namespace Rewind
                     int64_t value;
                     if (!Demo::GetVarint(chunk.data, at, delta) || at >= chunk.data.size()) break;
                     int kind = (uint8_t)chunk.data[at++];
-                    if (!Demo::GetSigned(chunk.data, at, value) || !Demo::GetVarint(chunk.data, at, length) || at + length > chunk.data.size()) break;
-                    if (kind == NOTE) notes.emplace_back((uint32_t)value, chunk.data.substr(at, (size_t)length));
+                    if (!Demo::GetSigned(chunk.data, at, value) || !Demo::GetVarint(chunk.data, at, length) || length > chunk.data.size() - at) break;
+                    if (kind == NOTE && notes.size() < MAX_NOTES) notes.emplace_back((uint32_t)value, chunk.data.substr(at, (size_t)std::min<uint64_t>(length, MAX_TEXT)));
                     at += (size_t)length;
                 }
             }
@@ -898,8 +905,9 @@ namespace Rewind
                 tick += (uint32_t)delta;
                 int kind = (uint8_t)data[at++];
                 if (!Demo::GetSigned(data, at, value)) return;
-                if (text && (!Demo::GetVarint(data, at, length) || at + length > data.size())) return;
-                out.push_back(Entry{tick, kind, (int)value, text ? data.substr(at, (size_t)length) : std::string()});
+                if (text && (!Demo::GetVarint(data, at, length) || length > data.size() - at)) return;
+                if (out.size() >= MAX_MARKS) return;
+                out.push_back(Entry{tick, kind, (int)value, text ? data.substr(at, (size_t)std::min<uint64_t>(length, MAX_TEXT)) : std::string()});
                 at += (size_t)length;
             }
         }

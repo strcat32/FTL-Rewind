@@ -42,6 +42,8 @@ namespace Rewind
                 Entry e;
                 e.name = found.cFileName;
                 if (e.name == "." || e.name == "..") continue;
+                // (A junction or a link isn't listed: what it points at isn't this folder's.)
+                if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
                 e.folder = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
                 e.size = (uint64_t)found.nFileSizeHigh << 32 | found.nFileSizeLow;
                 e.written = (uint64_t)found.ftLastWriteTime.dwHighDateTime << 32 | found.ftLastWriteTime.dwLowDateTime;
@@ -56,8 +58,11 @@ namespace Rewind
                 Entry e;
                 e.name = d->d_name;
                 if (e.name == "." || e.name == ".." || fnmatch(pattern.c_str(), d->d_name, 0) != 0) continue;
+                // (The entry itself, not what a link points at: only files and folders that are this folder's own.
+                // A link, a pipe or a device isn't listed: a pipe would block the read, a link leads elsewhere.)
                 struct stat st;
-                if (stat((folder + e.name).c_str(), &st) != 0) continue;
+                if (lstat((folder + e.name).c_str(), &st) != 0) continue;
+                if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) continue;
                 e.folder = S_ISDIR(st.st_mode);
                 e.size = (uint64_t)st.st_size;
                 e.written = (uint64_t)st.st_mtim.tv_sec * 1000000000ULL + (uint64_t)st.st_mtim.tv_nsec;
@@ -209,6 +214,123 @@ namespace Rewind
 #endif
         }
 
+        // Through a new file beside it (<path>.tmp, made here and never one that is there: a link there is removed,
+        // not followed), which then takes the name: a link at `path` is replaced, never written through.
+        bool Write(const std::string &path, const std::string &bytes)
+        {
+            const std::string temporary = path + ".tmp";
+#ifdef _WIN32
+            DeleteFileA(temporary.c_str());
+            HANDLE file = CreateFileA(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE) return false;
+            bool ok = true;
+            for (size_t done = 0; ok && done < bytes.size();)
+            {
+                DWORD wrote = 0;
+                const size_t left = bytes.size() - done;
+                ok = WriteFile(file, bytes.data() + done, (DWORD)(left < (1u << 20) ? left : (1u << 20)), &wrote, nullptr) && wrote > 0;
+                done += wrote;
+            }
+            ok = CloseHandle(file) && ok;
+            if (ok && MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+            DeleteFileA(temporary.c_str());
+            return false;
+#else
+            unlink(temporary.c_str());
+            int out = open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+            if (out < 0) return false;
+            bool ok = true;
+            for (size_t done = 0; ok && done < bytes.size();)
+            {
+                ssize_t w = write(out, bytes.data() + done, bytes.size() - done);
+                if (w < 0 && errno != EINTR) ok = false;
+                else if (w > 0) done += (size_t)w;
+            }
+            ok = close(out) == 0 && ok;
+            if (ok && std::rename(temporary.c_str(), path.c_str()) == 0) return true;
+            unlink(temporary.c_str());
+            return false;
+#endif
+        }
+
+        // A folder (with '/') and all in it, for good. A link or a junction in it is removed itself: what it points at
+        // is never entered.
+        bool RemoveTree(const std::string &folder)
+        {
+            if (folder.empty()) return false;
+#ifdef _WIN32
+            WIN32_FIND_DATAA found;
+            HANDLE search = FindFirstFileA((folder + "*").c_str(), &found);
+            if (search != INVALID_HANDLE_VALUE)
+            {
+                do
+                {
+                    const std::string name = found.cFileName;
+                    if (name == "." || name == "..") continue;
+                    const bool isFolder = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+                    const bool link = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+                    if (isFolder && !link) RemoveTree(folder + name + "/");
+                    else if (isFolder) RemoveDirectoryA((folder + name).c_str());
+                    else DeleteFileA((folder + name).c_str());
+                } while (FindNextFileA(search, &found));
+                FindClose(search);
+            }
+            return RemoveDirectoryA(folder.substr(0, folder.size() - 1).c_str()) != 0;
+#else
+            if (DIR *dir = opendir(folder.c_str()))
+            {
+                std::vector<std::string> names;
+                while (dirent *d = readdir(dir)) names.push_back(d->d_name);
+                closedir(dir);
+                for (const std::string &name : names)
+                {
+                    if (name == "." || name == "..") continue;
+                    struct stat st;
+                    if (lstat((folder + name).c_str(), &st) != 0) continue;
+                    if (S_ISDIR(st.st_mode)) RemoveTree(folder + name + "/");
+                    else unlink((folder + name).c_str());
+                }
+            }
+            return rmdir(folder.substr(0, folder.size() - 1).c_str()) == 0;
+#endif
+        }
+
+        // A new folder for this game alone, "<name>-<something>", where temporary files go (Linux: the user's runtime
+        // folder, else TMPDIR, else /tmp; only its owner gets in). Made here: never a folder that was there. With '/'
+        // at the end; empty if it can't be made.
+        std::string NewTempFolder(const std::string &name)
+        {
+#ifdef _WIN32
+            char temp[MAX_PATH] = {};
+            DWORD n = GetTempPathA(MAX_PATH, temp);
+            if (!n || n >= MAX_PATH) return std::string();
+            const std::string base = std::string(temp, n) + name + "-" + std::to_string((unsigned long)GetCurrentProcessId());
+            for (int i = 1; i < 100; ++i)
+            {
+                std::string path = i == 1 ? base : base + "-" + std::to_string(i);
+                if (CreateDirectoryA(path.c_str(), nullptr))
+                {
+                    for (char &c : path)
+                    {
+                        if (c == '\\') c = '/';
+                    }
+                    return path + "/";
+                }
+                if (GetLastError() != ERROR_ALREADY_EXISTS) break;
+            }
+            return std::string();
+#else
+            for (const char *variable : {"XDG_RUNTIME_DIR", "TMPDIR", ""})
+            {
+                const char *value = *variable ? std::getenv(variable) : "/tmp";
+                if (!value || value[0] != '/') continue;
+                std::string path = std::string(value) + "/" + name + "-XXXXXX";
+                if (mkdtemp(&path[0])) return path + "/";   // (0700, and new: mkdtemp fails on a name that is there)
+            }
+            return std::string();
+#endif
+        }
+
         unsigned long LastError()
         {
 #ifdef _WIN32
@@ -291,6 +413,16 @@ namespace Rewind
         }
 #endif
 
+#ifdef _WIN32
+        // What a folder (with '/') holds, in bytes; links and junctions aren't entered.
+        static uint64_t TreeSize(const std::string &folder)
+        {
+            uint64_t bytes = 0;
+            for (const Entry &e : List(folder)) bytes += e.folder ? TreeSize(folder + e.name + "/") : e.size;
+            return bytes;
+        }
+#endif
+
         bool HasTrash(const std::string &folder)
         {
 #ifdef _WIN32
@@ -301,7 +433,25 @@ namespace Rewind
             }
             SHQUERYRBINFO info = {};
             info.cbSize = sizeof(info);
-            return SHQueryRecycleBinA(path.c_str(), &info) == S_OK;
+            if (SHQueryRecycleBinA(path.c_str(), &info) != S_OK) return false;
+            // The drive's Recycle Bin as its Properties set it: switched off ("Remove files immediately when
+            // deleted"), or smaller than the folder, it takes nothing, and Windows deletes for good instead.
+            // (Explorer keeps that per volume, by the volume's GUID. Never set: its defaults, a bin that keeps.)
+            if (path.size() < 2 || path[1] != ':') return true;
+            const char root[4] = {path[0], ':', '\\', '\0'};
+            char volume[64] = {};
+            if (!GetVolumeNameForVolumeMountPointA(root, volume, sizeof(volume))) return true;
+            const char *first = std::strchr(volume, '{'), *last = std::strchr(volume, '}');
+            if (!first || !last || last < first) return true;
+            const std::string key = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\" +
+                                    std::string(first, (size_t)(last - first) + 1);
+            DWORD nuke = 0, megabytes = 0, size = sizeof(DWORD);
+            if (RegGetValueA(HKEY_CURRENT_USER, key.c_str(), "NukeOnDelete", RRF_RT_REG_DWORD, nullptr, &nuke, &size) == ERROR_SUCCESS && nuke)
+                return false;
+            size = sizeof(DWORD);
+            if (RegGetValueA(HKEY_CURRENT_USER, key.c_str(), "MaxCapacity", RRF_RT_REG_DWORD, nullptr, &megabytes, &size) != ERROR_SUCCESS)
+                return true;
+            return TreeSize(folder) < (uint64_t)megabytes * 1024 * 1024;
 #else
             return !GamesFolder().empty();
 #endif
@@ -320,7 +470,9 @@ namespace Rewind
             SHFILEOPSTRUCTA op = {};
             op.wFunc = FO_DELETE;
             op.pFrom = from.c_str();
-            op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+            // (FOF_WANTNUKEWARNING: should Windows still find no room in the Recycle Bin, it asks before it deletes
+            // for good, whatever FOF_NOCONFIRMATION says. HasTrash is asked first, and the question says so.)
+            op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
             return SHFileOperationA(&op) == 0 && !op.fAnyOperationsAborted;
 #else
             // The freedesktop trash in the data folder (the file managers' "Trash"): the folder moved into

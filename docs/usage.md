@@ -106,7 +106,13 @@ plays. These keys steer it:
   it back in step. REWIND waits until then. This shouldn't happen, so FTL: Rewind writes a report for its developers
   into the `reports` folder in its folder: the demo, the log and where it went out of step. REPORT in the notice
   opens it. Zip that folder and post it under [Client bug reports](https://github.com/strcat32/FTL-Rewind/discussions/categories/client-bug-reports)
-  in the project's Discussions, with a few words on what you did while watching.
+  in the project's Discussions, with a few words on what you did while watching. What you post there is public, so
+  here is what the folder holds (its `report.txt` says so too): the demo that was watched, whole (the run, its
+  player's name, comment and notes, and the progress it was played with; someone else's demo is theirs); and this
+  game's log since it started: what FTL: Rewind did, the names of your profiles and of the demos you opened, the
+  names, comments and notes you typed, and the run codes you entered (without a tournament code's personal part).
+  The log writes folders as `<rewind>`, `<game>` and `<home>`, without your user name. Look through it first if you
+  like.
 
 ## REWIND
 
@@ -196,6 +202,12 @@ watching). It plays with the version of FTL: Rewind that recorded it or a newer 
 version than yours shows in the browser as one you can't watch until you update. A demo recorded with modded game
 data (a mod manager's patched `ftl.dat`) plays only where the data is modded too.
 
+**Whose demos to watch.** A demo holds the run's save files, and FTL itself loads them as the demo plays. FTL: Rewind
+reads a demo within strict limits and looks at each save's start, but the rest of a save is read by FTL, which checks
+nothing of what it reads (a damaged save can crash it). Treat a demo as you would a save file someone sends you:
+watch those from people and places you trust. Your own saves, profile and settings are never written while a demo
+plays.
+
 ## Verifying a demo
 
 Verifying replays a demo from its start, unseen and as fast as a seek, in your unmodified game. It checks that:
@@ -221,7 +233,8 @@ FTLGame.exe -verify "C:\Demos\run.dem" "C:\Demos\run.verify.json"
 
 On Linux, run `./FTLRewind -verify run.dem run.verify.json` in the game's folder. Without a report path, the report
 goes beside the demo as `<demo>.verify.json`, and the log goes beside the report (`.log` in place of `.json`). On
-Windows the game's window stays out of sight, and the game uses a folder of its own in the temp folder, so your
+Windows the game's window stays out of sight. On both systems the game uses a new folder of its own for the check (in
+the temp folder; on Linux in your runtime folder, `$XDG_RUNTIME_DIR`, if there is one) and removes it after, so your
 profiles and settings aren't touched. Several can run at once, and alongside a game you're playing. The exit code is:
 
 | Code | Meaning |

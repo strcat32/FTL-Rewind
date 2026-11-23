@@ -198,6 +198,8 @@ namespace Rewind
                 std::string key = data.substr(at, (size_t)n);
                 at += (size_t)n;
                 if (!GetVarint(data, at, n) || n > data.size() - at) return false;
+                // (No real HEAD, META or INIT comes near this many: a chunk of zeros reads as millions of empty pairs.)
+                if (pairs.size() >= MAX_PAIRS) return false;
                 pairs.emplace_back(key, data.substr(at, (size_t)n));
                 at += (size_t)n;
             }
@@ -244,7 +246,10 @@ namespace Rewind
         }
 
         // One chunk at p (its tag, flags, length, payload and CRC-32C; `length` is the payload's), checked and unpacked.
-        static bool DecodeChunk(const uint8_t *p, uint32_t length, Chunk &chunk, std::string &error)
+        // `most`: the most it may unpack to. A compressed chunk's declared size is checked before anything is
+        // allocated for it (running out of memory ends the game: Rewind's operator new doesn't throw), and its stream
+        // must unpack to exactly that size.
+        static bool DecodeChunk(const uint8_t *p, uint32_t length, size_t most, Chunk &chunk, std::string &error)
         {
             if (GetU32(p + 9 + length) != Crc32c(p, 9 + length, 0))
             {
@@ -252,20 +257,38 @@ namespace Rewind
                 return false;
             }
             chunk.tag.assign((const char *)p, 4);
-            std::string payload((const char *)p + 9, length);
+            if (p[4] & ~COMPRESSED)
+            {
+                error = "a chunk's flags aren't known";
+                return false;
+            }
             if (!(p[4] & COMPRESSED))
             {
-                chunk.data.swap(payload);
+                if (length > most)
+                {
+                    error = "it unpacks to too much";
+                    return false;
+                }
+                chunk.data.assign((const char *)p + 9, length);
                 return true;
             }
-            if (payload.size() < 4)
+            if (length < 4)
             {
                 error = "a compressed chunk without its size";
                 return false;
             }
-            uLongf size = GetU32((const uint8_t *)payload.data());
+            const uint32_t declared = GetU32(p + 9);
+            // (zlib packs at most about 1030 to 1.)
+            if (declared > most || declared > MAX_CHUNK || (uint64_t)declared > ((uint64_t)length - 4) * 1040 + 64)
+            {
+                error = "it unpacks to too much";
+                return false;
+            }
+            uLongf size = declared;
             chunk.data.assign(size, '\0');
-            if (size && uncompress((Bytef *)&chunk.data[0], &size, (const Bytef *)payload.data() + 4, (uLong)payload.size() - 4) != Z_OK)
+            Bytef nothing = 0;
+            int result = uncompress(size ? (Bytef *)&chunk.data[0] : &nothing, &size, p + 13, (uLong)length - 4);
+            if (result != Z_OK || size != declared)
             {
                 error = "a compressed chunk doesn't decompress";
                 return false;
@@ -306,12 +329,13 @@ namespace Rewind
                     return true;
                 }
                 Chunk chunk;
-                if (!DecodeChunk(p, length, chunk, error)) return true;
-                if ((unpacked += chunk.data.size()) > MAX_UNPACKED)
+                if (chunks.size() >= MAX_CHUNKS)
                 {
-                    error = "it unpacks to too much";
+                    error = "it has too many chunks";
                     return true;
                 }
+                if (!DecodeChunk(p, length, std::min(MAX_CHUNK, MAX_UNPACKED - unpacked), chunk, error)) return true;
+                unpacked += chunk.data.size();
                 if (chunk.tag == "END ")
                 {
                     Sha256 sha;
@@ -350,6 +374,11 @@ namespace Rewind
             z_stream z;
             std::memset(&z, 0, sizeof(z));
             if (inflateInit(&z) != Z_OK) return false;
+            if (size > MAX_SAVE)
+            {
+                inflateEnd(&z);
+                return false;
+            }
             out.assign(size, '\0');
             z.next_in = (Bytef *)packed.data();
             z.avail_in = (uInt)packed.size();
@@ -396,13 +425,7 @@ namespace Rewind
                 error = "it is too big for a demo";
                 return false;
             }
-            try { return ReadChunks(bytes, chunks, complete, error); }
-            catch (...)   // (bad_alloc)
-            {
-                chunks.clear();
-                error = "it doesn't fit in memory";
-                return false;
-            }
+            return ReadChunks(bytes, chunks, complete, error);
         }
 
         bool ReadStart(const std::string &path, std::vector<Chunk> &chunks, std::string &error)
@@ -421,33 +444,28 @@ namespace Rewind
                 return false;
             }
             std::string raw(9, '\0');
+            size_t unpacked = 0;
             while (std::fread(&raw[0], 1, 9, f) == 9)
             {
                 uint32_t length = GetU32((const uint8_t *)raw.data() + 5);
                 if (raw.compare(0, 4, "HEAD") != 0 && raw.compare(0, 4, "META") != 0) break;
-                if (length > MAX_FILE)
+                // (A summary's chunks are small, and a demo has one HEAD and one META.)
+                if (length > MAX_SUMMARY || chunks.size() >= 4)
                 {
-                    error = "a chunk is too long";
+                    error = length > MAX_SUMMARY ? "its summary is too long" : "it has too many summaries";
                     break;
                 }
-                try
+                raw.resize(9 + (size_t)length + 4);
+                if (std::fread(&raw[9], 1, length + 4, f) != length + 4)
                 {
-                    raw.resize(9 + (size_t)length + 4);
-                    if (std::fread(&raw[9], 1, length + 4, f) != length + 4)
-                    {
-                        error = "a chunk is cut off";
-                        break;
-                    }
-                    Chunk chunk;
-                    if (!DecodeChunk((const uint8_t *)raw.data(), length, chunk, error)) break;
-                    chunks.push_back(std::move(chunk));
-                    raw.resize(9);
-                }
-                catch (...)   // (bad_alloc)
-                {
-                    error = "it doesn't fit in memory";
+                    error = "a chunk is cut off";
                     break;
                 }
+                Chunk chunk;
+                if (!DecodeChunk((const uint8_t *)raw.data(), length, MAX_SUMMARY - std::min(unpacked, MAX_SUMMARY), chunk, error)) break;
+                unpacked += chunk.data.size();
+                chunks.push_back(std::move(chunk));
+                raw.resize(9);
             }
             std::fclose(f);
             return true;
@@ -546,13 +564,8 @@ namespace Rewind
         {
             std::vector<Chunk> chunks;
             bool complete;
-            std::string bytes;
-            if (!ReadFile(journal, bytes))
-            {
-                error = "can't read the journal";
-                return false;
-            }
-            if (!ReadChunks(bytes, chunks, complete, error)) return false;
+            // (With a demo's limits: a journal is the player's own, but a file of that name may be anyone's.)
+            if (!Read(journal, chunks, complete, error)) return false;
             chunks.insert(chunks.end(), extra.begin(), extra.end());
             return WriteDemo(path, chunks, meta, error);
         }

@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.61 (2026-11-23)
+
+The fixes of a security review: what a crafted demo could do to the game, and what a crafted demo could get past
+VERIFY.
+
+### Changed
+
+- **A demo is read within limits:** a file of 16 MB, a chunk of 4 MB, a summary of 256 KB, a save of 1 MB at most,
+  and what a compressed chunk says it unpacks to is checked before any memory is taken for it. A real demo of hours
+  is a few MB.
+- **A demo's saves are looked at before FTL loads them:** each must begin as a save of FTL 1.6 does (its format, the
+  run's settings, the ship). FTL reads the rest of a save unchecked, as it reads its own: watch demos from people
+  you would take a save file from.
+- **A demo's input is its run's only:** nothing of it reaches FTL's main menu (a crafted demo could press Quit or
+  open the options there), and its keys, clicks and options must be ones the game has.
+- **VERIFY** fails a demo whose HEAD or META comes twice or gives a value twice (a reader could show one and check
+  the other), whose checkpoints aren't where the recorder takes them (no fight, box, pause or jump) or load an
+  earlier save again, whose first save holds more than a new run's ship, or whose input runs far beyond its length.
+  A game that closes while it checks a demo ends as not verified, with exit code 1.
+- **The run saved for Continue** is known by the profile's own list (`rewind_waiting.txt` in its folder), not by a
+  mark inside the demo: a stranger's demo carrying the mark is a demo to watch, never gone on with or finished.
+- The log, and with it a report of a demo out of step, writes your folders as `<rewind>`, `<game>` and `<home>` and
+  a tournament code without its personal part; `report.txt` and usage.md list what a report holds.
+- Steam's FTL 1.6.14 and 1.6.22 are known by their file's checksum too: a changed `FTLGame.exe` is refused.
+- The demo browser keeps no cache file in the `external` folder, and believes none it finds there.
+
+### Fixed
+
+- A crafted demo in the demos folder ended the game as the demo browser opened, and at New Game and Continue: a
+  chunk declaring gigabytes, or a small one unpacking to millions of empty values.
+- A demo could carry a profile file that FTL then loaded, which hung or ended the game. Nothing reads it now.
+- Demos with a save cut to nothing, of another format or of random bytes, a save's size of a gigabyte, the hangar's
+  events in the middle of a run, or millions of markers or log lines ended or hung the game. They are refused.
+- A demo whose start date no calendar has ended the game where its run was gone on with.
+- Linux: files in a demo folder are read and written as files only, never through symbolic links; a demo checked
+  from the command line gets a folder of its own that nobody else can prepare.
+- `profiles.ini` can't name a folder outside FTL: Rewind's own: such an entry is left out, and the file as it was is
+  kept as `profiles.ini.rejected`.
+- The installers: folders with `!`, `&`, `%`, `^` or parentheses (Windows), and with `%`, `$`, backticks or
+  backslashes or given as a relative path (Linux).
+- Profile names `CONIN$`, `CONOUT$`, `COM0` and `LPT0`; a profile whose folder can't be made no longer stops the game
+  from starting; DELETE PROFILE says when the Recycle Bin is switched off or too small for it.
+
 ## 0.6 (2026-11-23)
 
 The first public release: demos of 0.6 and later, demo files named for the ship's type, a red notice and a report

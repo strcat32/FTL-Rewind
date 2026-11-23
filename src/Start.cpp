@@ -17,22 +17,68 @@ extern "C"
     __attribute__((used)) char RewindBssBegin[16];
 }
 
-// The FTL build that runs, from its executable as loaded: no file is read (this runs before anything else of Rewind).
+// The FTL build that runs, from its executable: its header as loaded says which build it claims to be, and its file's
+// CRC-32 that it is that build, byte for byte. (This runs before anything else of Rewind: no allocation, Windows'
+// calls only.) Rewind puts its hooks at fixed places of 1.6.14 and 1.6.22: an executable of the same header with
+// other code would be changed in the wrong places.
 static int g_gameBuild = -1;
+
+#ifdef _WIN32
+// The CRC-32 (zlib's) of the game's executable file; false if the file can't be read.
+static bool GameFileCrc(uint32_t &crc)
+{
+    wchar_t path[1024];
+    DWORD n = GetModuleFileNameW(nullptr, path, 1024);
+    if (!n || n >= 1024) return false;
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                              FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    unsigned char buffer[1 << 16];
+    uLong sum = crc32(0L, Z_NULL, 0);
+    DWORD got = 0;
+    BOOL ok;
+    while ((ok = ReadFile(file, buffer, sizeof(buffer), &got, nullptr)) && got > 0) sum = crc32(sum, buffer, got);
+    CloseHandle(file);
+    crc = (uint32_t)sum;
+    return ok != FALSE;
+}
+#endif
 
 extern "C" int RewindGameBuild()
 {
     if (g_gameBuild >= 0) return g_gameBuild;
 #ifdef _WIN32
     // Steam's 1.6.14 and 1.6.22, and 1.6.9 as Hyperspace's downgrade makes it (with its debug information, or without
-    // it as FTL-Version-Rollback's patch leaves it), by their headers. Any other: none (DllMain says so and stops).
+    // it as FTL-Version-Rollback's patch leaves it), by their headers and their files' CRC-32. Any other: none
+    // (DllMain says so and stops). (A file that can't be read at all, which the running game's should never be, is
+    // taken by its header, as before 0.6.)
+    static const struct
+    {
+        DWORD stamp, size;      // the header's TimeDateStamp and SizeOfImage
+        uint32_t crc;           // the file's CRC-32
+        int build;
+    } KNOWN[] = {
+        {0x6978a25d, 0x0792f000, 0xeea4a08f, FTL_BUILD_1_6_22},   // Steam's 1.6.22 (122,446,535 bytes)
+        {0x00000000, 0x00b77000, 0x1199eeeb, FTL_BUILD_1_6_14},   // Steam's 1.6.14 (5,497,856 bytes)
+        {0x5bf2ef92, 0x07bac000, 0x37702bf9, FTL_BUILD_1_6_9},    // 1.6.9 with its debug information (125,087,845 bytes)
+        {0x6aad21c6, 0x00b27000, 0xb0d039f4, FTL_BUILD_1_6_9},    // 1.6.9 without it (5,168,640 bytes)
+    };
     const uint8_t *exe = (const uint8_t *)GetModuleHandleA(nullptr);
     const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
     DWORD stamp = nt->FileHeader.TimeDateStamp, size = nt->OptionalHeader.SizeOfImage;
-    if (stamp == 0x6978a25d && size == 0x0792f000) g_gameBuild = FTL_BUILD_1_6_22;
-    else if (stamp == 0 && size == 0x00b77000) g_gameBuild = FTL_BUILD_1_6_14;
-    else if (stamp == 0x5bf2ef92 || (stamp == 0x6aad21c6 && size == 0x00b27000)) g_gameBuild = FTL_BUILD_1_6_9;
-    else g_gameBuild = FTL_BUILD_NONE;
+    g_gameBuild = FTL_BUILD_NONE;
+    for (const auto &known : KNOWN)
+    {
+        if (stamp != known.stamp || size != known.size) continue;
+        // (Steam's two are one file each for everyone, and Rewind's hooks sit at fixed places in them: the file
+        // must be that file. 1.6.9 is made on each player's PC by a downgrade, whose output may differ in bytes
+        // that don't matter, and its hooks are found by their code: it is taken by its header.)
+        uint32_t crc = 0;
+        if (known.build == FTL_BUILD_1_6_9 || !GameFileCrc(crc) || crc == known.crc) g_gameBuild = known.build;
+        break;
+    }
+    // (1.6.9 with its debug information, by its time stamp alone, as before 0.61: its size varies with the downgrade.)
+    if (g_gameBuild == FTL_BUILD_NONE && stamp == 0x5bf2ef92) g_gameBuild = FTL_BUILD_1_6_9;
 #else
     g_gameBuild = FTL_BUILD_1_6_13;
 #endif
