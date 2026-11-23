@@ -24,14 +24,15 @@ extern "C" int RewindGameBuild()
 {
     if (g_gameBuild >= 0) return g_gameBuild;
 #ifdef _WIN32
-    // Steam's 1.6.14 and 1.6.22 by their headers. FTL 1.6.9 (as Hyperspace's downgrade makes it, with or without its
-    // debug information) and anything else: 1.6.9's function signatures decide (ZHL stops the game if they don't fit).
+    // Steam's 1.6.14 and 1.6.22, and 1.6.9 as Hyperspace's downgrade makes it (with its debug information, or without
+    // it as FTL-Version-Rollback's patch leaves it), by their headers. Any other: none (DllMain says so and stops).
     const uint8_t *exe = (const uint8_t *)GetModuleHandleA(nullptr);
     const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
     DWORD stamp = nt->FileHeader.TimeDateStamp, size = nt->OptionalHeader.SizeOfImage;
     if (stamp == 0x6978a25d && size == 0x0792f000) g_gameBuild = FTL_BUILD_1_6_22;
     else if (stamp == 0 && size == 0x00b77000) g_gameBuild = FTL_BUILD_1_6_14;
-    else g_gameBuild = FTL_BUILD_1_6_9;
+    else if (stamp == 0x5bf2ef92 || (stamp == 0x6aad21c6 && size == 0x00b27000)) g_gameBuild = FTL_BUILD_1_6_9;
+    else g_gameBuild = FTL_BUILD_NONE;
 #else
     g_gameBuild = FTL_BUILD_1_6_13;
 #endif
@@ -80,9 +81,18 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE module, DWORD reason, LPVOID reserved
     bool withTheGame = reserved != nullptr;
     switch (RewindGameBuild())
     {
+    case FTL_BUILD_1_6_9: ftl_1_6_9::RewindAttach(withTheGame); break;
     case FTL_BUILD_1_6_14: ftl_1_6_14::RewindAttach(withTheGame); break;
     case FTL_BUILD_1_6_22: ftl_1_6_22::RewindAttach(withTheGame); break;
-    default: ftl_1_6_9::RewindAttach(withTheGame); break;
+    default:
+        // (Before FTL has started anything: its memory map, its allocator and its functions would be another build's.)
+        MessageBoxA(nullptr,
+                    "FTL: Rewind doesn't know this FTL (FTLGame.exe), so it can't start.\n\n"
+                    "It runs with Steam's FTL 1.6.14 or 1.6.22, or FTL 1.6.9 as FTL: Hyperspace's installer leaves it. "
+                    "Install FTL: Rewind again from one of those (INSTALL.md says how).",
+                    "FTL: Rewind", MB_OK | MB_ICONERROR);
+        TerminateProcess(GetCurrentProcess(), 1);
+        break;
     }
     return TRUE;
 }

@@ -80,8 +80,9 @@ extern char **environ;   // (here, outside the copies' namespaces: RewindFiles.c
 
 #include "rapidxml.hpp"
 
-// The FTL build this process runs (FTL_BUILD_1_6_9, ...; 0: none of Rewind's), from the game's executable as loaded
-// (src/Start.cpp). Each copy of Rewind's code acts only when it is its own (REWIND_GAME_BUILD).
+// The FTL build this process runs (FTL_BUILD_1_6_9, ...; 0: none of Rewind's, and the game stops at once), from the
+// game's executable as loaded (src/Start.cpp). Each copy of Rewind's code acts only when it is its own
+// (REWIND_GAME_BUILD).
 enum
 {
     FTL_BUILD_NONE = 0,

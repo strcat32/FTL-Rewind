@@ -25,7 +25,7 @@ Every run is recorded on its own. You don't need to start or stop anything.
 - **Turning recording off:** OPTIONS in the demo browser, "Record every run".
 
 Demos are saved in `Documents\My Games\FTL-Rewind\demos\<profile>\` as `.dem` files, named for when the run began,
-the ship and the player: `2026-11-10_21-04-33_The-Kestrel_Ace.dem` (`unnamed` until a name is given). The game writes
+the ship's type and the player: `2026-11-10_21-04-33_Kestrel-A_Ace.dem` (`unnamed` until a name is given). The game writes
 them as it goes, so a crash loses little: at the next start, an unfinished demo is kept as far as it got. (On Linux,
 FTL: Rewind's folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My Games\FTL-Rewind\` throughout.)
 
@@ -101,9 +101,12 @@ plays. These keys steer it:
   and notes. With "Input log" in OPTIONS, it also lists every key, click and wheel turn as the demo plays them.
 - **The end:** at its last tick the demo stops, paused. Seek back, or press Escape to leave.
 - **Out of step:** every two seconds, the game being watched is checked against the demo. If they ever differ, the
-  player goes there again by itself, from the demo's save before. If they differ again, it plays on, with a line
-  saying so: what you see may differ from the run for a while. The demo's next checkpoint (two minutes apart) puts
-  it back in step.
+  player goes there again by itself, from the demo's save before. If they differ again, it plays on, and a red OUT OF
+  STEP notice says so: what you see may differ from the run until the demo's next checkpoint (two minutes apart) puts
+  it back in step. REWIND waits until then. This shouldn't happen, so FTL: Rewind writes a report for its developers
+  into the `reports` folder in its folder: the demo, the log and where it went out of step. REPORT in the notice
+  opens it. Zip that folder and post it under [Client bug reports](https://github.com/strcat32/FTL-Rewind/discussions/categories/client-bug-reports)
+  in the project's Discussions, with a few words on what you did while watching.
 
 ## REWIND
 
@@ -125,19 +128,22 @@ ships.
 ## Profiles
 
 **PROFILES** in the main menu manages your profiles. Each one has its own progress (unlocked ships, achievements,
-scores), its own run in progress, its own settings and its own demos.
+scores), its own run in progress, its own FTL: Rewind options and its own demos. The game's settings (the screen, the
+sound, the controls) are every profile's.
 
 - **NEW, RENAME, DUPLICATE, DELETE:** what they say. DUPLICATE copies the profile's progress, and its demos stay with
-  the original. DELETE asks first, moves the profile and its demos to the Recycle Bin, and can't delete the active
-  profile.
+  the original. DELETE asks first (NO is Enter's answer), moves the profile and its demos to the Recycle Bin, and
+  can't delete the active profile. Where there is no Recycle Bin (a network drive, for one), it says that they would
+  be deleted for good.
 - **SWITCH:** the game restarts with the picked profile.
 - **IMPORT:** copies your progress from FTL (unlocked ships, achievements, scores, a run in progress) into a new
   profile. It only reads FTL's files and never changes them. From FTL: Hyperspace only the ship unlocks come along
   (layouts A and C, and the ships' achievements that unlock layout B), after a warning: runs under Hyperspace and
   vanilla FTL aren't comparable, so its scores, statistics, other achievements and run stay behind. Hyperspace mods'
   saves (Multiverse's, for one) are listed but can't be imported.
-- **EXPORT:** writes the active profile's progress the way FTL writes it, into
-  `Documents\My Games\FTL-Rewind\exports\`. Copy it into FTL's own folder yourself if you want it there.
+- **EXPORT:** writes the active profile's progress (not a run in progress) the way FTL writes it, as `ae_prof.sav` in
+  a folder of its own in `Documents\My Games\FTL-Rewind\exports\`. To play with it in FTL: close FTL, copy FTL's
+  own `ae_prof.sav` (in `Documents\My Games\FasterThanLight\`) aside, then copy the export over it.
 - **OPEN FOLDER:** opens the profile's folder.
 
 The first start offers to import your progress from FTL, or to start fresh.
@@ -185,8 +191,10 @@ Ctrl+C copies the seed, and after Ctrl+A the next digit or Backspace replaces al
 
 A demo is a single `.dem` file. Send it as it is: the other player puts it into their `external` folder and finds it
 under FROM EXTERNAL in the demo browser. A demo plays on FTL 1.6.9, 1.6.14 and 1.6.22 and on Linux's 1.6.13
-alike, whichever of them recorded it. It plays with the version of FTL: Rewind that recorded it or a newer one; a demo of a newer version than
-yours shows in the browser as one you can't watch until you update.
+alike, whichever of them recorded it, and in the language it was recorded in (yours comes back when you stop
+watching). It plays with the version of FTL: Rewind that recorded it or a newer one, from 0.6 on; a demo of a newer
+version than yours shows in the browser as one you can't watch until you update. A demo recorded with modded game
+data (a mod manager's patched `ftl.dat`) plays only where the data is modded too.
 
 ## Verifying a demo
 
@@ -231,10 +239,11 @@ Everything FTL: Rewind writes is in `Documents\My Games\FTL-Rewind\` (on Linux: 
 
 | Folder | What's in it |
 |---|---|
-| `profiles\<profile>\` | A profile's progress, run in progress and settings, in FTL's own formats |
+| `profiles\<profile>\` | A profile's progress and run in progress, in FTL's own formats |
 | `demos\<profile>\` | A profile's demos; `fragments\` in it holds the fragments kept from REWIND |
 | `external\` | Demos from elsewhere, any profile's to watch |
 | `exports\` | Progress exported for FTL (EXPORT in PROFILES) |
+| `reports\` | Out-of-step reports to send in (the demo, the log and where it went out of step) |
 | `profiles.ini` | The active profile, each profile's name and its FTL: Rewind options |
 
 FTL's own folder (`Documents\My Games\FasterThanLight`, on Linux `~/.local/share/FasterThanLight`) is never written

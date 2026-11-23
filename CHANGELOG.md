@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.6 (2026-11-23)
+
+The first public release: demos of 0.6 and later, demo files named for the ship's type, a red notice and a report
+when a watched demo goes out of step, and the fixes of a review before the release.
+
+### New
+
+- **Out of step, on screen:** if a demo you watch ever goes out of step with its run, a red OUT OF STEP notice says
+  so until the demo's next checkpoint puts it right, and REWIND waits until then. A report for the developers (the
+  demo, the log and where it happened) goes into the `reports` folder: REPORT in the notice opens it, and
+  docs/usage.md says where to send it.
+- **The demo's language:** a demo plays in the language it was recorded in, so its clicks land where they did. Your
+  own language comes back when you stop watching.
+- **DELETE PROFILE asks first,** with NO as Enter's answer, and says so where there is no Recycle Bin to take it.
+
+### Changed
+
+- **Demos of 0.6 and later only:** demos of the test versions before it can't be watched or verified.
+- **Demo files are named for the ship's type,** not the name it was given: `2026-11-10_21-04-33_Kestrel-A_Ace.dem`.
+- **Vanilla data only:** the installers refuse an `ftl.dat` a mod manager has patched, and say how to get FTL's own
+  back. A demo records whether its data was vanilla, and plays only where the data is the same.
+- **A run continued after an update of FTL: Rewind** goes on in a demo of its own, which keeps the run's code; the
+  browser shows the earlier demo as "Went on".
+- **An FTL that FTL: Rewind doesn't know** is refused with a message, on Windows and on Linux.
+- **The installers** also copy CHANGELOG.md and docs/usage.md, and say what uninstalling leaves behind.
+- **IMPORT** no longer copies FTL's settings.ini into the profile: the game's settings are every profile's.
+
+### Fixed
+
+- A damaged or crafted demo could crash the game as the demo browser opened. Demos are checked as they are read.
+- Quitting after a seek could crash the game on Windows.
+- From sector 4 on, a sector's preview while watching could show the wrong beacon map. A run's sector maps no longer
+  depend on where its checkpoints came.
+- AltGr in text fields (Polish "ą", the "@" of Czech keyboards) acted as Ctrl.
+- VERIFY now checks where the run's time starts and how the run began, and fails a demo whose state hashes it couldn't
+  check. A no-pause code's run that paused is no longer "not verified": ftlrewind.link decides what it counts for.
+- profiles.ini is replaced in one step: a failed write could hide every profile.
+- While a demo was being prepared, the arrow keys jumped to its end, and an out-of-step there ended it at its end.
+- Quick seeks anywhere could stop working a few seconds into some demos: when drawing the game took a little more
+  memory than the prepared pass had, the pass's keyframes were thrown away.
+- A sector preview or the watch menu could stay stuck after a seek through a checkpoint.
+- A run saved while a crew clone was pending failed VERIFY.
+- Long comments made the demo browser stutter.
+- The STOP WATCHING question came back after a seek; Ctrl could stay held after Alt+Tab while watching.
+- A failed RETURN after REWIND left the next demo without its input.
+- A friend's partial demo copied into your demos folder was taken for your own run.
+- A demo recovered after a crash could replace a finished demo of the same name.
+- Linux: seeks are silent, and the notices show Linux paths.
+- FTL 1.6.9: a second game from the same folder is refused, as with the other versions.
+- Profile names such as "Aux. Team" or "con.1" stopped FTL: Rewind from starting.
+- The FROM list scrolls when there are more profiles than fit; long profile and mod names fit their boxes.
+
 ## 0.59 (2026-11-22)
 
 Any sector's beacons while watching, the ship's screens and a short menu while watching, and REWIND under the scrap

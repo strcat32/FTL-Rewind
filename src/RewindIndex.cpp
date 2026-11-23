@@ -325,6 +325,18 @@ namespace Rewind
             if (mark) AddMark(SESSION, session);
             g_seen.valid = false;   // the loaded state is the next baseline...
             g_settle = 1;           // ...once a whole tick has run on it (WorldManager::LoadGame leaves links to update)
+            // A session after Save and Quit: the recording went on in its demo resumed (Reset, then Prior), which
+            // forgets what was pending (a crew member in the clone bay, boarders gone, the enemy beaten, the scrap
+            // seen, a game over's cause). A playback forgets the same there, so its log is the recording's.
+            if (mark && Input::GetMode() == Input::Mode::Play)
+            {
+                g_cloning.clear();
+                g_missing.clear();
+                g_enemyBeaten = false;
+                g_scrapSeen = -1;
+                g_death.clear();
+                g_killer.clear();
+            }
         }
 
         static Held Holds(ShipManager *ship, CommandGui *gui)

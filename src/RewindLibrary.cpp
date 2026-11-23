@@ -40,6 +40,27 @@ namespace Rewind
         std::string Summary::Head(const std::string &key) const { return Find(head, key); }
         std::string Summary::Meta(const std::string &key) const { return Find(meta, key); }
 
+        std::string ShipType(const std::string &blueprint)
+        {
+            static const char *const SHIPS[][2] = {
+                {"PLAYER_SHIP_HARD", "Kestrel"}, {"PLAYER_SHIP_STEALTH", "Stealth"}, {"PLAYER_SHIP_MANTIS", "Mantis"},
+                {"PLAYER_SHIP_CIRCLE", "Engi"},  {"PLAYER_SHIP_FED", "Federation"},  {"PLAYER_SHIP_JELLY", "Slug"},
+                {"PLAYER_SHIP_ROCK", "Rock"},    {"PLAYER_SHIP_ENERGY", "Zoltan"},   {"PLAYER_SHIP_CRYSTAL", "Crystal"},
+                {"PLAYER_SHIP_ANAEROBIC", "Lanius"}};
+            std::string base = blueprint;
+            char layout = 'A';
+            if (base.size() > 2 && base[base.size() - 2] == '_' && base.back() >= '2' && base.back() <= '3')
+            {
+                layout = (char)('A' + (base.back() - '1'));
+                base.resize(base.size() - 2);
+            }
+            for (const auto &ship : SHIPS)
+            {
+                if (base == ship[0]) return std::string(ship[1]) + " " + layout;
+            }
+            return blueprint;
+        }
+
         // The summary from the file itself.
         static void Read(Summary &s)
         {
@@ -77,13 +98,20 @@ namespace Rewind
         static std::string Problem(const Summary &s)
         {
             if (!s.error.empty()) return "It can't be read: " + s.error + ".";
-            if (s.waiting) return "The run goes on: Continue in the main menu resumes it. It can be watched once it is over.";
+            if (s.waiting) return "The run goes on: its profile's Continue (in the main menu) resumes it. It can be watched once it is over.";
             PairList ours = Input::Head();
             std::string game = s.Head("game"), rewind = s.Head("rewind");
             // (Another FTL build of the same rules plays it alike: 1.6.9's demos play in 1.6.22.)
-            if (Input::Rules(s.head) != Find(ours, "rules")) return "It was recorded with another game: " + game + ".";
+            const std::string theirs = Input::Rules(s.head), mine = Input::Rules(ours);
+            if (theirs != mine)
+            {
+                // (Modded game data, a mod manager's patched ftl.dat, plays by other rules than vanilla's.)
+                if (mine.find("modded") != std::string::npos) return "This game's data (ftl.dat) is modded: it plays demos of vanilla FTL out of step.";
+                if (theirs.find("modded") != std::string::npos) return "It was recorded with modded game data (ftl.dat).";
+                return "It was recorded with another game: " + game + ".";
+            }
             // (An older version's demo plays: Rewind keeps playing them as they were. A newer one's may need more.)
-            if (!Input::PlaysVersion(rewind)) return "It was recorded with FTL: Rewind " + rewind + "; this is " + Find(ours, "rewind") + ".";
+            if (!Input::PlaysVersion(rewind)) return Input::VersionProblem(rewind);
             return std::string();
         }
 

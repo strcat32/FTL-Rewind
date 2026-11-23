@@ -192,13 +192,16 @@ namespace Rewind
             Input::SetMeta("run_seed_picked", "");
         }
 
-        // The partial demos that wait for Continue (their META's continue_save).
+        // The partial demos that wait for this profile's Continue (their META's continue_save, and its mark as their
+        // continue_owner: another's partial demo, a friend's copied in, is a demo to watch, never finished or gone on
+        // with here).
         static std::vector<std::string> Waiting()
         {
             std::vector<std::string> demos;
+            const std::string owner = Profiles::Owner();
             for (const Library::Summary &s : Library::List())
             {
-                if (!s.waiting && !s.Meta("continue_save").empty()) demos.push_back(s.path);
+                if (!s.waiting && !s.Meta("continue_save").empty() && s.Meta("continue_owner") == owner) demos.push_back(s.path);
             }
             return demos;
         }
@@ -268,6 +271,7 @@ namespace Rewind
             if (!Input::StartRecording(NewDemo(), true)) return;
             g_active = true;
             Input::SetMeta("begins", "save");
+            if (!resume.empty()) Input::CarryOn(resume);   // (its demo, another version's: finished as "split")
         }
 
         // The journals a crash left: unfinished demos.
@@ -278,6 +282,10 @@ namespace Rewind
                 if (e.folder || e.name.size() < 9 || e.name.compare(e.name.size() - 9, 9, ".dem.part") != 0) continue;
                 std::string journal = Folder() + e.name;
                 std::string demo = journal.substr(0, journal.size() - 5);
+                // (A finished demo of that name stays: the journal of a game that died just after writing it, or of
+                // another run, becomes <name>_2.dem, _3 and so on.)
+                const std::string stem = demo.substr(0, demo.size() - 4);
+                for (int n = 2; Files::Exists(demo); ++n) demo = stem + "_" + std::to_string(n) + ".dem";
                 std::string error;
                 Demo::Chunk meta{"META", Demo::Pairs({{"result", "unfinished"}})};
                 if (Demo::Finish(journal, demo, meta, error))

@@ -178,6 +178,26 @@ namespace Rewind
             if (!title.empty()) TitleTab(x, y, title);
         }
 
+        std::string Fit(int font, const std::string &text, float width)
+        {
+            if (width <= 0.f) return std::string();
+            const size_t LONGEST = 400;   // (no line of Rewind's takes more)
+            if (text.size() <= LONGEST && (float)freetype::easy_measureWidth(font, text) <= width) return text;
+            std::vector<size_t> ends;   // where each character ends, up to LONGEST
+            for (size_t i = 1; i <= std::min(text.size(), LONGEST); ++i)
+            {
+                if (i == text.size() || ((unsigned char)text[i] & 0xC0) != 0x80) ends.push_back(i);
+            }
+            int fits = -1, high = (int)ends.size() - 1;   // (the last end known to fit, -1: none; the highest left)
+            while (fits < high)
+            {
+                const int mid = (fits + high + 1) / 2;
+                if ((float)freetype::easy_measureWidth(font, text.substr(0, ends[mid]) + "..") <= width) fits = mid;
+                else high = mid - 1;
+            }
+            return (fits < 0 ? std::string() : text.substr(0, ends[fits])) + "..";
+        }
+
         float DialogWidth(float least, const std::string &title, float content)
         {
             // (The tab ends at frameX - 7 + 39 + (text - 16) + 51: DrawTab. 24 px of the frame's top line stay right

@@ -337,26 +337,35 @@ namespace Rewind
         return (const char *)p + size <= (const char *)info.BaseAddress + info.RegionSize;
     }
 
-    static bool InModule(DWORD address, std::string *where)
+    // A code address as "module+offset" into `where` (the address alone outside any module). (Fixed buffers only, in
+    // the crash logger: the arena may be what failed.)
+    static bool InModule(DWORD address, char *where, size_t size)
     {
         HMODULE module = nullptr;
         if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                 (LPCSTR)(uintptr_t)address, &module))
         {
-            if (where) *where = std::to_string(address);
+            std::snprintf(where, size, "%lu", (unsigned long)address);
             return false;
         }
         char path[MAX_PATH] = "?";
         GetModuleFileNameA(module, path, MAX_PATH);
         const char *name = std::strrchr(path, '\\') ? std::strrchr(path, '\\') + 1 : path;
-        char text[MAX_PATH + 16];
-        std::snprintf(text, sizeof(text), "%s+%lx", name, (unsigned long)(address - (DWORD)(uintptr_t)module));
-        if (where) *where = text;
+        std::snprintf(where, size, "%s+%lx", name, (unsigned long)(address - (DWORD)(uintptr_t)module));
         return true;
     }
 
-    // Access violations and the like, as they happen (first chance): where, and what the stack holds. FTL and
-    // Rewind keep frame pointers in most functions; the raw stack's code addresses fill the gaps.
+    // `text` added to `line` (size bytes), as far as it fits.
+    static void Append(char *line, size_t size, const char *text)
+    {
+        size_t used = std::strlen(line);
+        if (used + 1 < size) std::snprintf(line + used, size - used, "%s", text);
+    }
+
+    // Access violations and the like, as they happen (first chance: before any handler, so one the code handles, as a
+    // graphics driver's probes are, is logged too, and the game goes on): where, and what the stack holds. FTL and
+    // Rewind keep frame pointers in most functions; the raw stack's code addresses fill the gaps. One nothing handles
+    // comes back to OnUnhandled, which says so.
     static LONG CALLBACK OnCrash(EXCEPTION_POINTERS *e)
     {
         static int logged = 0;
@@ -368,11 +377,11 @@ namespace Rewind
         }
         if (logged++ >= 3) return EXCEPTION_CONTINUE_SEARCH;
         const CONTEXT *c = e->ContextRecord;
-        std::string at, frames, stack;
-        InModule(c->Eip, &at);
+        char at[MAX_PATH + 16], where[MAX_PATH + 16], frames[1200] = "", stack[1600] = "";
+        InModule(c->Eip, at, sizeof(at));
         const ULONG_PTR *info = e->ExceptionRecord->ExceptionInformation;
-        Log("CRASH: exception %08lx at %s (thread %lu%s, %s %08lx)", (unsigned long)code, at.c_str(), GetCurrentThreadId(),
-            GetCurrentThreadId() == g_mainThread ? ", the main one" : "",
+        Log("CRASH: exception %08lx at %s (thread %lu%s, %s %08lx; first chance: a crash unless the code handles it)",
+            (unsigned long)code, at, GetCurrentThreadId(), GetCurrentThreadId() == g_mainThread ? ", the main one" : "",
             code == EXCEPTION_ACCESS_VIOLATION ? (info[0] == 1 ? "writing" : info[0] == 8 ? "executing" : "reading") : "-",
             (unsigned long)(code == EXCEPTION_ACCESS_VIOLATION ? info[1] : 0));
         Log("CRASH: eax %08lx ebx %08lx ecx %08lx edx %08lx esi %08lx edi %08lx ebp %08lx esp %08lx", c->Eax, c->Ebx, c->Ecx,
@@ -381,26 +390,37 @@ namespace Rewind
         for (int i = 0; i < 32 && Readable((void *)(uintptr_t)ebp, 8); ++i)
         {
             const DWORD *frame = (const DWORD *)(uintptr_t)ebp;
-            std::string where;
-            InModule(frame[1], &where);
-            frames += " " + where;
+            InModule(frame[1], where, sizeof(where));
+            Append(frames, sizeof(frames), " ");
+            Append(frames, sizeof(frames), where);
             if (frame[0] <= ebp) break;
             ebp = frame[0];
         }
-        Log("CRASH: frames%s", frames.c_str());
+        Log("CRASH: frames%s", frames);
         int found = 0;
         for (DWORD at = c->Esp; found < 48 && Readable((void *)(uintptr_t)at, 4) && at < c->Esp + 16384; at += 4)
         {
-            std::string where;
             DWORD value = *(const DWORD *)(uintptr_t)at;
-            if (value > 0x10000 && InModule(value, &where) && (where.find("FTLGame") == 0 || where.find("FTLRewind") == 0))
+            if (value > 0x10000 && InModule(value, where, sizeof(where)) &&
+                (std::strncmp(where, "FTLGame", 7) == 0 || std::strncmp(where, "FTLRewind", 9) == 0))
             {
-                stack += " " + where;
+                Append(stack, sizeof(stack), " ");
+                Append(stack, sizeof(stack), where);
                 ++found;
             }
         }
-        Log("CRASH: stack%s", stack.c_str());
+        Log("CRASH: stack%s", stack);
         return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    // An exception nothing handled: the game stops (Windows' unhandled-exception filter; the lines before are where).
+    static LPTOP_LEVEL_EXCEPTION_FILTER g_unhandledBefore = nullptr;
+    static LONG WINAPI OnUnhandled(EXCEPTION_POINTERS *e)
+    {
+        char at[MAX_PATH + 16];
+        InModule(e->ContextRecord->Eip, at, sizeof(at));
+        Log("CRASH: unhandled: exception %08lx at %s: the game stops", (unsigned long)e->ExceptionRecord->ExceptionCode, at);
+        return g_unhandledBefore ? g_unhandledBefore(e) : EXCEPTION_CONTINUE_SEARCH;
     }
 #else
     // Linux: the same, from a signal handler put in front of FTL's (which only prints "Caught crash seg fault"): where,
@@ -535,32 +555,40 @@ namespace Rewind
     }
 #endif
 
-#if defined(_WIN32) && !defined(FTL_1_6_9)
-
+#ifdef _WIN32
     // In 1.6.14 and 1.6.22 one FTL runs at a time: its main (sil_main) makes the mutex "com_subsetgames_apps_ftl" and
     // stops with "There is another FTL instance running!" when it is there already. A game with Rewind keeps its
     // saves apart from FTL's, so it runs beside a normal FTL, and games in other folders beside each other: its mutex
     // is its game folder's. Two games from one folder, which share their saves, are
-    // still kept apart, as FTL does. (1.6.9 has no such lock.)
+    // still kept apart, as FTL does. 1.6.9 has no such lock: Rewind makes the folder's itself.
     static const char *const FTL_INSTANCE = "com_subsetgames_apps_ftl";
-    static bool g_ownLock = false;
 
-    static HANDLE WINAPI OwnMutex(LPSECURITY_ATTRIBUTES security, BOOL owner, LPCSTR name)
+    // The folder's lock: FNV-1a of its path, in lower case (a name never too long). (A game that verifies a demo shares
+    // nothing with another game: as many as wanted, beside the player's.)
+    static void FolderLock(char *own, size_t size)
     {
-        if (!name || std::strcmp(name, FTL_INSTANCE) != 0) return CreateMutexA(security, owner, name);
         char path[MAX_PATH] = {};
         DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
         while (n > 0 && path[n - 1] != '\\' && path[n - 1] != '/') --n;   // (the folder)
-        uint64_t hash = 14695981039346656037ULL;   // (FNV-1a of its path, in lower case: a name never too long)
+        uint64_t hash = 14695981039346656037ULL;
         for (DWORD i = 0; i < n; ++i)
         {
             char c = path[i] == '\\' ? '/' : path[i];
             hash = (hash ^ (uint8_t)(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c)) * 1099511628211ULL;
         }
+        std::snprintf(own, size, "%s_rewind_%016llx", FTL_INSTANCE, (unsigned long long)hash);
+        if (Verify::CommandLine()) std::snprintf(own, size, "%s_rewind_verify_%lu", FTL_INSTANCE, (unsigned long)GetCurrentProcessId());
+    }
+#endif
+
+#if defined(_WIN32) && !defined(FTL_1_6_9)
+    static bool g_ownLock = false;
+
+    static HANDLE WINAPI OwnMutex(LPSECURITY_ATTRIBUTES security, BOOL owner, LPCSTR name)
+    {
+        if (!name || std::strcmp(name, FTL_INSTANCE) != 0) return CreateMutexA(security, owner, name);
         char own[96];
-        std::snprintf(own, sizeof(own), "%s_rewind_%016llx", FTL_INSTANCE, (unsigned long long)hash);
-        // (A game that verifies a demo shares nothing with another game: as many as wanted, beside the player's.)
-        if (Verify::CommandLine()) std::snprintf(own, sizeof(own), "%s_rewind_verify_%lu", FTL_INSTANCE, (unsigned long)GetCurrentProcessId());
+        FolderLock(own, sizeof(own));
         g_ownLock = true;
         return CreateMutexA(security, owner, own);   // (its GetLastError is what FTL reads next)
     }
@@ -570,6 +598,17 @@ namespace Rewind
     {
 #if defined(_WIN32) && !defined(FTL_1_6_9)
         PatchImport(GetModuleHandleA(nullptr), "kernel32.dll", "CreateMutexA", (void *)&OwnMutex);
+#elif defined(_WIN32)
+        // (Kept for as long as the game runs.)
+        char own[96];
+        FolderLock(own, sizeof(own));
+        HANDLE lock = CreateMutexA(nullptr, FALSE, own);
+        if (lock && GetLastError() == ERROR_ALREADY_EXISTS)
+        {
+            MessageBoxA(nullptr, "FTL: Rewind is running from this folder already. A second game would share its saves.",
+                        "FTL: Rewind", MB_OK | MB_ICONERROR);
+            TerminateProcess(GetCurrentProcess(), 1);
+        }
 #endif
     }
 
@@ -642,6 +681,7 @@ namespace Rewind
 #ifdef _WIN32
         g_mainThread = GetCurrentThreadId();
         AddVectoredExceptionHandler(1, OnCrash);
+        g_unhandledBefore = SetUnhandledExceptionFilter(OnUnhandled);
 #else
         g_mainThread = (unsigned long)pthread_self();
         LogCrashes();
@@ -677,6 +717,7 @@ HOOK_METHOD_PRIORITY(CApp, OnExecute, -9000, () -> int)
     // world is still there; a run in progress was saved by CApp::OnRequestExit or Save and Quit. (Linux: below.)
     Rewind::Recorder::Close();
     Rewind::Profiles::AfterExit();   // (a switch of profiles: the game starts again)
+    Rewind::Memory::Exit(result);    // (after a seek, the game ends here)
     return result;
 }
 

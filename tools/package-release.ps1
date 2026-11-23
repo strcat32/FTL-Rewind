@@ -50,6 +50,17 @@ $common = [ordered]@{
     "COPYRIGHT.md" = Join-Path $Repo "COPYRIGHT.md"
 }
 
+# A bundle's binary must be this build's: it carries the commit id it was built at (tools/build.sh, REWIND_BUILD). A
+# build made before the commit carries the one before, and would be packed under the new name.
+function Check-Build([string]$binary) {
+    if (-not $committed) { return }
+    $bytes = [IO.File]::ReadAllBytes($binary)
+    $text = [Text.Encoding]::ASCII.GetString($bytes)
+    if (-not $text.Contains("$buildId$([char]0)")) {
+        throw "$binary wasn't built at $buildId (build it again after the commit: build.cmd -Platform all)"
+    }
+}
+
 # Stages a bundle's files in dist\<platform>\FTLRewind; returns that folder.
 function Stage([string]$folder, $files, [string[]]$sourceText) {
     foreach ($f in $files.Values) { if (-not (Test-Path -LiteralPath $f)) { throw "Missing $f (run build.cmd -Platform all first)" } }
@@ -77,6 +88,7 @@ if ($Platform -ne "linux") {
     $files = [ordered]@{ "install.cmd" = Join-Path $Repo "installer\install.cmd" }
     foreach ($k in $common.Keys) { $files[$k] = $common[$k] }
     $files["dbghelp.dll"] = Join-Path $build "dbghelp.dll"
+    Check-Build $files["dbghelp.dll"]
     $stage = Stage "windows" $files @(
         "FTL: Rewind $version (build $buildId) for Windows is free software under GPL-3.0-or-later (LICENSE):",
         "dbghelp.dll, FTL: Rewind itself (FTL loads it from its own folder). It is built on FTL: Hyperspace's hook runtime and its description of FTL's executable (base\ in the",
@@ -93,6 +105,7 @@ if ($Platform -ne "windows") {
     foreach ($k in $common.Keys) { $files[$k] = $common[$k] }
     $files["FTLRewind.so"] = Join-Path $linux "FTLRewind.so"
     $files["FTLRewind"] = Join-Path $linux "FTLRewind"
+    Check-Build $files["FTLRewind.so"]
     $stage = Stage "linux" $files @(
         "FTL: Rewind $version (build $buildId) for Linux is free software under GPL-3.0-or-later (LICENSE):",
         "FTLRewind.so and its launch script (FTLRewind, installer/ftl-rewind.sh in the source).",

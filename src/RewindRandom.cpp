@@ -10,6 +10,8 @@
 #else
 #include <cstring>
 #include <link.h>
+#include <time.h>
+#include <unistd.h>
 #endif
 
 // Every random number generator the game's logic uses, with its state in our hands:
@@ -84,18 +86,28 @@ namespace Rewind
                 (unsigned long long)r32, crt);
         }
 
-        // The clock's ticks and the process mixed (SplitMix64's finalizer).
         uint32_t FreshSeed()
         {
-            uint64_t x = (uint64_t)std::time(nullptr);
+            return (uint32_t)Entropy();
+        }
+
+        // The clock's ticks, the process and a count of the calls mixed (SplitMix64's finalizer).
+        uint64_t Entropy()
+        {
+            static uint64_t calls = 0;
+            uint64_t x = (uint64_t)std::time(nullptr) + 0x9E3779B97F4A7C15ULL * ++calls;
 #ifdef _WIN32
             LARGE_INTEGER counter;
             QueryPerformanceCounter(&counter);
             x ^= (uint64_t)counter.QuadPart << 7 ^ (uint64_t)GetCurrentProcessId() << 41;
+#else
+            timespec now = {};
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            x ^= ((uint64_t)now.tv_sec * 1000000000ULL + (uint64_t)now.tv_nsec) << 7 ^ (uint64_t)getpid() << 41;
 #endif
             x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
             x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
-            return (uint32_t)(x ^ (x >> 31));
+            return x ^ (x >> 31);
         }
 
 #ifdef _WIN32

@@ -213,6 +213,7 @@ namespace Rewind
             bool ctrl = g_ctrl;
 #ifdef _WIN32
             ctrl = ctrl || (GetKeyState(VK_CONTROL) & 0x8000);
+            if (GetKeyState(VK_MENU) & 0x8000) ctrl = false;   // (AltGr is Ctrl and Alt: no clipboard key)
 #endif
             g_heldKey = 0;
             TextInput *box = SeedInputBox::seedInput;

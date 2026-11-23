@@ -20,23 +20,37 @@ GAME="$FTL/data"
 TARGET="$FTL/FTLRewind"
 echo "Installing FTL: Rewind from \"$FTL\" into \"$TARGET\""
 
-# 2. The game: its program, Steam's library and the licenses, and its data (the untouched copy a mod manager keeps,
-#    if there is one).
+# 2. The game's data: vanilla FTL's (the untouched copy a mod manager keeps, if there is one). A mod manager's patched
+#    ftl.dat plays by other rules than vanilla's, so it isn't taken: its SHA-256 must be FTL 1.6's own.
+DATA="$GAME/ftl.dat"
+[ -f "$GAME/ftl.dat.vanilla" ] && DATA="$GAME/ftl.dat.vanilla"
+case "$(sha256sum "$DATA" | cut -d' ' -f1)" in
+    d7c4744f91f96303c0342b30c2dcb63843050e0f489426200c683d02fb8abc7d) ;;
+    5a4c570d5d21c2cdb5919c8ffb0b067aac188d2ebe330a07f1ff824e267061cc) ;;
+    *)
+        echo "FTL's data, \"$DATA\", isn't vanilla FTL's: a mod manager (Slipstream, for one) has patched it."
+        echo "FTL: Rewind plays vanilla FTL. Restore FTL's own files (in Steam: FTL's Properties, Installed Files,"
+        echo "Verify integrity of game files), run this installer again, then apply your mods again if you want them."
+        echo "Nothing was installed."
+        [ -t 0 ] && read -r -p "Press Enter to close. " _ || true
+        exit 1;;
+esac
+
+# 3. The game: its program, Steam's library and the licenses, and that data.
 mkdir -p "$TARGET/amd64" "$TARGET/licenses"
 cp -f "$GAME/FTL.amd64" "$TARGET/"
 cp -f "$GAME/amd64/libsteam_api.so" "$TARGET/amd64/"
 cp -f "$GAME"/licenses/* "$TARGET/licenses/" 2>/dev/null || true
 cp -f "$GAME/exe_icon.bmp" "$TARGET/" 2>/dev/null || true
-DATA="$GAME/ftl.dat"
-[ -f "$GAME/ftl.dat.vanilla" ] && DATA="$GAME/ftl.dat.vanilla"
 cp -f "$DATA" "$TARGET/ftl.dat"
 
-# 3. FTL: Rewind: FTLRewind.so and its launch script, FTLRewind (it starts the game with it), and the documents.
+# 4. FTL: Rewind: FTLRewind.so and its launch script, FTLRewind (it starts the game with it), and the documents.
 cp -f FTLRewind.so "$TARGET/"
 cp -f FTLRewind "$TARGET/" && chmod +x "$TARGET/FTLRewind"
-for f in README.md INSTALL.md LICENSE COPYRIGHT.md; do [ -f "$f" ] && cp -f "$f" "$TARGET/"; done
+for f in README.md INSTALL.md CHANGELOG.md LICENSE COPYRIGHT.md; do [ -f "$f" ] && cp -f "$f" "$TARGET/"; done
+if [ -f docs/usage.md ]; then mkdir -p "$TARGET/docs" && cp -f docs/usage.md "$TARGET/docs/"; fi
 
-# 4. "FTL Rewind" in the applications menu and on the desktop.
+# 5. "FTL Rewind" in the applications menu and on the desktop.
 ENTRY="[Desktop Entry]
 Type=Application
 Name=FTL Rewind
@@ -56,5 +70,6 @@ echo
 echo "Done. FTL: Rewind is installed in:"
 echo "  $TARGET"
 echo "Start it with \"FTL Rewind\" in your applications menu or on your desktop. Your profiles and demos go to"
-echo "~/.local/share/FTL-Rewind. To uninstall, delete that folder and the two ftl-rewind.desktop files."
+echo "${XDG_DATA_HOME:-~/.local/share}/FTL-Rewind. To uninstall, delete the FTLRewind folder above and the two"
+echo "ftl-rewind.desktop files; your profiles and demos stay in FTL-Rewind until you delete that folder too."
 [ -t 0 ] && read -r -p "Press Enter to close. " _ || true

@@ -53,8 +53,27 @@ namespace Rewind
             bool advanced = false;
             int dialogKeys = 0;
             std::array<std::vector<HotkeyDesc>, 4> hotkeys;
+            std::string language;
         };
         static Options g_players;
+
+        // FTL's language for its texts and their fonts, as its options' language choice sets it (settings.ini's stays
+        // the player's): CApp::OnLanguageChange labels the menus, the HUD and the rest anew.
+        static void SwitchLanguage(const std::string &language)
+        {
+            TextLibrary *library = G_->GetTextLibrary();
+            CApp *app = G_->GetCApp();
+            if (!library || !app || language.empty() || library->currentLanguage == language) return;
+            Log("Input: the language is now %s (it was %s)", language.c_str(), library->currentLanguage.c_str());
+            library->currentLanguage = language;
+            app->OnLanguageChange();
+        }
+
+        static std::string CurrentLanguage()
+        {
+            TextLibrary *library = G_->GetTextLibrary();
+            return library ? library->currentLanguage : std::string();
+        }
 
         struct Event
         {
@@ -232,6 +251,7 @@ namespace Rewind
             int x = 0, y = 0;
             while (at < data.size())
             {
+                if (events.size() >= 2000000) return false;   // (a real demo has a few hundred thousand)
                 Event e{0, 0, {0}, 0};
                 uint64_t delta, count;
                 if (!Demo::GetVarint(data, at, delta) || at >= data.size()) return false;
@@ -287,7 +307,7 @@ namespace Rewind
             while (at < data.size())
             {
                 uint64_t delta;
-                if (!Demo::GetVarint(data, at, delta) || data.size() - at < 8) return false;
+                if (sync.size() >= 1000000 || !Demo::GetVarint(data, at, delta) || data.size() - at < 8) return false;
                 tick += (uint32_t)delta;
                 uint64_t hash = 0;
                 for (int i = 7; i >= 0; --i) hash = hash << 8 | (uint8_t)data[at + i];
@@ -349,8 +369,8 @@ namespace Rewind
             char when[32];
             std::strftime(when, sizeof(when), "%Y-%m-%d_%H-%M-%S", std::localtime(&start));
             std::string name = when;
-            std::string ship = NamePart(get("ship_name"), 32);
-            if (ship.empty()) ship = NamePart(get("ship"), 32);
+            // (The ship's type, not the name it was given in the hangar: "Kestrel-A".)
+            std::string ship = NamePart(Library::ShipType(get("ship")), 32);
             if (!ship.empty()) name += "_" + ship;
             if (get("result") == "fragment")
             {
@@ -406,6 +426,28 @@ namespace Rewind
         static const char *const EXECUTABLE = "FTL.amd64", *const PLATFORM = "linux-amd64";
 #endif
 
+        // The game's data (ftl.dat beside the executable): "vanilla" when its size is one of FTL 1.6's own (1.6.9, 1.6.13
+        // and 1.6.14 share one, 1.6.22 has another), else "modded" (a mod manager patched it: its demos play only with
+        // the same data). The installer checks the whole file; this is the check at every start.
+        static std::string DataKind()
+        {
+            static char kind[16];
+            if (kind[0]) return kind;
+            std::string path = Files::GameExecutable();
+            size_t slash = path.find_last_of("/\\");
+            path = slash == std::string::npos ? std::string("ftl.dat") : path.substr(0, slash + 1) + "ftl.dat";
+            long size = -1;
+            if (FILE *f = std::fopen(path.c_str(), "rb"))
+            {
+                if (std::fseek(f, 0, SEEK_END) == 0) size = std::ftell(f);
+                std::fclose(f);
+            }
+            const bool vanilla = size == 280573482L || size == 280413674L;
+            std::snprintf(kind, sizeof(kind), "%s", vanilla ? "vanilla" : "modded");
+            if (!vanilla) Log("Input: %s has %ld bytes, no vanilla FTL 1.6 data's size: demos say \"modded data\"", path.c_str(), size);
+            return kind;
+        }
+
         std::vector<std::pair<std::string, std::string>> Head()
         {
             return {{"format", "1"},
@@ -414,41 +456,60 @@ namespace Rewind
                     {"game", std::string("FTL ") + REWIND_FTL_VERSION + " (" + EXECUTABLE + " " + ExeChecksum() + ")"},   // (for the record)
                     {"rules", RULES},   // (checked: what a demo needs of the game)
                     {"platform", PLATFORM},   // (for the record)
-                    {"tick_rate", std::to_string(Tick::RATE)}};
+                    {"tick_rate", std::to_string(Tick::RATE)},
+                    {"data", DataKind()}};   // (checked, with the rules)
         }
 
         std::string Rules(const std::vector<std::pair<std::string, std::string>> &head)
         {
-            std::string rules, game;
+            std::string rules, game, data;
             for (const auto &p : head)
             {
                 if (p.first == "rules") rules = p.second;
                 else if (p.first == "game") game = p.second;
+                else if (p.first == "data") data = p.second;
             }
-            if (!rules.empty()) return rules;
+            // (Modded data plays by other rules: such a demo plays only where the data is modded too.)
+            if (!rules.empty()) return data.empty() || data == "vanilla" ? rules : rules + " with modded data";
             // (A demo without its rules in HEAD is one of FTL 1.6.9's.)
             return game.compare(0, 8, "FTL 1.6.") == 0 ? RULES : game;
         }
 
-        // A version as a decimal number ("0.47", "0.5"): Rewind's versions count up as decimals. -1: none.
+        // A version as a decimal number ("0.6", "0.61", "0.7", "1.0"): Rewind's versions count up as decimals, so 0.61
+        // comes after 0.6 and before 0.7; "0.6.1" reads as 0.6. -1: none. (Worked out by hand: atof reads the decimal
+        // point as the locale has it.)
         static double VersionNumber(const std::string &version)
         {
             size_t dot = version.find('.');
             if (dot == 0 || dot == std::string::npos || dot + 1 >= version.size()) return -1.;
-            size_t end = dot + 1;
-            while (end < version.size() && std::isdigit((unsigned char)version[end])) ++end;
+            double whole = 0., fraction = 0., scale = 1.;
             for (size_t i = 0; i < dot; ++i)
             {
                 if (!std::isdigit((unsigned char)version[i])) return -1.;
+                whole = whole * 10. + (version[i] - '0');
             }
-            return end > dot + 1 ? std::atof(version.substr(0, end).c_str()) : -1.;
+            size_t end = dot + 1;
+            for (; end < version.size() && std::isdigit((unsigned char)version[end]); ++end)
+            {
+                scale /= 10.;
+                fraction += (version[end] - '0') * scale;
+            }
+            return end > dot + 1 ? whole + fraction : -1.;
         }
 
         bool PlaysVersion(const std::string &rewind)
         {
-            const double FIRST = 0.47;   // (the first version of this repository)
+            const double FIRST = 0.6;   // (the first public release: older demos played by other rules)
             double theirs = VersionNumber(rewind), ours = VersionNumber(VERSION);
             return rewind == VERSION || (theirs >= FIRST - 1e-9 && theirs <= ours + 1e-9);
+        }
+
+        std::string VersionProblem(const std::string &rewind)
+        {
+            if (PlaysVersion(rewind)) return std::string();
+            if (VersionNumber(rewind) >= 0. && VersionNumber(rewind) < VersionNumber(VERSION))
+                return "It was recorded with FTL: Rewind " + rewind + ": this version plays demos of 0.6 and later.";
+            return "It was recorded with FTL: Rewind " + rewind + "; this is " + VERSION + ": a newer version plays it.";
         }
 
         // The journal's next chunks: the events and hashes since the last ones.
@@ -507,13 +568,14 @@ namespace Rewind
                 if (Tick::Fixed()) Tick::EnforceFpu();
                 return true;
             }
+            // (A key let go reaches the player even when one of Rewind's windows takes the keys: Ctrl stays down otherwise.)
+            if (kind == KEY_UP && g_mode == Mode::Play && g_injectedDepth == 0) Player::KeyUp(*args.begin());
             if (TakenByWindows(kind, args.begin())) return false;
             if (g_mode == Mode::Play && g_takenOver && g_injectedDepth == 0)
             {
                 // (Taken over: the player plays; Rewind's keys while doing so first, the rest recorded as a run's is.
                 // Not the pause menu's ways out of the run.)
                 if (kind == KEY_DOWN && Player::Key(*args.begin())) return false;
-                if (kind == KEY_UP) Player::KeyUp(*args.begin());
                 if (kind == MOUSE_MOVE) Player::Mouse(args.begin()[0], args.begin()[1]);
                 if (kind == L_DOWN && Player::Press(args.begin()[0], args.begin()[1])) return false;
                 if ((kind == L_DOWN || kind == L_UP) && Player::MenuBlocks(args.begin()[0], args.begin()[1])) return false;
@@ -525,7 +587,6 @@ namespace Rewind
                 // before the demo goes on. It isn't recorded, nor counted as the demo's.)
                 const int *a = args.begin();
                 if (kind == KEY_DOWN && Player::Key(a[0])) return false;
-                if (kind == KEY_UP) Player::KeyUp(a[0]);
                 if (kind == MOUSE_MOVE) Player::Mouse(a[0], a[1]);
                 if (kind == L_DOWN && Player::Press(a[0], a[1])) return false;
                 bool key = kind == KEY_DOWN || kind == KEY_UP;
@@ -666,10 +727,12 @@ namespace Rewind
         {
             Add(MODIFIERS, {g_shift ? 1 : 0, g_ctrl ? 1 : 0});
             SettingValues *settings = G_->GetSettings();
+            // (The texts' language: after REWIND in another's demo, the demo's, which the play goes on in.)
+            const std::string current = CurrentLanguage();
             int language = -1;
             for (int i = 0; i < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0])); ++i)
             {
-                if (settings->language == LANGUAGES[i]) language = i;
+                if (current == LANGUAGES[i]) language = i;
             }
             Add(OPTIONS, {settings->difficulty, settings->bDlcEnabled ? 1 : 0, settings->dialogKeys, language});
             for (int list = 0; list < (int)settings->hotkeys.size(); ++list)
@@ -730,6 +793,7 @@ namespace Rewind
             settings->bDlcEnabled = g_players.advanced;
             settings->dialogKeys = g_players.dialogKeys;
             settings->hotkeys = g_players.hotkeys;
+            SwitchLanguage(g_players.language);
             g_players.kept = false;
         }
 
@@ -741,6 +805,7 @@ namespace Rewind
             g_players.advanced = settings->bDlcEnabled;
             g_players.dialogKeys = settings->dialogKeys;
             g_players.hotkeys = settings->hotkeys;
+            g_players.language = CurrentLanguage();
             g_players.kept = true;
         }
 
@@ -889,7 +954,7 @@ namespace Rewind
         {
             bool ok = false;
             uint32_t tick = 0;
-            std::string save, start, end;
+            std::string save, start, end, owner;
             uint32_t seed = 0;
             int saves = 0, sessions = 1;
             PairList meta;               // the rest of META: the run as the recorder saw it
@@ -914,6 +979,7 @@ namespace Rewind
                     else if (p.first == "seed") w.seed = (uint32_t)std::strtoul(p.second.c_str(), nullptr, 10);
                     else if (p.first == "saves") w.saves = std::atoi(p.second.c_str());
                     else if (p.first == "sessions") w.sessions = std::atoi(p.second.c_str());
+                    else if (p.first == "continue_owner") w.owner = p.second;
                     else if (p.first != "result") w.meta.push_back(p);
                 }
                 w.ok = !w.save.empty();
@@ -943,6 +1009,7 @@ namespace Rewind
             g_journal.Close();
             PairList meta = g_meta;
             meta.emplace_back("continue_save", saveCrc);
+            meta.emplace_back("continue_owner", Profiles::Owner());
             meta.emplace_back("saves", std::to_string(g_saveCount));
             Demo::Chunk chunk = MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, "partial", meta);
             std::string error, target = g_name ? Named(g_path, chunk) : g_path;
@@ -985,11 +1052,15 @@ namespace Rewind
                 std::string theirs, mine;
                 for (const auto &p : head) if (p.first == key) theirs = p.second;
                 for (const auto &p : ours) if (p.first == key) mine = p.second;
-                if (std::string(key) == "rules") theirs = Rules(head);
+                if (std::string(key) == "rules")
+                {
+                    theirs = Rules(head);
+                    mine = Rules(ours);
+                }
                 if (theirs == mine) continue;
                 Log("Input: %s was begun with %s %s, this is %s: it is finished as it stands, the run goes on in a demo of its own",
                     demo.c_str(), key, theirs.c_str(), mine.c_str());
-                FinishWaiting(demo, "partial");
+                FinishWaiting(demo, "split");   // (CarryOn: the demo the run goes on in names it)
                 return false;
             }
             // The journal: the demo's chunks without its META and its END event (the last chunk, as Suspend wrote it).
@@ -1031,6 +1102,28 @@ namespace Rewind
         }
 
         std::string WaitingFor(const std::string &demo) { return ReadWaiting(demo).save; }
+
+        void CarryOn(const std::string &demo)
+        {
+            if (g_mode != Mode::Record || !g_demo) return;
+            std::vector<Demo::Chunk> chunks;
+            std::string error;
+            PairList meta;
+            if (Demo::ReadStart(demo, chunks, error))
+            {
+                for (const Demo::Chunk &chunk : chunks)
+                {
+                    if (chunk.tag == "META") Demo::ParsePairs(chunk.data, meta);
+                }
+            }
+            size_t slash = demo.find_last_of("/\\");
+            SetMeta("continues", slash == std::string::npos ? demo : demo.substr(slash + 1));
+            for (const auto &p : meta)
+            {
+                if (p.first == "cycle_code") SetMeta(p.first, p.second);
+            }
+            Log("Input: the run goes on from %s%s", demo.c_str(), meta.empty() ? " (its META can't be read)" : "");
+        }
 
         // A partial demo whose run was given up (a new run, or another save): written once more, as finished.
         bool FinishWaiting(const std::string &demo, const std::string &result)
@@ -1100,8 +1193,9 @@ namespace Rewind
         {
             if (!Tick::Fixed()) return;
             uint32_t seed = g_mode == Mode::Play ? g_loadSeed : Random::FreshSeed();
-            // (A checkpoint's load is no new session: no mark on the time line.)
-            if (g_mode != Mode::Off) Index::NoteSession(g_mode == Mode::Play ? g_loadIndex : g_saveCount, !Recorder::CheckpointLoad());
+            // (A checkpoint's load is no new session: no mark on the time line. A playback's: after a checkpoint's LEAVE.)
+            if (g_mode == Mode::Play) Index::NoteSession(g_loadIndex, !g_reloading);
+            else if (g_mode != Mode::Off) Index::NoteSession(g_saveCount, !Recorder::CheckpointLoad());
             if (g_mode == Mode::Record)
             {
                 std::string save;
@@ -1135,6 +1229,7 @@ namespace Rewind
         void AfterLoad()
         {
             g_reloading = false;
+            if (g_mode == Mode::Play && !g_takenOver && g_loadIndex == 0) Verify::FirstSaveLoaded();
             if (g_mode == Mode::Play && !g_takenOver) Player::BackInStep();
         }
 
@@ -1439,6 +1534,11 @@ namespace Rewind
                         else if (p.first == "save_size") size = (size_t)std::strtoul(p.second.c_str(), nullptr, 10);
                         else if (p.first == "profile" && g_profile.empty()) g_profile.swap(p.second);
                     }
+                    if (index > 65535)   // (a checkpoint every two minutes: 65536 is 2000 hours)
+                    {
+                        Log("Input: %s: an INIT's load index %d is out of range", path.c_str(), index);
+                        return false;
+                    }
                     std::string unpacked;
                     if (delta && index >= 0)
                     {
@@ -1476,7 +1576,10 @@ namespace Rewind
             g_timerAtStart = false;
             if (Demo::IsDemo(path))
             {
-                if (!ReadDemo(path, events)) return false;
+                bool read = false;
+                try { read = ReadDemo(path, events); }
+                catch (...) { Log("Input: %s doesn't fit in memory", path.c_str()); }   // (bad_alloc: a crafted demo)
+                if (!read) return false;
                 return BeginPlayback(path, events);
             }
             std::ifstream in(path);
@@ -1525,6 +1628,9 @@ namespace Rewind
             g_ended = false;
             g_skipped = false;
             g_frozen = false;
+            g_takenOver = false;   // (a REWIND whose RETURN failed may have left it set)
+            g_taken.clear();
+            g_takenSync.clear();
             g_shift = g_ctrl = false;
             Log("Input: playing %s, %u events to tick %u%s%s", path.c_str(), (unsigned)g_events.size(),
                 g_events.empty() ? 0u : g_events.back().tick,
@@ -1757,12 +1863,9 @@ namespace Rewind
                 settings->difficulty = a[0];
                 settings->bDlcEnabled = a[1] != 0;
                 settings->dialogKeys = a[2];
-                const char *language = a[3] >= 0 && a[3] < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0])) ? LANGUAGES[a[3]] : "?";
-                if (settings->language != language)
-                {
-                    Log("Input: the recording was made in language %s, the game is in %s: texts, and what sits beside "
-                        "them, may differ", language, settings->language.c_str());
-                }
+                // (Texts' widths decide where things sit, so what a click lands on: the demo's language plays.)
+                if (a[3] >= 0 && a[3] < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0]))) SwitchLanguage(LANGUAGES[a[3]]);
+                else Log("Input: the recording's language (%d) is none this game knows: it plays in %s", a[3], CurrentLanguage().c_str());
                 break;
             }
             case HOTKEY:
@@ -2022,6 +2125,7 @@ HOOK_METHOD_PRIORITY(CApp, OnInputBlur, -9000, () -> void)
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnInputBlur -> Begin (RewindInput.cpp)\n")
     Rewind::Windows::LostFocus();   // (a key held in one of Rewind's fields: its release won't come)
     Rewind::Seeds::LostFocus();
+    Rewind::Player::LostFocus();
     if (!Allow(Rewind::Input::BLUR, {})) return;
     Handler handler;
     super();

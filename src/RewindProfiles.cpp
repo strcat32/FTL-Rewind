@@ -63,6 +63,34 @@ namespace Rewind
         std::string DemosFolderOf(const std::string &id) { return g_root + "demos/" + id + "/"; }
         std::string ExternalFolder() { return g_root + "external/"; }
 
+        std::string Owner()
+        {
+            // (In the profile's own folder, not its demos': a friend's demos copied in don't bring theirs along.
+            // Read once a game: the browser asks every frame.)
+            static std::string known;
+            if (!known.empty()) return known;
+            const std::string path = Folder(g_active) + "rewind_owner.txt";
+            std::string owner;
+            if (FILE *f = std::fopen(path.c_str(), "rb"))
+            {
+                char text[32] = {};
+                size_t n = std::fread(text, 1, 16, f);
+                std::fclose(f);
+                owner.assign(text, n);
+            }
+            if (owner.size() == 16 && owner.find_first_not_of("0123456789abcdef") == std::string::npos) return known = owner;
+            // (From the clock and the process: making a mark draws no seed.)
+            char made[24];
+            std::snprintf(made, sizeof(made), "%016llx", (unsigned long long)Random::Entropy());
+            if (FILE *f = std::fopen(path.c_str(), "wb"))
+            {
+                std::fwrite(made, 1, 16, f);
+                std::fclose(f);
+            }
+            Log("Profiles: the profile's mark for its runs saved for Continue: %s", made);
+            return known = made;
+        }
+
         static Profile *Find(const std::string &id)
         {
             for (Profile &p : g_profiles)
@@ -89,7 +117,10 @@ namespace Rewind
         {
             g_profiles.clear();
             g_active.clear();
-            std::ifstream in(g_root + "profiles.ini");
+            // (A game that died while writing it before Rewind 0.6 may have left only the new one, under .tmp.)
+            std::string path = g_root + "profiles.ini";
+            if (!Files::Exists(path) && Files::Exists(path + ".tmp")) path += ".tmp";
+            std::ifstream in(path);
             std::string line;
             Profile *current = nullptr;
             while (std::getline(in, line))
@@ -128,10 +159,10 @@ namespace Rewind
                     out << "\n[" << p.id << "]\nname " << p.name << "\n";
                     for (const auto &s : p.settings) out << s.first << " " << s.second << "\n";
                 }
-                if (!out) return false;
+                out.close();   // (its flush can fail: a full disk)
+                if (out.fail()) return false;
             }
-            std::remove(path.c_str());
-            return std::rename(temporary.c_str(), path.c_str()) == 0;
+            return Files::Replace(temporary, path);
         }
 
         static bool MakeFolder(const std::string &path) { return Files::MakeFolder(path); }
@@ -194,7 +225,7 @@ namespace Rewind
             stem.erase(stem.find_last_not_of(' ') + 1);
             bool device = stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" ||
                           (stem.size() == 4 && (stem.compare(0, 3, "com") == 0 || stem.compare(0, 3, "lpt") == 0) && stem[3] >= '1' && stem[3] <= '9');
-            if (device) base += "_";
+            if (device) base.insert(stem.size(), "_");   // (after the stem: "Aux. Team", "con.1" are devices too, whatever follows the dot)
             auto taken = [&](const std::string &folder) {
                 if (Lower(folder) == Lower(self)) return false;
                 for (const Profile &p : g_profiles)
@@ -675,7 +706,9 @@ namespace Rewind
                 list.Render(lx, ly, lw, 30.f * 9 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
                     const Info &i = profiles[index];
                     CSurface::GL_SetColor(i.active ? gold : white);
-                    freetype::easy_print(12, lx + cols[0], ry + 8.f, i.name + (i.active ? "   (playing now)" : ""));
+                    const std::string playing = i.active ? "   (playing now)" : "";
+                    const float room = cols[1] - cols[0] - 14.f - (float)freetype::easy_measureWidth(12, playing);
+                    freetype::easy_print(12, lx + cols[0], ry + 8.f, Style::Fit(12, i.name, room) + playing);
                     CSurface::GL_SetColor(white);
                     freetype::easy_print(10, lx + cols[1], ry + 9.f, i.lastPlay);
                     freetype::easy_print(10, lx + cols[2], ry + 9.f, i.ships < 0 ? std::string("-") : std::to_string(i.ships));
@@ -737,9 +770,14 @@ namespace Rewind
                 }
                 else if (remove.Hit(x, y))
                 {
-                    Windows::ShowNotice("DELETE PROFILE", "\"" + name + "\" and its demos go to " + RECYCLE_BIN + ".", {"DELETE", "CANCEL"},
-                                        [this, id](int choice) {
-                                            if (choice == 0 && !Delete(id)) message = "It couldn't be deleted (see the log).";
+                    // (NO is Enter's: a profile goes only when DELETE is clicked.)
+                    const bool trash = Files::HasTrash(Folder(id));
+                    Windows::ShowNotice("DELETE PROFILE",
+                                        "Delete \"" + name + "\"? Its progress, its run saved for Continue, and its demos and fragments " +
+                                            (trash ? std::string("go to ") + RECYCLE_BIN + "."
+                                                   : std::string("are deleted for good: there is no ") + RECYCLE_BIN + " for its folder."),
+                                        {"NO", "DELETE"}, [this, id](int choice) {
+                                            if (choice == 1 && !Delete(id)) message = "It couldn't be deleted (see the log).";
                                             Refresh(g_active);
                                         });
                 }
@@ -758,7 +796,9 @@ namespace Rewind
                     std::replace(shown.begin(), shown.end(), '/', '\\');
                     const std::string ftlFolder = "Documents\\My Games\\FasterThanLight";
 #else
-                    const std::string ftlFolder = "~/.local/share/FasterThanLight";
+                    // (Where FTL keeps it: the XDG data folder, as SIL works it out.)
+                    const std::string games = Files::GamesFolder();
+                    const std::string ftlFolder = games.empty() ? "~/.local/share/FasterThanLight" : games + "/FasterThanLight";
 #endif
                     Windows::ShowNotice("EXPORTED FOR VANILLA FTL",
                                         "The progress of \"" + name + "\" (unlocked ships, achievements, scores and statistics) is in " + shown +

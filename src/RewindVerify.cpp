@@ -277,6 +277,7 @@ namespace Rewind
         static std::vector<Found> g_found;
         static int g_savesChecked = 0;
         static int g_savesDiffering = 0;   // (the demo's save not byte for byte the game's: the game's was loaded)
+        static int g_firstLevel = -1, g_firstVisited = -1;   // the first save's sector (from 0) and beacons visited
         static double g_started = 0.0;
         static uint32_t g_menuTicks = 0;
         static unsigned g_progressShown = 0;
@@ -354,6 +355,23 @@ namespace Rewind
             Log("Verify: save %d differs from the game's own save there in %u of %u bytes (at %s, the demo's/the game's); "
                 "the game's is loaded", index, (unsigned)differ, (unsigned)demos.size(), where.c_str());
             return true;
+        }
+
+        // The first save is taken as the demo has it (no game saved it here). One that doesn't say it begins with a
+        // save (begins=save) is its run's start, as the recorder's demos begin: the first sector, its first beacon.
+        void FirstSaveLoaded()
+        {
+            if (g_state != State::Running || g_firstLevel >= 0) return;
+            WorldManager *world = G_->GetWorld();
+            StarMap *map = world && world->commandGui ? world->commandGui->starMap : nullptr;
+            if (!map) return;
+            g_firstLevel = map->worldLevel;
+            g_firstVisited = 0;
+            for (Location *l : map->locations)
+            {
+                if (l && l->visited) ++g_firstVisited;
+            }
+            Log("Verify: the first save is sector %d with %d beacons visited", g_firstLevel + 1, g_firstVisited);
         }
 
         // ---- JSON
@@ -518,6 +536,17 @@ namespace Rewind
             Compare(values, "auto_pauses", std::to_string(autoPauses));
             Compare(values, "paused", pauses > 0 ? "1" : "0");
             if (Find(g_meta, "pausing_off") == "1") values.push_back(Value{"pausing_off", "1", pauses ? "paused" : "1", pauses == 0});
+            // A demo of a run from its start (not begun with a save, nor REWIND's fragment) begins with the run's
+            // first beacon, and the run's time begins at its first tick (the recorder's start; only a Restart moves it
+            // on, to the new run's first answer). The demo's META isn't taken for it.
+            if (Find(g_meta, "begins") != "save" && Find(g_meta, "result") != "fragment")
+            {
+                std::string first = g_firstLevel < 0 ? std::string("no save loaded")
+                                                     : "sector " + std::to_string(g_firstLevel + 1) + ", " +
+                                                           std::to_string(g_firstVisited) + " beacons visited";
+                values.push_back(Value{"begins", "the run's start", first, g_firstLevel == 0 && g_firstVisited <= 1});
+                if (restarts == 0) timerStart = "0";
+            }
             Compare(values, "timer_start", timerStart);
             Compare(values, "timer_stop", timerStop);
 
@@ -538,8 +567,9 @@ namespace Rewind
                 Compare(values, "run_seed", std::to_string(Global::currentSeed));
                 Compare(values, "run_seed_picked", Global::isCustomSeed ? "1" : "0");
             }
-            // A cycle code: the run as it says (the ship, the difficulty, Advanced Edition, the seed; no pause if it
-            // says so).
+            // A cycle code: the run as it says (the ship, the difficulty, Advanced Edition, the seed). A no-pause
+            // code's run that paused is still the demo as recorded: its pauses (checked above) are the demo server's
+            // to judge, which lets the player choose after such a win.
             std::string cycle = Find(g_meta, "cycle_code");
             if (!cycle.empty())
             {
@@ -552,7 +582,6 @@ namespace Rewind
                     if (code.difficulty != settings->difficulty) differs += " difficulty";
                     if (code.advanced != settings->bDlcEnabled) differs += " advanced_edition";
                     if (code.seed != (uint32_t)Global::currentSeed || !Global::isCustomSeed) differs += " seed";
-                    if (code.noPause && code.version != 2 && pauses > 0) differs += " paused";   // (a tournament run: no rule broken)
                 }
                 values.push_back(Value{"cycle_code", cycle, differs.empty() ? cycle : "differs:" + differs, differs.empty()});
             }
@@ -723,6 +752,12 @@ namespace Rewind
                 }
                 CompareIndex(markers, lines);
                 if (total == 0 && Input::RunTick() > 1200) Problem(0, "sync", "the demo holds no state hashes");
+                else if (hashes + 1 < total)
+                {
+                    // (A recording's are all at ticks its replay reaches: one past the end at most.)
+                    Problem(0, "sync", std::to_string(total - hashes) + " of the demo's " + std::to_string(total) +
+                                           " state hashes are at ticks the replay never checked");
+                }
                 else if (hashes < total)
                     Log("Verify: %u of the demo's %u state hashes were at ticks the replay didn't check", (unsigned)(total - hashes), (unsigned)total);
             }
@@ -742,6 +777,7 @@ namespace Rewind
             g_meta.clear();
             g_found.clear();
             g_savesChecked = g_savesDiffering = 0;
+            g_firstLevel = g_firstVisited = -1;
             g_started = RealMs();
             g_progressShown = 0;
             g_summary.clear();
@@ -773,14 +809,16 @@ namespace Rewind
                 return false;
             }
             PairList ours = Input::Head();
-            if (Input::Rules(g_head) != Find(ours, "rules"))
+            if (Input::Rules(g_head) != Input::Rules(ours))
             {
-                Finish(2, "it was recorded with another game (" + Find(g_head, "game") + ")");
+                Finish(2, "it was recorded with another game (" + Find(g_head, "game") + ", " + Input::Rules(g_head) +
+                              "; this game plays by " + Input::Rules(ours) + ")");
                 return false;
             }
             if (!Input::PlaysVersion(Find(g_head, "rewind")))
             {
-                Finish(2, "it was recorded with FTL: Rewind " + Find(g_head, "rewind") + "; this is " + VERSION);
+                Finish(2, "it was recorded with FTL: Rewind " + Find(g_head, "rewind") + "; this is " + VERSION +
+                              ", which plays demos of 0.6 and later");
                 return false;
             }
             std::remove(Input::PlaybackSaveFile().c_str());   // (a save there is the game's own from now on)

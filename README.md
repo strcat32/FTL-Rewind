@@ -41,7 +41,7 @@ your FTL installation, your saves or a Hyperspace or Multiverse setup: those kee
 
 It finds FTL, copies it, adds FTL: Rewind and a desktop shortcut, and shows the folder. On the first start you can
 import your progress (ships, achievements, scores, a run in progress) from FTL, or start fresh; EXPORT in PROFILES
-takes it back. [INSTALL.md](installer/INSTALL.md) says how to install by hand, how to build from source, and how to
+writes it out for FTL again. [INSTALL.md](installer/INSTALL.md) says how to install by hand, how to build from source, and how to
 uninstall.
 
 ## How it is built

@@ -510,6 +510,7 @@ namespace Rewind
             uint64_t crtAllocations;
             bool arenaFull;
             bool exiting;                      // the game is quitting: the arena is no longer freed into
+            bool wentBack;                     // a keyframe's restore has run (GoTo): the exit list is out of step
             char note[512];                    // what Install found, for the log once it works
 
             Range globals[32];
@@ -567,7 +568,7 @@ namespace Rewind
             uint32_t touched[ARENA_MOST / PAGE / 32];   // GoTo's: the arena's pages it changed in the shadow
             int keyAt;                         // the position: the keyframe the shadow holds (those after it: ahead)
             uint32_t apart[ARENA_MOST / PAGE / 32];   // pages where the arena may differ from the shadow, unwritten
-            uint32_t inserted, aheads, movedOn, movedOnSame, aheadDropped, mergedAhead;
+            uint32_t inserted, aheads, movedOn, movedOnSame, movedOnLarger, aheadDropped, mergedAhead;
             uint32_t spacing;                  // the prepared chain's (Prepare), which thinning keeps if it can (0: none)
             uint64_t apartPages;
             // The shapes made while keyframes are kept (ShapeMade), by their graphics' id (SIL's, SHAPE_ID in FTL's
@@ -658,6 +659,19 @@ namespace Rewind
             return -1;
         }
 
+        // A block the arena couldn't give: the C runtime's heap gives it, zeroed as the arena's are. What is in it lies
+        // outside the snapshots, so keyframes stop (KeyframesOn) once one is handed out; a request the C runtime can't
+        // meet either (absurdly large: the caller gets none) leaves them on.
+        static void *CrtFallback(size_t n)
+        {
+            void *q = M->crtMalloc(n ? n : 1);
+            if (!q) return nullptr;
+            std::memset(q, 0, n);
+            ++M->crtAllocations;
+            M->arenaFull = true;
+            return q;
+        }
+
         static void *AllocFor(const void *caller, size_t n)
         {
             if (ForArena(caller))
@@ -669,7 +683,7 @@ namespace Rewind
                     std::memset(p, 0, Size(Owner(p)) - 8);   // (all of it: a realloc in place reaches the rest)
                     return p;
                 }
-                M->arenaFull = true;
+                return CrtFallback(n);
             }
             ++M->crtAllocations;
             return M->crtMalloc(n);
@@ -859,14 +873,20 @@ namespace Rewind
                 {
                     // (Always moved, the old block held back as a freed one is: what still points into it shows.)
                     void *moved = ArenaAlloc(TheHeap(), n);
-                    if (!moved) return nullptr;
-                    std::memset(moved, 0, Size(Owner(moved)) - 8);
+                    if (moved) std::memset(moved, 0, Size(Owner(moved)) - 8);
+                    else if (!(moved = CrtFallback(n))) return nullptr;
                     std::memcpy(moved, p, old < n ? old : n);
                     Free(p);
                     return moved;
                 }
                 void *q = ArenaRealloc(TheHeap(), p, n);   // stays in the arena, whoever asks
                 if (q && n > old) std::memset((uint8_t *)q + old, 0, n - old);
+                if (!q && (q = CrtFallback(n)) != nullptr)
+                {
+                    // (The arena full: moved to the C runtime's heap, as AllocFor's block would be.)
+                    std::memcpy(q, p, old < n ? old : n);
+                    Free(p);
+                }
                 return q;
             }
             bool early = Early(p) >= 0;
@@ -2027,11 +2047,14 @@ namespace Rewind
         // without a copy. Its state is the one an earlier pass had there: the same game, but the arena's bytes may differ
         // where the passes allocated differently (drawing does, at another speed) and Rewind's own variables do. The
         // shadow becomes that state (the next one's records XORed in, and the pages it holds above the position's top
-        // for it already); the pages where the arena differs from it are set apart (Unsynced takes them).
+        // for it already); the pages where the arena differs from it are set apart (Unsynced takes them). The play's
+        // arena may be larger than the keyframe's (its drawing took it past another commit step): the pages above the
+        // keyframe's top are compared too, written or not (a fresh page's zeros may not be the shadow's there), and
+        // the shadow is committed that far (the caller).
         static void MoveOn(size_t committed)
         {
             const Keyframe &next = M->keys[M->keyAt + 1];
-            const size_t before = M->keys[M->keyAt].top;
+            const size_t before = M->keys[M->keyAt].top, end = std::max((size_t)next.top, committed);
             // (The pages that may have come apart or together since: those written, the record's, those above. The
             // others stay as they were, apart or not.)
             const size_t written = Written(committed);
@@ -2048,7 +2071,7 @@ namespace Rewind
                 Apply(record, M->shadow + (size_t)page * PAGE);
                 Mark(M->touched, page);
             }
-            for (size_t at = before; at < next.top; at += PAGE) Mark(M->touched, (uint32_t)(at / PAGE));
+            for (size_t at = before; at < end; at += PAGE) Mark(M->touched, (uint32_t)(at / PAGE));
             uint32_t differ = 0;
             for (uint32_t w = 0; w < BitWords(); ++w)
             {
@@ -2067,14 +2090,16 @@ namespace Rewind
             ++M->keyAt;
             ++M->movedOn;
             if (!differ) ++M->movedOnSame;
+            if (committed > next.top) ++M->movedOnLarger;
             M->apartPages += differ;
         }
 
         // A keyframe of the arena and the global variables now, at `tick` (between ticks), after the position's. With
         // keyframes ahead of the position (a seek went back, or ahead to one), the play may be the one they were taken
         // in:
-        // - at the next one's tick, in its state (the game's state hash, and the arena's size), the position moves on
-        //   to it (MoveOn) and none is taken; in another state, the play left them: they go, and one is taken;
+        // - at the next one's tick, in its state (the game's state hash, and the arena at least as large: the play's
+        //   drawing may have taken it past another commit step), the position moves on to it (MoveOn) and none is
+        //   taken; in another state, the play left them: they go, and one is taken;
         // - before it, none is taken (they serve the stretch), unless one is needed `here` (a look's, REWIND's): it goes
         //   in between, and the next one's records become the XOR of its own and the new one's;
         // - past it (no keyframe was asked for at its tick), the play can't be checked: they go.
@@ -2084,7 +2109,6 @@ namespace Rewind
             if (M->keyAt + 1 < M->keyCount && tick < M->keys[M->keyAt + 1].tick && !here) return;
             Lock lock;
             double started = RealMs();
-            size_t committed = TheHeap()->committed - M->arena;
             if (!M->earlyHeldDone)
             {
                 HoldEarly();   // (which of them snapshots hold, and how much that is: before the shadow is held)
@@ -2096,11 +2120,19 @@ namespace Rewind
                 return;
             }
             const uint64_t state = Hash::Now();
+            // (After the hash, which allocates in the arena: should that commit another step, the keyframe's top has
+            // it, and a restore doesn't decommit pages the heap's header counts as committed.)
+            size_t committed = TheHeap()->committed - M->arena;
             if (M->keyAt + 1 < M->keyCount)
             {
                 const Keyframe &next = M->keys[M->keyAt + 1];
-                if (tick == next.tick && state == next.state && committed == next.top)
+                if (tick == next.tick && state == next.state && committed >= next.top)
                 {
+                    if (!CommitShadow(committed))
+                    {
+                        StopKeyframes("the arena's shadow");
+                        return;
+                    }
                     MoveOn(committed);
                     double ms = RealMs() - started;
                     M->keyMs += ms;
@@ -2273,6 +2305,7 @@ namespace Rewind
             // them (drawing marks again those it uses, and nothing is drawn here). Its entries as the restore brings
             // them back are forgotten after it (their texts were freed, then or since).
             for (int i = 0; i < 3; ++i) freetype::ageCache();
+            M->wentBack = true;
             FreeNewShapes();   // (before the pages are put back: freeing them writes to the arena, as the game's frees do)
             const size_t n = Unsynced(committed);
             for (size_t i = 0; i < n; ++i)
@@ -2358,12 +2391,12 @@ namespace Rewind
             for (int i = 1; i < M->keyCount; ++i) widest = std::max(widest, M->keys[i].tick - M->keys[i - 1].tick);
             char text[1280];
             std::snprintf(text, sizeof(text), "%d keyframes, %d of them ahead, %u ticks apart at most (%.0f MB; %u taken, %u of them in between, %.2f ms on average, at most %.1f, their %llu pages kept in %.1f%% of their size; %u merged, %u of them ahead; "
-                          "%u restores, %u of them ahead, %.1f ms on average, at most %.1f; the play went on through %u kept keyframes, %u of them byte for byte, %llu pages apart in all; those ahead dropped %u times)%s%s; "
+                          "%u restores, %u of them ahead, %.1f ms on average, at most %.1f; the play went on through %u kept keyframes, %u of them byte for byte, %u in a larger arena, %llu pages apart in all; those ahead dropped %u times)%s%s; "
                           "%u shapes' graphics kept, %u freed at restores and %u when keyframes went, %u C runtime blocks (%.1f MB); %s",
                           M->keyCount, M->keyCount ? M->keyCount - M->keyAt - 1 : 0, widest, M->keyBytes / 1048576.0, M->keyframesTaken, M->inserted,
                           M->keyframesTaken ? M->keyMs / M->keyframesTaken : 0.0, M->maxKeyMs, (unsigned long long)M->keyPagesTaken,
                           M->keyPagesTaken ? 100.0 * M->keyBytesTaken / ((double)M->keyPagesTaken * PAGE) : 0.0, M->keyframesMerged, M->mergedAhead,
-                          M->backs, M->aheads, M->backs ? M->backMs / M->backs : 0.0, M->maxBackMs, M->movedOn, M->movedOnSame,
+                          M->backs, M->aheads, M->backs ? M->backMs / M->backs : 0.0, M->maxBackMs, M->movedOn, M->movedOnSame, M->movedOnLarger,
                           (unsigned long long)M->apartPages, M->aheadDropped,
                           M->keyframesStopped ? "; STOPPED, memory ran out" : "", M->arenaFull ? "; THE ARENA RAN FULL" : "",
                           M->primitivesKept, M->shapesFreedBack, M->shapesFreedEnd, M->crtKept, M->crtKeptBytes / 1048576.0,
@@ -2560,6 +2593,20 @@ namespace Rewind
 
         // ---- The log
         bool Active() { return M && M->arena && M->reserved; }
+
+        void Exit(int code)
+        {
+            if (!Active()) return;
+            M->exiting = true;
+#ifdef _WIN32
+            if (!M->wentBack) return;
+            Log("Memory: the game ends here (exit code %d): a restore took its memory back, so the exit list can't run", code);
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), (UINT)code);
+#else
+            (void)code;
+#endif
+        }
 
         void AddGameRange(void *begin, size_t bytes, const char *what)
         {

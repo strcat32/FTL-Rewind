@@ -32,14 +32,15 @@ to its input is that playing the input produces that result, and the state hashe
 
 A chunk may appear more than once. In particular `INPT`, `SYNC`, `INDX` and `LOGS` come in many chunks, in the order
 they were written, and each such chunk can be decoded on its own. The order in a finished demo: `HEAD`, `META`,
-`INIT`, then `INPT`, `SYNC`, `INDX` and `LOGS` chunks interleaved, then `END `. A continued run has a further `INIT`
-where each later session begins, between the chunks of the sessions.
+`INIT`, then `INPT`, `SYNC`, `INDX` and `LOGS` chunks interleaved, then `END `. A further `INIT` comes with each
+later load of the run: each checkpoint (a save and load every two minutes, see "Recording") and each continued
+session, between the chunks around it.
 
 | Tag | Content | Encoding |
 |---|---|---|
 | `HEAD` | What made the demo: the format, Rewind's version and build, the game, the platform, the tick rate | pairs |
 | `META` | What the browser shows: start and end (UTC), seed, length in ticks, sessions, result | pairs |
-| `INIT` | Where the run, or a session of it, starts: the save it loads and the generators' seed | pairs |
+| `INIT` | Where the run, a checkpoint or a session of it starts: the save it loads and the generators' seed | pairs, compressed when it holds a whole save |
 | `INPT` | The input, as it reached the game | events, usually compressed |
 | `SYNC` | State hashes, one every 120 ticks (none in an idle stretch once it is seen) | hashes |
 | `INDX` | The time line's markers: sectors, beacons, dives, fights, stores, event boxes, pauses, sessions, the outcome, the speedrun timer | markers, usually compressed |
@@ -58,15 +59,19 @@ bytes. Keys are ASCII. Values are UTF-8 text unless a key says otherwise (`INIT`
 Keys in format 1:
 - `HEAD`:
   - `format` ("1");
-  - `rewind` (Rewind's build);
+  - `rewind` (Rewind's version, "0.6": a player plays demos of its own version and earlier ones back to 0.6, and
+    shows a newer one's as one it can't play);
   - `build` (the commit Rewind was built from, for the record: a playback doesn't check it);
   - `game` (the FTL build that recorded it and the CRC-32C of its executable, for the record: "FTL 1.6.22
     (FTLGame.exe 0123abcd)", "FTL 1.6.13 (FTL.amd64 0123abcd)");
   - `rules` (what the demo needs of the game: "FTL 1.6", which FTL 1.6.9, 1.6.14 and 1.6.22 on Windows and Steam's
     1.6.13 on Linux all play by, so a demo recorded on one plays on the others; a playback and a continued run check
-    it. A demo without it counts as "FTL 1.6");
+    it. A demo without it counts as "FTL 1.6" if its `game` begins "FTL 1.6.", and as that `game` otherwise);
   - `platform` (for the record: "windows-x86" or "linux-amd64");
-  - `tick_rate` (60).
+  - `tick_rate` (60);
+  - `data` (`vanilla` or `modded`: whether the game's `ftl.dat` was FTL 1.6's own, by its size. Checked with
+    `rules`: modded data plays by other rules, so such a demo plays, and its run continues, only where the data is
+    modded too. A demo without it counts as `vanilla`).
 - `META`:
   - `start` and `end` (ISO 8601, UTC);
   - `seed` (the first session's: the seed of Rewind's generators);
@@ -76,13 +81,16 @@ Keys in format 1:
   - `sessions` (how many times the run was started or continued);
   - `result` (`victory`, `defeat`, `partial` for a run saved for Continue (the demo to its Save and Quit, written
     again when the run goes on; its `continue_save` is the CRC-32C of the save it waits for, `saves` how many saves
-    it holds), `abandoned` for a run given up for a new one, `closed` or `left` for one that ended
-    without a save, `unfinished` for a journal recovered after a crash, `fragment` for a fragment (see Fragments);
-    a browser shows Won, Lost, Given up, Left, Cut short and Rewind play, and nothing for a run that goes on. Beside
-    it, how much of the run the demo holds: all of it (Complete), part of it (Partial: `begins` is `save`, or the
-    result `unfinished` or `fragment`), or a run that goes on (In progress: `partial`); a complete won run's play
-    time is its speedrun time);
+    it holds, `continue_owner` the mark of the profile that saved it), `abandoned` for a run given up for a new one,
+    `split` for a run that went on in a demo of its own (continued after an update of Rewind: see `continues`),
+    `closed` or `left` for one that ended without a save, `unfinished` for a journal recovered after a crash,
+    `fragment` for a fragment (see Fragments); a browser shows Won, Lost, Given up, Went on, Left, Cut short and
+    Rewind play, and nothing for a run that goes on. Beside it, how much of the run the demo holds: all of it
+    (Complete), part of it (Partial: `begins` is `save`, or the result `unfinished`, `split` or `fragment`), or a run
+    that goes on (In progress: `partial`); a complete won run's play time is its speedrun time);
   - `begins` (`save` for a demo that begins with a continued session: a run whose earlier sessions weren't recorded);
+  - `continues` (with `begins` `save`: the file name of the demo of the run's earlier sessions, finished as `split`
+    because another version of Rewind recorded it. Its `cycle_code` comes along);
   - `restarts` (how often FTL's Restart began a new run in this demo; `result`, `run_seed` and the timer are then
     the last run's);
   - `pauses` and `auto_pauses` (how often the player paused, and the game paused by itself); `paused` (`1` if the
@@ -118,7 +126,8 @@ Keys in format 1:
   - `load` and `save`: the save's number in the demo (from 0, in order) and the save file's bytes, as the game loaded
     them: the run's start (save 0), each checkpoint's and each continued session's. A save after another of the same
     recording comes instead as `save_from` (the number of the save before), `save_size` (its bytes) and `save_delta`:
-    zlib's stream of it with that save as its dictionary (about 250 bytes instead of 1.5 KB).
+    zlib's stream of it with that save's last 32 KB (zlib's window; all of it, as saves are smaller) as its
+    dictionary (about 250 bytes instead of 1.5 KB).
 
 ### Events (`INPT`)
 
@@ -348,14 +357,17 @@ and holds what Continue needs: `continue_save`, the CRC-32C of the save file it 
 saves the demo holds. When that save is loaded again (Continue), Rewind makes the partial demo a journal again (its
 chunks without `META` and the `END` event) and records the next session into it; the demo is written again when
 the run ends or is left again. A run given up instead (a new run started over its save) has its partial demo
-written once more, with that result and without `continue_save`.
+written once more, with that result and without `continue_save`. Only the profile that saved the run goes on with
+its partial demo, or gives it up: one whose `continue_owner` isn't its own (a friend's, copied into the demos folder)
+is a demo to watch, left as it is.
 
 ## Fragments
 
 A watcher who pauses a demo can take it over there (REWIND) and play on from that moment; that play counts for
 nothing. Back at the demo (RETURN), they can keep it as a fragment, with a name and a comment: a demo of its own,
 `<date>_<time>_<ship>_fragment_<name>.dem` in the `fragments` folder inside the profile's demos folder (the
-browser's FRAGMENTS; a run's demo is `<date>_<time>_<ship>_<player>.dem`, by when the run began).
+browser's FRAGMENTS; a run's demo is `<date>_<time>_<ship>_<player>.dem`, by when the run began, `<ship>` its
+type, as `Kestrel-A`. A journal recovered after a crash keeps its journal's name, `<date>_<time>.dem`).
 It begins at the demo's last `LOAD` before the branch (the run's start or a checkpoint): its
 save 0 is that load's save, its events are the demo's from there to the branch and then the player's own, all with
 ticks counted from that load, and its `SYNC` hashes are the demo's to the branch and those of the play after it. It

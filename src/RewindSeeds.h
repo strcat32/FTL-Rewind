@@ -35,18 +35,15 @@ public:
 
     explicit SeededRng(unsigned int s) { reset(s); }
 
-    // As it was after `count` draws.
+    // As it was after `count` draws. (Hyperspace's discarded `count` before the last draw, one too many from two on:
+    // a run loaded at a checkpoint got other sectors than the same run never loaded. Since Rewind 0.6 it is exact.)
     void Restore(unsigned int s, int count)
     {
         reset(s);
         counter = count;
-        if (counter >= 2)
+        if (counter >= 1)
         {
-            engine.discard(counter);
-            current = engine();
-        }
-        else if (counter == 1)
-        {
+            engine.discard(counter - 1);
             current = engine();
         }
     }

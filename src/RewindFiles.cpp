@@ -154,6 +154,16 @@ namespace Rewind
 #endif
         }
 
+        // (Never a moment without the file: the old one goes as the new one takes its name, or nothing changes.)
+        bool Replace(const std::string &from, const std::string &to)
+        {
+#ifdef _WIN32
+            return MoveFileExA(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+            return std::rename(from.c_str(), to.c_str()) == 0;
+#endif
+        }
+
         bool CopyNew(const std::string &from, const std::string &to)
         {
 #ifdef _WIN32
@@ -280,6 +290,22 @@ namespace Rewind
             return text;
         }
 #endif
+
+        bool HasTrash(const std::string &folder)
+        {
+#ifdef _WIN32
+            std::string path = folder;
+            for (char &c : path)
+            {
+                if (c == '/') c = '\\';
+            }
+            SHQUERYRBINFO info = {};
+            info.cbSize = sizeof(info);
+            return SHQueryRecycleBinA(path.c_str(), &info) == S_OK;
+#else
+            return !GamesFolder().empty();
+#endif
+        }
 
         bool Trash(const std::string &folder)
         {

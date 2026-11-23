@@ -261,18 +261,7 @@ namespace Rewind
         }
 
         // The text cut to fit a width ("The Kestr..").
-        static std::string Fit(const std::string &text, float width)
-        {
-            if (width <= 0.f) return std::string();
-            if ((float)freetype::easy_measureWidth(FONT, text) <= width) return text;
-            std::string cut = text;
-            while (!cut.empty() && (float)freetype::easy_measureWidth(FONT, cut + "..") > width)
-            {
-                cut.pop_back();
-                while (!cut.empty() && ((unsigned char)cut.back() & 0xC0) == 0x80) cut.pop_back();   // (whole UTF-8 characters)
-            }
-            return cut + "..";
-        }
+        static std::string Fit(const std::string &text, float width) { return Style::Fit(FONT, text, width); }
 
         static std::string Lower(std::string text)
         {
@@ -321,23 +310,8 @@ namespace Rewind
 
         static std::string ShipTitle(const std::string &blueprint)
         {
-            static const char *const SHIPS[][2] = {
-                {"PLAYER_SHIP_HARD", "Kestrel"}, {"PLAYER_SHIP_STEALTH", "Stealth"}, {"PLAYER_SHIP_MANTIS", "Mantis"},
-                {"PLAYER_SHIP_CIRCLE", "Engi"},  {"PLAYER_SHIP_FED", "Federation"},  {"PLAYER_SHIP_JELLY", "Slug"},
-                {"PLAYER_SHIP_ROCK", "Rock"},    {"PLAYER_SHIP_ENERGY", "Zoltan"},   {"PLAYER_SHIP_CRYSTAL", "Crystal"},
-                {"PLAYER_SHIP_ANAEROBIC", "Lanius"}};
-            std::string base = blueprint;
-            char layout = 'A';
-            if (base.size() > 2 && base[base.size() - 2] == '_' && base.back() >= '2' && base.back() <= '3')
-            {
-                layout = (char)('A' + (base.back() - '1'));
-                base.resize(base.size() - 2);
-            }
-            for (const auto &ship : SHIPS)
-            {
-                if (base == ship[0]) return std::string(ship[1]) + " " + layout;
-            }
-            return blueprint.empty() ? std::string("?") : blueprint;
+            std::string type = Library::ShipType(blueprint);
+            return type.empty() ? std::string("?") : type;
         }
 
         // How the run ended (META's result): won, lost, given up (a new run over it), left without a save to go on
@@ -349,6 +323,7 @@ namespace Rewind
             if (result == "abandoned") return "Given up";
             if (result == "left" || result == "closed") return "Left";
             if (result == "unfinished") return "Cut short";
+            if (result == "split") return "Went on";
             if (result == "fragment") return "Rewind play";
             return std::string();
         }
@@ -364,7 +339,7 @@ namespace Rewind
         {
             std::string result = s.Meta("result");
             if (s.waiting || result == "partial" || result == "waiting") return IN_PROGRESS;
-            if (s.Meta("begins") == "save" || result == "unfinished" || result == "fragment") return PARTIAL;
+            if (s.Meta("begins") == "save" || result == "unfinished" || result == "fragment" || result == "split") return PARTIAL;
             return COMPLETE;
         }
 
@@ -379,9 +354,18 @@ namespace Rewind
             switch (StatusOf(s))
             {
             case IN_PROGRESS:
+            {
+                // (This profile's own: in its demos folder, with its mark. Another's, a friend's copied in or another
+                // profile's, waits for a Continue elsewhere.)
+                const std::string folder = Profiles::DemosFolder();
+                const bool mine = s.waiting || (s.path.compare(0, folder.size(), folder) == 0 && s.Meta("continue_owner") == Profiles::Owner());
+                if (!mine) return "In progress: a run saved for Continue in another profile or game; this demo holds it as far as it got.";
                 return std::string("In progress: Continue in the main menu goes on with the run, and with this demo") +
                        (begun ? " (it begins with the save it was continued from)." : ".");
+            }
             case PARTIAL:
+                if (s.Meta("result") == "split")
+                    return "Partial: the run went on in a demo of its own, after an update of FTL: Rewind (Continue there).";
                 return begun ? "Partial: the run began before this demo, which begins with the save it was continued from."
                              : "Partial: the game stopped before the run's end (a crash).";
             default:
@@ -792,7 +776,9 @@ namespace Rewind
         static std::string ExternalPath()
         {
             std::string path = Profiles::ExternalFolder();
+#ifdef _WIN32
             std::replace(path.begin(), path.end(), '/', '\\');
+#endif
             return path;
         }
 
@@ -824,6 +810,7 @@ namespace Rewind
             Windows::Button from;
             bool fromOpen = false;         // FROM's list, dropped down under it
             std::vector<Style::Box> fromRows;   // its rows, as drawn
+            size_t fromFirst = 0;          // its first row shown (more than fit: the wheel, Up and Down scroll it)
             size_t activeSource = 2;       // the active profile's (ALL and EXTERNAL come first)
 
             Window()
@@ -1115,14 +1102,16 @@ namespace Rewind
                 const float x = LX + 552.f, y = BY + 26.f + 32.f, w = 230.f, rowH = 26.f;
                 const size_t fits = (size_t)((BY + BH - 70.f - y) / rowH);
                 const size_t rows = std::min(sources.size(), fits);
+                fromFirst = std::min(fromFirst, sources.size() - rows);
                 const float h = rowH * (float)rows + 10.f;
                 Style::CutRect(x, y, w, h, 4.f, Style::ButtonBody(Style::Look::Idle));
                 Style::CutRect(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 3.f, Rgb(18, 26, 32));
                 fromRows.assign(rows, Style::Box());
-                for (size_t i = 0; i < rows; ++i)
+                for (size_t k = 0; k < rows; ++k)
                 {
-                    Style::Box row(x + 5.f, y + 5.f + rowH * (float)i, w - 10.f, rowH);
-                    fromRows[i] = row;
+                    const size_t i = fromFirst + k;
+                    Style::Box row(x + 5.f, y + 5.f + rowH * (float)k, w - 10.f, rowH);
+                    fromRows[k] = row;
                     bool hover = Windows::Hover(row);
                     if (hover) Style::CutRect(row.x, row.y, row.w, row.h, 2.f, Style::ButtonBody(Style::Look::Hover));
                     std::string text = sources[i].label + (i == activeSource ? "  (this profile)" : "");
@@ -1131,11 +1120,20 @@ namespace Rewind
                     std::string name = i == 0 ? "all" : i == 1 ? "external" : i == activeSource ? "this" : std::to_string(i - activeSource);
                     Windows::Place("from:" + name, row);
                 }
-                if (rows > activeSource)
+                if (activeSource > fromFirst && activeSource < fromFirst + rows)
                 {
                     // (A line between the folders and the profiles.)
-                    Style::CutRect(x + 10.f, y + 5.f + rowH * (float)activeSource - 1.f, w - 20.f, 1.f, 0.f, Style::FrameLine());
+                    Style::CutRect(x + 10.f, y + 5.f + rowH * (float)(activeSource - fromFirst) - 1.f, w - 20.f, 1.f, 0.f, Style::FrameLine());
                 }
+                // (More above or below: a mark at the right.)
+                if (fromFirst > 0) Text(x + w - 18.f, y + 8.f, "^", soft);
+                if (fromFirst + rows < sources.size()) Text(x + w - 18.f, y + h - 22.f, "v", soft);
+            }
+
+            void ScrollSources(int steps)
+            {
+                const long last = (long)sources.size() - 1;
+                fromFirst = (size_t)std::max(0L, std::min((long)fromFirst + steps, last));   // (RenderSources keeps the rest in)
             }
 
             void PickSource(int to)
@@ -1177,9 +1175,9 @@ namespace Rewind
                 if (fromOpen)
                 {
                     fromOpen = false;
-                    for (size_t i = 0; i < fromRows.size(); ++i)
+                    for (size_t k = 0; k < fromRows.size(); ++k)
                     {
-                        if (fromRows[i].Contains(x, y)) PickSource((int)i);
+                        if (fromRows[k].Contains(x, y)) PickSource((int)(fromFirst + k));
                     }
                     return;
                 }
@@ -1194,6 +1192,7 @@ namespace Rewind
                 if (from.Hit(x, y))
                 {
                     fromOpen = true;
+                    fromFirst = (size_t)std::max(0, source - 2);   // (the one picked in sight)
                     return;
                 }
                 if (in.Hit(x, y))
@@ -1244,13 +1243,15 @@ namespace Rewind
             void Wheel(int steps) override
             {
                 if (!fromOpen) list.Wheel(steps);
+                else ScrollSources(steps);
             }
 
             void Key(int key) override
             {
                 if (fromOpen)
                 {
-                    fromOpen = key != 27 && key != 13 && key != 271;   // (Escape or Enter: closed)
+                    if (key == 273 || key == 274) ScrollSources(key == 273 ? -1 : 1);   // (Up, Down)
+                    else fromOpen = key != 27 && key != 13 && key != 271;   // (Escape or Enter: closed)
                     return;
                 }
                 if (key == 27) Close();

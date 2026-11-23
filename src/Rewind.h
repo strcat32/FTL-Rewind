@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.59";  // in demos' HEAD
+    constexpr const char *VERSION = "0.6";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -92,6 +92,7 @@ namespace Rewind
         void Set(const State &state);
         void SeedAll(uint32_t seed);     // both, and the engine for new runs' seeds (RewindSeeds.cpp)
         uint32_t FreshSeed();            // a seed nothing in the game decides (the clock, the process)
+        uint64_t Entropy();              // the clock and the process, drawing no seed (for marks, not seeds)
         void InstallImports();           // rand/srand of FTLGame.exe and dbghelp.dll go to ours
         uint64_t Draws();                // numbers drawn in total
     }
@@ -127,10 +128,11 @@ namespace Rewind
         // same rules play alike in every build that has them. FTL 1.6.9, 1.6.14 and 1.6.22 play alike ("FTL 1.6"):
         // a demo of one plays in the others as it was recorded.
         std::string Rules(const std::vector<std::pair<std::string, std::string>> &head);
-        // Whether a demo of that version of Rewind (HEAD "rewind") plays in this one: any from 0.47, the first of
-        // this repository, up to this one. A later change to how the game plays goes by the demo's version, so older
-        // demos keep playing; a newer one's may need what this version doesn't have.
+        // Whether a demo of that version of Rewind (HEAD "rewind") plays in this one: any from 0.6, the first public
+        // release, up to this one. A later change to how the game plays goes by the demo's version, so older demos
+        // keep playing; a newer one's may need what this version doesn't have.
         bool PlaysVersion(const std::string &rewind);
+        std::string VersionProblem(const std::string &rewind);   // why it doesn't, in a sentence ("" when it does)
         void NoteHangar();             // the hangar opens (the recorder's: it opens by itself)
         // A demo's run saved and left (the main menu, or the game closing): a partial demo, which waits for Continue
         // to load the save (META continue_save, its CRC-32C) and the recording to go on in it. `closing`: the game
@@ -138,6 +140,9 @@ namespace Rewind
         bool SuspendRecording(const std::string &saveCrc, bool closing);
         bool ResumeRecording(const std::string &demo);   // a partial demo SuspendRecording left
         std::string WaitingFor(const std::string &demo); // the CRC of the save that partial demo waits for
+        // A new demo for a run another version's demo held (ResumeRecording refused it): "continues" names that demo,
+        // and its cycle code goes on.
+        void CarryOn(const std::string &demo);
         bool FinishWaiting(const std::string &demo, const std::string &result);   // its run was given up
         std::string RecordingPath();     // the demo being recorded ("" when none)
         std::string WrittenDemo();       // the demo the last recording was written to ("" when it wasn't)
@@ -145,8 +150,8 @@ namespace Rewind
         // demo's path then (renamed for its META: DemoFileName), "" when it couldn't be written.
         std::string SetDemoMeta(const std::string &demo, const std::vector<std::pair<std::string, std::string>> &entries);
         // A demo's file name, from its META, given when it is written (the end of a run, Save and Quit, a given-up
-        // run kept, a fragment kept): the run's start by the player's clock, the ship's name and the player's
-        // ("unnamed" until one is given), e.g. "2026-11-10_21-04-33_The-Kestrel_Ace.dem"; a fragment's has
+        // run kept, a fragment kept): the run's start by the player's clock, the ship's type and the player's
+        // ("unnamed" until one is given), e.g. "2026-11-10_21-04-33_Kestrel-A_Ace.dem"; a fragment's has
         // "fragment" and its own name in place of the player's. Letters, digits, '.' and '-' only (a space: '-').
         std::string DemoFileName(const std::vector<std::pair<std::string, std::string>> &meta);
         void BeforeLoad(const std::string &file);        // Continue: seeds, and records LOAD with the save
@@ -207,6 +212,9 @@ namespace Rewind
             std::string tag;             // four characters: HEAD, META, INIT, INPT, SYNC, ...
             std::string data;            // the payload, uncompressed
         };
+        // The most a demo may hold: a file, a chunk's unpacked payload, all its chunks unpacked (a real one is under
+        // 1 MB; a crafted one declaring gigabytes is refused, not allocated).
+        const size_t MAX_FILE = 64u << 20, MAX_CHUNK = 32u << 20, MAX_UNPACKED = 64u << 20;
         uint32_t Crc32c(const void *data, size_t size, uint32_t crc);
         void PutU32(std::string &out, uint32_t v);
         void PutVarint(std::string &out, uint64_t v);
@@ -324,6 +332,7 @@ namespace Rewind
         bool MenuKey(int key);           // the main menu's key for it (F9): true when it took the key
         bool Key(int key);               // the playback's keys while watching: true when it took the key
         void KeyUp(int key);             // (Ctrl let go)
+        void LostFocus();                // the game's window lost the keyboard: Ctrl isn't held any more
         void Leave();
         void ShowNote(const std::string &text);   // a note just written while recording: shown where a watcher sees it
         void SeekTo(uint32_t tick);      // re-simulated: on from here, or from the demo's start
@@ -396,6 +405,7 @@ namespace Rewind
         // Input's, at each load of a playback being checked, before it writes the demo's save there: the game's own
         // save (what the run saved as it was left; "" none) and the demo's.
         bool CheckSave(int index, const std::string &own, bool saved, const std::string &demos);
+        void FirstSaveLoaded();          // Input's, after the playback's first save is loaded (a run's start?)
         void Ended(bool cancelled);      // Player's: the playback is at its end (or stopped, or out of step)
         // The seek box's lines while it runs.
         std::string ProgressText(float &done);
@@ -421,6 +431,8 @@ namespace Rewind
         std::vector<Summary> List();     // the demos folder's, from the cache where it is current
         std::vector<Summary> List(const std::string &folder);   // a folder's (its own cache)
         std::vector<std::string> Subfolders(const std::string &folder);   // its folders' names, sorted
+        // A player ship's type from its blueprint (META's ship): "Kestrel A", "Lanius B"; another blueprint as it is.
+        std::string ShipType(const std::string &blueprint);
     }
 
     // Every run recorded (RewindRecorder.cpp): a demo per run, in the profile's demos folder.
@@ -505,6 +517,11 @@ namespace Rewind
         // Game memory outside the arena and the map's global variables (FTL.amd64's CApp, on sil_main's stack): in the
         // snapshots too, if none is taken yet.
         void AddGameRange(void *begin, size_t bytes, const char *what);
+        // The game has closed (CApp::OnExecute returns): frees into the arena stop. On Windows the C runtimes' lists
+        // of what runs at exit (function-local statics' destructors, FTL's and ours) are outside the snapshots: after
+        // a restore they would destroy objects the restore took back to before they were made, zeroed, and free blocks
+        // twice. So once a restore has run, the process ends here, its files flushed. (Linux: ListExit.)
+        void Exit(int code);
 
         // Keyframes while a demo is watched (instant seek): taken and restored between ticks. The position is the
         // keyframe the game's memory is at (or went on from); those after it are ahead (a seek went back from them).
@@ -556,6 +573,9 @@ namespace Rewind
             Pressed   // held down, or on
         };
         GL_Color ButtonBody(Look look);
+        // The text cut to fit a width with "..": the longest start of it, in whole UTF-8 characters, found by halving;
+        // never more than 400 bytes of it (a stranger's demo's text may be megabytes). The text itself when it fits.
+        std::string Fit(int font, const std::string &text, float width);
         GL_Color ButtonText();           // FTL's dark button letters
         GL_Color FrameLine();            // the dark line in FTL's button frames
         // A rectangle with its corners cut at 45 degrees, in steps of a pixel (FTL's buttons and windows).
@@ -727,6 +747,7 @@ namespace Rewind
         // A notice: a title, a text, buttons; `done` gets the button's number (-1: closed with Escape).
         void ShowNotice(const std::string &title, const std::string &text, const std::vector<std::string> &buttons,
                         std::function<void(int)> done = nullptr);
+        bool CloseNotice(const std::string &title);   // the notices open with this title closed, unanswered
         // A prompt for a line of text (a name): `done` gets it on OK (Enter); nothing on CANCEL (Escape).
         // paste: a PASTE button too, which puts the clipboard's text in place of the field's (the run code's prompt).
         void ShowPrompt(const std::string &title, const std::string &text, const std::string &value, size_t max,
@@ -757,6 +778,7 @@ namespace Rewind
         std::string When(uint64_t written);  // "YYYY-MM-DD HH:MM", local time; "?" for 0
         bool MakeFolder(const std::string &path);    // with the folders above it; true if it is there afterwards
         bool Move(const std::string &from, const std::string &to);     // a rename; never over what is there
+        bool Replace(const std::string &from, const std::string &to);  // a rename over what is there, in one step
         bool CopyNew(const std::string &from, const std::string &to);  // a copy, never over what is there
         unsigned long LastError();       // the system's code for the last failure (GetLastError, errno)
         bool IsAbsolute(const std::string &path);
@@ -766,6 +788,8 @@ namespace Rewind
         std::string GamesFolder();
         std::string GameExecutable();    // FTLGame.exe's, FTL.amd64's path
         bool Trash(const std::string &folder);   // a folder (with '/') to the Recycle Bin, Linux's Trash
+        // Trash keeps it there: Windows has no Recycle Bin on some drives (a network drive), where it is deleted for good.
+        bool HasTrash(const std::string &folder);
         void Explore(std::string path);  // a folder shown in the system's file manager
         bool StartGameAgain();           // the game started again as it was started (a profile switch)
     }
@@ -784,6 +808,9 @@ namespace Rewind
         std::string FragmentsFolder();   // the fragments kept from its REWIND plays (in its demos folder)
         std::string DemosFolderOf(const std::string &id);   // a profile's demos
         std::string ExternalFolder();    // demos from elsewhere, any profile's (subfolders too)
+        // The active profile's mark on the runs it saves for Continue (a partial demo's META continue_owner): made
+        // once, kept in its folder. Another's partial demo (a friend's, copied in) isn't one Continue goes on with.
+        std::string Owner();
         void OpenManager();              // the PROFILES window (from the main menu)
         void AfterExit();                // the game has closed: a switch of profiles starts it again
         std::string Create(const std::string &name);   // a new profile: its id

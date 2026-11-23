@@ -63,8 +63,8 @@ Delete the `FTLRewind` folder and the shortcut (on Linux the two `ftl-rewind.des
 
 ## Getting your progress back to FTL
 
-On the first start FTL: Rewind offers to import your FTL progress into a profile of its own. To take it back: a
-profile folder (`Documents\My Games\FTL-Rewind\profiles\<the profile's name>\`) holds FTL's own profile file,
-`ae_prof.sav`. Close the game, back up your FTL's `ae_prof.sav` (in `Documents\My Games\FasterThanLight\`), then copy
-the profile's over it. On Linux the folders are `~/.local/share/FTL-Rewind/profiles/<the profile's name>/` and
-`~/.local/share/FasterThanLight/`.
+On the first start FTL: Rewind offers to import your FTL progress into a profile of its own. To take it back: EXPORT
+in PROFILES writes the active profile's progress (not a run in progress) as FTL's own profile file, `ae_prof.sav`, in
+a folder of its own in `Documents\My Games\FTL-Rewind\exports\`. Close FTL, copy your FTL's `ae_prof.sav` (in
+`Documents\My Games\FasterThanLight\`) aside, then copy the export over it. On Linux the folders are
+`~/.local/share/FTL-Rewind/exports/` and `~/.local/share/FasterThanLight/` (or under `$XDG_DATA_HOME`).

@@ -13,7 +13,8 @@
 //     under Hyperspace and vanilla FTL aren't comparable): the new profile's ae_prof.sav is written from hs_prof.sav
 //     (FromHyperspace), its run stays behind.
 //   - Hyperspace mods' (hs_<mod>_..., Multiverse's for one): listed, not importable.
-//   FTL's settings.ini (the screen, the sound, the controls) goes with FTL's and Hyperspace's (both play with it).
+//   FTL's settings.ini (the screen, the sound, the controls) stays: every profile plays with the game's own (in the
+//   game folder; on Linux in Rewind's folder).
 // From the profile manager (IMPORT), and on the first start (a new Rewind folder) when there is something to import.
 // FTL's folder can be another one (rewind.cfg "ftl_folder").
 namespace Rewind
@@ -72,7 +73,6 @@ namespace Rewind
                 if (name.find("continue") != std::string::npos) s.run = true;
             }
             s.lastPlay = When(newest);
-            if ((prefix.empty() || prefix == "hs") && Exists(folder + "settings.ini")) s.files.push_back("settings.ini");
             return s;
         }
 
@@ -351,8 +351,8 @@ namespace Rewind
             return false;
         }
 
-        // The set into a new profile: its files copied (Hyperspace's: ae_prof.sav written from hs_prof.sav, and
-        // settings.ini), nothing of FTL's folder written. Empty (and `error`) if Hyperspace's profile can't be read.
+        // The set into a new profile: its files copied (Hyperspace's: ae_prof.sav written from hs_prof.sav, its run
+        // left behind), nothing of FTL's folder written. Empty (and `error`) if Hyperspace's profile can't be read.
         static std::string Copy(const Set &s, const std::string &name, std::string &error)
         {
             std::string from = FtlFolder();
@@ -380,7 +380,7 @@ namespace Rewind
             }
             for (const std::string &file : s.files)
             {
-                if (s.prefix == "hs" && file != "settings.ini") continue;
+                if (s.prefix == "hs") continue;   // (its progress is the ae_prof.sav above)
                 ++files;
                 if (Files::CopyNew(from + file, to + file)) ++copied;
                 else Log("Import: %s NOT copied (%lu)", file.c_str(), Files::LastError());
@@ -441,12 +441,11 @@ namespace Rewind
                 list.Render(lx, y + 60.f, lw, 46.f * 5 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
                     const Set &s = sets[index];
                     CSurface::GL_SetColor(s.importable ? white : grey);
-                    freetype::easy_print(12, rx + 10.f, ry + 6.f, s.kind == "FTL" ? std::string("FTL (vanilla)") : s.kind);
+                    freetype::easy_print(12, rx + 10.f, ry + 6.f, Style::Fit(12, s.kind == "FTL" ? std::string("FTL (vanilla)") : s.kind, 310.f));
                     freetype::easy_print(10, rx + 330.f, ry + 8.f, "last played " + s.lastPlay);
                     freetype::easy_print(10, rx + 560.f, ry + 8.f, s.run ? "a run in progress" : "no run in progress");
                     CSurface::GL_SetColor(s.importable && s.note.empty() ? soft : GL_Color(1.f, 0.8f, 0.45f, 1.f));
-                    freetype::easy_print(10, rx + 10.f, ry + 26.f, !s.note.empty() ? s.note : "Copied into a new profile, as it is.");
-                    (void)rw;
+                    freetype::easy_print(10, rx + 10.f, ry + 26.f, Style::Fit(10, !s.note.empty() ? s.note : "Copied into a new profile, as it is.", rw - 20.f));
                     (void)rh;
                 });
                 const Set *picked = list.picked >= 0 && list.picked < (int)sets.size() ? &sets[list.picked] : nullptr;

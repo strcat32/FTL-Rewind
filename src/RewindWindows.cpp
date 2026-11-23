@@ -37,7 +37,7 @@ namespace Rewind
         static bool g_quiet = false;                               // a window closed: the rest of this frame's input goes too
         static struct TextInput *g_typing = nullptr;               // FTL's text input, on while a field has the keyboard
         static bool g_typingOn = false;
-        static bool g_shift = false, g_ctrl = false;               // as the keys the windows took left them
+        static bool g_shift = false, g_ctrl = false, g_alt = false;   // as the keys the windows took left them
         static int g_dropText = 0;                                 // the text event of a Ctrl key taken (its letter)
         // The key held down in a field, repeated while it stays down: an editing key, or the character it typed.
         static const double REPEAT_AFTER_MS = 400.0, REPEAT_EVERY_MS = 33.0;
@@ -112,6 +112,8 @@ namespace Rewind
 
         static std::u32string ReadClipboard()
         {
+            // (At most 64K characters: Rewind's fields hold a few hundred, and the clipboard may hold a book.)
+            const size_t MOST = 1 << 16;
             std::u32string out;
 #ifdef _WIN32
             if (!OpenClipboard(nullptr)) return out;
@@ -120,7 +122,7 @@ namespace Rewind
                 if (const wchar_t *text = (const wchar_t *)GlobalLock(data))
                 {
                     size_t size = GlobalSize(data) / sizeof(wchar_t);
-                    for (size_t i = 0; i < size && text[i]; ++i)
+                    for (size_t i = 0; i < size && text[i] && out.size() < MOST; ++i)
                     {
                         uint32_t c = (uint16_t)text[i];
                         if (c >= 0xD800 && c < 0xDC00 && i + 1 < size && text[i + 1] >= 0xDC00 && text[i + 1] < 0xE000)
@@ -135,12 +137,13 @@ namespace Rewind
                 if (const char *text = (const char *)GlobalLock(data))
                 {
                     size_t size = GlobalSize(data);
-                    for (size_t i = 0; i < size && text[i]; ++i) out += (char32_t)(unsigned char)text[i];
+                    for (size_t i = 0; i < size && text[i] && out.size() < MOST; ++i) out += (char32_t)(unsigned char)text[i];
                     GlobalUnlock(data);
                 }
             }
             CloseClipboard();
 #endif
+            (void)MOST;
             return out;
         }
 
@@ -264,12 +267,15 @@ namespace Rewind
             return g_shift;
         }
 
+        // (Not with Alt: AltGr is Ctrl and Alt to Windows, and types Polish ą, Czech @ and more. No shortcut here
+        // takes Ctrl with Alt.)
         static bool Ctrl()
         {
 #ifdef _WIN32
+            if (GetKeyState(VK_MENU) & 0x8000) return false;
             if (GetKeyState(VK_CONTROL) & 0x8000) return true;
 #endif
-            return g_ctrl;
+            return g_ctrl && !g_alt;
         }
 
         // A key for the field that has the keyboard: the clipboard's keys, then the field's own. True if it took it.
@@ -375,6 +381,7 @@ namespace Rewind
             // (Shift and Ctrl as the keys left them, or as the keyboard has them: they may have been pressed for the game.)
             if (key == 303 || key == 304) g_shift = down;
             if (key == 305 || key == 306) g_ctrl = down;
+            if (key == 307 || key == 308 || key == 313) g_alt = down;   // (Alt, the right one or AltGr, the left one)
             Window *top = Top();
             if (!top) return g_quiet;
             bool modifier = key >= 300 && key <= 313;   // (Shift, Ctrl, Alt and the lock keys: they hold nothing up)
@@ -412,7 +419,7 @@ namespace Rewind
         {
             g_heldKey = 0;
             g_dragging = nullptr;
-            g_shift = g_ctrl = false;
+            g_shift = g_ctrl = g_alt = false;
         }
 
         bool Wheel(int steps)
@@ -935,6 +942,20 @@ namespace Rewind
                 else if (key == 27) Choose(-1);
             }
         };
+
+        bool CloseNotice(const std::string &title)
+        {
+            const std::string name = "notice \"" + title + "\"";
+            bool any = false;
+            for (auto &window : g_windows)
+            {
+                if (window->closed || window->Name() != name) continue;
+                Log("Windows: %s closed", name.c_str());
+                window->Close();
+                any = true;
+            }
+            return any;
+        }
 
         void ShowNotice(const std::string &title, const std::string &text, const std::vector<std::string> &labels, std::function<void(int)> done)
         {

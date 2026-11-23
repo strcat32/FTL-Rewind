@@ -295,7 +295,7 @@ namespace Rewind
         {
             complete = false;
             if (!CheckHeader(bytes, error)) return false;
-            size_t at = 10;
+            size_t at = 10, unpacked = 0;
             while (at + 13 <= bytes.size())
             {
                 const uint8_t *p = (const uint8_t *)bytes.data() + at;
@@ -307,6 +307,11 @@ namespace Rewind
                 }
                 Chunk chunk;
                 if (!DecodeChunk(p, length, chunk, error)) return true;
+                if ((unpacked += chunk.data.size()) > MAX_UNPACKED)
+                {
+                    error = "it unpacks to too much";
+                    return true;
+                }
                 if (chunk.tag == "END ")
                 {
                     Sha256 sha;
@@ -376,12 +381,28 @@ namespace Rewind
         bool Read(const std::string &path, std::vector<Chunk> &chunks, bool &complete, std::string &error)
         {
             std::string bytes;
-            if (!ReadFile(path, bytes))
+            FILE *f = std::fopen(path.c_str(), "rb");
+            if (!f)
             {
                 error = "can't read it";
                 return false;
             }
-            return ReadChunks(bytes, chunks, complete, error);
+            char buffer[65536];
+            size_t n;
+            while (bytes.size() <= MAX_FILE && (n = std::fread(buffer, 1, sizeof(buffer), f)) > 0) bytes.append(buffer, n);
+            std::fclose(f);
+            if (bytes.size() > MAX_FILE)
+            {
+                error = "it is too big for a demo";
+                return false;
+            }
+            try { return ReadChunks(bytes, chunks, complete, error); }
+            catch (...)   // (bad_alloc)
+            {
+                chunks.clear();
+                error = "it doesn't fit in memory";
+                return false;
+            }
         }
 
         bool ReadStart(const std::string &path, std::vector<Chunk> &chunks, std::string &error)
@@ -404,21 +425,29 @@ namespace Rewind
             {
                 uint32_t length = GetU32((const uint8_t *)raw.data() + 5);
                 if (raw.compare(0, 4, "HEAD") != 0 && raw.compare(0, 4, "META") != 0) break;
-                if (length > (64u << 20))
+                if (length > MAX_FILE)
                 {
                     error = "a chunk is too long";
                     break;
                 }
-                raw.resize(9 + (size_t)length + 4);
-                if (std::fread(&raw[9], 1, length + 4, f) != length + 4)
+                try
                 {
-                    error = "a chunk is cut off";
+                    raw.resize(9 + (size_t)length + 4);
+                    if (std::fread(&raw[9], 1, length + 4, f) != length + 4)
+                    {
+                        error = "a chunk is cut off";
+                        break;
+                    }
+                    Chunk chunk;
+                    if (!DecodeChunk((const uint8_t *)raw.data(), length, chunk, error)) break;
+                    chunks.push_back(std::move(chunk));
+                    raw.resize(9);
+                }
+                catch (...)   // (bad_alloc)
+                {
+                    error = "it doesn't fit in memory";
                     break;
                 }
-                Chunk chunk;
-                if (!DecodeChunk((const uint8_t *)raw.data(), length, chunk, error)) break;
-                chunks.push_back(std::move(chunk));
-                raw.resize(9);
             }
             std::fclose(f);
             return true;
@@ -497,9 +526,13 @@ namespace Rewind
                 error = "can't write " + temporary;
                 return false;
             }
-            std::fclose(f);
-            std::remove(path.c_str());
-            if (std::rename(temporary.c_str(), path.c_str()) != 0)
+            if (std::fclose(f) != 0)
+            {
+                std::remove(temporary.c_str());
+                error = "can't write " + temporary;
+                return false;
+            }
+            if (!Files::Replace(temporary, path))
             {
                 error = "can't rename " + temporary;
                 return false;
