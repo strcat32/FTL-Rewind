@@ -60,6 +60,9 @@ hooks FTL's functions with FTL: Hyperspace's hook runtime (`base/`), compiled on
 
 ## Credits
 
+FTL: Rewind stands on [FTL: Hyperspace](https://github.com/FTL-Hyperspace/FTL-Hyperspace): its hook runtime and its
+description of FTL's executable are what lets FTL: Rewind reach into the game at all.
+
 The run statistics in a demo, and those on [ftlrewind.link](https://ftlrewind.link), are heavily inspired by
 [FTL Stats Tracker](https://github.com/ejms116/ftl-stats-tracker) by ejms116 and
 [FTL Hindsight](https://codeberg.org/jicka/FTL-Hindsight) by jicka.
