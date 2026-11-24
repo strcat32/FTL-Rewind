@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.62 (2026-11-24)
+
+A demo's saves are checked whole before FTL loads them.
+
+### Changed
+
+- **Every save of a demo is read by FTL: Rewind first,** all of it: each count within what a ship or a sector can
+  hold, each text within the file, each ship, weapon, drone and augment one the game has, each room and square one
+  of a ship in the save, the rooms and doors as the ship's layout has them, and the file to its exact end. Only then
+  is it written for FTL, whose own loader checks nothing. A demo with a save that fails can't be watched or verified
+  (VERIFY: not checked, exit code 2). 0.61 looked at a save's first numbers only: a save cut off or changed further
+  in still reached FTL and could crash it.
+- While a run is recorded, each save the game writes goes through the same check, and the log says so if one ever
+  fails (`SAVE CHECK`): such a demo couldn't be watched, and a report of it helps.
+
 ## 0.61 (2026-11-23)
 
 The fixes of a security review: what a crafted demo could do to the game, and what a crafted demo could get past

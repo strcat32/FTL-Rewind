@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.61";  // in demos' HEAD
+    constexpr const char *VERSION = "0.62";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -250,6 +250,14 @@ namespace Rewind
         // `extra`: chunks after the journal's (the end of a run saved for Continue, for one).
         bool Finish(const std::string &journal, const std::string &path, const Chunk &meta, std::string &error,
                     const std::vector<Chunk> &extra = {});
+    }
+
+    // The check of a save before FTL loads it (RewindSave.cpp): FTL's loader trusts its file, a demo's saves are anyone's.
+    namespace Save
+    {
+        // Why a save isn't one FTL 1.6 wrote, whole and within what a run can hold ("": it is). Needs the game's data
+        // loaded (the main menu is up).
+        std::string Problem(const std::string &save);
     }
 
     // A demo's time line markers (INDX) and annotation log (LOGS), from the game's state (RewindIndex.cpp).

@@ -1282,6 +1282,9 @@ namespace Rewind
             {
                 std::string save;
                 if (!Demo::ReadFile(file, save)) Log("Input: can't read the save %s to record it", file.c_str());
+                // (The check a playback makes of this save, made here too: a save of the game's own that didn't pass
+                // would be a demo that can't be watched. It is recorded all the same, and the log says so.)
+                else if (!Save::Problem(save).empty()) Log("Input: SAVE CHECK: the game's own save doesn't pass the check: %s", Save::Problem(save).c_str());
                 int index = g_saveCount++;
                 if (!g_seed) g_seed = seed;   // (a demo that begins with this load: its seed)
                 Add(LOAD, {index, (int)seed});
@@ -1586,68 +1589,6 @@ namespace Rewind
 
         static bool BeginPlayback(const std::string &path, std::vector<Event> &events);
 
-        // Whether a demo's save begins as FTL 1.6 writes one: its format, the run's settings and counters, the ship's
-        // names and its first numbers, each within what a run can have. FTL's loader checks nothing of its file, so a
-        // save cut off, of another format or of random bytes crashed or hung the game. This reads the save's start
-        // only: the rest of the file (the ship's rooms, crew and systems, the sector) is FTL's to read, unchecked.
-        static bool SaveStartsRight(const std::string &save)
-        {
-            size_t at = 0;
-            bool ok = true;
-            auto number = [&](int low, int high) {
-                if (!ok || save.size() - at < 4) return ok = false, 0;
-                const uint8_t *p = (const uint8_t *)save.data() + at;
-                int v = (int)(p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24);
-                at += 4;
-                if (v < low || v > high) ok = false;
-                return v;
-            };
-            auto text = [&](size_t most) {
-                int n = number(0, (int)most);
-                if (!ok || save.size() - at < (size_t)n) return ok = false, std::string();
-                std::string s = save.substr(at, (size_t)n);
-                at += (size_t)n;
-                for (char c : s) ok = ok && (uint8_t)c >= 0x20;
-                return s;
-            };
-            auto name = [&](size_t most) {   // a blueprint's or a file's: letters, digits, _
-                std::string s = text(most);
-                for (char c : s) ok = ok && (std::isalnum((unsigned char)c) || c == '_');
-                return s;
-            };
-            number(11, 11);                  // the file's format: FTL 1.6's
-            number(0, 1);
-            number(0, 1);                    // Advanced Edition
-            number(0, 2);                    // the difficulty
-            for (int i = 0; i < 4; ++i) number(0, 10000000);
-            text(128);                       // the ship's name
-            const std::string ship = name(48);
-            ok = ok && ship.compare(0, 12, "PLAYER_SHIP_") == 0;
-            number(1, 16);                   // the sector
-            number(INT32_MIN, INT32_MAX);
-            for (int n = number(0, 512); ok && n > 0; --n)
-            {
-                name(96);
-                number(INT32_MIN, INT32_MAX);
-            }
-            ok = ok && name(48) == ship;
-            text(128);
-            name(48);
-            for (int n = number(0, 16); ok && n > 0; --n)
-            {
-                name(32);
-                text(128);
-            }
-            number(0, 1);
-            number(INT32_MIN, INT32_MAX);
-            number(0, 1);
-            number(INT32_MIN, INT32_MAX);
-            number(0, 1000);                 // hull
-            for (int i = 0; i < 4; ++i) number(0, 1000000);   // fuel, drone parts, missiles, scrap
-            number(0, 64);                   // crew aboard
-            return ok && save.size() - at >= 256;
-        }
-
         // A demo's input and state hashes.
         static bool ReadDemo(const std::string &path, std::vector<Event> &events)
         {
@@ -1710,9 +1651,12 @@ namespace Rewind
                             Log("Input: %s: save %d is %s", path.c_str(), index, save->empty() ? "empty" : "too large");
                             return false;
                         }
-                        if (!SaveStartsRight(*save))
+                        // (FTL's loader checks nothing of its file: a save that isn't whole and within what a run
+                        // can hold never reaches it. RewindSave.cpp.)
+                        const std::string problem = Save::Problem(*save);
+                        if (!problem.empty())
                         {
-                            Log("Input: %s: save %d doesn't begin as a save of FTL 1.6", path.c_str(), index);
+                            Log("Input: %s: save %d isn't a save FTL can load: %s", path.c_str(), index, problem.c_str());
                             return false;
                         }
                         if (index >= (int)g_saves.size()) g_saves.resize(index + 1);

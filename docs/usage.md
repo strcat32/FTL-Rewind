@@ -203,10 +203,11 @@ version than yours shows in the browser as one you can't watch until you update.
 data (a mod manager's patched `ftl.dat`) plays only where the data is modded too.
 
 **Whose demos to watch.** A demo holds the run's save files, and FTL itself loads them as the demo plays. FTL: Rewind
-reads a demo within strict limits and looks at each save's start, but the rest of a save is read by FTL, which checks
-nothing of what it reads (a damaged save can crash it). Treat a demo as you would a save file someone sends you:
-watch those from people and places you trust. Your own saves, profile and settings are never written while a demo
-plays.
+reads a demo within strict limits and, since 0.62, reads each save whole before FTL does: every count, name, room and
+length in it must be one a run can have, or the demo doesn't play. That closes the ways a changed save crashed FTL
+that were found; it can't promise that FTL's loader, which checks nothing itself, has no weakness left for a value
+that looks valid. A demo from a stranger is far safer than a save file from a stranger, and still a file from a
+stranger. Your own saves, profile and settings are never written while a demo plays.
 
 ## Verifying a demo
 
