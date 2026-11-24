@@ -58,6 +58,12 @@ hooks FTL's functions with FTL: Hyperspace's hook runtime (`base/`), compiled on
 - [Installing, in detail](installer/INSTALL.md)
 - [The demo file format](docs/demo-format.md)
 
+## Credits
+
+The run statistics in a demo, and those on [ftlrewind.link](https://ftlrewind.link), are heavily inspired by
+[FTL Stats Tracker](https://github.com/ejms116/ftl-stats-tracker) by ejms116 and
+[FTL Hindsight](https://codeberg.org/jicka/FTL-Hindsight) by jicka.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE). FTL: Rewind is built on [FTL: Hyperspace](https://github.com/FTL-Hyperspace/FTL-Hyperspace)'s
