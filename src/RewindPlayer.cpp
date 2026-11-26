@@ -3415,10 +3415,13 @@ namespace Rewind
         }
 
         // A fragment's META from the demo watched: its ship, ship's name, difficulty, Advanced Edition and seed, and its
-        // file's name; then the name and comment given.
+        // file's name; the demo's own start and seed (its META start and seed: fragment_of_start, fragment_of_seed), which
+        // name it exactly where its file's name may have changed (a site matches a fragment with its demo by them); then
+        // the name and comment given.
         static std::vector<std::pair<std::string, std::string>> FragmentMeta(const std::string &title, const std::string &comment)
         {
             std::vector<std::pair<std::string, std::string>> meta;
+            std::string ofStart, ofSeed;
             std::vector<Demo::Chunk> start;
             std::string error;
             if (Demo::ReadStart(g_demoPath, start, error))
@@ -3432,10 +3435,14 @@ namespace Rewind
                         if (p.first == "ship" || p.first == "ship_name" || p.first == "difficulty" || p.first == "advanced_edition" ||
                             p.first == "run_seed" || p.first == "run_seed_picked")
                             meta.push_back(p);
+                        else if (p.first == "start") ofStart = p.second;
+                        else if (p.first == "seed") ofSeed = p.second;
                     }
                 }
             }
             meta.emplace_back("fragment_of", g_demoPath.substr(g_demoPath.find_last_of("/\\") + 1));
+            if (!ofStart.empty()) meta.emplace_back("fragment_of_start", ofStart);
+            if (!ofSeed.empty()) meta.emplace_back("fragment_of_seed", ofSeed);
             if (!title.empty()) meta.emplace_back("name", title);
             if (!comment.empty()) meta.emplace_back("comment", comment);
             return meta;

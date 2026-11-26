@@ -381,7 +381,9 @@ save 0 is that load's save, its events are the demo's from there to the branch a
 ticks counted from that load, and its `SYNC` hashes are the demo's to the branch and those of the play after it. It
 plays back like any demo. Its `META` says `result` `fragment`, `timer_start` 0, and also holds:
 
-  - `fragment_of` (the demo's file name), `fragment_from` (the demo's tick the fragment begins at),
+  - `fragment_of` (the demo's file name), `fragment_of_start` and `fragment_of_seed` (since 0.65: the demo's own
+    `META` `start` and `seed`, which name it exactly where its file's name may have changed),
+    `fragment_from` (the demo's tick the fragment begins at),
     `fragment_branch` (the fragment's tick where the player took over), `fragment_time` (the run's time there, in
     ticks from the demo's run start: where it shows on the demo's time line);
   - `name` and `comment` (UTF-8, as given at RETURN; either may be missing);

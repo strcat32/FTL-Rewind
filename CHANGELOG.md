@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.65 (2026-11-26)
+
+### Changed
+
+- **Clips and fragments name their demo exactly.** Besides the demo's file name, which can change after the clip
+  (a demo is renamed when its player is named), they keep the demo's own start and seed, so ftlrewind.link can link
+  a clip or fragment with its full demo.
+
+Demos and fragments of 0.6 and later play in 0.65 as they were recorded.
+
 ## 0.64 (2026-11-26)
 
 Clips of the demos you watch.
