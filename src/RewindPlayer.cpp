@@ -557,7 +557,8 @@ namespace Rewind
 
         // One of the two sensors' buttons: pressed while it is the one shown.
         // The flagship's window shown (FTL's boss_visual): its system boxes sit lower than another ship's, along the
-        // controls' row, so the controls end left of it and it stays whole.
+        // controls' row. The controls keep their whole width and go behind the window, unless the watching player's
+        // pointer is on them (Render: drawn cut off where the window begins).
         static bool BossWindow()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
@@ -839,13 +840,8 @@ namespace Rewind
         }
 
         // The right end of the controls: the screen's right edge, as far as FTL's own controls at its right, below them
-        // (the enemy window ends above them: the DrawHostileBox hook below); left of the flagship's window.
-        static float BarEnd()
-        {
-            if (!BossWindow()) return BAR_END;
-            const CombatControl &combat = G_->GetWorld()->commandGui->combatControl;
-            return std::min(BAR_END, (float)(combat.position.x + combat.boxPosition.x) - 4.f);
-        }
+        // (the enemy window ends above them: the DrawHostileBox hook below; the flagship's window lies over them).
+        static float BarEnd() { return BAR_END; }
 
         float BarTop() { return g_barY; }
 
@@ -1239,7 +1235,15 @@ namespace Rewind
                 RenderInputLog(NoteTop());
                 return;
             }
-            if (!g_barDrawn) RenderBar(false);
+            if (!g_barDrawn && BossWindow() && !PointerOnBar())
+            {
+                // (Behind the flagship's window: drawn as far as its left edge, over FTL's own controls as always.)
+                const CombatControl &combat = G_->GetWorld()->commandGui->combatControl;
+                CSurface::GL_PushScissor(0, 0, std::max(0, combat.position.x + combat.boxPosition.x), 720);
+                RenderBar(true);
+                CSurface::GL_PopScissor();
+            }
+            else if (!g_barDrawn) RenderBar(false);
             g_barDrawn = false;   // (the next frame's)
             RenderRewindHint();
             RenderNote();
@@ -3658,7 +3662,7 @@ HOOK_METHOD_PRIORITY(ShipManager, DoSensorsProvide, -9000, (int vision) -> bool)
 // picture down to just above the controls, then its bottom edge (HOSTILE_EDGE rows: the frame's line and its glow)
 // right under that; what lies between is left out, of the stencil too, so the ship inside ends there as well. Drawn
 // in parts with GL_BlitImagePartial, the same with OpenGL and Direct3D. Not the flagship's window, whose system boxes
-// sit along the controls' row: they end left of it (Player's BarEnd). Drawing only: nothing of the game's changes.
+// sit along the controls' row: the controls go behind that window (Player::Render). Drawing only: nothing of the game's changes.
 static const int HOSTILE_EDGE = 60;   // the picture's last rows: its cut corners (from 59 rows above its end) and
                                       // its frame's bottom line (18 rows above its end)
 
