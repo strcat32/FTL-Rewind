@@ -67,6 +67,9 @@ The run statistics in a demo, and those on [ftlrewind.link](https://ftlrewind.li
 [FTL Stats Tracker](https://github.com/ejms116/ftl-stats-tracker) by ejms116 and
 [FTL Hindsight](https://codeberg.org/jicka/FTL-Hindsight) by jicka.
 
+The weekly tournament's T-Score (tournament score) is adapted from Crow Revell's
+[FTL Tournament Rating Formula Explained](https://www.youtube.com/watch?v=9Dw9QkA6fWE).
+
 ## License
 
 [GPL-3.0-or-later](LICENSE). FTL: Rewind is built on [FTL: Hyperspace](https://github.com/FTL-Hyperspace/FTL-Hyperspace)'s
