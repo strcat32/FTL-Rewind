@@ -124,6 +124,10 @@ namespace Rewind
         // REWIND: a playback taken over at the branch tick; the player's input since (TakeOver).
         static bool g_takenOver = false;
         static uint32_t g_branchTick = 0;
+        // A fragment watched: where the player took over (its META fragment_branch), the watch's start; the demo's input
+        // before it (from the checkpoint the fragment's save is) runs unseen. 0: the run's start.
+        static uint32_t g_startsAt = 0;
+        static std::vector<std::pair<uint32_t, std::string>> g_takenNotes;   // REWIND's play's notes (F11): the fragment's
         static size_t g_branchEvent = 0;             // the demo's first event not played
         static std::vector<Event> g_taken;           // the player's, ticks as the demo's
         static std::vector<std::pair<uint32_t, uint64_t>> g_takenSync;
@@ -1338,6 +1342,7 @@ namespace Rewind
 
         bool TakenOver() { return g_mode == Mode::Play && g_takenOver; }
         uint32_t BranchTick() { return g_branchTick; }
+        uint32_t PlaybackStartsAt() { return g_mode == Mode::Play && !g_events.empty() && g_startsAt < g_events.back().tick ? g_startsAt : 0; }
 
         // (Called between ticks, by the player: the tick's events, if any, were played before it ran; the game is FTL-
         // paused at once, recorded, so the fragment begins as the player found it.)
@@ -1355,6 +1360,7 @@ namespace Rewind
             g_branchEvent = g_next;
             g_taken.clear();
             g_takenSync.clear();
+            g_takenNotes.clear();
             CApp *app = G_->GetCApp();
             if (app->gui && !app->gui->bPaused)
             {
@@ -1363,6 +1369,12 @@ namespace Rewind
             }
             Log("Input: taken over at tick %u (REWIND): the demo's input stops, the player's is kept", g_branchTick);
             return true;
+        }
+
+        void NoteTaken(uint32_t tick, const std::string &text)
+        {
+            if (!TakenOver() || text.empty() || g_takenNotes.size() >= 1000) return;
+            g_takenNotes.emplace_back(std::max(tick, g_branchTick), text.substr(0, 300));
         }
 
         bool WriteFragment(const std::string &path, const PairList &meta)
@@ -1429,6 +1441,26 @@ namespace Rewind
                                true);
                 journal.Append(Demo::Chunk{"INPT", EncodeEvents(0, g_events.size())}, true);
                 if (!g_sync.empty()) journal.Append(Demo::Chunk{"SYNC", EncodeSync(0, g_sync.size())}, false);
+                if (!g_takenNotes.empty())
+                {
+                    // (Its notes, as the recorder's LOGS has them: Index's NOTE entries, the tick the line opened as
+                    // both the entry's tick and its value; ticks from the fragment's start.)
+                    const int NOTE = 6;   // (Index's Log::NOTE)
+                    std::string log;
+                    uint32_t last = g_takenNotes.front().first - base;
+                    Demo::PutVarint(log, last);
+                    for (const auto &note : g_takenNotes)
+                    {
+                        uint32_t at = note.first - base;
+                        Demo::PutVarint(log, at - last);
+                        last = at;
+                        log += (char)NOTE;
+                        Demo::PutSigned(log, (int64_t)at);
+                        Demo::PutVarint(log, note.second.size());
+                        log += note.second;
+                    }
+                    journal.Append(Demo::Chunk{"LOGS", log}, true);
+                }
                 journal.Close();
             }
             g_events.swap(events);
@@ -1440,6 +1472,20 @@ namespace Rewind
             pairs.emplace_back("fragment_from", std::to_string(base));
             pairs.emplace_back("fragment_branch", std::to_string(g_branchTick - base));
             pairs.emplace_back("timer_start", "0");
+            if (!g_takenNotes.empty())
+            {
+                std::string notes;
+                for (const auto &note : g_takenNotes)
+                {
+                    std::string line = note.second;
+                    for (char &c : line)
+                    {
+                        if (c == '\n' || c == '\r') c = ' ';
+                    }
+                    notes += (notes.empty() ? "" : "\n") + line;
+                }
+                pairs.emplace_back("notes", notes);
+            }
             Demo::Chunk chunk = MetaChunk(UtcNow(), UtcNow(), (uint32_t)from.args[1], ticks, 1, "fragment", pairs);
             std::string error, target = Named(path, chunk);
             bool written = Demo::Finish(path + ".part", target, chunk, error);
@@ -1611,7 +1657,17 @@ namespace Rewind
                 else if (chunk.tag == "SYNC") ok = DecodeSync(chunk.data, g_sync);
                 else if (chunk.tag == "META" && (ok = Demo::ParsePairs(chunk.data, pairs)))
                 {
-                    for (const auto &p : pairs) g_timerAtStart = g_timerAtStart || (p.first == "timer_start" && p.second == "0");
+                    bool fragment = false;
+                    long branch = -1;
+                    for (const auto &p : pairs)
+                    {
+                        g_timerAtStart = g_timerAtStart || (p.first == "timer_start" && p.second == "0");
+                        fragment = fragment || (p.first == "result" && p.second == "fragment");
+                        if (p.first == "fragment_branch" && !p.second.empty() && p.second.size() <= 9 &&
+                            p.second.find_first_not_of("0123456789") == std::string::npos)
+                            branch = std::atol(p.second.c_str());
+                    }
+                    if (fragment && branch > 0) g_startsAt = (uint32_t)branch;
                 }
                 else if (chunk.tag == "INIT" && (ok = Demo::ParsePairs(chunk.data, pairs)))
                 {
@@ -1681,6 +1737,7 @@ namespace Rewind
             g_desynced = false;
             g_saves.clear();
             g_timerAtStart = false;
+            g_startsAt = 0;
             g_lastLoaded = -1;
             g_demoPlayed = Demo::IsDemo(path);
             if (g_demoPlayed)

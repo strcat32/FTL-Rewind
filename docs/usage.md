@@ -121,10 +121,10 @@ different choice at an event, another weapon, a jump you didn't take.
 
 1. Pause the demo where you want to take over, then press **Enter** or click the **REWIND** button under the scrap
    count.
-2. Play on as in a normal game.
+2. Play on as in a normal game. F11 writes a note, as while recording: it goes into the fragment.
 3. Press **Escape** or click REWIND again. You're asked what to do:
    - **SAVE FRAGMENT** keeps what you played as a small demo of its own, with a name and a comment. It is listed
-     under FRAGMENTS in the demo browser.
+     under FRAGMENTS in the demo browser. Watched, it begins where you took over.
    - **RETURN** goes back to the demo, paused where you took over.
    - **PLAY ON** keeps playing.
 

@@ -2816,7 +2816,8 @@ namespace Rewind
         {
             if (g_seek == Seek::ToRun)
             {
-                if (G_->GetCApp()->menu.bOpen && !Input::PlaybackEnded()) return;
+                // (A fragment's watch begins where its player took over: the demo's input before that, unseen too.)
+                if ((G_->GetCApp()->menu.bOpen || Input::RunTick() < Input::PlaybackStartsAt()) && !Input::PlaybackEnded()) return;
                 g_runStart = Input::RunTick();
                 g_seek = Seek::None;
                 Tick::SetFast(false);
@@ -3442,6 +3443,7 @@ namespace Rewind
             Tick::SetRate(1.0);   // (even paused: the way out takes ticks)
             if (!ToMainMenu()) return;
             Input::StopPlayback();
+            Sound::StopLoops();   // (the run's fire, breaches, ...: FTL's main menu doesn't stop them)
             app->menu.Open();   // the player's main menu: its Continue as their own save has it
             g_watching = false;
             Log("Player: the playback is over; back in the main menu; %s", Memory::KeyframeSummary().c_str());

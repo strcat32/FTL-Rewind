@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.63 (2026-11-26)
+
+### Changed
+
+- **A fragment begins where you took over.** Watched, a fragment kept from REWIND starts at the moment you clicked
+  REWIND; the demo's play before it, from the checkpoint the fragment's save is, runs unseen. This holds for
+  fragments kept with earlier versions too.
+- **F11 writes notes in REWIND's play.** They go into the fragment you keep, and show when it is watched.
+
+### Fixed
+
+- A fire, a hull breach or another of the run's sounds that played as you left a demo or a fragment went on playing
+  in the main menu. Leaving now stops them.
+
+Demos and fragments of 0.6 and later play in 0.63 as they were recorded.
+
 ## 0.62 (2026-11-24)
 
 A demo's saves are checked whole before FTL loads them.

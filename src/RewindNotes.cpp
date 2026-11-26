@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <vector>
 
-// Demo notes: while a run is recorded, a key opens a line to type in, as a chat's, where the note shows when
+// Demo notes: while a run is recorded (or played on from a demo with REWIND: the fragment's), a key opens a line to type in, as a chat's, where the note shows when
 // the demo is watched; Enter keeps the note, with its moment: the tick its line opened. Nothing typed there reaches
 // the game (Rewind's windows take it), so it can't change the run; the game goes on meanwhile (pausing first is the
 // player's choice, and recorded as any pause). The note is a LOGS entry (Index::AddNote), its text also in META "notes" for the browser's search.
@@ -74,7 +74,9 @@ namespace Rewind
                 std::string note = text.Get();
                 if (!note.empty())
                 {
-                    Index::AddNote(tick, note);
+                    // (REWIND's play: a note of the fragment, kept if it is.)
+                    if (Input::TakenOver()) Input::NoteTaken(tick, note);
+                    else Index::AddNote(tick, note);
                     Player::ShowNote(note);   // (where a watcher of the demo sees it, a while)
                 }
                 Log("Notes: %s", note.empty() ? "an empty note, not kept" : ("at tick " + std::to_string(tick) + ": \"" + note + "\"").c_str());
@@ -84,7 +86,7 @@ namespace Rewind
 
         bool Key(int key)
         {
-            if (Input::GetMode() != Input::Mode::Record || Windows::IsOpen()) return false;
+            if ((Input::GetMode() != Input::Mode::Record && !Input::TakenOver()) || Windows::IsOpen()) return false;
             int bound = (int)Settings::GetHotkey(HOTKEY);
             if (bound <= 0 || key != bound) return false;
             CApp *app = G_->GetCApp();

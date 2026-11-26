@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.62";  // in demos' HEAD
+    constexpr const char *VERSION = "0.63";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -169,6 +169,11 @@ namespace Rewind
         bool TakeOver();
         bool TakenOver();
         uint32_t BranchTick();
+        // A fragment watched begins where its player took over REWIND (META fragment_branch; its input from the
+        // checkpoint before that runs unseen): that tick, else 0.
+        uint32_t PlaybackStartsAt();
+        // A demo note (F11) written in REWIND's play: the fragment's, at that tick of the playback.
+        void NoteTaken(uint32_t tick, const std::string &text);
         // The fragment so far as a demo of its own: the demo's last load before the branch (its save), the demo's input
         // from there to the branch, then the player's; ticks from that load. `meta`: over what it knows itself.
         bool WriteFragment(const std::string &path, const std::vector<std::pair<std::string, std::string>> &meta);
@@ -334,6 +339,9 @@ namespace Rewind
         Keep Kept();                     // the loops paused, as FTL's pause does
         void PutBack(const Keep &keep);  // the keyframe's silent loops started again by the next tick, the later ones
                                          // stopped, the music as it plays
+        // The watch over (the main menu): the run's loops (a fire, a breach, ...) stopped. FTL updates them only while
+        // a run is played, so one left sounding at the way out sounded on in the main menu.
+        void StopLoops();
     }
 
     // Watching a demo (RewindPlayer.cpp): a playback the player starts, steers and leaves.

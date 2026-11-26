@@ -199,5 +199,41 @@ namespace Rewind
             }
         }
 
+        void StopLoops()
+        {
+            uint8_t *sound = (uint8_t *)G_->GetSoundControl();
+            if (!sound) return;
+            int stopped = 0;
+            if (Control())
+            {
+                // (BASS: each loop's channel stopped at once, paused or not, and forgotten as UpdateSoundLoop's end of a
+                // loop forgets it; its count 0, so the next run's first fire starts it again.)
+                const Bass *bass = Calls();
+                for (auto &loop : Field<Loops>(sound, LOOPS))
+                {
+                    std::vector<uint32_t> &channels = loop.second.channels;
+                    while (!channels.empty())
+                    {
+                        if (channels.back() && bass->isActive(channels.back()) != STOPPED) bass->stop(channels.back());
+                        channels.pop_back();
+                        --Field<int>(sound, SOUND_LOOPS);
+                        ++stopped;
+                    }
+                    loop.second.currentCount = 0;
+                }
+            }
+            else
+            {
+                // (Another backend: FTL's own way, each loop's count down to none: it fades out. Unpaused first, as a
+                // paused channel's fade would wait for the next run's unpause.)
+                static const char *const NAMES[] = {"fire", "airLeak", "repair", "extinguish", "nebula", "healing", "brawling", "distress"};
+                SoundControl *control = (SoundControl *)sound;
+                control->PauseLoops(false);
+                for (const char *name : NAMES) control->UpdateSoundLoop(name, 0.f);
+                stopped = -1;
+            }
+            if (stopped) Log("Sound: the run's loops stopped (%s)", stopped < 0 ? "faded out" : std::to_string(stopped).c_str());
+        }
+
     }
 }
