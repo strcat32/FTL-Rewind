@@ -388,6 +388,16 @@ plays back like any demo. Its `META` says `result` `fragment`, `timer_start` 0, 
   - the demo's `ship`, `ship_name`, `difficulty`, `advanced_edition`, `run_seed` and `run_seed_picked`, and the
     `sector` and `score` as the play left them.
 
+A **clip** (since 0.64) is a fragment of the demo's own play, none of the watcher's: CLIP, while watching, marks
+where it begins and then where it ends. It begins at the demo's last `LOAD` at or before the clip's start, and its
+events are the demo's from there to the clip's end, with each later `LOAD` in between (checkpoints, continued
+sessions) as a `LOAD` of its own: its saves are numbered in order (save 0 that first load's), each in an `INIT` of
+its own (`save` whole) before the input from its load on, and `sessions` counts the sessions it holds. Its `SYNC`
+hashes are the demo's to its end, and its `LOGS` the demo's notes in it. Its `META` is a fragment's (`result`
+`fragment`), with `clip` `1`, `fragment_branch` the clip's start (where its watch begins) and `fragment_time` the run's
+time there; `sector` is the one at its end, and `score` the game's there when the watcher's game was in step with
+the demo.
+
 ## Versions
 
 The version in the header changes when a reader of the old version would misread a new file. Adding a chunk tag,

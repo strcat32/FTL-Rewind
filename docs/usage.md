@@ -45,8 +45,9 @@ FTL: Rewind's folder is `~/.local/share/FTL-Rewind/`: read it for `Documents\My 
 - **Demos from elsewhere:** put demos you download, or a friend's, into `Documents\My Games\FTL-Rewind\external`.
   Subfolders work too, for example one per player: the PROFILE column then shows `External/<subfolder>`. These demos
   belong to no profile, and any profile can watch them.
-- **FRAGMENTS:** the second tab (Tab switches) lists the fragments you kept from REWIND, with the name and comment
-  you gave them, the demo they came from, and how long you played on.
+- **FRAGMENTS:** the second tab (Tab switches) lists the fragments you kept from REWIND and the clips you kept with
+  CLIP, with the name and comment you gave them, the demo they came from, where in its run they begin, and how long
+  they play.
 - **OPTIONS:** recording on or off, the run timer, and how demos start when you watch them: full sensors, the star
   map's full information, the log panel, the input log, the clicks, and quick seeks.
 - **VERIFY:** checks the picked demo (see "Verifying a demo" below). Escape stops the check.
@@ -71,10 +72,12 @@ plays. These keys steer it:
 | M | Switch the star map's full information on or off |
 | H | Hide or show the controls |
 | Enter | REWIND: take over and play on from here |
+| C | CLIP: begin a clip here; again: end it and keep it |
 | Escape | Leave the demo (asked first) |
 
 - **The controls** sit along the bottom of the screen: the previous beacon, play/pause, the next beacon, one second
-  on, the speed, SKIP, and the **time line**. Click anywhere on the time line to go to that moment. Stretches where
+  on, the speed, SKIP, and the **time line**, with CLIP above them (see "Clips" below). Click anywhere on the time
+  line to go to that moment. Stretches where
   nothing happened for ten seconds or more take almost no room on it; a thin mark stands for each. It also marks
   the beacons (white), stores (green), fights (a red band along the top), dives (red) and notes.
 - **Seeking** runs the game ahead without drawing it, as fast as it goes, and shows how far it has got. It's silent
@@ -130,6 +133,23 @@ different choice at an event, another weapon, a jump you didn't take.
 
 Play after REWIND counts for nothing: it never changes your saves, scores, statistics, achievements or unlocked
 ships.
+
+## Clips
+
+A clip keeps a stretch of a demo as a fragment of its own, to watch again or to share: a fight, a close call, a
+store visit.
+
+1. While watching, click **CLIP** above the controls (or press **C**) where the clip should begin. CLIP turns red and
+   shows the clip's length; the time line marks it in red. The demo plays on, and you can pause and seek as usual.
+2. Click CLIP (or press C) again where it should end. The demo pauses, and you're asked for the clip's name and a
+   comment:
+   - **KEEP** keeps it under FRAGMENTS in the demo browser. Watched, it begins where you clicked CLIP first.
+   - **DISCARD** drops it.
+   - **BACK** (or Escape) goes on with the clip.
+
+A clip is the demo's own play between your two clicks, whichever comes first. Leaving the demo before the second
+click drops the clip (you're told when you leave). Your own play after REWIND isn't part of a clip: back at the
+demo, the clip goes on.
 
 ## Profiles
 

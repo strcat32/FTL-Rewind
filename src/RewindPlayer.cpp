@@ -25,9 +25,10 @@
 //   S            skip the store or the event box open in the demo, its pause, or its idle stretch
 //   F            the player's view or full sensors
 //   Enter        REWIND: play on from here yourself (Escape, or the REWIND button again: back to the demo)
+//   C            CLIP: a clip of the demo begins here; again, it ends here and is kept (named) as a fragment
 // and the controls above the weapons, in FTL's look, across the screen (the enemy window ends above them while a demo
 // is watched): the previous beacon, play or pause, the next beacon, a second on, the speed, SKIP, and the time line,
-// where a click goes to that moment; leaving is Escape, or the pause menu's MAIN MENU. The sensors' two buttons sit in the enemy window's header,
+// where a click goes to that moment, with CLIP over their left end; leaving is Escape, or the pause menu's MAIN MENU. The sensors' two buttons sit in the enemy window's header,
 // beside TARGET and the enemy's hull: the player's view (what the player's sensors showed) or full sensors (the
 // enemy's interior, crew and power, in drawing only). FTL draws its own controls dimmed while one of its windows is
 // open; Rewind's are drawn with them, dimmed alike, the time line in front while the pointer is on it. While the demo
@@ -122,6 +123,14 @@ namespace Rewind
         static bool g_returnWanted = false;
         static bool g_asking = false;                   // RETURN's question open (the game held, no tick)
         static uint32_t g_rewindTick = 0;               // the branch
+        // CLIP (over the controls' left end): a stretch of the demo itself kept as a fragment, nothing of the watching
+        // player's in it. The first click begins it where the demo is, the second ends it there: the demo pauses, and
+        // the clip's name and a comment are asked for (KEEP, DISCARD, or BACK: the clip goes on). A clip is the demo's
+        // own stretch between the two clicks, whichever came first (a seek between them is fine). Leaving the demo
+        // drops it (STOP WATCHING says so). REWIND's play in between isn't in it: back at the demo, the clip goes on.
+        static bool g_clipping = false;
+        static uint32_t g_clipFrom = 0;                 // where it began (a tick of the demo)
+        static bool g_clipAsking = false;               // its name asked for, the demo paused at its end
         static std::string g_demoPath;                  // the demo watched
         // Keyframes (Memory): every KEYFRAME_TICKS of the run, and where it begins, while watching; a seek back to a
         // tick after one restores it (between ticks: BeforeTick) and runs on from there.
@@ -221,7 +230,8 @@ namespace Rewind
         enum class Icon { Previous, Play, Pause, Next };
 
         static Style::Box g_handle, g_previous, g_play, g_next, g_secondButton, g_speedButton, g_skipButton, g_viewButton,
-            g_sensorsButton, g_line, g_rewindButton, g_reportButton;
+            g_sensorsButton, g_line, g_rewindButton, g_reportButton, g_clipButton;
+        static float g_clipRight = 0.f;                 // (CLIP's right end as drawn, with the clip's length: hints go right of it)
         // The star map's buttons (drawn with it, at its top right: RenderMapButtons): the player's view or full
         // information, and the sector map or the beacon map.
         static Style::Box g_mapViewButton, g_mapFullButton, g_mapSwitchButton, g_sectorClose, g_previewBackButton;
@@ -254,6 +264,9 @@ namespace Rewind
         static void StartRewind();
         static void AskReturn();
         static void KeepFragment(const std::string &title, const std::string &comment);
+        static void Clip();
+        static bool CanClip();
+        static std::string ClipProblem();
         static bool CanRewind();
         static bool CanStartRewind();
         static void EndLook();
@@ -514,6 +527,7 @@ namespace Rewind
             else if (g_secondButton.Contains(x, y)) Second(1);
             else if (g_speedButton.Contains(x, y)) ChangeSpeed(0);
             else if (g_skipButton.Contains(x, y)) Skip();
+            else if (g_clipButton.Contains(x, y)) Clip();
             else if (g_rewindButton.Contains(x, y)) StartRewind();
             else if (g_reportButton.Contains(x, y) && g_reported > 0) Files::Explore(ReportFolder(g_reported));
             else if (g_viewButton.Contains(x, y)) SetFullSensors(false);
@@ -761,6 +775,14 @@ namespace Rewind
                 if (at > played) Rect(played, g_barY + 10.f, at - played, H - 20.f, GL_Color(0.45f, 0.75f, 1.f, 0.95f));
                 Rect(at - 1.f, g_barY + 5.f, 2.f, H - 10.f, GL_Color(0.45f, 0.75f, 1.f, 1.f));
             }
+            if (g_clipping)
+            {
+                // The clip so far: a red mark where CLIP began it, a red band along the bottom from there to here.
+                const GL_Color red(1.f, 0.38f, 0.32f, 1.f);
+                const float begun = BarX(g_clipFrom);
+                Rect(std::min(begun, at), bottom - 2.f, std::max(1.f, std::fabs(at - begun)), 2.f, red);
+                Rect(begun - 1.f, top, 2.f, bottom - top, red);
+            }
             Rect(at - 2.f, g_barY + 6.f, 4.f, H - 12.f, GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
@@ -783,6 +805,14 @@ namespace Rewind
             else if (g_next.Contains(g_pointerX, g_pointerY)) hint = "The next beacon (Right)";
             else if (g_secondButton.Contains(g_pointerX, g_pointerY)) hint = "A second on (Ctrl+Right); a second back: Ctrl+Left";
             else if (g_speedButton.Contains(g_pointerX, g_pointerY)) hint = "The speed: faster (+, Up), slower (-, Down)";
+            else if (g_clipButton.Contains(g_pointerX, g_pointerY))
+            {
+                std::string problem = ClipProblem();
+                hint = g_clipping         ? "End the clip here (it began at " + Clock(RunTime(g_clipFrom)) + "), then keep it (C)"
+                       : problem.empty() ? "Clip the demo from here: CLIP again ends the clip, kept under FRAGMENTS (C)"
+                                         : problem;
+                hx = 0.f;   // (right of CLIP)
+            }
             else if (g_skipPlace.Contains(g_pointerX, g_pointerY))
             {
                 Skippable what = Skippable::None;
@@ -822,7 +852,9 @@ namespace Rewind
             if (hint.empty()) return;
             hint = Style::Fit(10, hint, 700.f);
             float w = (float)freetype::easy_measureWidth(10, hint) + 12.f;
-            hx = std::max(BAR_X, std::min(hx - w / 2.f, 1268.f - w));
+            // (In CLIP's row, over the controls: right of it.)
+            const float leftmost = g_clipButton.w > 0.f && hy == g_barY - 22.f ? g_clipRight + 6.f : BAR_X;
+            hx = std::max(leftmost, std::min(hx - w / 2.f, 1268.f - w));
             Style::Label(hx, hy, 18.f, hint, 10, GL_Color(1.f, 0.9f, 0.4f, 1.f));
         }
 
@@ -851,8 +883,8 @@ namespace Rewind
         {
             float end = g_retracted || g_retractedByLook ? BAR_X + W_HANDLE : BarEnd();
             if (g_pointerX >= BAR_X - 6.f && g_pointerX <= end + 6.f && g_pointerY >= g_barY - 26.f && g_pointerY <= g_barY + H + 6.f) return true;
-            for (const Style::Box *b : {&g_viewButton, &g_sensorsButton, &g_mapViewButton, &g_mapFullButton, &g_mapSwitchButton, &g_sectorClose,
-                                        &g_previewBackButton})
+            for (const Style::Box *b : {&g_clipButton, &g_viewButton, &g_sensorsButton, &g_mapViewButton, &g_mapFullButton, &g_mapSwitchButton,
+                                        &g_sectorClose, &g_previewBackButton})
             {
                 if (b->w > 0.f && g_pointerX >= b->x - 3.f && g_pointerX <= b->x + b->w + 3.f && g_pointerY >= b->y - 3.f &&
                     g_pointerY <= b->y + b->h + 3.f)
@@ -934,7 +966,7 @@ namespace Rewind
         static void ClearControls()
         {
             g_handle.w = g_previous.w = g_play.w = g_next.w = g_secondButton.w = g_speedButton.w = g_skipButton.w = g_line.w = 0.f;
-            g_skipPlace.w = g_reportButton.w = 0.f;
+            g_skipPlace.w = g_reportButton.w = g_clipButton.w = 0.f;
         }
 
         // With FTL's own controls at the top (CommandGui draws them, dimmed while one of its windows is open, before
@@ -1252,6 +1284,34 @@ namespace Rewind
             RenderRings();
         }
 
+        // CLIP, over the controls' left end, a button like theirs (grey while it can't be used: a seek, the run not under
+        // way); while a clip runs, its body red (lighter under the pointer) and the clip's length so far beside it.
+        static const char *const CLIP_LABEL = "CLIP";
+        static const float W_CLIP = 70.f;
+
+        static void RenderClipButton(float x)
+        {
+            const float y = g_barY - H - 6.f;
+            g_clipButton = Style::Box{x, y, W_CLIP, H};   // (grey too: its hint says why)
+            g_clipRight = x + W_CLIP;
+            const bool usable = CanClip();
+            const bool hover = usable && g_clipButton.Contains(g_pointerX, g_pointerY);
+            if (!g_clipping)
+            {
+                Style::Button(x, y, W_CLIP, H, CLIP_LABEL, 12, !usable ? Style::Look::Off : hover ? Style::Look::Hover : Style::Look::Idle);
+                return;
+            }
+            const GL_Color red(0.93f, 0.3f, 0.26f, 1.f), lightRed(1.f, 0.52f, 0.46f, 1.f);
+            Style::Button(x, y, W_CLIP, H, "", 12, Style::Look::Idle);
+            Style::CutRect(x + 5.f, y + 5.f, W_CLIP - 10.f, H - 10.f, 2.f, hover ? lightRed : red);
+            CSurface::GL_SetColor(Style::ButtonText());
+            freetype::easy_printCenter(12, x + W_CLIP / 2.f, y + std::floor((H - Style::LineHeight(12)) / 2.f) + 3.f, CLIP_LABEL);
+            const uint32_t now = g_seek != Seek::None ? g_seekTarget : Input::RunTick();
+            const uint32_t length = now > g_clipFrom ? now - g_clipFrom : g_clipFrom - now;
+            g_clipRight += 6.f + Style::Label(g_clipRight + 6.f, y + 4.f, H - 8.f, Clock(length), 12, lightRed);
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
         static void RenderBar(bool behind)
         {
             g_barDrawn = true;
@@ -1270,6 +1330,7 @@ namespace Rewind
             }
             float x = left - slid * (BarEnd() + 4.f);
             float lineEnd = BarEnd() + (x - left);   // (the right end, slid as far)
+            RenderClipButton(x);
             IconButton(g_previous, x, Icon::Previous);
             x += W_ICON + GAP;
             IconButton(g_play, x, g_paused && g_seek == Seek::None ? Icon::Play : Icon::Pause);
@@ -1806,6 +1867,8 @@ namespace Rewind
             g_looking = g_lookUndo = g_lookWanted = g_leaveWanted = g_askingLeave = g_retractedByLook = false;
             g_jumpTo = -1;
             g_rewound = g_rewindWanted = g_returnWanted = g_asking = false;
+            g_clipping = g_clipAsking = false;
+            g_clipFrom = 0;
             g_prepare = QuickSeeks();
             g_preparing = g_prepared = g_prepareBack = false;
             g_preparedTo = 0;
@@ -2070,7 +2133,9 @@ namespace Rewind
             }
             g_askLeaveWanted = false;
             g_askingLeave = true;
-            Windows::ShowNotice("STOP WATCHING", "Leave the demo, back to the main menu?", {"STOP WATCHING", "KEEP WATCHING"},
+            // (A clip under way isn't kept: said, so CLIP can keep it first.)
+            const std::string clip = g_clipping ? " The clip begun at " + Clock(RunTime(g_clipFrom)) + " isn't kept: CLIP keeps it." : std::string();
+            Windows::ShowNotice("STOP WATCHING", "Leave the demo, back to the main menu?" + clip, {"STOP WATCHING", "KEEP WATCHING"},
                                 [](int button) {
                                     g_askingLeave = false;
                                     if (button == 0) Leave();
@@ -2216,6 +2281,63 @@ namespace Rewind
                                     g_paused = false;
                                     ApplyRate();
                                 });
+        }
+
+        // Why CLIP can't be used now ("" when it can): a seek runs, or the run isn't under way in the demo (before it
+        // begins, between its sessions, a checkpoint's load).
+        static std::string ClipProblem()
+        {
+            if (g_seek != Seek::None) return "CLIP can be used once the seek is done";
+            if (Input::RunTick() < g_runStart || G_->GetCApp()->menu.bOpen || Input::Reloading()) return "CLIP can be used while the run plays";
+            return std::string();
+        }
+
+        static bool CanClip() { return g_watching && !g_leaving && !g_verifying && !g_rewound && !g_clipAsking && ClipProblem().empty(); }
+
+        static void KeepClip(uint32_t from, uint32_t to, const std::string &title, const std::string &comment);
+
+        static GL_Color ClipText() { return GL_Color(1.f, 0.55f, 0.5f, 1.f); }   // (what CLIP says in the log panel)
+
+        // CLIP (or C): the first click begins a clip where the demo is; the second ends it there, pauses the demo and
+        // asks for the clip's name and a comment.
+        static void Clip()
+        {
+            if (!CanClip()) return;
+            const uint32_t now = Input::RunTick();
+            if (!g_clipping)
+            {
+                g_clipping = true;
+                g_clipFrom = now;
+                AddLogged("CLIP: the clip begins here. CLIP again ends it", ClipText());
+                Log("Player: CLIP: a clip begins at tick %u", now);
+                return;
+            }
+            const uint32_t from = std::min(g_clipFrom, now), to = std::max(g_clipFrom, now);
+            if (to == from)
+            {
+                AddLogged("CLIP: nothing in the clip yet: play on (or seek), then CLIP again", ClipText());
+                return;
+            }
+            if (!g_paused) TogglePause();   // (held at the clip's end while it is named)
+            g_clipAsking = true;
+            Log("Player: CLIP: the clip ends at tick %u: ticks %u to %u of the demo", now, from, to);
+            Browser::OpenClip("The demo from " + Clock(RunTime(from)) + " to " + Clock(RunTime(to)) + ", " + Clock(to - from) + " of it.",
+                              [from, to](int choice, const std::string &title, const std::string &comment) {
+                                  g_clipAsking = false;
+                                  if (choice == 0)
+                                  {
+                                      AddLogged("CLIP: the clip goes on", ClipText());
+                                      return;
+                                  }
+                                  g_clipping = false;
+                                  if (choice == 2)
+                                  {
+                                      AddLogged("CLIP: the clip is discarded", ClipText());
+                                      Log("Player: CLIP: the clip (ticks %u to %u) discarded", from, to);
+                                      return;
+                                  }
+                                  KeepClip(from, to, title, comment);
+                              });
         }
 
         static void SetFullSensors(bool on)
@@ -2734,6 +2856,7 @@ namespace Rewind
             case 'h': ToggleRetract(); return true;
             case 'f': SetFullSensors(!g_fullSensors); return true;
             case 'm': SetFullMap(!g_fullMap); return true;
+            case 'c': Clip(); return true;
             default: return false;
             }
         }
@@ -2936,6 +3059,8 @@ namespace Rewind
             bool prepare, preparing, prepared, prepareBack;
             uint32_t prepareNext, prepareEvery, preparedTo;
             int64_t reported;
+            bool clipping;       // (a clip under way: a seek back, a look undone or RETURN don't end it)
+            uint32_t clipFrom;
         };
 
         static Keep Kept()
@@ -2944,7 +3069,8 @@ namespace Rewind
                         g_fullMap, g_sectorView, g_looking, g_rewindWanted, g_leaveWanted, g_askingLeave, g_askLeaveWanted, g_ctrl, g_checkpointsDoubtful, g_speed, g_pointerX,
                         g_pointerY, g_seek, g_seekTarget, g_seekFrom, g_runStart, g_afterRun, g_outOfStepAt, g_lookTick,
                         g_badCheckpoint, g_routeLoad, g_routePending, g_skipFrom, g_skipTo, g_jumpTo, g_seekStarted, g_slidSince, g_noteSince, g_noteFor,
-                        g_prepare, g_preparing, g_prepared, g_prepareBack, g_prepareNext, g_prepareEvery, g_preparedTo, g_reported};
+                        g_prepare, g_preparing, g_prepared, g_prepareBack, g_prepareNext, g_prepareEvery, g_preparedTo, g_reported,
+                        g_clipping, g_clipFrom};
         }
 
         static void PutBack(const Keep &k)
@@ -2996,6 +3122,8 @@ namespace Rewind
             g_prepareEvery = k.prepareEvery;
             g_preparedTo = k.preparedTo;
             g_reported = k.reported;
+            g_clipping = k.clipping;
+            g_clipFrom = k.clipFrom;
             g_backPending = false;
         }
 
@@ -3195,7 +3323,9 @@ namespace Rewind
             if (leave)
             {
                 EndLook();
-                g_leaveWanted = true;
+                // (A clip under way: asked first, as Escape asks, once the look is undone.)
+                if (g_clipping) g_askLeaveWanted = true;
+                else g_leaveWanted = true;
                 return;
             }
             if (g_watchMenuResume && g_paused) TogglePause();   // (it undoes the look first)
@@ -3284,17 +3414,10 @@ namespace Rewind
             if (!map->bOpen) map->Open();
         }
 
-        // The fragment: a demo of its own in the profile's fragments folder, named as Input::DemoFileName names it (when
-        // it was kept, the ship, "fragment" and its name; `name` here only its journal's); its META has
-        // the name and comment given, where it branched from (the demo, the run's time there) and the demo's ship and
-        // difficulty, and the sector and score as the play left them, for the browser.
-        static void KeepFragment(const std::string &title, const std::string &comment)
+        // A fragment's META from the demo watched: its ship, ship's name, difficulty, Advanced Edition and seed, and its
+        // file's name; then the name and comment given.
+        static std::vector<std::pair<std::string, std::string>> FragmentMeta(const std::string &title, const std::string &comment)
         {
-            char name[64];
-            std::time_t now = std::time(nullptr);
-            std::strftime(name, sizeof(name), "fragment-%Y-%m-%d-%H%M%S.dem", std::localtime(&now));
-            std::string folder = Profiles::FragmentsFolder();
-            Files::MakeFolder(folder);
             std::vector<std::pair<std::string, std::string>> meta;
             std::vector<Demo::Chunk> start;
             std::string error;
@@ -3313,14 +3436,55 @@ namespace Rewind
                 }
             }
             meta.emplace_back("fragment_of", g_demoPath.substr(g_demoPath.find_last_of("/\\") + 1));
-            meta.emplace_back("fragment_time", std::to_string(RunTime(g_rewindTick)));
             if (!title.empty()) meta.emplace_back("name", title);
             if (!comment.empty()) meta.emplace_back("comment", comment);
+            return meta;
+        }
+
+        // Where a fragment's journal goes (its file is named for its META when written): the profile's fragments folder.
+        static std::string FragmentJournal(const char *kind)
+        {
+            char name[64];
+            std::time_t now = std::time(nullptr);
+            std::strftime(name, sizeof(name), "-%Y-%m-%d-%H%M%S.dem", std::localtime(&now));
+            std::string folder = Profiles::FragmentsFolder();
+            Files::MakeFolder(folder);
+            return folder + kind + name;
+        }
+
+        // The fragment: a demo of its own in the profile's fragments folder, named as Input::DemoFileName names it (when
+        // it was kept, the ship, "fragment" and its name); its META has the name and comment given, where it branched
+        // from (the demo, the run's time there) and the demo's ship and difficulty, and the sector and score as the play
+        // left them, for the browser.
+        static void KeepFragment(const std::string &title, const std::string &comment)
+        {
+            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(title, comment);
+            meta.emplace_back("fragment_time", std::to_string(RunTime(g_rewindTick)));
             WorldManager *world = G_->GetWorld();
             CommandGui *gui = world ? world->commandGui : nullptr;
             if (gui && gui->starMap) meta.emplace_back("sector", std::to_string(gui->starMap->worldLevel + 1));
             meta.emplace_back("score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
-            Input::WriteFragment(folder + name, meta);
+            Input::WriteFragment(FragmentJournal("fragment"), meta);
+        }
+
+        // The clip kept: a fragment (META clip 1) of the demo's ticks `from` to `to`, its watch beginning at `from`
+        // (fragment_time: the run's time there), with the sector and score at its end: the game's, where the demo is
+        // paused at the clip's end (in step); the sector only, from the time line, where it isn't.
+        static void KeepClip(uint32_t from, uint32_t to, const std::string &title, const std::string &comment)
+        {
+            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(title, comment);
+            meta.emplace_back("fragment_time", std::to_string(RunTime(from)));
+            meta.emplace_back("clip", "1");
+            WorldManager *world = G_->GetWorld();
+            CommandGui *gui = world ? world->commandGui : nullptr;
+            if (Input::RunTick() == to && !g_playOnOutOfStep && gui && gui->starMap)
+            {
+                meta.emplace_back("sector", std::to_string(gui->starMap->worldLevel + 1));
+                meta.emplace_back("score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
+            }
+            else if (SectorAt(to) > 0) meta.emplace_back("sector", std::to_string(SectorAt(to)));
+            bool written = Input::WriteClip(FragmentJournal("clip"), meta, from, to, g_notes);
+            AddLogged(written ? "CLIP: the clip is kept: in DEMOS, under FRAGMENTS" : "CLIP: the clip couldn't be written (the log says why)", ClipText());
         }
 
         // Back to the branch: its keyframe, the demo there paused (Input's own state as it was then: not taken over).

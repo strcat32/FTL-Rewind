@@ -1377,22 +1377,41 @@ namespace Rewind
             g_takenNotes.emplace_back(std::max(tick, g_branchTick), text.substr(0, 300));
         }
 
-        bool WriteFragment(const std::string &path, const PairList &meta)
+        // A stretch of the playback's demo as a demo of its own, a fragment (REWIND's SAVE FRAGMENT, CLIP): from the
+        // demo's load `load` (its save the fragment's save 0), the demo's input after it up to the event `end` (not with
+        // it), each save it loads on the way as the fragment's next one, then `more` (the watching player's, after
+        // REWIND), to the tick `last` (END); its state hashes the demo's up to the tick `syncTo`, then `moreSync`. Its
+        // ticks count from that load; `branch` is the demo's tick where its watch begins (META fragment_branch), and
+        // `notes` (F11's, at ticks of the demo) are its own from that load to its end. `meta`: over what it knows itself.
+        // `target`: the file it was written to (named for its META), `error` why not.
+        static bool WritePart(const std::string &path, const PairList &meta, size_t load, size_t end, const std::vector<Event> &more,
+                              uint32_t syncTo, const std::vector<std::pair<uint32_t, uint64_t>> &moreSync, uint32_t last,
+                              uint32_t branch, const std::vector<std::pair<uint32_t, std::string>> &notes, std::string &target,
+                              std::string &error)
         {
-            if (!TakenOver()) return false;
-            // The demo's last load at or before the branch: where the fragment begins.
-            size_t load = g_events.size();
-            for (size_t i = 0; i < g_branchEvent && i < g_events.size(); ++i)
+            target = path;
+            if (load >= g_events.size() || g_events[load].kind != LOAD)
             {
-                if (g_events[i].kind == LOAD) load = i;
+                error = "no load to begin with";
+                return false;
             }
-            if (load >= g_events.size()) return false;
-            const Event &from = g_events[load];
-            int save = from.args[0];
-            if (save < 0 || save >= (int)g_saves.size()) return false;
-            uint32_t base = from.tick;
+            const Event from = g_events[load];
+            const uint32_t base = from.tick;
+            if (last < base || branch < base || branch > last)
+            {
+                error = "nothing after its load";
+                return false;
+            }
+            // The demo's saves it loads, by the fragment's numbers: the one it begins with, then each later load's.
+            std::vector<int> saves = {from.args[0]};
+            if (from.args[0] < 0 || from.args[0] >= (int)g_saves.size() || g_saves[from.args[0]].empty())
+            {
+                error = "the demo doesn't hold its save";
+                return false;
+            }
             // Its input: the options and hotkeys the demo plays with, the modifiers as they stand at that load, the load
-            // (as the fragment's save 0), the demo's input to the branch, the player's.
+            // (as the fragment's save 0), the demo's input after it (a later load by the fragment's number of its save),
+            // the player's.
             std::vector<Event> events;
             bool shift = false, ctrl = false;
             for (size_t i = 0; i < load; ++i)
@@ -1404,27 +1423,48 @@ namespace Rewind
             }
             events.push_back(Event{0, MODIFIERS, {shift ? 1 : 0, ctrl ? 1 : 0}, 2});
             events.push_back(Event{0, LOAD, {0, from.args[1]}, 2});
-            for (size_t i = load + 1; i < g_branchEvent && i < g_events.size(); ++i)
+            int sessions = 1;
+            bool checkpoint = false;   // (a load after a checkpoint's LEAVE 1 is no new session)
+            for (size_t i = load + 1; i < end && i < g_events.size(); ++i)
             {
                 Event e = g_events[i];
                 if (e.kind == END) continue;
                 e.tick -= base;
+                if (e.kind == LEAVE) checkpoint = e.count > 0 && e.args[0] == 1;
+                if (e.kind == LOAD)
+                {
+                    if (e.args[0] < 0 || e.args[0] >= (int)g_saves.size() || g_saves[e.args[0]].empty())
+                    {
+                        error = "the demo doesn't hold save " + std::to_string(e.args[0]);
+                        return false;
+                    }
+                    if (!checkpoint) ++sessions;
+                    checkpoint = false;
+                    saves.push_back(e.args[0]);
+                    e.args[0] = (int)saves.size() - 1;
+                }
                 events.push_back(e);
             }
-            for (Event e : g_taken)
+            for (Event e : more)
             {
                 e.tick -= base;
                 events.push_back(e);
             }
-            uint32_t ticks = RunTick() - base;
+            const uint32_t ticks = last - base;
             events.push_back(Event{ticks, END, {0}, 0});
             std::vector<std::pair<uint32_t, uint64_t>> sync;
             for (const auto &s : g_sync)
             {
-                if (s.first > base && s.first <= g_branchTick) sync.emplace_back(s.first - base, s.second);
+                if (s.first > base && s.first <= syncTo) sync.emplace_back(s.first - base, s.second);
             }
-            for (const auto &s : g_takenSync) sync.emplace_back(s.first - base, s.second);
-            // Written as a recording is: its journal, then the demo (the encoders work on g_events and g_sync).
+            for (const auto &s : moreSync) sync.emplace_back(s.first - base, s.second);
+            std::vector<std::pair<uint32_t, std::string>> ownNotes;
+            for (const auto &note : notes)
+            {
+                if (note.first >= base && note.first <= last) ownNotes.push_back(note);
+            }
+            // Written as a recording is: its journal, then the demo (the encoders work on g_events and g_sync). A later
+            // save's INIT comes before the input from its load on, as a recording has it.
             std::vector<Event> keptEvents;
             std::vector<std::pair<uint32_t, uint64_t>> keptSync;
             keptEvents.swap(g_events);
@@ -1436,24 +1476,40 @@ namespace Rewind
             if (ok)
             {
                 journal.Append(Demo::Chunk{"HEAD", Demo::Pairs(Head())}, false);
-                journal.Append(Demo::Chunk{"INIT", Demo::Pairs({{"tick", "0"}, {"seed", std::to_string((uint32_t)from.args[1])},
-                                                                 {"load", "0"}, {"save", g_saves[save]}})},
-                               true);
-                journal.Append(Demo::Chunk{"INPT", EncodeEvents(0, g_events.size())}, true);
+                auto init = [&](size_t index, uint32_t tick, uint32_t seed) {
+                    journal.Append(Demo::Chunk{"INIT", Demo::Pairs({{"tick", std::to_string(tick)}, {"seed", std::to_string(seed)},
+                                                                     {"load", std::to_string(index)}, {"save", g_saves[saves[index]]}})},
+                                   true);
+                };
+                init(0, 0, (uint32_t)from.args[1]);
+                // (The input in chunks of at most PIECE events, well within a chunk's limit: a clip may be hours long.)
+                const size_t PIECE = 20000;
+                size_t piece = 0;
+                for (size_t i = 0; i <= g_events.size(); ++i)
+                {
+                    const bool later = i < g_events.size() && g_events[i].kind == LOAD && g_events[i].args[0] > 0;
+                    if (i == g_events.size() || later || i - piece >= PIECE)
+                    {
+                        if (i > piece) journal.Append(Demo::Chunk{"INPT", EncodeEvents(piece, i)}, true);
+                        piece = i;
+                    }
+                    if (later && (size_t)g_events[i].args[0] < saves.size())
+                        init((size_t)g_events[i].args[0], g_events[i].tick, (uint32_t)g_events[i].args[1]);
+                }
                 if (!g_sync.empty()) journal.Append(Demo::Chunk{"SYNC", EncodeSync(0, g_sync.size())}, false);
-                if (!g_takenNotes.empty())
+                if (!ownNotes.empty())
                 {
                     // (Its notes, as the recorder's LOGS has them: Index's NOTE entries, the tick the line opened as
                     // both the entry's tick and its value; ticks from the fragment's start.)
                     const int NOTE = 6;   // (Index's Log::NOTE)
                     std::string log;
-                    uint32_t last = g_takenNotes.front().first - base;
-                    Demo::PutVarint(log, last);
-                    for (const auto &note : g_takenNotes)
+                    uint32_t lastAt = ownNotes.front().first - base;
+                    Demo::PutVarint(log, lastAt);
+                    for (const auto &note : ownNotes)
                     {
                         uint32_t at = note.first - base;
-                        Demo::PutVarint(log, at - last);
-                        last = at;
+                        Demo::PutVarint(log, at - lastAt);
+                        lastAt = at;
                         log += (char)NOTE;
                         Demo::PutSigned(log, (int64_t)at);
                         Demo::PutVarint(log, note.second.size());
@@ -1467,31 +1523,76 @@ namespace Rewind
             g_sync.swap(sync);
             g_events.swap(keptEvents);
             g_sync.swap(keptSync);
-            if (!ok) return false;
+            if (!ok)
+            {
+                error = "its journal can't be written";
+                return false;
+            }
             PairList pairs = meta;
             pairs.emplace_back("fragment_from", std::to_string(base));
-            pairs.emplace_back("fragment_branch", std::to_string(g_branchTick - base));
+            pairs.emplace_back("fragment_branch", std::to_string(branch - base));
             pairs.emplace_back("timer_start", "0");
-            if (!g_takenNotes.empty())
+            if (!ownNotes.empty())
             {
-                std::string notes;
-                for (const auto &note : g_takenNotes)
+                std::string text;
+                for (const auto &note : ownNotes)
                 {
                     std::string line = note.second;
                     for (char &c : line)
                     {
                         if (c == '\n' || c == '\r') c = ' ';
                     }
-                    notes += (notes.empty() ? "" : "\n") + line;
+                    text += (text.empty() ? "" : "\n") + line;
                 }
-                pairs.emplace_back("notes", notes);
+                pairs.emplace_back("notes", text);
             }
-            Demo::Chunk chunk = MetaChunk(UtcNow(), UtcNow(), (uint32_t)from.args[1], ticks, 1, "fragment", pairs);
-            std::string error, target = Named(path, chunk);
+            Demo::Chunk chunk = MetaChunk(UtcNow(), UtcNow(), (uint32_t)from.args[1], ticks, sessions, "fragment", pairs);
+            target = Named(path, chunk);
             bool written = Demo::Finish(path + ".part", target, chunk, error);
             std::remove((path + ".part").c_str());
-            Log("Input: the fragment (ticks %u to %u of the demo, %u of them played) %s %s%s", base, RunTick(), RunTick() - g_branchTick,
-                written ? "written to" : "NOT written to", target.c_str(), written ? "" : (" (" + error + ")").c_str());
+            return written;
+        }
+
+        bool WriteFragment(const std::string &path, const PairList &meta)
+        {
+            if (!TakenOver()) return false;
+            // The demo's last load before the branch: where the fragment begins.
+            size_t load = g_events.size();
+            for (size_t i = 0; i < g_branchEvent && i < g_events.size(); ++i)
+            {
+                if (g_events[i].kind == LOAD) load = i;
+            }
+            std::string target, error;
+            bool written = WritePart(path, meta, load, g_branchEvent, g_taken, g_branchTick, g_takenSync, RunTick(), g_branchTick,
+                                     g_takenNotes, target, error);
+            Log("Input: the fragment (ticks %u to %u of the demo, %u of them played) %s %s%s",
+                load < g_events.size() ? g_events[load].tick : 0, RunTick(), RunTick() - g_branchTick, written ? "written to" : "NOT written to",
+                target.c_str(), written ? "" : (" (" + error + ")").c_str());
+            return written;
+        }
+
+        bool WriteClip(const std::string &path, const PairList &meta, uint32_t from, uint32_t to,
+                       const std::vector<std::pair<uint32_t, std::string>> &notes)
+        {
+            if (g_mode != Mode::Play || g_takenOver || to <= from) return false;
+            // The demo's last load at or before the clip's start: where the fragment begins. Its input: the demo's events
+            // before `to` (those played by then, paused there).
+            size_t load = g_events.size(), end = 0;
+            for (size_t i = 0; i < g_events.size() && g_events[i].tick <= from; ++i)
+            {
+                if (g_events[i].kind == LOAD) load = i;
+            }
+            while (end < g_events.size() && g_events[end].tick < to) ++end;
+            std::vector<std::pair<uint32_t, std::string>> inClip;   // (its notes: those from its start to its end)
+            for (const auto &note : notes)
+            {
+                if (note.first >= from && note.first <= to) inClip.push_back(note);
+            }
+            std::string target, error;
+            bool written = WritePart(path, meta, load, end, {}, to, {}, to, from, inClip, target, error);
+            Log("Input: the clip (ticks %u to %u of the demo, from its tick %u) %s %s%s", from, to,
+                load < g_events.size() ? g_events[load].tick : 0, written ? "written to" : "NOT written to", target.c_str(),
+                written ? "" : (" (" + error + ")").c_str());
             return written;
         }
         bool Reloading() { return g_mode == Mode::Play && g_reloading; }

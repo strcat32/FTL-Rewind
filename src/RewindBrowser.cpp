@@ -348,6 +348,7 @@ namespace Rewind
         {
             if (s.Meta("result") == "fragment")
             {
+                if (s.Meta("clip") == "1") return "A clip of the demo it comes from: watched, it begins where the clip does.";
                 return "A REWIND play: the demo it branched from, from its checkpoint before, then the play. It counted for nothing.";
             }
             bool begun = s.Meta("begins") == "save";
@@ -421,7 +422,7 @@ namespace Rewind
             r.cells[SHIP] = ShipTitle(s.Meta("ship"));
             r.cells[SCORE] = s.Meta("score");
             r.keys[SCORE] = Number(r.cells[SCORE]);
-            r.cells[RESULT] = ResultText(s.Meta("result"));
+            r.cells[RESULT] = s.Meta("result") == "fragment" && s.Meta("clip") == "1" ? "Clip" : ResultText(s.Meta("result"));
             r.cells[STATUS] = STATUS_TEXT[StatusOf(s)];
             r.cells[SECTOR] = s.Meta("sector");
             r.keys[SECTOR] = Number(r.cells[SECTOR]);
@@ -687,17 +688,20 @@ namespace Rewind
                 d->name.Get().c_str());
         }
 
-        // ---- RETURN's KEEP: the fragment's name and a comment
+        // ---- RETURN's KEEP and CLIP: the fragment's name and a comment
 
         // Over the demo held at RETURN: what to call the play since REWIND, and a comment, for the fragment kept (it
-        // is written once, then final, as a demo is). BACK (Escape) goes back to RETURN's question.
+        // is written once, then final, as a demo is). BACK (Escape) goes back to RETURN's question. A clip's (CLIP's
+        // second click, the demo paused at the clip's end): KEEP THE CLIP, with DISCARD too; BACK (Escape) goes back to
+        // watching, the clip going on.
         struct Fragment : Windows::Window
         {
             std::string summary;
+            bool clip = false;
             Windows::TextEdit name, comment;
-            Windows::Button back, keep;
+            Windows::Button discard, back, keep;
             Windows::TextEdit *focus = nullptr;
-            std::function<void(bool, const std::string &, const std::string &)> done;
+            std::function<void(int, const std::string &, const std::string &)> done;   // KEEP 1, DISCARD 2, BACK 0
 
             Fragment()
             {
@@ -706,6 +710,8 @@ namespace Rewind
                 comment.name = "comment";
                 comment.max = 1000;
                 comment.multiline = true;
+                discard.name = "discard";
+                discard.label = "DISCARD";
                 back.name = "back";
                 back.label = "BACK";
                 keep.name = "keep";
@@ -713,49 +719,55 @@ namespace Rewind
                 focus = &name;
             }
 
-            std::string Name() const override { return "keep fragment"; }
+            std::string Name() const override { return clip ? "keep clip" : "keep fragment"; }
             Windows::TextEdit *Focus() override { return focus; }
 
             void Render() override
             {
                 const float w = 640.f, h = 430.f, x = (1280.f - w) / 2.f, y = 150.f;
-                Style::Dialog(x, y, w, h, "KEEP THE FRAGMENT");
+                Style::Dialog(x, y, w, h, clip ? "KEEP THE CLIP" : "KEEP THE FRAGMENT");
                 const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
                 Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
                 Text(x + 30.f, y + 58.f, "NAME", soft);
                 name.Render(x + 30.f, y + 74.f, 400.f, 34.f, focus == &name);
                 Text(x + 30.f, y + 122.f, "COMMENT", soft);
                 comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
-                Text(x + 30.f, y + h - 50.f, Fit("In DEMOS, under FRAGMENTS.", w - 60.f - 300.f), soft);
-                back.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
-                keep.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
+                const float keepX = x + w - 30.f - 140.f, backX = keepX - 12.f - 120.f, discardX = backX - 12.f - 120.f;
+                Text(x + 30.f, y + h - 50.f, Fit("In DEMOS, under FRAGMENTS.", (clip ? discardX : backX) - x - 42.f), soft);
+                if (clip) discard.Render(discardX, y + h - 64.f, 120.f, 34.f);
+                else discard.box = Style::Box();
+                back.Render(backX, y + h - 64.f, 120.f, 34.f);
+                keep.Render(keepX, y + h - 64.f, 140.f, 34.f);
                 CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             }
 
-            void Finish(bool kept)
+            void Finish(int choice)
             {
                 std::string title = name.Get(), text = comment.Get();
                 std::string shown;
                 for (char c : text) shown += c == '\n' ? std::string("\\n") : std::string(1, c);
-                if (kept) Log("Browser: the fragment: name \"%s\", comment \"%s\"", title.c_str(), shown.c_str());
-                else Log("Browser: the fragment: back to RETURN");
+                const char *what = clip ? "clip" : "fragment";
+                if (choice == 1) Log("Browser: the %s: name \"%s\", comment \"%s\"", what, title.c_str(), shown.c_str());
+                else if (choice == 2) Log("Browser: the clip: discarded");
+                else Log("Browser: the %s: %s", what, clip ? "back to watching, the clip goes on" : "back to RETURN");
                 Close();
-                if (done) done(kept, title, text);
+                if (done) done(choice, title, text);
             }
 
             void Click(int x, int y) override
             {
                 if (name.box.Contains(x, y)) focus = &name;
                 else if (comment.box.Contains(x, y)) focus = &comment;
-                else if (keep.Hit(x, y)) Finish(true);
-                else if (back.Hit(x, y)) Finish(false);
+                else if (keep.Hit(x, y)) Finish(1);
+                else if (clip && discard.Hit(x, y)) Finish(2);
+                else if (back.Hit(x, y)) Finish(0);
             }
 
             void Key(int key) override
             {
-                if (key == 27) Finish(false);
+                if (key == 27) Finish(0);
                 else if (key == 9) focus = focus == &name ? &comment : &name;   // Tab
-                else if (key == 13 || key == 271) Finish(true);                  // (in the name: in the comment, a new line)
+                else if (key == 13 || key == 271) Finish(1);                     // (in the name: in the comment, a new line)
             }
         };
 
@@ -763,9 +775,21 @@ namespace Rewind
         {
             Fragment *d = new Fragment();
             d->summary = summary;
-            d->done = done;
+            d->done = [done](int choice, const std::string &title, const std::string &text) {
+                if (done) done(choice == 1, title, text);
+            };
             Windows::Open(d);
             Log("Browser: the fragment asks for its name and a comment");
+        }
+
+        void OpenClip(const std::string &summary, std::function<void(int, const std::string &, const std::string &)> done)
+        {
+            Fragment *d = new Fragment();
+            d->summary = summary;
+            d->clip = true;
+            d->done = done;
+            Windows::Open(d);
+            Log("Browser: the clip asks for its name and a comment");
         }
 
         // ---- The window
@@ -1067,7 +1091,7 @@ namespace Rewind
                 std::string none = key == "external" ? (fragments ? "No fragments here." : "No demos here yet: put demos from elsewhere into " + ExternalPath() + " (subfolders too).")
                                  : key == "all"      ? (fragments ? "No fragments yet." : "No demos yet.")
                                  : source != (int)activeSource ? (fragments ? "No fragments in this profile." : "No demos in this profile.")
-                                 : fragments         ? "No fragments yet: pause a demo, REWIND to play on from there, KEEP it at RETURN."
+                                 : fragments         ? "No fragments yet: CLIP a stretch of a demo you watch, or REWIND and keep your play."
                                                      : "No demos yet: every run you play is recorded here.";
                 std::string count = all.empty() ? none
                                   : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? (fragments ? " fragment." : " demo.") : things)

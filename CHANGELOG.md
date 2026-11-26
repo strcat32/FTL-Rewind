@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.64 (2026-11-26)
+
+Clips of the demos you watch.
+
+### New
+
+- **CLIP:** while watching, CLIP above the controls (or C) marks where a clip begins: it turns red and shows the
+  clip's length, and the time line marks the clip. CLIP again marks its end, pauses the demo and asks for the clip's
+  name and a comment. KEEP keeps that stretch of the demo as a fragment under FRAGMENTS in the demo browser, watched
+  from where the clip begins; DISCARD drops it, and BACK goes on with it.
+
+Demos and fragments of 0.6 and later play in 0.64 as they were recorded.
+
 ## 0.63 (2026-11-26)
 
 ### Changed

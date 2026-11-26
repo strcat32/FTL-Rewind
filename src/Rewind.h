@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.63";  // in demos' HEAD
+    constexpr const char *VERSION = "0.64";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -177,6 +177,12 @@ namespace Rewind
         // The fragment so far as a demo of its own: the demo's last load before the branch (its save), the demo's input
         // from there to the branch, then the player's; ticks from that load. `meta`: over what it knows itself.
         bool WriteFragment(const std::string &path, const std::vector<std::pair<std::string, std::string>> &meta);
+        // CLIP: the demo's own ticks `from` to `to` as a fragment, nothing of the watching player's: the demo's last load
+        // at or before `from` (its save), its input from there to `to` with each save it loads on the way, the state
+        // hashes; of `notes` (the demo's, at its ticks) those from `from` to `to`. Watched, it begins at `from` (META
+        // fragment_branch).
+        bool WriteClip(const std::string &path, const std::vector<std::pair<std::string, std::string>> &meta, uint32_t from,
+                       uint32_t to, const std::vector<std::pair<uint32_t, std::string>> &notes);
         std::string PlaybackSaveFile();  // a playback's continue file (the player's own stays untouched)
         bool StartPlayback(const std::string &path);
         bool PlaybackEnded();
@@ -882,6 +888,9 @@ namespace Rewind
         // RETURN's KEEP: the fragment's name and a comment; `done` gets them on KEEP, or false on BACK (Escape).
         void OpenFragment(const std::string &summary,
                           std::function<void(bool keep, const std::string &name, const std::string &comment)> done);
+        // CLIP's second click: the clip's name and a comment; `done` gets KEEP (1), DISCARD (2), or BACK (0, Escape: the
+        // clip goes on).
+        void OpenClip(const std::string &summary, std::function<void(int choice, const std::string &name, const std::string &comment)> done);
     }
 
     namespace Hash

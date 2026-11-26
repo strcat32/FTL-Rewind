@@ -18,6 +18,8 @@ if", just for learning, which never counts toward your saves, scores, achievemen
 - **REWIND:** the REWIND button under the scrap count (or Enter) takes over at that moment, and you play on from
   there as in a normal game. REWIND again (or Escape) brings you back to the replay where you took over, and can keep
   your play as a fragment with a name and a comment: a small demo of its own, under FRAGMENTS in the demo browser.
+- **Clips:** CLIP above the player's controls (or C) marks where a clip begins, and again where it ends: that stretch
+  of the demo is kept as a fragment with a name and a comment, watched from where it begins.
 - **A run timer** for speedruns, to the millisecond, the same while playing and while watching.
 - **Cycle and tournament runs:** RUN CODE in the hangar takes a run's code from the demo server (ftlrewind.link),
   a cycle's or the weekly tournament's, and sets the run up as it says: the ship, the difficulty, Advanced Edition
