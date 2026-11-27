@@ -777,6 +777,8 @@ namespace Rewind
         void Open(Window *window);       // the layer owns it from now on
         Window *Top();
         bool IsOpen();
+        bool HasOpen(const std::string &name);      // a window of this name (Window::Name) open
+        bool CloseNamed(const std::string &name);   // the windows of this name closed, unanswered; whether any were
         int MouseX();
         int MouseY();
         bool Hover(const Style::Box &box);

@@ -3079,6 +3079,7 @@ namespace Rewind
             int64_t reported;
             bool clipping;       // (a clip under way: a seek back, a look undone or RETURN don't end it)
             uint32_t clipFrom;
+            bool clipAsking;     // (KEEP THE CLIP open: PutBack)
         };
 
         static Keep Kept()
@@ -3088,7 +3089,7 @@ namespace Rewind
                         g_pointerY, g_seek, g_seekTarget, g_seekFrom, g_runStart, g_afterRun, g_outOfStepAt, g_lookTick,
                         g_badCheckpoint, g_routeLoad, g_routePending, g_skipFrom, g_skipTo, g_jumpTo, g_seekStarted, g_slidSince, g_noteSince, g_noteFor,
                         g_prepare, g_preparing, g_prepared, g_prepareBack, g_prepareNext, g_prepareEvery, g_preparedTo, g_reported,
-                        g_clipping, g_clipFrom};
+                        g_clipping, g_clipFrom, g_clipAsking};
         }
 
         static void PutBack(const Keep &k)
@@ -3142,6 +3143,18 @@ namespace Rewind
             g_reported = k.reported;
             g_clipping = k.clipping;
             g_clipFrom = k.clipFrom;
+            // (KEEP THE CLIP comes back with Rewind's windows as the keyframe had them: the look the paused demo took
+            // while it was asked holds it open. Asked no more before the restore (KEEP, DISCARD or BACK answered it):
+            // closed again, else the clip would be asked for, and kept, twice. Asked still but gone with the restore:
+            // the clip goes on, for CLIP to end again.)
+            g_clipAsking = k.clipAsking;
+            if (!g_clipAsking && Windows::CloseNamed("keep clip"))   // (Browser's Fragment::Name for a clip)
+                Log("Player: CLIP: the clip's question, answered before the restore, closed again");
+            else if (g_clipAsking && !Windows::HasOpen("keep clip"))
+            {
+                g_clipAsking = false;
+                Log("Player: CLIP: the clip's question gone with the restore: the clip goes on");
+            }
             g_backPending = false;
         }
 

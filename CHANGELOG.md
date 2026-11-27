@@ -11,6 +11,11 @@
 - **A faster start.** FTL's pictures load the first time the game shows them instead of all at the start, so the
   game is up sooner and holds less.
 
+### Fixed
+
+- **KEEP THE CLIP no longer comes back.** After a clip was kept (or discarded, or BACK), the pointer over the game
+  and then Escape opened the clip's dialog again, and KEEP there kept the clip a second time.
+
 Demos and fragments of 0.6 and later play in 0.67 as they were recorded.
 
 ## 0.65 (2026-11-26)

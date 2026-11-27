@@ -257,6 +257,28 @@ namespace Rewind
 
         bool IsOpen() { return Top() != nullptr; }
 
+        bool HasOpen(const std::string &name)
+        {
+            for (const auto &window : g_windows)
+            {
+                if (!window->closed && window->Name() == name) return true;
+            }
+            return false;
+        }
+
+        bool CloseNamed(const std::string &name)
+        {
+            bool any = false;
+            for (auto &window : g_windows)
+            {
+                if (window->closed || window->Name() != name) continue;
+                Log("Windows: %s closed", name.c_str());
+                window->Close();
+                any = true;
+            }
+            return any;
+        }
+
         // Shift and Ctrl, as the keys the windows took left them or as the keyboard has them (they may have been
         // pressed for the game).
         static bool Shift()
