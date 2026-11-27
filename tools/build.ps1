@@ -7,12 +7,14 @@
     The build runs in Docker, in WSL (tools/build.sh). build.cmd in the repository's root folder runs this script.
 
 .PARAMETER Platform
-    windows (the default), linux, or all (both, as a release needs: tools\package-release.ps1).
+    windows (the default), linux, or all (both, as a release needs: tools\package-release.ps1). web: the web player's
+    build (build\web\dbghelp.dll); web-dev: the windows build with the web build's compared pages
+    (build\web-dev\dbghelp.dll), to try them in the game.
 .PARAMETER Distro
     The WSL distribution to build in. Default: Ubuntu-24.04.
 #>
 param(
-    [ValidateSet("windows", "linux", "all")][string]$Platform = "windows",
+    [ValidateSet("windows", "linux", "all", "web", "web-dev")][string]$Platform = "windows",
     [string]$Distro = "Ubuntu-24.04"
 )
 $ErrorActionPreference = "Stop"
@@ -33,6 +35,6 @@ foreach ($p in $platforms) {
     wsl.exe -d $Distro -u root -e env "REWIND_PLATFORM=$p" bash "$wslRoot/tools/build.sh" 2>&1 | ForEach-Object { "$_" }
     $ErrorActionPreference = "Stop"
     if ($LASTEXITCODE) { throw "tools/build.sh for $p failed (exit code $LASTEXITCODE)" }
-    $out = if ($p -eq "linux") { "build\linux" } else { "build" }
+    $out = switch ($p) { "linux" { "build\linux" } "web" { "build\web" } "web-dev" { "build\web-dev" } default { "build" } }
     Write-Host "Built for ${p}: $(Join-Path $Root $out)"
 }

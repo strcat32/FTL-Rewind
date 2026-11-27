@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.65";  // in demos' HEAD
+    constexpr const char *VERSION = "0.67";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -350,6 +350,12 @@ namespace Rewind
         void StopLoops();
     }
 
+    // The web player's build (RewindWeb.cpp): a demo opened from the page it is watched on.
+    namespace Web
+    {
+        bool ViewOnly();                 // watching only: no REWIND, no CLIP, no way out of the demo (the page is the demo's)
+    }
+
     // Watching a demo (RewindPlayer.cpp): a playback the player starts, steers and leaves.
     namespace Player
     {
@@ -389,6 +395,8 @@ namespace Rewind
         bool HideGameCursor();           // looking around, the pointer on Rewind's controls: FTL's cursor isn't theirs
         bool Quiet();                    // its sounds quiet: the game runs unseen (a seek)
         bool SeekScreen();               // a seek runs: its box is drawn in place of the game
+        float StartingRun();             // a demo just opened, its run's start loading ("STARTING THE DEMO"): how far
+                                         // (0 to 1); -1 when not
         bool MenuCommandBlocked(int command);   // REWIND: one of the pause menu's ways out of the run (off)
         bool MenuBlocks(int x, int y);   // REWIND: a click on one of them, kept from the game
         void FollowSound();              // the game's sound silent while a seek runs or a run's start is loaded again
@@ -572,6 +580,20 @@ namespace Rewind
         void ShapeGone(const void *shape);      // ... and freed it
         std::string Report();            // the memory as it stands, in a line
         bool KeepImage();                // a keyframe may bring back an image FTL unloads: it stays (counted)
+#ifdef REWIND_LAZY_IMAGES
+        // FTL's image table outside the arena and the snapshots (RewindWeb.cpp): while an OutsideArena lives, what the
+        // game's thread allocates goes to the C runtime's heap (zeroed); LeaveOut takes a part of FTL's global
+        // variables out of the snapshots (before the first is taken).
+        struct OutsideArena
+        {
+            OutsideArena() { Begin(); }
+            ~OutsideArena() { End(); }
+            static void Begin();
+            static void End();
+        };
+        void LeaveOut(void *begin, size_t bytes, const char *what);
+        uint64_t OutsideAllocations();
+#endif
     }
 
     // Game logic FTL runs while drawing, moved into the tick (RewindRenderLogic.cpp).

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.67 (2026-11-27)
+
+### New
+
+- **-1S:** while watching, -1S beside +1S goes one second back (as Ctrl+Left does).
+
+### Changed
+
+- **A faster start.** FTL's pictures load the first time the game shows them instead of all at the start, so the
+  game is up sooner and holds less.
+
+Demos and fragments of 0.6 and later play in 0.67 as they were recorded.
+
 ## 0.65 (2026-11-26)
 
 ### Changed

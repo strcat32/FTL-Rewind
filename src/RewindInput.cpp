@@ -646,6 +646,9 @@ namespace Rewind
                 if (Tick::Fixed()) Tick::EnforceFpu();
                 return true;
             }
+            // (The web player's: outside the demo, before it opens, the game takes none of the viewer's input: its main
+            // menu is only the way into the demo, never into a game of their own.)
+            if (g_mode != Mode::Play && Web::ViewOnly()) return false;
             if (g_mode != Mode::Play && Recorder::Reloading()) return false;   // (the main menu, for a moment: not the player's)
             // (The hangar's seed box: its clipboard keys, and the key held down in it.)
             if (g_mode == Mode::Off && (kind == KEY_DOWN || kind == KEY_UP) && Seeds::Key(*args.begin(), kind == KEY_DOWN)) return false;

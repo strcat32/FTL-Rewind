@@ -229,7 +229,7 @@ namespace Rewind
 
         enum class Icon { Previous, Play, Pause, Next };
 
-        static Style::Box g_handle, g_previous, g_play, g_next, g_secondButton, g_speedButton, g_skipButton, g_viewButton,
+        static Style::Box g_handle, g_previous, g_play, g_next, g_secondBackButton, g_secondButton, g_speedButton, g_skipButton, g_viewButton,
             g_sensorsButton, g_line, g_rewindButton, g_reportButton, g_clipButton;
         static float g_clipRight = 0.f;                 // (CLIP's right end as drawn, with the clip's length: hints go right of it)
         // The star map's buttons (drawn with it, at its top right: RenderMapButtons): the player's view or full
@@ -524,6 +524,7 @@ namespace Rewind
             else if (g_previous.Contains(x, y)) Beacon(-1);
             else if (g_play.Contains(x, y)) TogglePause();
             else if (g_next.Contains(x, y)) Beacon(1);
+            else if (g_secondBackButton.Contains(x, y)) Second(-1);
             else if (g_secondButton.Contains(x, y)) Second(1);
             else if (g_speedButton.Contains(x, y)) ChangeSpeed(0);
             else if (g_skipButton.Contains(x, y)) Skip();
@@ -655,6 +656,11 @@ namespace Rewind
         static void RenderRewindButton()
         {
             if (!PlaceRewindButton()) return;
+            if (Web::ViewOnly())
+            {
+                g_rewindButton.w = 0.f;   // (the web player's: watching only)
+                return;
+            }
             g_rewindDrawn = true;
             bool usable = g_rewound || CanStartRewind();
             bool hover = usable && g_rewindButton.Contains(g_pointerX, g_pointerY);
@@ -793,17 +799,18 @@ namespace Rewind
             float hx = (float)g_pointerX, hy = g_barY - 22.f;
             if (g_handle.Contains(g_pointerX, g_pointerY))
             {
-                hint = std::string(g_retracted ? "Show the controls (H)" : "Hide the controls (H)") + ". Esc leaves the demo";
+                hint = std::string(g_retracted ? "Show the controls (H)" : "Hide the controls (H)") + (Web::ViewOnly() ? "" : ". Esc leaves the demo");
             }
             else if (g_previous.Contains(g_pointerX, g_pointerY)) hint = "The previous beacon (Left), the start (Home)";
             else if (g_play.Contains(g_pointerX, g_pointerY))
             {
-                hint = g_paused && Input::RunTick() >= LastTick() ? "The demo's end: seek back, or Esc to leave it"
+                hint = g_paused && Input::RunTick() >= LastTick() ? (Web::ViewOnly() ? "The demo's end: seek back to watch more" : "The demo's end: seek back, or Esc to leave it")
                        : g_paused ? "Play (Space), a tick on (.). Paused, the game's screens and tooltips work: all undone as it plays on"
                                   : "Pause (Space)";
             }
             else if (g_next.Contains(g_pointerX, g_pointerY)) hint = "The next beacon (Right)";
-            else if (g_secondButton.Contains(g_pointerX, g_pointerY)) hint = "A second on (Ctrl+Right); a second back: Ctrl+Left";
+            else if (g_secondBackButton.Contains(g_pointerX, g_pointerY)) hint = "A second back (Ctrl+Left)";
+            else if (g_secondButton.Contains(g_pointerX, g_pointerY)) hint = "A second on (Ctrl+Right)";
             else if (g_speedButton.Contains(g_pointerX, g_pointerY)) hint = "The speed: faster (+, Up), slower (-, Down)";
             else if (g_clipButton.Contains(g_pointerX, g_pointerY))
             {
@@ -965,7 +972,7 @@ namespace Rewind
 
         static void ClearControls()
         {
-            g_handle.w = g_previous.w = g_play.w = g_next.w = g_secondButton.w = g_speedButton.w = g_skipButton.w = g_line.w = 0.f;
+            g_handle.w = g_previous.w = g_play.w = g_next.w = g_secondBackButton.w = g_secondButton.w = g_speedButton.w = g_skipButton.w = g_line.w = 0.f;
             g_skipPlace.w = g_reportButton.w = g_clipButton.w = 0.f;
         }
 
@@ -1205,9 +1212,10 @@ namespace Rewind
             if (!g_playOnOutOfStep || g_seek != Seek::None || SeekScreen()) return bottom;
             const GL_Color red(1.f, 0.3f, 0.25f, 1.f), white(1.f, 1.f, 1.f, 1.f);
             const float x = 12.f, width = 440.f, buttonW = 78.f;
-            const bool report = g_reported > 0;
+            const bool report = g_reported > 0 && !Web::ViewOnly();   // (the web player's: no folder to show)
             std::string text = "From " + Clock(RunTime(g_outOfStepAt)) + " the game may differ from the run that was played, "
-                               "until the demo's next checkpoint (two minutes at most). REWIND waits until then.";
+                               "until the demo's next checkpoint (two minutes at most).";
+            if (!Web::ViewOnly()) text += " REWIND waits until then.";
             if (report) text += " A report is ready to send in: REPORT shows its folder.";
             const float textW = width - 24.f - (report ? buttonW + 8.f : 0.f);
             const float h = std::max(H + 12.f, freetype::easy_measurePrintLines(10, 0.f, 0.f, (int)textW, text).y + 30.f);
@@ -1330,13 +1338,15 @@ namespace Rewind
             }
             float x = left - slid * (BarEnd() + 4.f);
             float lineEnd = BarEnd() + (x - left);   // (the right end, slid as far)
-            RenderClipButton(x);
+            if (!Web::ViewOnly()) RenderClipButton(x);   // (the web player's: watching only)
             IconButton(g_previous, x, Icon::Previous);
             x += W_ICON + GAP;
             IconButton(g_play, x, g_paused && g_seek == Seek::None ? Icon::Play : Icon::Pause);
             x += W_ICON + GAP;
             IconButton(g_next, x, Icon::Next);
             x += W_ICON + GAP;
+            Button(g_secondBackButton, x, W_SECOND, "-1S", g_seek == Seek::None && now > g_runStart);
+            x += W_SECOND + GAP;
             Button(g_secondButton, x, W_SECOND, "+1S", g_seek == Seek::None && now < LastTick());
             x += W_SECOND + GAP;
             Button(g_speedButton, x, W_SPEED, SpeedText(SPEEDS[g_speed]));
@@ -1712,6 +1722,13 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
+        float StartingRun()
+        {
+            if (g_seek != Seek::ToRun) return -1.f;
+            const uint32_t begins = RunBegins();
+            return begins ? std::min(1.f, (float)Input::RunTick() / (float)begins) : 0.f;
+        }
+
         // The game's sounds and music silent while a seek runs: FTL's own volumes (BASS's global sample and stream
         // volumes, which SoundControl sets from the options: in 1.6.9 and 1.6.14 its ints at 0x28 and
         // 0x24, in 1.6.22 ISoundControl's) set to none, and back to FTL's as the seek ends; on Linux, its mixer's base
@@ -1830,12 +1847,13 @@ namespace Rewind
         static void ApplyRate() { Tick::SetRate(g_paused ? 0.0 : SPEEDS[g_speed]); }
 
         // Whether a demo opened now gets the prepared pass: rewind.cfg's "prepare_demos on|off", else the profile's
-        // option, on unless switched off.
+        // option, on unless switched off (in the web player off unless switched on).
         static bool QuickSeeks()
         {
             std::string config = Config("prepare_demos");
             if (config == "on" || config == "off") return config == "on";
             std::string option = Setting("prepare_demos");
+            if (Web::ViewOnly()) return option == "on";   // (the web player's: off unless the viewer's options say on)
             return option != "off";
         }
 
@@ -2187,7 +2205,7 @@ namespace Rewind
         static bool CanStartRewind()
         {
             return g_watching && !g_leaving && !g_rewound && g_seek == Seek::None && !g_playOnOutOfStep && Memory::Keyframes() &&
-                   Input::RunTick() >= g_runStart;
+                   Input::RunTick() >= g_runStart && !Web::ViewOnly();
         }
 
         static bool CanRewind() { return CanStartRewind() && g_paused; }
@@ -2292,7 +2310,7 @@ namespace Rewind
             return std::string();
         }
 
-        static bool CanClip() { return g_watching && !g_leaving && !g_verifying && !g_rewound && !g_clipAsking && ClipProblem().empty(); }
+        static bool CanClip() { return g_watching && !g_leaving && !g_verifying && !g_rewound && !g_clipAsking && !Web::ViewOnly() && ClipProblem().empty(); }
 
         static void KeepClip(uint32_t from, uint32_t to, const std::string &title, const std::string &comment);
 
@@ -2769,7 +2787,7 @@ namespace Rewind
             ApplyRate();
             PauseSoundLoops();
             g_lookWanted = true;
-            AddLogged("The demo's end. Seek back, or Esc to leave it", GL_Color(1.f, 0.84f, 0.3f, 1.f));
+            AddLogged(Web::ViewOnly() ? "The demo's end. Seek back to watch more" : "The demo's end. Seek back, or Esc to leave it", GL_Color(1.f, 0.84f, 0.3f, 1.f));
             Log("Player: at the demo's end, tick %u: stopped there", Input::RunTick());
         }
 
@@ -2837,7 +2855,7 @@ namespace Rewind
                 }
                 // (A screen the look opened: Escape closes it, as in FTL: LookKey.)
                 if (g_looking && LookKey(27)) return false;
-                AskLeave();
+                if (!Web::ViewOnly()) AskLeave();   // (the web player's page is the demo's: nothing to leave to)
                 return true;
             case 13: case 271: StartRewind(); return true;                    // Enter (and the keypad's): REWIND
             case ' ': TogglePause(); return true;
@@ -3222,6 +3240,8 @@ namespace Rewind
         static void AskScreen(bool menu)
         {
             if (g_rewound || g_verifying || g_leaving) return;
+            // (The web player's: no pause menu, whose MAIN MENU leads out of the demo, beside the ship's achievements.)
+            if (menu && Web::ViewOnly()) return;
             if (menu) g_watchMenuResume = !g_paused;
             if (!g_paused) TogglePause();
             (menu ? g_watchMenuWanted : g_shipScreensWanted) = true;

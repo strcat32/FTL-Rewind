@@ -4,7 +4,9 @@
 #   wsl -d Ubuntu-24.04 -u root -e bash /mnt/<drive>/<path>/tools/build.sh
 #
 # REWIND_PLATFORM: windows (the default): build/dbghelp.dll, one DLL for FTL 1.6.9, 1.6.14 and 1.6.22. linux: Steam's
-# Linux FTL (FTL.amd64, 1.6.13): build/linux/FTLRewind.so and its launch script, FTLRewind.
+# Linux FTL (FTL.amd64, 1.6.13): build/linux/FTLRewind.so and its launch script, FTLRewind. web: the web player's
+# build (CMakeLists.txt, REWIND_WEB): build/web/dbghelp.dll. web-dev: the windows build with the web build's compared
+# pages, to try them in the game: build/web-dev/dbghelp.dll.
 #
 # The repository is mirrored to WSL's file system (compiling from /mnt/<drive> is slow; REWIND_MIRROR) and built there in
 # the hs-devcontainer image: clang for i686-w64-windows-gnu with MinGW's libraries, CMake and vcpkg, with the toolchain
@@ -14,10 +16,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MIRROR="${REWIND_MIRROR:-$HOME/rewind-build/FTL-Rewind}"
 PLATFORM="${REWIND_PLATFORM:-windows}"
+# (Each its own build folder: CMake keeps a build's options in it.)
+OPTIONS=""
 case "$PLATFORM" in
     windows) TRIPLET=x86-windows-ftl; BUILD=build-windows; OUT="$ROOT/build" ;;
     linux) TRIPLET=amd64-linux-ftl; BUILD=build-linux; OUT="$ROOT/build/linux" ;;
-    *) echo "Unknown platform: $PLATFORM (windows or linux)" >&2; exit 1 ;;
+    web) TRIPLET=x86-windows-ftl; BUILD=build-web; OUT="$ROOT/build/web"; OPTIONS="-DREWIND_WEB=ON" ;;
+    web-dev) TRIPLET=x86-windows-ftl; BUILD=build-web-dev; OUT="$ROOT/build/web-dev"
+             OPTIONS="-DREWIND_PAGE_COMPARE=ON" ;;
+    *) echo "Unknown platform: $PLATFORM (windows, linux, web or web-dev)" >&2; exit 1 ;;
 esac
 # The build container by its digest, not by its tag: a tag can be pointed at another image, and whatever it then names
 # would compile the release (the compiler, MinGW's and GCC's libraries that go into the binaries, vcpkg, Lua). This is
@@ -58,7 +65,7 @@ echo "Building FTL: Rewind $REWIND_BUILD for $PLATFORM in $MIRROR"
 start=$(date +%s)
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE"
 # vcpkg's telemetry off: its upload can hang, and CMake then waits for it forever.
-docker run --rm -e VCPKG_DISABLE_METRICS=1 -e BUILD="$BUILD" -e TRIPLET="$TRIPLET" \
+docker run --rm -e VCPKG_DISABLE_METRICS=1 -e BUILD="$BUILD" -e TRIPLET="$TRIPLET" -e OPTIONS="$OPTIONS" \
     -v "$MIRROR:/workspaces/FTL-Rewind" "$IMAGE" bash -c '
     set -e
     cd /workspaces/FTL-Rewind
@@ -67,7 +74,7 @@ docker run --rm -e VCPKG_DISABLE_METRICS=1 -e BUILD="$BUILD" -e TRIPLET="$TRIPLE
     cmake -DCMAKE_TOOLCHAIN_FILE=/vcpkg/scripts/buildsystems/vcpkg.cmake \
         -DVCPKG_HOST_TRIPLET=$TRIPLET -DVCPKG_TARGET_TRIPLET=$TRIPLET \
         -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=/vcpkg/scripts/toolchains/$TRIPLET.cmake \
-        -DCMAKE_BUILD_TYPE=Release -S . -B "$BUILD" -G Ninja >/dev/null
+        -DCMAKE_BUILD_TYPE=Release $OPTIONS -S . -B "$BUILD" -G Ninja >/dev/null
     ninja -k 0 -C "$BUILD"
 '
 echo "Build took $(( $(date +%s) - start ))s"

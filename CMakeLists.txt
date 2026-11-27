@@ -15,6 +15,20 @@ endif()
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
+# REWIND_LAZY_IMAGES (every build): FTL's images load the first time the game asks for one, not all at the start (the
+# game starts seconds sooner, a demo watched in the browser most of all), and its image table lies outside the arena
+# and the snapshots (src/RewindImages.cpp).
+#
+# The web player's build (REWIND_WEB; tools/build.sh with REWIND_PLATFORM=web: build/web/dbghelp.dll): the web player
+# (a repository of its own) runs FTLGame.exe and this DLL translated into WebAssembly in a browser. Only the builds it
+# plays (Steam's 1.6.14 and 1.6.22, whose code the site serves), and with:
+# - REWIND_PAGE_COMPARE: the arena's pages written since a moment are those that differ from its shadow, compared, not
+#   those Windows' write watch reports (the browser has none to give).
+# It can be switched on in the Windows build too, to try it in the game (tools/build.sh's web-dev).
+option(REWIND_WEB "The web player's build" OFF)
+option(REWIND_LAZY_IMAGES "FTL's images loaded as the game first asks for them" ON)
+option(REWIND_PAGE_COMPARE "The arena's written pages found by comparison with its shadow" ${REWIND_WEB})
+
 # One module for every FTL build of the platform: dbghelp.dll for FTLGame.exe 1.6.9, 1.6.14 and 1.6.22 (32-bit
 # Windows), FTLRewind.so for Steam's Linux FTL.amd64 1.6.13 (its 32-bit build is left out: its function lists are half
 # complete). The builds lay FTL's structures out differently (FTLGameStripped.h's "#ifdef FTL_1_6_9" parts move every
@@ -26,7 +40,11 @@ if(WIN32)
     set(REWIND_FTL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/base/libzhlgen/functions/win32")
     set(REWIND_FTL_PLATFORM Win32)
     set(REWIND_FTL_TRIPLE i386-w64-mingw32)
-    set(REWIND_FTL_VERSIONS 1.6.9 1.6.14 1.6.22)
+    if(REWIND_WEB)
+        set(REWIND_FTL_VERSIONS 1.6.14 1.6.22)
+    else()
+        set(REWIND_FTL_VERSIONS 1.6.9 1.6.14 1.6.22)
+    endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(REWIND_FTL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/base/libzhlgen/functions/ELF_amd64")
     set(REWIND_FTL_PLATFORM ELF64)
@@ -76,6 +94,11 @@ set(REWIND_DEFINITIONS _REENTRANT)
 if(NOT WIN32)
     list(APPEND REWIND_DEFINITIONS STEAM_1_6_13_BUILD)
 endif()
+foreach(feature REWIND_WEB REWIND_LAZY_IMAGES REWIND_PAGE_COMPARE)
+    if(${feature})
+        list(APPEND REWIND_DEFINITIONS ${feature})
+    endif()
+endforeach()
 
 # Per FTL build: its definitions (generated/<version>/), and two object libraries in a namespace of their own: the
 # definitions, and Rewind's code with the hook runtime. Each source goes in through a small file of its own,

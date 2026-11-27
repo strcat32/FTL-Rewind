@@ -536,6 +536,12 @@ namespace Rewind
             uint32_t imagesKept;               // images FTL would have unloaded while keyframes were kept
             uint32_t crtKept;                  // C runtime blocks the game freed while keyframes were kept (FreeCrt)
             uint64_t crtKeptBytes;
+#ifdef REWIND_LAZY_IMAGES
+            uint32_t outside;                  // OutsideArena's depth: the game allocates in the C runtime's heap
+            uint64_t outsideAllocations;
+            uint32_t leftOut;                  // ranges of the game's globals the snapshots leave out (LeaveOut)
+            size_t leftOutBytes;
+#endif
             // "arena_poison on" (to find a use after free): freed memory is filled with 0xEE and held back from reuse
             // for a while (the newest POISON_HELD frees), so code that still reads it reads the pattern and fails
             // where it reads, not later where the memory went to something else.
@@ -638,9 +644,23 @@ namespace Rewind
         {
             const uint8_t *c = (const uint8_t *)caller;
             if (CurrentThread() != M->mainThread || (c >= M->platformBegin && c < M->platformEnd)) return false;
+#ifdef REWIND_LAZY_IMAGES
+            if (M->outside) return false;
+#endif
             if (c < M->libraryBegin || c >= M->libraryEnd) return true;
             return false;
         }
+
+#ifdef REWIND_LAZY_IMAGES
+        // A block the game allocates while OutsideArena is set (not the platform layer's, nor the libraries'): in the C
+        // runtime's heap, zeroed as the arena's are (FTL leaves fields of its objects unset: GL_Texture's u and v).
+        static inline bool GameOutside(const void *caller)
+        {
+            const uint8_t *c = (const uint8_t *)caller;
+            return M->outside && CurrentThread() == M->mainThread && !(c >= M->platformBegin && c < M->platformEnd) &&
+                   (c < M->libraryBegin || c >= M->libraryEnd);
+        }
+#endif
 
         // The early block that holds `p`, or -1.
         static int Early(const void *p)
@@ -686,6 +706,15 @@ namespace Rewind
                 return CrtFallback(n);
             }
             ++M->crtAllocations;
+#ifdef REWIND_LAZY_IMAGES
+            if (GameOutside(caller))
+            {
+                ++M->outsideAllocations;
+                void *p = M->crtMalloc(n ? n : 1);
+                if (p) std::memset(p, 0, n ? n : 1);
+                return p;
+            }
+#endif
             return M->crtMalloc(n);
         }
 
@@ -1115,7 +1144,7 @@ namespace Rewind
         // Written(bytes): the arena's pages (below `bytes`) written since the watch last started, into M->dirty, in
         // order; the watch starts afresh. ResetWatch(bytes): it starts afresh. (Only the arena below `bytes` counts:
         // what lies above it is given back, fresh pages, when the watch starts again.)
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(REWIND_PAGE_COMPARE)
         static size_t Written(size_t bytes)
         {
             ULONG_PTR count = M->dirtyCapacity;
@@ -1125,6 +1154,22 @@ namespace Rewind
         }
 
         static void ResetWatch(size_t bytes) { ResetWriteWatch(M->arena, bytes); }
+#elif defined(_WIN32)
+        // REWIND_PAGE_COMPARE (the web player's build: a browser has no write watch to give): the pages where the arena
+        // differs from its shadow, compared, as on Linux without soft-dirty bits (below, where the reasoning is). The
+        // shadow's part that isn't committed can't be read: every page there counts as written.
+        static size_t Written(size_t bytes)
+        {
+            const size_t compared = std::min(bytes, M->shadowCommitted);
+            size_t n = 0;
+            for (size_t at = 0; at < bytes; at += PAGE)
+            {
+                if (at >= compared || std::memcmp(M->arena + at, M->shadow + at, PAGE) != 0) M->dirty[n++] = M->arena + at;
+            }
+            return n;
+        }
+
+        static void ResetWatch(size_t) {}
 #else
         // The kernel's soft-dirty bits: a page's is set as it is written, and they are cleared for the whole process at
         // once (/proc/self/clear_refs; the next write to any page of the process then faults once, to set it again).
@@ -1322,7 +1367,11 @@ namespace Rewind
             static const size_t SIZES[] = {ARENA_MOST, (size_t)256 << 20};
             for (size_t size : SIZES)
             {
+#if defined(_WIN32) && defined(REWIND_PAGE_COMPARE)
+                M->arena = (uint8_t *)Reserve(size, false);   // (compared with its shadow: Written)
+#else
                 M->arena = (uint8_t *)Reserve(size, true);
+#endif
                 if (!M->arena) continue;
                 M->shadow = (uint8_t *)Reserve(size, false);
                 if (M->shadow)
@@ -1474,13 +1523,18 @@ namespace Rewind
             status.dwLength = sizeof(status);
             GlobalMemoryStatusEx(&status);
             Heap *h = TheHeap();
-            char text[400];
+            char text[520];
             std::snprintf(text, sizeof(text), "arena %.0f MB committed, %.0f MB in use; shadow %.0f MB; keyframes %.0f MB (%d); kept %u shapes' "
                           "graphics, %u images, %.0f MB (%u C runtime blocks); addresses free %.0f MB, the largest piece %.0f MB; the system's "
                           "memory free %.0f MB",
                           (h->committed - M->arena) / 1048576.0, h->inUse / 1048576.0, M->shadowCommitted / 1048576.0,
                           M->keyBytes / 1048576.0, M->keyCount, M->primitivesKept, M->imagesKept, M->crtKeptBytes / 1048576.0, M->crtKept,
                           free / 1048576.0, largest / 1048576.0, status.ullAvailPageFile / 1048576.0);
+#ifdef REWIND_LAZY_IMAGES
+            const size_t used = std::strlen(text);
+            std::snprintf(text + used, sizeof(text) - used, "; the image table's %llu allocations outside the arena, %zu bytes of globals left out",
+                          (unsigned long long)M->outsideAllocations, M->leftOutBytes);
+#endif
             return text;
 #endif
         }
@@ -2628,6 +2682,64 @@ namespace Rewind
             Log("Memory: %s (%zu bytes at %p) in the snapshots too", what, bytes, begin);
         }
 
+#ifdef REWIND_LAZY_IMAGES
+        void LeaveOut(void *begin, size_t bytes, const char *what)
+        {
+            if (!Active()) return;
+            Lock lock;
+            bool taken = M->globalShadow != nullptr;
+            if (taken)
+            {
+                Log("Memory: %s (%zu bytes at %p) NOT left out of the snapshots: snapshots were taken already", what, bytes, begin);
+                return;
+            }
+            uint8_t *b = (uint8_t *)begin, *e = b + bytes;
+            size_t cut = 0;
+            for (int i = 0; i < M->globalCount; ++i)
+            {
+                Range r = M->globals[i];
+                if (e <= r.begin || b >= r.end) continue;
+                const bool before = r.begin < b, after = e < r.end;
+                if (before && after && M->globalCount >= 32)
+                {
+                    Log("Memory: %s (%zu bytes at %p) NOT left out of the snapshots: no room for another range", what, bytes, begin);
+                    return;
+                }
+                const size_t inside = (size_t)(std::min(e, r.end) - std::max(b, r.begin));
+                cut += inside;
+                M->globalBytes -= inside;
+                if (before && after)
+                {
+                    // (Split in two: the part after goes in as a range of its own, after the others.)
+                    M->globals[i].end = b;
+                    M->globals[M->globalCount++] = Range{e, r.end};
+                }
+                else if (before) M->globals[i].end = b;
+                else if (after) M->globals[i].begin = e;
+                else
+                {
+                    M->globals[i--] = M->globals[--M->globalCount];   // (all of it: the last range takes its place)
+                }
+            }
+            ++M->leftOut;
+            M->leftOutBytes += cut;
+            Log("Memory: %s (%zu bytes at %p) left out of the snapshots (%zu bytes of their ranges)", what, bytes, begin, cut);
+        }
+
+        void OutsideArena::Begin()
+        {
+            if (M) ++M->outside;
+        }
+
+        void OutsideArena::End()
+        {
+            if (M) --M->outside;
+        }
+
+        uint64_t OutsideAllocations() { return M ? M->outsideAllocations : 0; }
+
+#endif
+
         void LogStart()
         {
 #ifdef _WIN32
@@ -2675,6 +2787,9 @@ HOOK_METHOD_PRIORITY(ResourceControl, UnloadImage, -9000, (const std::string &na
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> ResourceControl::UnloadImage -> Begin (RewindMemory.cpp)\n")
     if (Rewind::Memory::KeepImage()) return;
+#ifdef REWIND_LAZY_IMAGES
+    Rewind::Memory::OutsideArena outside;   // (the image table, outside the arena: RewindImages.cpp)
+#endif
     super(name);
 }
 

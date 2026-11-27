@@ -60,8 +60,10 @@ extern "C" int RewindGameBuild()
     } KNOWN[] = {
         {0x6978a25d, 0x0792f000, 0xeea4a08f, FTL_BUILD_1_6_22},   // Steam's 1.6.22 (122,446,535 bytes)
         {0x00000000, 0x00b77000, 0x1199eeeb, FTL_BUILD_1_6_14},   // Steam's 1.6.14 (5,497,856 bytes)
+#ifndef REWIND_WEB
         {0x5bf2ef92, 0x07bac000, 0x37702bf9, FTL_BUILD_1_6_9},    // 1.6.9 with its debug information (125,087,845 bytes)
         {0x6aad21c6, 0x00b27000, 0xb0d039f4, FTL_BUILD_1_6_9},    // 1.6.9 without it (5,168,640 bytes)
+#endif
     };
     const uint8_t *exe = (const uint8_t *)GetModuleHandleA(nullptr);
     const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
@@ -77,8 +79,10 @@ extern "C" int RewindGameBuild()
         if (known.build == FTL_BUILD_1_6_9 || !GameFileCrc(crc) || crc == known.crc) g_gameBuild = known.build;
         break;
     }
+#ifndef REWIND_WEB
     // (1.6.9 with its debug information, by its time stamp alone, as before 0.61: its size varies with the downgrade.)
     if (g_gameBuild == FTL_BUILD_NONE && stamp == 0x5bf2ef92) g_gameBuild = FTL_BUILD_1_6_9;
+#endif
 #else
     g_gameBuild = FTL_BUILD_1_6_13;
 #endif
@@ -114,8 +118,11 @@ void operator delete(void *p, size_t) noexcept { std::free(p); }
 void operator delete[](void *p, size_t) noexcept { std::free(p); }
 
 #ifdef _WIN32
-// Each copy's start (RewindBase.cpp): the hook runtime, the game folder's own lock, no controllers.
+// Each copy's start (RewindBase.cpp): the hook runtime, the game folder's own lock, no controllers. (The web player's
+// build has no copy for 1.6.9: CMakeLists.txt.)
+#ifndef REWIND_WEB
 namespace ftl_1_6_9 { void RewindAttach(bool withTheGame); }
+#endif
 namespace ftl_1_6_14 { void RewindAttach(bool withTheGame); }
 namespace ftl_1_6_22 { void RewindAttach(bool withTheGame); }
 
@@ -127,7 +134,9 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE module, DWORD reason, LPVOID reserved
     bool withTheGame = reserved != nullptr;
     switch (RewindGameBuild())
     {
+#ifndef REWIND_WEB
     case FTL_BUILD_1_6_9: ftl_1_6_9::RewindAttach(withTheGame); break;
+#endif
     case FTL_BUILD_1_6_14: ftl_1_6_14::RewindAttach(withTheGame); break;
     case FTL_BUILD_1_6_22: ftl_1_6_22::RewindAttach(withTheGame); break;
     default:

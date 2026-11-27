@@ -76,7 +76,7 @@ plays. These keys steer it:
 | Escape | Leave the demo (asked first) |
 
 - **The controls** sit along the bottom of the screen: the previous beacon, play/pause, the next beacon, one second
-  on, the speed, SKIP, and the **time line**, with CLIP above them (see "Clips" below). Click anywhere on the time
+  back (-1S) and one second on (+1S), the speed, SKIP, and the **time line**, with CLIP above them (see "Clips" below). Click anywhere on the time
   line to go to that moment. Stretches where
   nothing happened for ten seconds or more take almost no room on it; a thin mark stands for each. It also marks
   the beacons (white), stores (green), fights (a red band along the top), dives (red) and notes.
