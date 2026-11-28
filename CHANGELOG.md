@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.68 (2026-11-28)
+
+### Changed
+
+- **A clip or fragment has a player, a title and a comment.** KEEP THE CLIP and KEEP THE FRAGMENT ask for the
+  player's name (a clip's filled in with its demo's player, a fragment's with yours), a title (what NAME was) and a
+  comment, as a run's demo has its player and comment. DEMOS shows a fragment's or clip's TITLE and PLAYER.
+
+### Fixed
+
+- **The menu while watching always shows.** Opened while the demo had its star map or another screen open, it was
+  open but hidden behind it; those screens now make way for it until you play on. While the ship jumps away, the
+  menu button and SHIP do nothing until it has arrived.
+
+Demos and fragments of 0.6 and later play in 0.68 as they were recorded.
+
 ## 0.67 (2026-11-27)
 
 ### New

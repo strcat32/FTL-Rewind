@@ -386,7 +386,8 @@ plays back like any demo. Its `META` says `result` `fragment`, `timer_start` 0, 
     `fragment_from` (the demo's tick the fragment begins at),
     `fragment_branch` (the fragment's tick where the player took over), `fragment_time` (the run's time there, in
     ticks from the demo's run start: where it shows on the demo's time line);
-  - `name` and `comment` (UTF-8, as given at RETURN; either may be missing);
+  - `player`, `name` and `comment` (UTF-8, as given at RETURN; any may be missing): the player's name (as a run's
+    demo's `player`: since 0.68; filled in with the watcher's name), the fragment's title, and a comment;
   - the demo's `ship`, `ship_name`, `difficulty`, `advanced_edition`, `run_seed` and `run_seed_picked`, and the
     `sector` and `score` as the play left them.
 

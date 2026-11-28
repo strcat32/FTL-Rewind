@@ -17,7 +17,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.67";  // in demos' HEAD
+    constexpr const char *VERSION = "0.68";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -164,6 +164,22 @@ namespace Rewind
         void RestartPlaybackAt(size_t event);   // the playback from that load on (the game in the main menu)
         void MouseAsRecorded(long event);       // the game's mouse where the recording's was at that load (-1: the first)
         void ReleaseHeldButtons();              // the buttons the demo holds down let go, for a look (its undo: held again)
+        // FTL's hotkeys as keys alone, list by list in FTL's order: the watching player's own, which a playback keeps
+        // apart while the recording's are in force (its keys mean what they meant to its player), and the game's, in
+        // force now. Set in place, with no allocation (across a restore: the web player's options while watching,
+        // RewindPlayer.cpp). The player's own by FTL's name, as Settings::GetHotkey gives the game's (no playback: the
+        // game's).
+        struct HotkeyKeys
+        {
+            static const int LISTS = 4, MAX = 64;
+            int count[LISTS];
+            int key[LISTS][MAX];
+        };
+        bool PlayersHotkeys(HotkeyKeys &keys);   // false: none kept (no playback), or more than HotkeyKeys holds
+        void SetPlayersHotkeys(const HotkeyKeys &keys);
+        bool GameHotkeys(HotkeyKeys &keys);
+        void SetGameHotkeys(const HotkeyKeys &keys);
+        int PlayersHotkey(const std::string &name);
         // REWIND: the playback taken over at its tick (between ticks): the demo's input no longer played, the watching
         // player's played and kept (the fragment), the playback's sandbox as it was. False if it can't be.
         bool TakeOver();
@@ -909,12 +925,14 @@ namespace Rewind
         // A run given up (a new one over it): its finished demo kept, with the player's name and a comment, or deleted.
         void OpenGivenUp(const std::string &demo);
         void OpenOptions();              // Rewind's options for watching (the browser's OPTIONS)
-        // RETURN's KEEP: the fragment's name and a comment; `done` gets them on KEEP, or false on BACK (Escape).
-        void OpenFragment(const std::string &summary,
-                          std::function<void(bool keep, const std::string &name, const std::string &comment)> done);
-        // CLIP's second click: the clip's name and a comment; `done` gets KEEP (1), DISCARD (2), or BACK (0, Escape: the
-        // clip goes on).
-        void OpenClip(const std::string &summary, std::function<void(int choice, const std::string &name, const std::string &comment)> done);
+        // RETURN's KEEP: the player's name (`player` filled in), the fragment's title and a comment; `done` gets them on
+        // KEEP, or false on BACK (Escape).
+        void OpenFragment(const std::string &summary, const std::string &player,
+                          std::function<void(bool keep, const std::string &player, const std::string &title, const std::string &comment)> done);
+        // CLIP's second click: the player's name (`player` filled in: the demo's), the clip's title and a comment; `done`
+        // gets KEEP (1), DISCARD (2), or BACK (0, Escape: the clip goes on).
+        void OpenClip(const std::string &summary, const std::string &player,
+                      std::function<void(int choice, const std::string &player, const std::string &title, const std::string &comment)> done);
     }
 
     namespace Hash

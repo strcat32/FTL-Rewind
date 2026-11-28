@@ -89,11 +89,30 @@ namespace Rewind
         static const int NO_PREVIEW = -1, PREVIEW_BACK = -2, PREVIEW_CLOSED = -3;
         static int g_previewWanted = NO_PREVIEW;
         static int g_preview = -1, g_previewHome = -1;
-        // FTL's pause menu while watching (a look's: the run's difficulty and seed to see), with MAIN MENU (out of the
-        // demo) and CONTINUE WATCHING only: asked for by its button (at the frame's end), open, and whether the demo
+        // FTL's pause menu while watching (a look's: the run's difficulty and seed to see), with CONTINUE WATCHING and
+        // MAIN MENU (out of the demo) only, in the web player CONTINUE WATCHING and OPTIONS (its page is the demo's:
+        // nothing to leave to): asked for by its button or Escape (at the frame's end), open, and whether the demo
         // played as it was asked for (CONTINUE WATCHING plays on then). The ship's screens asked for by SHIP.
         static bool g_watchMenuWanted = false, g_watchMenu = false, g_watchMenuResume = false;
         static bool g_shipScreensWanted = false;
+        // The web player's OPTIONS, opened in that look: FTL's options screen, for the sound's and the music's volume
+        // and the viewer's own hotkeys; its other options off (WatchOptionsTick).
+        static bool g_watchOptions = false;
+        // What the viewer set there (set: they did), kept for the watch: a restore (a seek, the look undone) puts the
+        // game's settings back as the keyframe had them, so these go over them after each (PutBack). And in the web
+        // player a look has the viewer's own hotkeys in force (LookBegun), the recording's kept to be put back where
+        // a seek through a checkpoint ends the look without a restore (g_lookHotkeys, g_demoHotkeys).
+        struct ViewerOptions
+        {
+            bool set;
+            int sound, music;                 // FTL's settings (SettingValues)
+            float soundVolume, musicVolume;   // its sound control's (BASS's global volumes)
+            bool hotkeys;
+            Input::HotkeyKeys keys;
+        };
+        static ViewerOptions g_viewer = {};
+        static bool g_lookHotkeys = false;
+        static Input::HotkeyKeys g_demoHotkeys = {};
         static long g_jumpTo = -1;                      // a seek through the main menu: the load it goes on from (-1: the start)
         static bool g_leaveWanted = false;              // leaving asked for during a look: once it is undone (PausedFrame)
         static bool g_askingLeave = false;              // the question whether to leave open
@@ -263,7 +282,7 @@ namespace Rewind
         static void SetFullMap(bool on);
         static void StartRewind();
         static void AskReturn();
-        static void KeepFragment(const std::string &title, const std::string &comment);
+        static void KeepFragment(const std::string &player, const std::string &title, const std::string &comment);
         static void Clip();
         static bool CanClip();
         static std::string ClipProblem();
@@ -280,6 +299,10 @@ namespace Rewind
         static bool WatchMenuClick(int x, int y);
         static void CloseWatchMenu(bool leave);
         static void OpenWatchMenu();
+        static bool WatchOptionsOpen();
+        static void TakeViewerOptions();
+        static void ApplyViewerOptions();
+        static void LookHotkeysBack();
         static void OpenShipScreens();
         static void Skip();
         static bool CanSkip();
@@ -543,6 +566,7 @@ namespace Rewind
             else if (g_previewBackButton.Contains(x, y)) AskPreview(PREVIEW_BACK);
             else if (g_line.Contains(x, y)) SeekTo(BarTick(x));
             else if (ClickedSector(x, y) >= 0) AskPreview(ClickedSector(x, y));
+            else if (WatchOptionsOpen()) return false;   // (the web player's OPTIONS: the game's, LookClick)
             else if (g_watchMenu) WatchMenuClick(x, y);   // (nothing else of the game's while it is open)
             else if (!gui || gui->menuBox.bOpen || gui->choiceBox.bOpen || gui->gameOverScreen.bOpen) return false;
             else if (HudButtonAt(gui->optionsButton.hitbox, x, y)) AskScreen(true);
@@ -799,7 +823,7 @@ namespace Rewind
             float hx = (float)g_pointerX, hy = g_barY - 22.f;
             if (g_handle.Contains(g_pointerX, g_pointerY))
             {
-                hint = std::string(g_retracted ? "Show the controls (H)" : "Hide the controls (H)") + (Web::ViewOnly() ? "" : ". Esc leaves the demo");
+                hint = std::string(g_retracted ? "Show the controls (H)" : "Hide the controls (H)") + (Web::ViewOnly() ? ". Esc: the menu, for the options" : ". Esc leaves the demo");
             }
             else if (g_previous.Contains(g_pointerX, g_pointerY)) hint = "The previous beacon (Left), the start (Home)";
             else if (g_play.Contains(g_pointerX, g_pointerY))
@@ -1881,7 +1905,8 @@ namespace Rewind
             g_retriedAt = Input::NO_ACTION;
             g_preview = g_previewHome = -1;
             g_previewWanted = NO_PREVIEW;
-            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = false;
+            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = g_watchOptions = g_lookHotkeys = false;
+            g_viewer = ViewerOptions{};   // (not the last demo's: settings.ini's again, as the game has them)
             g_looking = g_lookUndo = g_lookWanted = g_leaveWanted = g_askingLeave = g_retractedByLook = false;
             g_jumpTo = -1;
             g_rewound = g_rewindWanted = g_returnWanted = g_asking = false;
@@ -1984,11 +2009,15 @@ namespace Rewind
             }
             // (While looking around, any seek starts at the look's keyframe: what the look changed goes.)
             bool backwards = target < Input::RunTick() || g_seek == Seek::Leaving || g_looking || g_lookUndo || g_forceBack;
+            // (What the viewer set in the options, for a seek through a checkpoint, which no restore puts back.)
+            if (g_watchOptions) TakeViewerOptions();
+            LookHotkeysBack();
+            ApplyViewerOptions();
             g_looking = g_lookUndo = g_forceBack = false;
             // (Nor a look's preview or menu: a keyframe's restore takes them back, a seek through a checkpoint doesn't.)
             g_preview = g_previewHome = -1;
             g_previewWanted = NO_PREVIEW;
-            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = false;
+            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = g_watchOptions = false;
             Tick::SetFast(true);
             Tick::SetHeadless(true);
             // Back (or far on): from a keyframe in memory (behind the position, or ahead of it: a seek went back from
@@ -2276,16 +2305,17 @@ namespace Rewind
                                 choices, [played](int button) {
                                     if (button == 0)
                                     {
+                                        // (The play since REWIND is the watcher's: their name.)
                                         Browser::OpenFragment("Your play from " + Clock(RunTime(g_rewindTick)) + " in the demo, " +
-                                                                  Clock(played) + " of it.",
-                                                              [](bool keep, const std::string &title, const std::string &comment) {
+                                                                  Clock(played) + " of it.", PlayerName(),
+                                                              [](bool keep, const std::string &player, const std::string &title, const std::string &comment) {
                                                                   g_asking = false;
                                                                   if (!keep)
                                                                   {
                                                                       AskReturn();
                                                                       return;
                                                                   }
-                                                                  KeepFragment(title, comment);
+                                                                  KeepFragment(player, title, comment);
                                                                   g_returnWanted = true;   // (between ticks: PausedFrame)
                                                               });
                                         return;
@@ -2312,7 +2342,8 @@ namespace Rewind
 
         static bool CanClip() { return g_watching && !g_leaving && !g_verifying && !g_rewound && !g_clipAsking && !Web::ViewOnly() && ClipProblem().empty(); }
 
-        static void KeepClip(uint32_t from, uint32_t to, const std::string &title, const std::string &comment);
+        static void KeepClip(uint32_t from, uint32_t to, const std::string &player, const std::string &title, const std::string &comment);
+        static std::string DemoPlayer();
 
         static GL_Color ClipText() { return GL_Color(1.f, 0.55f, 0.5f, 1.f); }   // (what CLIP says in the log panel)
 
@@ -2339,8 +2370,11 @@ namespace Rewind
             if (!g_paused) TogglePause();   // (held at the clip's end while it is named)
             g_clipAsking = true;
             Log("Player: CLIP: the clip ends at tick %u: ticks %u to %u of the demo", now, from, to);
+            // (The clip's play is the demo's: its player's name, else the watcher's.)
+            std::string player = DemoPlayer();
             Browser::OpenClip("The demo from " + Clock(RunTime(from)) + " to " + Clock(RunTime(to)) + ", " + Clock(to - from) + " of it.",
-                              [from, to](int choice, const std::string &title, const std::string &comment) {
+                              player.empty() ? PlayerName() : player,
+                              [from, to](int choice, const std::string &player, const std::string &title, const std::string &comment) {
                                   g_clipAsking = false;
                                   if (choice == 0)
                                   {
@@ -2354,7 +2388,7 @@ namespace Rewind
                                       Log("Player: CLIP: the clip (ticks %u to %u) discarded", from, to);
                                       return;
                                   }
-                                  KeepClip(from, to, title, comment);
+                                  KeepClip(from, to, player, title, comment);
                               });
         }
 
@@ -2378,6 +2412,26 @@ namespace Rewind
         // way (Tick's LookLoop); playing on, a step and any seek go back to the keyframe first, so the demo goes on
         // from the state it had (EndLook). Without keyframes, nothing reaches the game. `begins`: the input may begin
         // a look (a key or button pressed, the mouse moved); `atPointer`: it acts where the pointer is.
+        // A look begun (its keyframe taken): in the web player, the viewer's own hotkeys in force in it, as their
+        // options have them (FTL's screens open by them, its options screen shows them), the recording's kept to be
+        // put back. Its undo, a restore, puts them back too.
+        static void LookBegun()
+        {
+            if (!Web::ViewOnly() || g_lookHotkeys) return;
+            Input::HotkeyKeys keys;
+            if (!Input::PlayersHotkeys(keys) || !Input::GameHotkeys(g_demoHotkeys)) return;
+            Input::SetGameHotkeys(keys);
+            g_lookHotkeys = true;
+        }
+
+        // A look ended without a restore (a seek through a checkpoint): the recording's hotkeys back.
+        static void LookHotkeysBack()
+        {
+            if (!g_lookHotkeys) return;
+            Input::SetGameHotkeys(g_demoHotkeys);
+            g_lookHotkeys = false;
+        }
+
         bool Look(bool begins, bool atPointer)
         {
             if (!g_watching || g_leaving || !g_paused || g_seek != Seek::None || g_lookUndo) return false;
@@ -2395,6 +2449,7 @@ namespace Rewind
             g_lookWindows = OpenWindows();
             Log("Player: looking around at tick %u, paused (the game's own screens and tooltips; undone as it plays on)", tick);
             Input::ReleaseHeldButtons();   // (paused between the demo's press and release: no selection box to drag)
+            LookBegun();
             return true;
         }
 
@@ -2433,6 +2488,17 @@ namespace Rewind
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui) return false;
             auto in = [&](const Globals::Rect &r) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
+            // (The web player's OPTIONS: their controls page whole, of the options themselves the volumes, the
+            // hotkeys' choice and the close button.)
+            if (WatchOptionsOpen())
+            {
+                OptionsScreen &options = gui->optionsBox;
+                if (options.bCustomizeControls) return true;
+                bool choice = options.choiceControls >= 0 && options.choiceControls < (int)options.choiceBoxes.size() &&
+                              in(options.choiceBoxes[options.choiceControls]);
+                return choice || in(options.closeButton.hitbox) || in(options.soundVolume.box) || in(options.soundVolume.marker) ||
+                       in(options.musicVolume.box) || in(options.musicVolume.marker);
+            }
             if (gui->choiceBox.bOpen || gui->menuBox.bOpen || gui->gameOverScreen.bOpen || gui->optionsBox.bOpen) return false;
             // (A sector's preview: its map, to look at and close, nothing else: its beacons aren't the demo's.)
             if (g_preview >= 0) return gui->starMap && gui->starMap->bOpen && (gui->starMap->closeButton.bHover || gui->starMap->closeSectorButton.bHover);
@@ -2462,6 +2528,8 @@ namespace Rewind
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui) return false;
+            // (The web player's OPTIONS: Escape closes them; on their controls page every key, a hotkey's new one.)
+            if (WatchOptionsOpen()) return key == 27 || gui->optionsBox.bCustomizeControls;
             if (g_preview >= 0) return key == 27;   // (a sector's preview: Escape closes its map, and the preview with it)
             // (With one of the demo's screens open, its keys would close it, or turn it into another.)
             for (FocusWindow *window : {(FocusWindow *)&gui->shipScreens, (FocusWindow *)&gui->storeScreens, (FocusWindow *)gui->starMap})
@@ -2471,7 +2539,8 @@ namespace Rewind
             if (key == 27) return gui->shipScreens.bOpen || gui->storeScreens.bOpen || (gui->starMap && gui->starMap->bOpen);
             for (const char *control : {"jump", "ship_info", "ship_inv", "ship_crew", "store", "info"})
             {
-                int hotkey = (int)Settings::GetHotkey(control);
+                // (The web player's look: the viewer's own hotkeys, LookBegun.)
+                int hotkey = Web::ViewOnly() ? Input::PlayersHotkey(control) : (int)Settings::GetHotkey(control);
                 if (hotkey && key == hotkey) return true;
             }
             return false;
@@ -2511,6 +2580,7 @@ namespace Rewind
         static void ReturnToDemo();
 
         static void PrepareReturn();
+        static void WatchOptionsTick();
 
         void PausedFrame()
         {
@@ -2519,6 +2589,7 @@ namespace Rewind
                 PrepareReturn();
                 return;
             }
+            if (g_watchOptions) WatchOptionsTick();   // (before the look's undo: what the viewer set taken first)
             if (g_lookUndo) UndoLook();
             if (g_leaveWanted && !g_lookUndo) Leave();   // (the look undone: on out of the demo)
             if (g_askLeaveWanted && !g_lookUndo) AskLeave();   // (or the question whether to)
@@ -2835,6 +2906,7 @@ namespace Rewind
                 AskReturn();
                 return true;
             }
+            if (WatchOptionsOpen()) return false;   // (the web player's OPTIONS take the keys: LookKey)
             if (g_ctrl && (key == 275 || key == 276))
             {
                 Second(key == 275 ? 1 : -1);
@@ -2855,7 +2927,9 @@ namespace Rewind
                 }
                 // (A screen the look opened: Escape closes it, as in FTL: LookKey.)
                 if (g_looking && LookKey(27)) return false;
-                if (!Web::ViewOnly()) AskLeave();   // (the web player's page is the demo's: nothing to leave to)
+                // (The web player's page is the demo's, nothing to leave to: FTL's pause menu, for its options.)
+                if (Web::ViewOnly()) AskScreen(true);
+                else AskLeave();
                 return true;
             case 13: case 271: StartRewind(); return true;                    // Enter (and the keypad's): REWIND
             case ' ': TogglePause(); return true;
@@ -3080,17 +3154,21 @@ namespace Rewind
             bool clipping;       // (a clip under way: a seek back, a look undone or RETURN don't end it)
             uint32_t clipFrom;
             bool clipAsking;     // (KEEP THE CLIP open: PutBack)
+            ViewerOptions viewer;   // (put over the game's settings again: ApplyViewerOptions)
         };
 
         static Keep Kept()
         {
+            if (g_watchOptions) TakeViewerOptions();   // (the web player's OPTIONS open in the look: what they set)
             return Keep{g_watching, g_leaving, g_paused, g_playOnOutOfStep, g_retracted, g_muted, g_fullSensors,
                         g_fullMap, g_sectorView, g_looking, g_rewindWanted, g_leaveWanted, g_askingLeave, g_askLeaveWanted, g_ctrl, g_checkpointsDoubtful, g_speed, g_pointerX,
                         g_pointerY, g_seek, g_seekTarget, g_seekFrom, g_runStart, g_afterRun, g_outOfStepAt, g_lookTick,
                         g_badCheckpoint, g_routeLoad, g_routePending, g_skipFrom, g_skipTo, g_jumpTo, g_seekStarted, g_slidSince, g_noteSince, g_noteFor,
                         g_prepare, g_preparing, g_prepared, g_prepareBack, g_prepareNext, g_prepareEvery, g_preparedTo, g_reported,
-                        g_clipping, g_clipFrom, g_clipAsking};
+                        g_clipping, g_clipFrom, g_clipAsking, g_viewer};
         }
+
+        static void ApplyViewerOptions();
 
         static void PutBack(const Keep &k)
         {
@@ -3156,6 +3234,8 @@ namespace Rewind
                 Log("Player: CLIP: the clip's question gone with the restore: the clip goes on");
             }
             g_backPending = false;
+            g_viewer = k.viewer;
+            ApplyViewerOptions();
         }
 
         static void PrepareReturn()
@@ -3245,6 +3325,7 @@ namespace Rewind
             g_lookWindows = OpenWindows();
             Input::ReleaseHeldButtons();
             Log("Player: looking around at tick %u, paused (%s)", tick, what);
+            LookBegun();
             return true;
         }
 
@@ -3253,8 +3334,13 @@ namespace Rewind
         static void AskScreen(bool menu)
         {
             if (g_rewound || g_verifying || g_leaving) return;
-            // (The web player's: no pause menu, whose MAIN MENU leads out of the demo, beside the ship's achievements.)
-            if (menu && Web::ViewOnly()) return;
+            // (Not while the ship jumps: FTL draws none of its windows then, they would be open unseen.)
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (gui && gui->shipComplete && gui->shipComplete->shipManager && gui->shipComplete->shipManager->bJumping)
+            {
+                Log("Player: not %s while the ship jumps, tick %u", menu ? "the pause menu" : "the ship's screens", Input::RunTick());
+                return;
+            }
             if (menu) g_watchMenuResume = !g_paused;
             if (!g_paused) TogglePause();
             (menu ? g_watchMenuWanted : g_shipScreensWanted) = true;
@@ -3291,47 +3377,71 @@ namespace Rewind
 
         // FTL's pause menu, opened as its button opens it (CommandGui::LButtonDown: MenuScreen::Open), its buttons then
         // CONTINUE WATCHING and MAIN MENU only (in FTL's first two slots, where Open put them), its box cut to them
-        // (TwoButtonMenuBox). The others stay as Open made them, undone with the look.
+        // (TwoButtonMenuBox). The others stay as Open made them, undone with the look. In the web player the second
+        // is OPTIONS: MAIN MENU's button, in its slot, with the label and the command (3) of FTL's Options.
         static void OpenWatchMenu()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui || !g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || gui->menuBox.bOpen) return;
             if (!BeginLookHere("the pause menu")) return;
             MenuScreen &menu = gui->menuBox;
-            menu.Open();
-            std::vector<TextButton *> buttons;
-            std::vector<int> commands;
-            TextButton *resume = nullptr;
-            for (int command : {4, 5})   // (Continue, Main Menu: CommandGui::GetCommand's)
+            // (The demo's windows closed first, in the look: FTL draws only the first open one of its windows (the
+            // star map before the menu), so the menu would be open unseen. They are the demo's again with the look's
+            // undo.)
+            for (FocusWindow *window : gui->focusWindows)
             {
-                for (size_t i = 0; i < menu.buttons.size() && i < menu.commands.size(); ++i)
-                {
-                    if (menu.commands[i] != command || !menu.buttons[i]) continue;
-                    buttons.push_back(menu.buttons[i]);
-                    commands.push_back(command);
-                    if (command == 4) resume = menu.buttons[i];
-                }
+                if (window && window->bOpen && window != &menu && window != &gui->optionsBox) window->bOpen = false;
             }
-            if (buttons.size() != 2)
+            menu.Open();
+            const bool web = Web::ViewOnly();
+            TextButton *resume = nullptr, *mainMenu = nullptr, *options = nullptr;   // (CommandGui::GetCommand's 4, 5, 3)
+            for (size_t i = 0; i < menu.buttons.size() && i < menu.commands.size(); ++i)
             {
-                Log("Player: the pause menu has no Main Menu or Continue (%u buttons): left as it is", (unsigned)menu.buttons.size());
-                g_watchMenu = true;
+                if (!menu.buttons[i]) continue;
+                if (menu.commands[i] == 4) resume = menu.buttons[i];
+                else if (menu.commands[i] == 5) mainMenu = menu.buttons[i];
+                else if (menu.commands[i] == 3) options = menu.buttons[i];
+            }
+            // (Open keeps the menu's lists of buttons: opened again in the same look, after the web player's OPTIONS
+            // closed, they are the two this made, the second already OPTIONS.)
+            TextButton *second = mainMenu ? mainMenu : web ? options : nullptr;
+            if (!resume || !second || (web && !options))
+            {
+                // (The web player's: no way out of the demo, so not FTL's menu as it is.)
+                Log("Player: the pause menu has no %s (%u buttons): %s", web ? "Continue, Main Menu or Options" : "Main Menu or Continue",
+                    (unsigned)menu.buttons.size(), web ? "closed" : "left as it is");
+                if (web) CloseWatchMenu(false);
+                else g_watchMenu = true;
                 return;
             }
             // (In the case FTL's own labels have: its Continue's.)
             std::string text = resume->label.GetText();
             bool upper = std::none_of(text.begin(), text.end(), [](char c) { return c >= 'a' && c <= 'z'; });
-            menu.buttons = buttons;
-            menu.commands = commands;
+            menu.buttons = std::vector<TextButton *>{resume, second};
+            menu.commands = std::vector<int>{4, web ? 3 : 5};
             resume->label.data = upper ? "CONTINUE WATCHING" : "Continue Watching";
             resume->label.isLiteral = true;
+            if (web && second != options) second->label = options->label;
             menu.OnLanguageChange();
             TwoButtonMenuBox(menu);
+            if (web)
+            {
+                // (Nor the ship's achievements, which aren't the viewer's: MenuScreen::OnRender draws their box, its
+                // label and each of them whatever there is, from what Open and OnLanguageChange made, undone with the
+                // look.)
+                menu.shipAchievements.clear();
+                menu.selectedAch = -1;
+                if (menu.achBoxPrimitive) CSurface::GL_DestroyPrimitive(menu.achBoxPrimitive);
+                menu.achBoxPrimitive = nullptr;
+                menu.achLabel.clear();
+            }
             g_watchMenu = true;
-            Log("Player: the pause menu opened while watching, tick %u (Continue Watching, Main Menu)", Input::RunTick());
+            Log("Player: the pause menu opened while watching, tick %u (Continue Watching, %s)", Input::RunTick(), web ? "Options" : "Main Menu");
         }
 
-        // A click while that menu is open: on MAIN MENU or CONTINUE WATCHING (CloseWatchMenu); anywhere else, nothing.
+        // A click while that menu is open: on MAIN MENU or CONTINUE WATCHING (CloseWatchMenu), on OPTIONS
+        // (OpenWatchOptions); anywhere else, nothing.
+        static void OpenWatchOptions();
         static bool WatchMenuClick(int x, int y)
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
@@ -3342,9 +3452,97 @@ namespace Rewind
                 if (!menu.buttons[i] || !HudButtonAt(menu.buttons[i]->hitbox, x, y)) continue;
                 if (menu.commands[i] == 5) CloseWatchMenu(true);
                 else if (menu.commands[i] == 4) CloseWatchMenu(false);
+                else if (menu.commands[i] == 3) OpenWatchOptions();
                 return true;
             }
             return false;
+        }
+
+        // ---- The web player's OPTIONS
+        // FTL's options screen, opened as FTL's pause menu opens it (OptionsScreen::Open, not the main menu's: no
+        // profile to wipe), in the menu's look. The game takes the viewer's input there (LookClick, LookKey): the
+        // sound's and the music's volume, the hotkeys (their page whole), the close button; the other options are
+        // shown off (WatchOptionsTick): the window's (fullscreen, vsync, the frame limit) are the page's, the language
+        // and the dialog keys the recording's, and the rest would only last as long as the look. What the viewer set
+        // stays for the watch (TakeViewerOptions, ApplyViewerOptions); settings.ini gets none of it (SaveSettings is
+        // off while a demo plays).
+        static bool WatchOptionsOpen()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            return g_watchOptions && gui && gui->optionsBox.bOpen;
+        }
+
+        static void WatchOptionsTick();
+
+        static void OpenWatchOptions()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!gui || !g_watchMenu || !g_looking || gui->optionsBox.bOpen) return;
+            // (As FTL opens them for the pause menu's Options: MenuScreen::GetCommand closes the menu as it takes the
+            // command, CommandGui::GetCommand then opens them. Closed, the menu opens again: WatchOptionsTick.)
+            gui->menuBox.Close();
+            g_watchMenu = false;
+            gui->optionsBox.Open(false);
+            gui->optionsBox.OnInit();
+            if (!gui->optionsBox.bOpen) return;
+            g_watchOptions = true;
+            WatchOptionsTick();
+            Log("Player: the options opened while watching, tick %u (the volumes and the viewer's own hotkeys)", Input::RunTick());
+        }
+
+        // Each frame while they are open (paused: PausedFrame), and as they open: the options that are off greyed out
+        // (FTL's choice type 1, as an event's choice that can't be taken: no click reaches them, LookClick), what the
+        // viewer set taken (for a restore that comes before the next frame's), and once FTL's close button or Escape
+        // has closed them, back to the menu, which is still open.
+        static void WatchOptionsTick()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!gui || !(g_looking || g_lookUndo)) return;   // (the look as it is until its undo)
+            OptionsScreen &options = gui->optionsBox;
+            TakeViewerOptions();
+            if (!options.bOpen)
+            {
+                g_watchOptions = false;
+                Log("Player: the options closed while watching, tick %u (sound %d, music %d)", Input::RunTick(), g_viewer.sound, g_viewer.music);
+                if (g_looking) OpenWatchMenu();   // (the menu again, in the same look)
+                return;
+            }
+            for (int i = 0; i < (int)options.choices.size(); ++i)
+            {
+                if (i != options.choiceControls) options.choices[i].type = 1;
+            }
+        }
+
+        // What the viewer has set in the open options: the volumes as FTL's settings and its sound control have them,
+        // the hotkeys as the look has them in force (the viewer's own: LookBegun).
+        static void TakeViewerOptions()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            SettingValues *settings = G_->GetSettings();
+            SoundControl *sound = G_->GetSoundControl();
+            if (!gui || !settings || !(g_looking || g_lookUndo)) return;
+            g_viewer.set = true;
+            g_viewer.sound = settings->sound;
+            g_viewer.music = settings->music;
+            g_viewer.soundVolume = sound ? sound->GetSoundVolume() : 0.f;
+            g_viewer.musicVolume = sound ? sound->GetMusicVolume() : 0.f;
+            g_viewer.hotkeys = g_lookHotkeys && Input::GameHotkeys(g_viewer.keys);
+        }
+
+        // After a restore (PutBack): what the viewer set, over the keyframe's settings again. BASS's volumes are as the
+        // viewer set them (a restore doesn't reach BASS), FTL's sound control's record of them is set again with
+        // them; the hotkeys go into the viewer's own (FTL's in force are the recording's, outside a look).
+        static void ApplyViewerOptions()
+        {
+            if (!g_viewer.set) return;
+            SettingValues *settings = G_->GetSettings();
+            SoundControl *sound = G_->GetSoundControl();
+            if (!settings) return;
+            settings->sound = g_viewer.sound;
+            settings->music = g_viewer.music;
+            if (sound && sound->GetSoundVolume() != g_viewer.soundVolume) sound->SetSoundVolume(g_viewer.soundVolume);
+            if (sound && sound->GetMusicVolume() != g_viewer.musicVolume) sound->SetMusicVolume(g_viewer.musicVolume);
+            if (g_viewer.hotkeys) Input::SetPlayersHotkeys(g_viewer.keys);
         }
 
         // The menu closed with the look: MAIN MENU leaves the demo (as STOP WATCHING does, once the look is undone:
@@ -3447,11 +3645,31 @@ namespace Rewind
             if (!map->bOpen) map->Open();
         }
 
+        // The demo watched's player: its META player (empty when it has none: a demo whose name was skipped, or one being
+        // recorded still).
+        static std::string DemoPlayer()
+        {
+            std::vector<Demo::Chunk> start;
+            std::string error;
+            if (!Demo::ReadStart(g_demoPath, start, error)) return std::string();
+            for (const Demo::Chunk &chunk : start)
+            {
+                std::vector<std::pair<std::string, std::string>> pairs;
+                if (chunk.tag != "META" || !Demo::ParsePairs(chunk.data, pairs)) continue;
+                for (const auto &p : pairs)
+                {
+                    if (p.first == "player") return p.second;
+                }
+            }
+            return std::string();
+        }
+
         // A fragment's META from the demo watched: its ship, ship's name, difficulty, Advanced Edition and seed, and its
         // file's name; the demo's own start and seed (its META start and seed: fragment_of_start, fragment_of_seed), which
         // name it exactly where its file's name may have changed (a site matches a fragment with its demo by them); then
-        // the name and comment given.
-        static std::vector<std::pair<std::string, std::string>> FragmentMeta(const std::string &title, const std::string &comment)
+        // the player's name, the title (META name) and the comment given.
+        static std::vector<std::pair<std::string, std::string>> FragmentMeta(const std::string &player, const std::string &title,
+                                                                             const std::string &comment)
         {
             std::vector<std::pair<std::string, std::string>> meta;
             std::string ofStart, ofSeed;
@@ -3476,6 +3694,7 @@ namespace Rewind
             meta.emplace_back("fragment_of", g_demoPath.substr(g_demoPath.find_last_of("/\\") + 1));
             if (!ofStart.empty()) meta.emplace_back("fragment_of_start", ofStart);
             if (!ofSeed.empty()) meta.emplace_back("fragment_of_seed", ofSeed);
+            if (!player.empty()) meta.emplace_back("player", player);
             if (!title.empty()) meta.emplace_back("name", title);
             if (!comment.empty()) meta.emplace_back("comment", comment);
             return meta;
@@ -3493,12 +3712,12 @@ namespace Rewind
         }
 
         // The fragment: a demo of its own in the profile's fragments folder, named as Input::DemoFileName names it (when
-        // it was kept, the ship, "fragment" and its name); its META has the name and comment given, where it branched
-        // from (the demo, the run's time there) and the demo's ship and difficulty, and the sector and score as the play
-        // left them, for the browser.
-        static void KeepFragment(const std::string &title, const std::string &comment)
+        // it was kept, the ship, "fragment" and its title); its META has the player's name, title and comment given, where
+        // it branched from (the demo, the run's time there) and the demo's ship and difficulty, and the sector and score
+        // as the play left them, for the browser.
+        static void KeepFragment(const std::string &player, const std::string &title, const std::string &comment)
         {
-            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(title, comment);
+            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(player, title, comment);
             meta.emplace_back("fragment_time", std::to_string(RunTime(g_rewindTick)));
             WorldManager *world = G_->GetWorld();
             CommandGui *gui = world ? world->commandGui : nullptr;
@@ -3510,9 +3729,9 @@ namespace Rewind
         // The clip kept: a fragment (META clip 1) of the demo's ticks `from` to `to`, its watch beginning at `from`
         // (fragment_time: the run's time there), with the sector and score at its end: the game's, where the demo is
         // paused at the clip's end (in step); the sector only, from the time line, where it isn't.
-        static void KeepClip(uint32_t from, uint32_t to, const std::string &title, const std::string &comment)
+        static void KeepClip(uint32_t from, uint32_t to, const std::string &player, const std::string &title, const std::string &comment)
         {
-            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(title, comment);
+            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(player, title, comment);
             meta.emplace_back("fragment_time", std::to_string(RunTime(from)));
             meta.emplace_back("clip", "1");
             WorldManager *world = G_->GetWorld();

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <initializer_list>
@@ -855,6 +856,49 @@ namespace Rewind
             g_players.hotkeys = settings->hotkeys;
             g_players.language = CurrentLanguage();
             g_players.kept = true;
+        }
+
+        static bool KeysOf(const std::array<std::vector<HotkeyDesc>, 4> &hotkeys, HotkeyKeys &keys)
+        {
+            std::memset(&keys, 0, sizeof keys);
+            for (int list = 0; list < HotkeyKeys::LISTS; ++list)
+            {
+                if (hotkeys[list].size() > (size_t)HotkeyKeys::MAX) return false;
+                keys.count[list] = (int)hotkeys[list].size();
+                for (int i = 0; i < keys.count[list]; ++i) keys.key[list][i] = hotkeys[list][i].key;
+            }
+            return true;
+        }
+
+        // (A list of another length than the keys': left as it is.)
+        static void SetKeys(std::array<std::vector<HotkeyDesc>, 4> &hotkeys, const HotkeyKeys &keys)
+        {
+            for (int list = 0; list < HotkeyKeys::LISTS; ++list)
+            {
+                if ((int)hotkeys[list].size() != keys.count[list]) continue;
+                for (int i = 0; i < keys.count[list]; ++i) hotkeys[list][i].key = keys.key[list][i];
+            }
+        }
+
+        bool PlayersHotkeys(HotkeyKeys &keys) { return g_players.kept && KeysOf(g_players.hotkeys, keys); }
+        void SetPlayersHotkeys(const HotkeyKeys &keys)
+        {
+            if (g_players.kept) SetKeys(g_players.hotkeys, keys);
+        }
+        bool GameHotkeys(HotkeyKeys &keys) { return KeysOf(G_->GetSettings()->hotkeys, keys); }
+        void SetGameHotkeys(const HotkeyKeys &keys) { SetKeys(G_->GetSettings()->hotkeys, keys); }
+
+        int PlayersHotkey(const std::string &name)
+        {
+            if (!g_players.kept) return (int)Settings::GetHotkey(name);
+            for (const std::vector<HotkeyDesc> &list : g_players.hotkeys)
+            {
+                for (const HotkeyDesc &hotkey : list)
+                {
+                    if (hotkey.name == name) return hotkey.key;
+                }
+            }
+            return 0;
         }
 
         // (An empty value takes the entry out.)

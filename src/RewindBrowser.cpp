@@ -222,7 +222,7 @@ namespace Rewind
 
     namespace Browser
     {
-        enum Column { DATE, PROFILE, NAME, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
+        enum Column { DATE, PROFILE, TITLE, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
                       SECTOR, PAUSED, DIFFICULTY, SEED, COLUMNS };
         enum Tab { DEMOS_TAB, FRAGMENTS_TAB, TABS };
         static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS"};
@@ -237,9 +237,9 @@ namespace Rewind
         };
         static const ColumnInfo INFO[COLUMNS] = {
             {"DATE", "date", 116.f, true, false, D | F},           {"PROFILE", "profile", 110.f, false, false, D | F},
-            {"NAME", "name", 150.f, false, false, F},
+            {"TITLE", "title", 150.f, false, false, F},
             {"PLAY TIME", "playtime", 80.f, true, false, D},       {"DEMO", "demo", 62.f, true, false, D},
-            {"PLAYER", "player", 96.f, false, false, D},           {"COMMENT", "comment", 0.f, false, false, D | F},
+            {"PLAYER", "player", 96.f, false, false, D | F},         {"COMMENT", "comment", 0.f, false, false, D | F},
             {"FROM", "from", 116.f, false, false, F},              {"AT", "at", 62.f, true, false, F},
             {"PLAYED", "played", 70.f, true, false, F},            {"SHIP NAME", "shipname", 110.f, false, false, D | F},
             {"SHIP", "ship", 92.f, false, false, D | F},           {"SCORE", "score", 66.f, true, false, D},
@@ -434,9 +434,9 @@ namespace Rewind
             std::string seed = s.Meta("run_seed");
             r.cells[SEED] = seed.empty() ? std::string() : seed + (s.Meta("run_seed_picked") == "1" ? " picked" : "");
             r.keys[SEED] = Number(seed);
-            // A fragment's: its name, the demo it branched from (a run's by its date, from its file's name), the run's
-            // time there, and how long the player played on from there.
-            r.cells[NAME] = s.Meta("name");
+            // A fragment's: its title (META name), the demo it branched from (a run's by its date, from its file's name),
+            // the run's time there, and how long the player played on from there.
+            r.cells[TITLE] = s.Meta("name");
             std::string of = s.Meta("fragment_of");
             int y, mo, d, h, mi, sec;
             char when[32];
@@ -688,25 +688,28 @@ namespace Rewind
                 d->name.Get().c_str());
         }
 
-        // ---- RETURN's KEEP and CLIP: the fragment's name and a comment
+        // ---- RETURN's KEEP and CLIP: the player's name, the fragment's title and a comment
 
-        // Over the demo held at RETURN: what to call the play since REWIND, and a comment, for the fragment kept (it
-        // is written once, then final, as a demo is). BACK (Escape) goes back to RETURN's question. A clip's (CLIP's
-        // second click, the demo paused at the clip's end): KEEP THE CLIP, with DISCARD too; BACK (Escape) goes back to
-        // watching, the clip going on.
+        // Over the demo held at RETURN: the player's name (as a demo's: whoever played what is kept), a title for the
+        // play since REWIND, and a comment, for the fragment kept (it is written once, then final, as a demo is). BACK
+        // (Escape) goes back to RETURN's question. A clip's (CLIP's second click, the demo paused at the clip's end):
+        // KEEP THE CLIP, with DISCARD too; BACK (Escape) goes back to watching, the clip going on.
         struct Fragment : Windows::Window
         {
             std::string summary;
             bool clip = false;
-            Windows::TextEdit name, comment;
+            Windows::TextEdit player, title, comment;
             Windows::Button discard, back, keep;
             Windows::TextEdit *focus = nullptr;
-            std::function<void(int, const std::string &, const std::string &)> done;   // KEEP 1, DISCARD 2, BACK 0
+            // KEEP 1, DISCARD 2, BACK 0; the player's name, the title, the comment
+            std::function<void(int, const std::string &, const std::string &, const std::string &)> done;
 
             Fragment()
             {
-                name.name = "name";
-                name.max = 48;
+                player.name = "player";
+                player.max = 32;
+                title.name = "title";
+                title.max = 48;
                 comment.name = "comment";
                 comment.max = 1000;
                 comment.multiline = true;
@@ -716,7 +719,7 @@ namespace Rewind
                 back.label = "BACK";
                 keep.name = "keep";
                 keep.label = "KEEP";
-                focus = &name;
+                focus = &title;   // (the player's name is filled in)
             }
 
             std::string Name() const override { return clip ? "keep clip" : "keep fragment"; }
@@ -728,8 +731,10 @@ namespace Rewind
                 Style::Dialog(x, y, w, h, clip ? "KEEP THE CLIP" : "KEEP THE FRAGMENT");
                 const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
                 Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
-                Text(x + 30.f, y + 58.f, "NAME", soft);
-                name.Render(x + 30.f, y + 74.f, 400.f, 34.f, focus == &name);
+                Text(x + 30.f, y + 58.f, "PLAYER", soft);
+                player.Render(x + 30.f, y + 74.f, 220.f, 34.f, focus == &player);
+                Text(x + 270.f, y + 58.f, "TITLE", soft);
+                title.Render(x + 270.f, y + 74.f, w - 300.f, 34.f, focus == &title);
                 Text(x + 30.f, y + 122.f, "COMMENT", soft);
                 comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
                 const float keepX = x + w - 30.f - 140.f, backX = keepX - 12.f - 120.f, discardX = backX - 12.f - 120.f;
@@ -743,20 +748,27 @@ namespace Rewind
 
             void Finish(int choice)
             {
-                std::string title = name.Get(), text = comment.Get();
+                std::string who = player.Get(), named = title.Get(), text = comment.Get();
                 std::string shown;
                 for (char c : text) shown += c == '\n' ? std::string("\\n") : std::string(1, c);
                 const char *what = clip ? "clip" : "fragment";
-                if (choice == 1) Log("Browser: the %s: name \"%s\", comment \"%s\"", what, title.c_str(), shown.c_str());
+                if (choice == 1)
+                {
+                    Log("Browser: the %s: player \"%s\", title \"%s\", comment \"%s\"", what, who.c_str(), named.c_str(), shown.c_str());
+                    // (A fragment's player is the one who played on: the name comes back next time, as a demo's. A clip's
+                    // may be another's, whose demo it is.)
+                    if (!clip && !who.empty()) SetSetting("player", who);
+                }
                 else if (choice == 2) Log("Browser: the clip: discarded");
                 else Log("Browser: the %s: %s", what, clip ? "back to watching, the clip goes on" : "back to RETURN");
                 Close();
-                if (done) done(choice, title, text);
+                if (done) done(choice, who, named, text);
             }
 
             void Click(int x, int y) override
             {
-                if (name.box.Contains(x, y)) focus = &name;
+                if (player.box.Contains(x, y)) focus = &player;
+                else if (title.box.Contains(x, y)) focus = &title;
                 else if (comment.box.Contains(x, y)) focus = &comment;
                 else if (keep.Hit(x, y)) Finish(1);
                 else if (clip && discard.Hit(x, y)) Finish(2);
@@ -766,30 +778,34 @@ namespace Rewind
             void Key(int key) override
             {
                 if (key == 27) Finish(0);
-                else if (key == 9) focus = focus == &name ? &comment : &name;   // Tab
-                else if (key == 13 || key == 271) Finish(1);                     // (in the name: in the comment, a new line)
+                else if (key == 9) focus = focus == &player ? &title : focus == &title ? &comment : &player;   // Tab
+                else if (key == 13 || key == 271) Finish(1);   // (in the name or title: in the comment, a new line)
             }
         };
 
-        void OpenFragment(const std::string &summary, std::function<void(bool, const std::string &, const std::string &)> done)
+        void OpenFragment(const std::string &summary, const std::string &player,
+                          std::function<void(bool, const std::string &, const std::string &, const std::string &)> done)
         {
             Fragment *d = new Fragment();
             d->summary = summary;
-            d->done = [done](int choice, const std::string &title, const std::string &text) {
-                if (done) done(choice == 1, title, text);
+            d->player.Set(player);
+            d->done = [done](int choice, const std::string &who, const std::string &title, const std::string &text) {
+                if (done) done(choice == 1, who, title, text);
             };
             Windows::Open(d);
-            Log("Browser: the fragment asks for its name and a comment");
+            Log("Browser: the fragment asks for its player (\"%s\"), a title and a comment", player.c_str());
         }
 
-        void OpenClip(const std::string &summary, std::function<void(int, const std::string &, const std::string &)> done)
+        void OpenClip(const std::string &summary, const std::string &player,
+                      std::function<void(int, const std::string &, const std::string &, const std::string &)> done)
         {
             Fragment *d = new Fragment();
             d->summary = summary;
             d->clip = true;
+            d->player.Set(player);
             d->done = done;
             Windows::Open(d);
-            Log("Browser: the clip asks for its name and a comment");
+            Log("Browser: the clip asks for its player (\"%s\"), a title and a comment", player.c_str());
         }
 
         // ---- The window
