@@ -85,14 +85,14 @@ FTL: Rewind stands on [FTL: Hyperspace](https://github.com/FTL-Hyperspace/FTL-Hy
 description of FTL's executable are what lets FTL: Rewind reach into the game at all.
 
 The run statistics in a demo, and those on [ftlrewind.link](https://ftlrewind.link), are heavily inspired by
-[FTL Stats Tracker](https://github.com/ejms116/ftl-stats-tracker) by ejms116 and
-[FTL Hindsight](https://codeberg.org/jicka/FTL-Hindsight) by jicka. The export to FTL Hindsight adapts Hindsight's own
+[FTL Stats Tracker](https://github.com/ejms116/ftl-stats-tracker) by **ejms116** and
+[FTL Hindsight](https://codeberg.org/jicka/FTL-Hindsight) by **jicka**. The export to FTL Hindsight adapts Hindsight's own
 save reader and run tracker (AGPL-3.0; see [COPYRIGHT.md](COPYRIGHT.md)).
 
-The weekly tournament's T-Score (tournament score) is adapted from Crow Revell's
+The weekly tournament's T-Score (tournament score) is adapted from **Crow Revell**'s
 [FTL Tournament Rating Formula Explained](https://www.youtube.com/watch?v=9Dw9QkA6fWE).
 
-The weapon timing bars while watching build on Mike Hopley's earlier work.
+The weapon timing bars while watching build on **Mike Hopley**'s earlier work.
 
 ## License
 
