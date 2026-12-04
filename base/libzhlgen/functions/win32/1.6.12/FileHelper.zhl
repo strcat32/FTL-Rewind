@@ -1,0 +1,68 @@
+"@18e8c0":
+static cleanup __cdecl void FileHelper::deleteFile(const std::string& fileName);
+"@18ea30":
+static cleanup __cdecl std::string FileHelper::getResourceFile(const std::string &resourceFile);
+"@18eb80":
+static cleanup __cdecl std::string FileHelper::getUserFolder();
+"@18f0a0":
+static cleanup __cdecl std::string FileHelper::getSaveFile();
+"@18f250":
+static cleanup __cdecl void FileHelper::initFileHelper();
+"@18f3e0":
+static cleanup __cdecl int FileHelper::fileLength_orig(int fd);
+"@18f450":
+static cleanup __cdecl bool FileHelper::fileExists(const std::string& fileName);
+"@18f5c0":
+static cleanup __cdecl void FileHelper::renameFile(const std::string& fileName, const std::string& newName);
+"@18f750":
+static cleanup __cdecl int FileHelper::createBinaryFile(const std::string& fileName);
+"@18fa70":
+static cleanup __cdecl int FileHelper::createSaveFile();
+"@18fa80":
+static cleanup __cdecl int FileHelper::createStatsFile();
+"@18fa90":
+static cleanup __cdecl void FileHelper::deleteSaveFile();
+"@18fac0":
+static cleanup __cdecl void FileHelper::deleteAllSaveFiles();
+"@18fc40":
+static cleanup __cdecl int FileHelper::getPosition(int file);
+"@18fcc0":
+static cleanup __cdecl int FileHelper::readBinaryFile(const std::string& fileName);
+"@18ff60":
+static cleanup __cdecl void FileHelper::closeBinaryFile(int file);
+"@190100":
+static cleanup __cdecl std::string FileHelper::readString(int file);
+"@1903f0":
+static cleanup __cdecl float FileHelper::readFloat(int file);
+"@190550":
+static cleanup __cdecl int FileHelper::readInteger(int file);
+"@1906a0":
+static cleanup __cdecl bool FileHelper::seekPosition(int file, int pos);
+"@190730":
+static cleanup __cdecl char* FileHelper::readBuffer(int file, int len, bool nullTerminate);
+"@190870":
+static cleanup __cdecl void FileHelper::readData(int file, void* data, int len);
+"@190990":
+static cleanup __cdecl bool FileHelper::writeData(int file, void* data, int len);
+"@190ae0":
+static cleanup __cdecl int FileHelper::readSaveFile();
+"@190bd0":
+static cleanup __cdecl int FileHelper::readStatsFile();
+"@190cc0":
+static cleanup __cdecl bool FileHelper::saveFileExists();
+"@190da0":
+static cleanup __cdecl bool FileHelper::writeFloat(int file, float data);
+"@190f10":
+static cleanup __cdecl bool FileHelper::writeString(int file, const std::string& data);
+"@191090":
+static cleanup __cdecl bool FileHelper::writeInt(int file, int data);
+
+
+
+struct FileHelper
+{{
+        static int fileLength(int fd)
+	{
+		return fileLength_orig(fd);
+	}
+}};

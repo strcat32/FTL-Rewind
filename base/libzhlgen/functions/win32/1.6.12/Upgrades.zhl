@@ -1,0 +1,32 @@
+"@1311b0":
+__thiscall bool Upgrades::KeyDown(Upgrades *this, SDLKey sym); // 00531220 DWARF original prototype
+"@131200":
+__thiscall void Upgrades::MouseMove(Upgrades *this, int mX, int mY);
+"@1312d0":
+__thiscall void Upgrades::Close(Upgrades *this);
+"@131560":
+__thiscall void Upgrades::OnLoop(Upgrades *this);
+"@131b20":
+__thiscall void Upgrades::MouseRightClick(Upgrades *this, int mX, int mY);
+"@132670":
+__thiscall void Upgrades::ConfirmUpgrades(Upgrades *this);
+"@1328a0":
+__thiscall int Upgrades::GetTempUpgrade(Upgrades *this, int sysId); // 00532910 DWARF original prototype
+"@132d50":
+__thiscall void Upgrades::MouseClick(Upgrades *this, int mX, int mY);
+"@1357c0":
+__thiscall void Upgrades::OnTouch(Upgrades *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00535830 DWARF original prototype
+"@135c00":
+__thiscall void Upgrades::ClearUpgradeBoxes(Upgrades *this);
+"@135c90":
+__thiscall void Upgrades::destructor(Upgrades *this); // 00535d00 DWARF original prototype
+"@135d60":
+__thiscall void Upgrades::destructor1(Upgrades *this); // 00535dd0 DWARF original prototype
+"@135e20":
+__thiscall void Upgrades::OnInit(Upgrades *this, ShipManager *ship);
+"@1368d0":
+__thiscall void Upgrades::Open(Upgrades *this);
+"@136910":
+__thiscall void Upgrades::SetPosition(Upgrades *this, Point p); // 00536980 DWARF original prototype
+"@136980":
+__thiscall void Upgrades::OnRender(Upgrades *this);

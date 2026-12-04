@@ -47,6 +47,14 @@ namespace Rewind
 #elif defined(FTL_1_6_14)
         static const uint32_t SINF = 0x7480f0, COSF = 0x7475d0, TANF = 0x748110, ACOSF = 0x747570, ASINF = 0x747590,
                               ATANF = 0x7475c0, ATAN2F = 0x7475b0, POW = 0x7479b0;
+#elif defined(FTL_1_6_12)
+        // (Epic's)
+        static const uint32_t SINF = 0x717720, COSF = 0x716c20, TANF = 0x717740, ACOSF = 0x716bc0, ASINF = 0x716be0,
+                              ATANF = 0x716c10, ATAN2F = 0x716c00, POW = 0x716ff0;
+#elif defined(FTL_1_6_13)
+        // (GOG's)
+        static const uint32_t SINF = 0x7480e0, COSF = 0x7475c0, TANF = 0x748100, ACOSF = 0x747560, ASINF = 0x747580,
+                              ATANF = 0x7475b0, ATAN2F = 0x7475a0, POW = 0x7479a0;
 #else
         static const uint32_t SINF = 0x715330, COSF = 0x714830, TANF = 0x715350, ACOSF = 0x7147d0, ASINF = 0x7147f0,
                               ATANF = 0x714820, ATAN2F = 0x714810, POW = 0x714c00;

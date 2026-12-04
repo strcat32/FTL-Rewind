@@ -1,0 +1,26 @@
+"@1dee10":
+__thiscall void WeaponBlueprint::RenderIcon(WeaponBlueprint *this, float scale);
+"@1e0c70":
+__thiscall Point WeaponBlueprint::GetDimensions(WeaponBlueprint *this);
+"@1e3810":
+__thiscall std::string WeaponBlueprint::GetDescription(WeaponBlueprint *this, bool tooltip);
+"@3300b0":
+__thiscall void WeaponBlueprint::constructor(WeaponBlueprint *this);
+"@330370":
+__thiscall void WeaponBlueprint::destructor1(WeaponBlueprint *this); // 0072e0f0 DWARF original prototype
+"@330390":
+__thiscall void WeaponBlueprint::destructor(WeaponBlueprint *this);
+"@345ad0":
+__thiscall int WeaponBlueprint::GetType(WeaponBlueprint *this); // 00743860 DWARF original prototype
+
+// (not in this build) "5589e55389cb83e4f083ec108b81c4000000c701????????85c074??890424e8????????8b83a00000008d93a8000000c703????????39d0":
+// noHook void WeaponBlueprint::__DO_NOT_HOOK();
+
+
+struct WeaponBlueprint
+{{
+	WeaponBlueprint()
+	{
+		this->constructor();
+	}
+}};

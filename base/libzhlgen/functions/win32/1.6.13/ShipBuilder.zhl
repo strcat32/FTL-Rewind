@@ -1,0 +1,70 @@
+"@eb720":
+__thiscall void ShipBuilder::constructor(ShipBuilder *this);
+"@ed4c0":
+__thiscall void ShipBuilder::CreateSystemBoxes(ShipBuilder *this);
+"@ebe90":
+__thiscall void ShipBuilder::MouseMove(ShipBuilder *this, int x, int y);
+"@ecc70":
+__thiscall void ShipBuilder::OnKeyUp(ShipBuilder *this, SDLKey sym); // 004dd760 DWARF original prototype
+"@ecc80":
+__thiscall void ShipBuilder::OnTextInput(ShipBuilder *this, int ch); // 004dd770 DWARF original prototype
+"@ecd50":
+__thiscall void ShipBuilder::OnTextEvent(ShipBuilder *this, CEvent::TextEvent event); // 004dd840 DWARF original prototype
+"@ece20":
+noHook void ShipBuilder::__STRUCT_OVERRIDE_ANCHOR_22();
+//".c681a810":  // unique sig
+// __thiscall void ShipBuilder::Finish(ShipBuilder *this); // 004dd910 DWARF original prototype
+"@ece30":
+__thiscall int ShipBuilder::GetNextShipId(ShipBuilder *this); // 004dd920 DWARF original prototype
+"@ecf40":
+__thiscall int ShipBuilder::GetPrevShipId(ShipBuilder *this); // 004dda20 DWARF original prototype
+"@ed050":
+__thiscall void ShipBuilder::ClearShipAchievements(ShipBuilder *this);
+"@ed070":
+__thiscall void ShipBuilder::Close(ShipBuilder *this);
+"@ed180":
+__thiscall ShipManager *ShipBuilder::GetShip(ShipBuilder *this);
+"@ed1e0":
+__thiscall ShipManager *ShipBuilder::QuickPlayShip(ShipBuilder *this, bool tutorial); // 004ddca0 DWARF original prototype
+"@ed2e0":
+__thiscall void ShipBuilder::SetupShipAchievements(ShipBuilder *this);
+"@ed630":
+__thiscall void ShipBuilder::destructor(ShipBuilder *this); // 004ddf90 DWARF original prototype
+"@edb70":
+__thiscall void ShipBuilder::OnRender(ShipBuilder *this);
+"@eeb80":
+__thiscall void ShipBuilder::OnLoop(ShipBuilder *this);
+"@ef3f0":
+__thiscall void ShipBuilder::CheckTypes(ShipBuilder *this);
+"@ef6a0":
+__thiscall void ShipBuilder::CreateEquipmentBoxes(ShipBuilder *this);
+"@efa70":
+__thiscall void ShipBuilder::SwitchShip(ShipBuilder *this, int shipType, int shipVariant);
+"@efc40":
+__thiscall void ShipBuilder::CycleShipNext(ShipBuilder *this);
+"@efd80":
+__thiscall void ShipBuilder::SwapType(ShipBuilder *this, int variant);
+"@efdd0":
+__thiscall void ShipBuilder::CycleShipPrevious(ShipBuilder *this);
+"@eff10":
+__thiscall void ShipBuilder::MouseClick(ShipBuilder *this, int x, int y);
+"@f0580":
+__thiscall void ShipBuilder::OnTouch(ShipBuilder *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004e1230 DWARF original prototype
+"@f1aa0":
+__thiscall void ShipBuilder::CycleTypeNext(ShipBuilder *this);
+"@f1b30":
+__thiscall void ShipBuilder::CycleTypePrev(ShipBuilder *this);
+"@f1bc0":
+__thiscall void ShipBuilder::OnKeyDown(ShipBuilder *this, SDLKey key);
+"@f1dc0":
+__thiscall void ShipBuilder::Open(ShipBuilder *this);
+
+
+
+struct ShipBuilder
+{{
+    inline void Finish()
+    {
+        this->bDone = true;
+    }
+}};

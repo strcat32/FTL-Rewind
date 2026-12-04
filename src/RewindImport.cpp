@@ -15,8 +15,9 @@
 //   - Hyperspace mods' (hs_<mod>_..., Multiverse's for one): listed, not importable.
 //   FTL's settings.ini (the screen, the sound, the controls) stays: every profile plays with the game's own (in the
 //   game folder; on Linux in Rewind's folder).
-// From the profile manager (IMPORT), and on the first start (a new Rewind folder) when there is something to import.
-// FTL's folder can be another one (rewind.cfg "ftl_folder").
+// From the profile manager (IMPORT), and on the first start (a new Rewind folder) when there is something to import
+// and FTL's own profile isn't offered (which plays FTL's folder itself: Profiles). FTL's folder can be another one
+// (rewind.cfg "ftl_folder").
 namespace Rewind
 {
     namespace Import
@@ -525,7 +526,22 @@ namespace Rewind
             Windows::Open(w);
         }
 
-        // The first start (a new Rewind folder): the player's progress offered, once, when there is some.
+        // The first start (a new Rewind folder), once. It plays FTL's own profile (Profiles): the welcome says what
+        // Rewind does, and asks whether to play on with that profile (Enter's, yellow) or to open the profile manager
+        // (NEW makes one of Rewind's, SWITCH plays it). Where FTL's own profile isn't offered, the first start made a
+        // profile of Rewind's: the player's progress offered, when there is some.
+        static void Welcome()
+        {
+            Windows::ShowNotice("WELCOME TO FTL: REWIND",
+                                "Every run you play is recorded from now on, to watch again and rewind.\n\n"
+                                "Play on with your FTL profile (backed up first), or make a new one in the profile manager.",
+                                {"PLAY WITH MY FTL PROFILE", "PROFILE MANAGER"}, [](int choice) {
+                                    Log("Profiles: welcome: %s", choice == 1 ? "the profile manager" : "FTL's own profile played on");
+                                    if (choice == 1) Profiles::OpenManager();
+                                });
+            Log("Profiles: welcome on the first start, playing FTL's own profile (%s)", Profiles::FtlsFolder().c_str());
+        }
+
         void OfferOnce()
         {
             static bool offered = false;
@@ -533,7 +549,13 @@ namespace Rewind
             offered = true;
             Log("Profiles: playing \"%s\": %s; layouts: %s", Profiles::ActiveName().c_str(), Player::ProfileSummary().c_str(),
                 Player::Layouts().c_str());
-            if (!Profiles::FirstStart() || !AnyImportable()) return;
+            if (!Profiles::FirstStart()) return;
+            if (Profiles::PlaysFtls())
+            {
+                Welcome();
+                return;
+            }
+            if (!AnyImportable()) return;
             Window *w = new Window();
             w->welcome = true;
             Windows::Open(w);

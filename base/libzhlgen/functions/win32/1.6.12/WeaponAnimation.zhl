@@ -1,0 +1,56 @@
+"@54ff0":
+__thiscall void WeaponAnimation::constructor(WeaponAnimation *this); // 00454f10 DWARF original prototype
+"@55d30":
+__thiscall void WeaponAnimation::constructor(WeaponAnimation *this, GL_Texture *image, AnimationDescriptor descriptor, int chargedFrame, int fireFrame, Point firepoint, Point mountPoint); // 00455c50 DWARF original prototype
+"@56a20":
+__thiscall void WeaponAnimation::OnInit(WeaponAnimation *this); // 00456940 DWARF original prototype
+"@56e80":
+__thiscall void WeaponAnimation::SaveState(WeaponAnimation *this, int fd);
+"@56f30":
+__thiscall void WeaponAnimation::LoadState(WeaponAnimation *this, int fd); // 00456e50 DWARF original prototype
+"@56fd0":
+__thiscall void WeaponAnimation::SetBoostLevel(WeaponAnimation *this, int value);
+"@57010":
+__thiscall void WeaponAnimation::SetFireTime(WeaponAnimation *this, float time);
+"@57050":
+__thiscall void WeaponAnimation::Explode(WeaponAnimation *this); // 00456f70 DWARF original prototype
+"@57090":
+__thiscall void WeaponAnimation::SetChargeImage(WeaponAnimation *this, GL_Texture *chargeImage); // 00456fb0 DWARF original prototype
+"@57110":
+__thiscall void WeaponAnimation::SetMirror(WeaponAnimation *this, bool mirrored); // 00457030 DWARF original prototype
+"@57120":
+__thiscall void WeaponAnimation::SetRotation(WeaponAnimation *this, bool rotation); // 00457040 DWARF original prototype
+"@57130":
+__thiscall void WeaponAnimation::StopFiring(WeaponAnimation *this); // 00457050 DWARF original prototype
+"@57140":
+__thiscall void WeaponAnimation::SetFireLevel(WeaponAnimation *this, float completed); // 00457060 DWARF original prototype
+"@571a0":
+__thiscall Pointf WeaponAnimation::GetSlide(WeaponAnimation *this);
+"@572e0":
+__thiscall void WeaponAnimation::SetPowered(WeaponAnimation *this, bool powered);
+"@57390":
+__thiscall void WeaponAnimation::SetDirection(WeaponAnimation *this, int dir); // 004572b0 DWARF original prototype
+"@573a0":
+__thiscall void WeaponAnimation::SetMount(WeaponAnimation *this, WeaponMount wMount); // 004572c0 DWARF original prototype
+"@57400":
+__thiscall void WeaponAnimation::ComputeDirection(WeaponAnimation *this); // 00457320 DWARF original prototype
+"@57450":
+__thiscall void WeaponAnimation::SetChargedLevel(WeaponAnimation *this, float charged);
+"@57500":
+__thiscall bool WeaponAnimation::StartFire(WeaponAnimation *this);
+"@57580":
+__thiscall void WeaponAnimation::Update(WeaponAnimation *this);
+"@57950":
+__thiscall void WeaponAnimation::SetHacked(WeaponAnimation *this, int val); // 00457870 DWARF original prototype
+"@579a0":
+__thiscall bool WeaponAnimation::FireShot(WeaponAnimation *this); // 004578c0 DWARF original prototype
+"@579c0":
+__thiscall void WeaponAnimation::RenderIcon(WeaponAnimation *this); // 004578e0 DWARF original prototype
+"@581d0":
+__thiscall Point WeaponAnimation::GetFireLocation(WeaponAnimation *this);
+"@58220":
+__thiscall void WeaponAnimation::OnRender(WeaponAnimation *this, float alpha);
+"@58720":
+__thiscall void WeaponAnimation::RenderChargeBar(WeaponAnimation *this, float alpha);
+"@58ae0":
+__thiscall void WeaponAnimation::SetBoostAnimation(WeaponAnimation *this, Animation *boostanim); // 00458a00 DWARF original prototype

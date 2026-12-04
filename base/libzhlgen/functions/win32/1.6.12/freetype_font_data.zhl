@@ -1,0 +1,6 @@
+"@17aa50":
+__thiscall void freetype::font_data::init(freetype::font_data *this, const void *buffer, int bufferSize, unsigned int h, bool glow);
+"@17ab40":
+__thiscall void freetype::font_data::init_bitmap(freetype::font_data *this, const void *buffer, int bufferSize, int size, int h);
+"@17ac20":
+__thiscall void freetype::font_data::clean(freetype::font_data *this);

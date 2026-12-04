@@ -1,0 +1,30 @@
+"@12ad30":
+__thiscall void DroneEquipBox::CheckContents(DroneEquipBox *this); // 0052ada0 DWARF original prototype
+"@12ad70":
+__thiscall void DroneEquipBox::AddItem(DroneEquipBox *this, EquipmentBoxItem *newItem); // 0052ade0 DWARF original prototype
+"@12add0":
+__thiscall void DroneEquipBox::RemoveItem(DroneEquipBox *this); // 0052ae40 DWARF original prototype
+"@12ae30":
+__thiscall void DroneEquipBox::SetShipManager(DroneEquipBox *this, ShipManager *ship); // 0052aea0 DWARF original prototype
+// (not in this build) "!.40c703????????8d65f45b5e5f5d8d67f85fc21000":  // unique sig
+// noHook void DroneEquipBox::__DO_NOT_HOOK_52dfef(); // 0052dfef
+"@12df80":
+__thiscall void DroneEquipBox::constructor(DroneEquipBox *this, Point location, DroneSystem *sys, int slot); // 0052dff0
+"@32aa00":
+__thiscall bool DroneEquipBox::IsCargoBox(DroneEquipBox *this); // 00728610 DWARF original prototype
+"@32aa10":
+__thiscall bool DroneEquipBox::CanHoldDrone(DroneEquipBox *this); // 00728620 DWARF original prototype
+"@32aa20":
+__thiscall bool DroneEquipBox::CanHoldWeapon(DroneEquipBox *this); // 00728630 DWARF original prototype
+"@32aa30":
+__thiscall bool DroneEquipBox::CanHoldAugment(DroneEquipBox *this); // 00728640 DWARF original prototype
+"@32aa40":
+noHook void DroneEquipBox::__STRUCT_OVERRIDE_ANCHOR_10();
+//".b801000000c2040090909090909090":  // unique sig
+// __thiscall int DroneEquipBox::GetType(DroneEquipBox *this, bool forcedEmpty); // 00728650 DWARF original prototype
+"@32aa50":
+__thiscall bool DroneEquipBox::CanDoJob(DroneEquipBox *this); // 00728660 DWARF original prototype
+"@32aa60":
+__thiscall void DroneEquipBox::destructor(DroneEquipBox *this); // 00728670 DWARF original prototype
+"@32aad0":
+__thiscall void DroneEquipBox::destructor1(DroneEquipBox *this); // 007286e0 DWARF original prototype

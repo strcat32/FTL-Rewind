@@ -441,13 +441,17 @@ HOOK_METHOD(AchievementTracker, SetAchievement, (const std::string &ach, bool no
 {
     LOG_HOOK("HOOK_METHOD -> AchievementTracker::SetAchievement -> Begin (RewindSeeds.cpp)\n")
     if (!SeedInputBox::seedsAllowAchievements && Global::IsSeededRun()) return;
+    // (A watched demo earns none, and shows none: which ones the watching player has is no part of the demo.)
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play && !Rewind::Input::TakenOver()) return;
     super(ach, noPopup, sendToServer);
 }
 
 HOOK_METHOD(ScoreKeeper, UnlockShip, (int shipId, int shipType, bool save, bool hidePopup) -> void)
 {
     LOG_HOOK("HOOK_METHOD -> ScoreKeeper::UnlockShip -> Begin (RewindSeeds.cpp)\n")
+    Rewind::Input::UnlockAsked(shipId, shipType);   // (FTL adds its line to the event's text after this, unlocked or not)
     if (!SeedInputBox::seedsAllowUnlocks && Global::IsSeededRun()) return;
+    Rewind::Input::NoteUnlock(shipId, shipType);   // (a playback learns where its run unlocks a ship)
     super(shipId, shipType, save, hidePopup);
 }
 

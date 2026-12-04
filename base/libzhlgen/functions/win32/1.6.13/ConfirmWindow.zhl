@@ -1,0 +1,36 @@
+"@15b0d0":
+__thiscall void ConfirmWindow::Close(ConfirmWindow *this);
+"@15b100":
+__thiscall void ConfirmWindow::MouseClick(ConfirmWindow *this, int mX, int mY);
+"@15b190":
+__thiscall void ConfirmWindow::constructor(ConfirmWindow *this);
+"@15b230":
+__thiscall void ConfirmWindow::SetText(ConfirmWindow *this, const TextString& text_, int minWidth, bool autoCenter, const TextString& yesText_, const TextString& noText_);
+"@15b690":
+__thiscall void ConfirmWindow::UpdateSize(ConfirmWindow *this); // 00544870 DWARF original prototype
+"@15bb50":
+__thiscall void ConfirmWindow::destructor(ConfirmWindow *this); // 00544d30 DWARF original prototype
+"@15bbd0":
+__thiscall void ConfirmWindow::destructor1(ConfirmWindow *this); // 00544db0 DWARF original prototype
+"@15bc50":
+__thiscall void ConfirmWindow::OnRender(ConfirmWindow *this);
+"@15c9c0":
+__thiscall void ConfirmWindow::MouseMove(ConfirmWindow *this, int mX, int mY);
+"@15ca30":
+__thiscall void ConfirmWindow::OnTouch(ConfirmWindow *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00545bd0 DWARF original prototype
+"@15cb50":
+__thiscall void ConfirmWindow::UpdateButtonPosition(ConfirmWindow *this); // 00545cf0 DWARF original prototype
+"@15cc20":
+__thiscall void ConfirmWindow::SetPosition(ConfirmWindow *this, Point pos);
+"@15cd30":
+__thiscall void ConfirmWindow::Open(ConfirmWindow *this);
+
+
+
+struct ConfirmWindow
+{{
+	ConfirmWindow()
+	{
+		this->constructor();
+	}
+}};

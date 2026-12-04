@@ -1,0 +1,28 @@
+"@ca810":
+__thiscall bool DoorBox::MouseClick(DoorBox *this, bool force); // 004ca580 DWARF original prototype
+"@cc5e0":
+__thiscall void DoorBox::KeyDown(DoorBox *this, SDLKey key_sym, bool shift); // 004cc350 DWARF original prototype
+"@d00d0":
+__thiscall void DoorBox::constructor(DoorBox *this, Point pos, ShipSystem* sys, ShipManager* ship);
+"@d5680":
+__thiscall void DoorBox::OnTouch(DoorBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004d5a20 DWARF original prototype
+"@d5bb0":
+__thiscall void DoorBox::OnRender(DoorBox *this, bool ignoreStatus); // 004d5f50 DWARF original prototype
+"@d5eb0":
+__thiscall void DoorBox::MouseMove(DoorBox *this, int mX, int mY); // 004d6250 DWARF original prototype
+"@3357f0":
+__thiscall bool DoorBox::HasButton(DoorBox *this); // 00733570 DWARF original prototype
+"@335800":
+__thiscall void DoorBox::destructor(DoorBox *this); // 00733580 DWARF original prototype
+"@335840":
+__thiscall void DoorBox::destructor1(DoorBox *this); // 007335c0 DWARF original prototype
+
+
+
+struct DoorBox
+{{
+	DoorBox(Point pos, ShipSystem* sys, ShipManager *ship)
+	{
+		this->constructor(pos, sys, ship);
+	}
+}};

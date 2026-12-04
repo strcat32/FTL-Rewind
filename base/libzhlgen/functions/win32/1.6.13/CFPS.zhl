@@ -1,0 +1,29 @@
+"@1b9f70":
+__thiscall void CFPS::constructor(CFPS *this); // 0059a440 DWARF original prototype
+"@1b9fb0":
+__thiscall double CFPS::GetTime(CFPS *this); // 0059a480 DWARF original prototype
+"@1ba010":
+__thiscall void CFPS::OnLoop(CFPS *this);
+"@1ba1b0":
+__thiscall void CFPS::OnLoopUnpaused(CFPS *this); // 0059a670 DWARF original prototype
+"@1ba1d0":
+__thiscall float CFPS::GetUnpausedTime(CFPS *this);
+"@1ba1f0":
+__thiscall void CFPS::OnRender(CFPS *this); // 0059a6b0 DWARF original prototype
+"@1ba200":
+__thiscall void CFPS::IncreaseSpeedLevel(CFPS *this); // 0059a6c0 DWARF original prototype
+"@1ba220":
+__thiscall void CFPS::DecreaseSpeedLevel(CFPS *this); // 0059a6e0 DWARF original prototype
+"@1ba240":
+__thiscall void CFPS::NormalSpeedLevel(CFPS *this); // 0059a700 DWARF original prototype
+"@1ba250":
+__thiscall int CFPS::GetFPS(CFPS *this); // 0059a710 DWARF original prototype
+"@1ba260":
+__thiscall float CFPS::GetSpeedFactor(CFPS *this);
+
+
+
+"@5196a0":
+CFPS* Global_CFPS_FPSControl;
+
+// Signature should be 1.6.22 compatible

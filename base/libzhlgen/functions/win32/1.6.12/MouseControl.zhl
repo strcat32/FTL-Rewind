@@ -1,0 +1,41 @@
+"@d6430":
+__thiscall void MouseControl::SetPosition(MouseControl *this, int mX, int mY); // 004d67c0 DWARF original prototype
+"@d6460":
+__thiscall void MouseControl::OnLoop(MouseControl *this);
+"@d6510":
+__thiscall void MouseControl::InstantTooltip(MouseControl *this);
+"@d6520":
+__thiscall void MouseControl::SetHideMouse(MouseControl *this, bool hide); // 004d68b0 DWARF original prototype
+"@d6530":
+__thiscall void MouseControl::ResetArmed(MouseControl *this);
+"@d65d0":
+__thiscall Point MouseControl::MeasureTooltip(MouseControl *this, int unk);
+"@d6740":
+__thiscall void MouseControl::QueueStaticTooltip(MouseControl *this, Point pos);
+"@d6760":
+__thiscall void MouseControl::RenderTooltip(MouseControl *this, Point tooltipPoint, bool staticPos);
+"@d6b60":
+__thiscall void MouseControl::OnRender(MouseControl *this);
+"@d7a50":
+__thiscall void MouseControl::Reset(MouseControl *this);
+"@d7b50":
+__thiscall void MouseControl::LoadTooltip(MouseControl *this, const std::string& tooltipName);
+"@d7cb0":
+__thiscall void MouseControl::SetTooltip(MouseControl *this, const std::string& tooltip);
+"@d7d50":
+__thiscall void MouseControl::SetTooltipTitle(MouseControl *this, const std::string& tooltip);
+"@d7d90":
+__thiscall void MouseControl::SetDoor(MouseControl *this, int state);
+"@d7e00":
+__thiscall void MouseControl::OnInit(MouseControl *this); // 004d80a0 DWARF original prototype
+"@d84c0":
+__thiscall void MouseControl::SetValid(MouseControl *this, bool valid, bool newValid);
+"@d84e0":
+__thiscall void MouseControl::SetSilentValid(MouseControl *this); // 004d8780 DWARF original prototype
+"@329300":
+__thiscall void MouseControl::constructor(MouseControl *this); // 00726f10 DWARF original prototype
+
+
+
+"@4c96e0":
+MouseControl* Global_MouseControl_Mouse;

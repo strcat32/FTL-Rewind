@@ -4,7 +4,7 @@
 # string ABI, as FTL.amd64 has): the compiler and flags FTL's own code was built with, so the game's floating point and
 # memory stay as they were.
 cmake_minimum_required(VERSION 3.18)
-project(FTLRewind CXX)
+project(FTLRewind C CXX)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -29,7 +29,7 @@ option(REWIND_WEB "The web player's build" OFF)
 option(REWIND_LAZY_IMAGES "FTL's images loaded as the game first asks for them" ON)
 option(REWIND_PAGE_COMPARE "The arena's written pages found by comparison with its shadow" ${REWIND_WEB})
 
-# One module for every FTL build of the platform: dbghelp.dll for FTLGame.exe 1.6.9, 1.6.14 and 1.6.22 (32-bit
+# One module for every FTL build of the platform: dbghelp.dll for FTLGame.exe 1.6.9, 1.6.12 (Epic), 1.6.13 (GOG), 1.6.14 and 1.6.22 (32-bit
 # Windows), FTLRewind.so for Steam's Linux FTL.amd64 1.6.13 (its 32-bit build is left out: its function lists are half
 # complete). The builds lay FTL's structures out differently (FTLGameStripped.h's "#ifdef FTL_1_6_9" parts move every
 # field after them, in CApp, MainMenu and CommandGui among others) and their functions are at other places, so Rewind's
@@ -43,7 +43,7 @@ if(WIN32)
     if(REWIND_WEB)
         set(REWIND_FTL_VERSIONS 1.6.14 1.6.22)
     else()
-        set(REWIND_FTL_VERSIONS 1.6.9 1.6.14 1.6.22)
+        set(REWIND_FTL_VERSIONS 1.6.9 1.6.12 1.6.13 1.6.14 1.6.22)
     endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(REWIND_FTL_LISTS "${CMAKE_CURRENT_SOURCE_DIR}/base/libzhlgen/functions/ELF_amd64")
@@ -60,6 +60,13 @@ find_program(REWIND_LUA NAMES lua5.3 lua REQUIRED)
 # and src/End.cpp: once, around the copies. Linux's start, a constructor in place of DllMain, last: it runs after every
 # hook has registered.)
 file(GLOB REWIND_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/Rewind*.cpp")
+# The ports of FTL Hindsight's save parser and tracker (src/RewindHindsight.h): no FTL in them, compiled once, outside
+# the copies' namespaces (src/Prelude.h includes their header first, so every copy has ::Rewind::Hindsight).
+set(REWIND_HINDSIGHT_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/RewindHindsightParse.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/RewindHindsightTrack.cpp"
+)
+list(REMOVE_ITEM REWIND_SOURCES ${REWIND_HINDSIGHT_SOURCES})
 list(APPEND REWIND_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/base/zhl/zhl.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/base/zhl/zhl_definitions.cpp"
@@ -93,6 +100,20 @@ set(REWIND_DEFINITIONS _REENTRANT)
 # Steam1613OptionsScreenStructAdditions, in OptionsScreen and so in MainMenu, CApp and CommandGui).
 if(NOT WIN32)
     list(APPEND REWIND_DEFINITIONS STEAM_1_6_13_BUILD)
+endif()
+# REWIND_HINDSIGHT (all but the web player's build): a demo's run exported into FTL Hindsight's database
+# (src/RewindHindsight.cpp), with SQLite (base/third_party/sqlite: its amalgamation, public domain). SQLite is a
+# library, linked after End.cpp: what it allocates is outside the arena and the snapshots (RewindMemory.cpp).
+if(REWIND_WEB)
+    list(FILTER REWIND_SOURCES EXCLUDE REGEX "/src/RewindHindsight\\.cpp$")
+else()
+    list(APPEND REWIND_DEFINITIONS REWIND_HINDSIGHT)
+    list(APPEND REWIND_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/base/third_party/sqlite")
+    add_library(rewind_sqlite STATIC "${CMAKE_CURRENT_SOURCE_DIR}/base/third_party/sqlite/sqlite3.c")
+    set_target_properties(rewind_sqlite PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_compile_definitions(rewind_sqlite PRIVATE SQLITE_DQS=0 SQLITE_THREADSAFE=2 SQLITE_DEFAULT_MEMSTATUS=0
+                               SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_DEPRECATED SQLITE_OMIT_SHARED_CACHE)
+    target_compile_options(rewind_sqlite PRIVATE -O2 -w)
 endif()
 foreach(feature REWIND_WEB REWIND_LAZY_IMAGES REWIND_PAGE_COMPARE)
     if(${feature})
@@ -176,10 +197,22 @@ set_target_properties(rewind_musl PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rewind_musl PRIVATE ${REWIND_INCLUDES})
 target_compile_options(rewind_musl PRIVATE -msse -msse2 -mfpmath=sse -fno-delete-null-pointer-checks -std=c++11)
 
+set(REWIND_HINDSIGHT_OBJECTS)
+if(NOT REWIND_WEB)
+    add_library(rewind_hindsight OBJECT ${REWIND_HINDSIGHT_SOURCES})
+    set_target_properties(rewind_hindsight PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(rewind_hindsight PRIVATE ${REWIND_INCLUDES})
+    target_compile_options(rewind_hindsight PRIVATE ${REWIND_OPTIONS})
+    target_compile_definitions(rewind_hindsight PRIVATE ${REWIND_DEFINITIONS})
+    target_link_libraries(rewind_hindsight PRIVATE ZLIB::ZLIB)
+    set(REWIND_HINDSIGHT_OBJECTS "$<TARGET_OBJECTS:rewind_hindsight>")
+endif()
+
 add_library(FTLRewind SHARED
     ${REWIND_DEFINITION_OBJECTS}
     $<TARGET_OBJECTS:rewind_Start>
     ${REWIND_CODE_OBJECTS}
+    ${REWIND_HINDSIGHT_OBJECTS}
     $<TARGET_OBJECTS:rewind_musl>
     $<TARGET_OBJECTS:rewind_End>
 )
@@ -202,6 +235,9 @@ if(NOT WIN32)
 else()
     # The linker's map (dbghelp.map), to check the layout Start.cpp and End.cpp mark.
     set_property(TARGET FTLRewind APPEND_STRING PROPERTY LINK_FLAGS " -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/dbghelp.map")
+endif()
+if(NOT REWIND_WEB)
+    target_link_libraries(FTLRewind PRIVATE rewind_sqlite)
 endif()
 if(WIN32)
     target_link_libraries(FTLRewind PRIVATE ZLIB::ZLIB OpenGL::GL Threads::Threads)

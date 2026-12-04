@@ -1,0 +1,39 @@
+"@12aaa0":
+__thiscall void AugmentEquipBox::SetShipManager(AugmentEquipBox *this, ShipManager *ship); // 0052ab10 DWARF original prototype
+"@12b130":
+__thiscall void AugmentEquipBox::RemoveItem(AugmentEquipBox *this); // 0052b1a0
+"@12b250":
+__thiscall void AugmentEquipBox::AddItem(AugmentEquipBox *this, EquipmentBoxItem item); // 0052b2c0 DWARF original prototype
+"@12bf10":
+__thiscall void AugmentEquipBox::CheckContents(AugmentEquipBox *this); // 0052bf80
+"@12c5f0":
+__thiscall void AugmentEquipBox::RenderIcon(AugmentEquipBox *this); // 0052c660
+"@12e180":
+__thiscall void AugmentEquipBox::constructor(AugmentEquipBox *this, Point loc, ShipManager *shipManager, int slot); // 0052e1f0
+"@32edc0":
+__thiscall bool AugmentEquipBox::IsCargoBox(AugmentEquipBox *this); // 0072cb40 DWARF original prototype
+"@32edd0":
+__thiscall bool AugmentEquipBox::CanHoldDrone(AugmentEquipBox *this); // 0072cb50 DWARF original prototype
+"@32ede0":
+__thiscall bool AugmentEquipBox::CanHoldWeapon(AugmentEquipBox *this); // 0072cb60 DWARF original prototype
+"@32edf0":
+__thiscall bool AugmentEquipBox::CanHoldAugment(AugmentEquipBox *this); // 0072cb70 DWARF original prototype
+"@32ee00":
+noHook void AugmentEquipBox::__STRUCT_OVERRIDE_ANCHOR_1();
+//".b803000000c204009090":  // unique sig
+// __thiscall int AugmentEquipBox::GetType(AugmentEquipBox *this, bool forcedEmpty); // 0072cb80 DWARF original prototype
+"@32ee10":
+__thiscall void AugmentEquipBox::destructor(AugmentEquipBox *this); // 0072cb90 DWARF original prototype
+"@32ee80":
+__thiscall void AugmentEquipBox::destructor1(AugmentEquipBox *this); // 0072cc00 DWARF original prototype
+
+
+struct AugmentEquipBox
+{{
+	AugmentEquipBox(Point loc, ShipManager *shipManager, int slot)
+	{
+		this->constructor(loc, shipManager, slot);
+	}
+
+	int GetType(bool forcedEmpty) { return 3;}
+}};

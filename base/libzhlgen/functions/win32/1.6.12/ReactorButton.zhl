@@ -1,0 +1,20 @@
+"@131a10":
+__thiscall void ReactorButton::OnRightClick(ReactorButton *this);
+"@131c70":
+__thiscall void ReactorButton::OnClick(ReactorButton *this);
+"@132960":
+__thiscall int ReactorButton::GetReactorRefund(ReactorButton *this); // 005329d0 DWARF original prototype
+"@1329b0":
+__thiscall int ReactorButton::GetReactorCost(ReactorButton *this); // 00532a20 DWARF original prototype
+"@1329f0":
+__thiscall void ReactorButton::Undo(ReactorButton *this); // 00532a60 DWARF original prototype
+"@132a80":
+__thiscall void ReactorButton::Accept(ReactorButton *this);
+"@133880":
+__thiscall void ReactorButton::OnRender(ReactorButton *this);
+"@135570":
+__thiscall bool ReactorButton::OnTouch(ReactorButton *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 005355e0 DWARF original prototype
+"@32b610":
+__thiscall void ReactorButton::destructor(ReactorButton *this); // 00729220 DWARF original prototype
+"@32b640":
+__thiscall void ReactorButton::destructor1(ReactorButton *this); // 00729250 DWARF original prototype

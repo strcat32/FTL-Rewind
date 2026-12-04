@@ -59,6 +59,13 @@ namespace Rewind
         // menu button leads out of it (to the main menu, where the game could be played, or to FTL's pause menu).
         bool ViewOnly() { return Watching(); }
 
+        // "rewind-web: setting <key> <value>" (a key is a word; the value the rest of the line).
+        void SettingChanged(const std::string &key, const std::string &value)
+        {
+            if (!Watching()) return;
+            Tell(("setting " + key + " " + value).c_str());
+        }
+
         // After each frame: at the main menu, a moment after it opened, the demo opens (once); then, as the run's start
         // loads, how far it has got, and "open" once the demo is there to watch.
         static bool g_told = false;
@@ -89,6 +96,26 @@ namespace Rewind
             g_opened = true;
             Log("Web: watching %s", Demo().c_str());
             Tell("opening");
+            // (As the demo list does: a demo of other rules, such as another ftl.dat's modded data/ files, isn't
+            // opened, and the page says why. Modded images, sound or translations play FTL's own demos.)
+            std::vector<Rewind::Demo::Chunk> chunks;
+            std::string error;
+            if (Rewind::Demo::ReadStart(Demo(), chunks, error))
+            {
+                std::vector<std::pair<std::string, std::string>> head;
+                for (const Rewind::Demo::Chunk &c : chunks)
+                {
+                    if (c.tag == "HEAD") Rewind::Demo::ParsePairs(c.data, head);
+                }
+                const std::string problem = head.empty() ? std::string() : Library::HeadProblem(head);
+                if (!problem.empty())
+                {
+                    Log("Web: %s isn't opened: %s", Demo().c_str(), problem.c_str());
+                    g_told = true;
+                    Tell(("not open: " + problem).c_str());
+                    return;
+                }
+            }
             if (!Player::Open(Demo()))
             {
                 Log("Web: the demo didn't open (the lines before say why)");
@@ -141,6 +168,7 @@ namespace Rewind
     namespace Web
     {
         bool ViewOnly() { return false; }
+        void SettingChanged(const std::string &, const std::string &) {}
     }
 }
 #endif

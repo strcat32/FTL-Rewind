@@ -1,0 +1,28 @@
+"@234bd0":
+__thiscall WeaponBlueprint *ArtillerySystem::GetWeaponInfo(ArtillerySystem *this); // 0060eca0 DWARF original prototype
+"@234be0":
+__thiscall void ArtillerySystem::Jump(ArtillerySystem *this);
+"@234c00":
+__thiscall void ArtillerySystem::destructor(ArtillerySystem *this); // 0060ecd0 DWARF original prototype
+"@234c40":
+__thiscall std::string ArtillerySystem::GetOverrideTooltip(ArtillerySystem *this); // 0060ed20 DWARF original prototype
+"@234d80":
+__thiscall void ArtillerySystem::destructor1(ArtillerySystem *this); // 0060ee30 DWARF original prototype
+"@234e00":
+__thiscall void ArtillerySystem::constructor(ArtillerySystem *this, WeaponBlueprint *weapBlueprint, int roomId, int shipId, int starting_power); // 0060ee80 DWARF original prototype
+"@234e90":
+__thiscall void ArtillerySystem::SetEnemy(ArtillerySystem *this, Targetable *ship); // 0060ef10 DWARF original prototype
+"@234ed0":
+__thiscall void ArtillerySystem::SetCloaked(ArtillerySystem *this, bool val); // 0060ef50 DWARF original prototype
+"@234ee0":
+__thiscall ProjectileFactory *ArtillerySystem::GetWeapon(ArtillerySystem *this); // 0060ef60 DWARF original prototype
+"@234ef0":
+__thiscall Projectile *ArtillerySystem::GetPreparedProjectile(ArtillerySystem *this); // 0060ef70 DWARF original prototype
+"@234f10":
+__thiscall void ArtillerySystem::OnLoop(ArtillerySystem *this);
+
+
+struct ArtillerySystem
+{{
+	void OnLoop_HS_ManualTarget();
+}};

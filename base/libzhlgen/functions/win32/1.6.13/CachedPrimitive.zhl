@@ -1,0 +1,20 @@
+"@1a4660":
+__thiscall void CachedPrimitive::destructor(CachedPrimitive *this);
+"@1a4680":
+__thiscall void CachedPrimitive::destructor1(CachedPrimitive *this); // 00585d80 DWARF original prototype
+"@1a46b0":
+__thiscall CachedPrimitive *CachedPrimitive::copy_assign_1(CachedPrimitive *this, CachedPrimitive *rhs); // 00585db0
+"@1a46e0":
+__thiscall void CachedPrimitive::OnRender(CachedPrimitive *this, const GL_Color& color);
+"@362d00":
+__thiscall void CachedPrimitive::CreatePrimitive(CachedPrimitive *this); // 0072ce20 DWARF original prototype
+
+
+
+struct CachedPrimitive
+{{
+	~CachedPrimitive()
+	{
+		this->destructor();
+	}
+}};

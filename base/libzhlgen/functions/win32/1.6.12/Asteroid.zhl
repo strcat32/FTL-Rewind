@@ -1,0 +1,21 @@
+"@4f140":
+__thiscall void Asteroid::OnRenderSpecific(Asteroid *this, int spaceId); // 0044f060 DWARF original prototype
+"@50a30":
+__thiscall void Asteroid::OnUpdate(Asteroid *this);
+"@53370":
+__thiscall void Asteroid::constructor(Asteroid *this, Pointf pos, int destinationSpace);
+"@3363f0":
+__thiscall int Asteroid::GetType(Asteroid *this); // 00734170 DWARF original prototype
+"@336400":
+__thiscall void Asteroid::destructor(Asteroid *this); // 00734180 DWARF original prototype
+"@336620":
+__thiscall void Asteroid::destructor1(Asteroid *this); // 007343a0 DWARF original prototype
+
+
+struct Asteroid
+{{
+	Asteroid(Pointf pos, int destinationSpace)
+	{
+		this->constructor(pos, destinationSpace);
+	}
+}};

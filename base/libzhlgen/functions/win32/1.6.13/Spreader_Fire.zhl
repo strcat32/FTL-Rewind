@@ -1,0 +1,35 @@
+"@36c6f0":
+__thiscall std::vector<Repairable*> Spreader_Fire::GetSquares(Spreader_Fire *this, int roomId); // 00734ef0 DWARF original prototype
+"@36c880":
+__thiscall int Spreader_Fire::CountInRoom(Spreader_Fire *this, int roomId); // 00735180 DWARF original prototype
+"@36c9b0":
+__thiscall int Spreader_Fire::CounterRoom(Spreader_Fire *this, int roomId); //007352c0
+"@36cc10":
+__thiscall bool Spreader_Fire::StartInRoom(Spreader_Fire *this, int roomId, int count);
+"@36cd50":
+__thiscall void Spreader_Fire::UpdateSpread(Spreader_Fire *this); //007355b0
+"@36d0f0":
+__thiscall std::vector<Fire*> Spreader_Fire::GetSpreadables(Spreader_Fire *this, int roomId); // 00735950 DWARF original prototype
+"@36d370":
+__thiscall bool Spreader_Fire::CheckSquareSpread(Spreader_Fire *this, Point to, Point from); // 00735b90 DWARF original prototype
+"@36d4a0":
+__thiscall void Spreader_Fire::OnInit(Spreader_Fire *this); // 00735cc0 DWARF original prototype
+"@36d680":
+__thiscall void Spreader_Fire::OnRender(Spreader_Fire *this); // 00735e90 DWARF original prototype
+"@36d7c0":
+__thiscall void Spreader_Fire::Spreader(Spreader_Fire *this, int shipId); // 00735ff0 DWARF original prototype
+// extractor unindexed //".5589c889e557565383e4f083ec208b711cc701????????894c24188974241c89f18b701839f174??908db426000000008b5e048b3e39fb74??8db426000000008b1789f981c700020000ff1239fb75??8b1e85db74??891c24e8????????83c60c3974241c75??8b4424188b40188944241c8b44241c85c074??890424e8????????8b4424188b400c85c074??890424e8????????8b":  // unique sig
+// extractor unindexed // __thiscall void Spreader_Fire::~Spreader(Spreader_Fire *this); // 00737ba0 DWARF original prototype
+// extractor unindexed //".5589c889e557565383e4f083ec208b711cc701????????894c24188974241c89f18b701839f174??908db426000000008b5e048b3e39fb74??8db426000000008b1789f981c700020000ff1239fb75??8b1e85db74??891c24e8????????83c60c3974241c75??8b4424188b40188944241c8b44241c85c074??890424e8????????8b4424188b400c85c074??890424e8????????8d":  // unique sig
+// extractor unindexed // __thiscall void Spreader_Fire::~Spreader1(Spreader_Fire *this); // 00737c50 DWARF original prototype
+
+
+
+struct Spreader_Fire
+{{
+    // Originally of type bool but each one was inlined so I have no idea what it was for
+    inline void StartInGrid(int x, int y)
+    {
+        this->grid.at(x).at(y).Spread();
+    }
+}};

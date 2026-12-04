@@ -7,8 +7,8 @@
 
 .DESCRIPTION
     Each bundle's root folder, FTLRewind, holds its installer, FTL: Rewind itself, README, INSTALL, CHANGELOG, the
-    usage guide (docs\usage.md), LICENSE, COPYRIGHT and SOURCE:
-    - Windows (installer\install.cmd): dbghelp.dll, one DLL for FTL 1.6.9, 1.6.14 and 1.6.22.
+    usage guide (docs\usage.md), LICENSE, LICENSE-AGPL-3.0 (the code adapted from FTL Hindsight), COPYRIGHT and SOURCE:
+    - Windows (installer\install_steam.cmd, install_gog.cmd, install_epic.cmd; install-common.cmd does the work): dbghelp.dll, one DLL for FTL 1.6.9, 1.6.12 (Epic), 1.6.13 (GOG), 1.6.14 and 1.6.22.
     - Linux (installer/install.sh, for Steam's Linux FTL 1.6.13): FTLRewind.so and its launch script (FTLRewind, from
       installer/ftl-rewind.sh). A .tar.gz, which keeps the scripts executable (tools\pack-tar.py).
 
@@ -47,6 +47,7 @@ $common = [ordered]@{
     "CHANGELOG.md" = Join-Path $Repo "CHANGELOG.md"
     "docs\usage.md" = Join-Path $Repo "docs\usage.md"
     "LICENSE" = Join-Path $Repo "LICENSE"
+    "LICENSE-AGPL-3.0" = Join-Path $Repo "LICENSE-AGPL-3.0"
     "COPYRIGHT.md" = Join-Path $Repo "COPYRIGHT.md"
 }
 
@@ -99,14 +100,16 @@ function Report([string]$archive, [string]$stage) {
 }
 
 if ($Platform -ne "linux") {
-    $files = [ordered]@{ "install.cmd" = Join-Path $Repo "installer\install.cmd" }
+    $files = [ordered]@{}
+    foreach ($f in "install_steam.cmd", "install_gog.cmd", "install_epic.cmd", "install-common.cmd") { $files[$f] = Join-Path $Repo "installer\$f" }
     foreach ($k in $common.Keys) { $files[$k] = $common[$k] }
     $files["dbghelp.dll"] = Join-Path $build "dbghelp.dll"
     Check-Build $files["dbghelp.dll"]
     $stage = Stage "windows" $files @(
         "FTL: Rewind $version (build $buildId) for Windows is free software under GPL-3.0-or-later (LICENSE):",
         "dbghelp.dll, FTL: Rewind itself (FTL loads it from its own folder). It is built on FTL: Hyperspace's hook runtime and its description of FTL's executable (base\ in the",
-        "source; base\README.md says what comes from where).")
+        "source; base\README.md says what comes from where). Its export into FTL Hindsight's database is adapted from FTL Hindsight,",
+        "under AGPL-3.0 (LICENSE-AGPL-3.0; COPYRIGHT.md says which files).")
     $zip = Join-Path $dist "$name-windows.zip"
     Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
     Compress-Archive -Path $stage -DestinationPath $zip
@@ -124,7 +127,8 @@ if ($Platform -ne "windows") {
         "FTL: Rewind $version (build $buildId) for Linux is free software under GPL-3.0-or-later (LICENSE):",
         "FTLRewind.so and its launch script (FTLRewind, installer/ftl-rewind.sh in the source).",
         "FTLRewind.so is built on FTL: Hyperspace's hook runtime and its description of FTL's executable (base/ in the",
-        "source; base/README.md says what comes from where).")
+        "source; base/README.md says what comes from where). Its export into FTL Hindsight's database is adapted from FTL Hindsight,",
+        "under AGPL-3.0 (LICENSE-AGPL-3.0; COPYRIGHT.md says which files).")
     $tgz = Join-Path $dist "$name-linux.tar.gz"
     Remove-Item -LiteralPath $tgz -ErrorAction SilentlyContinue
     & python -I (Join-Path $PSScriptRoot "pack-tar.py") $stage $tgz FTLRewind install.sh FTLRewind

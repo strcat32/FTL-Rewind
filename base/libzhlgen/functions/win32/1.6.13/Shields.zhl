@@ -1,0 +1,81 @@
+"@2307e0":
+__thiscall void Shields::SetHackingLevel(Shields *this, int hackingLevel);
+"@230840":
+__thiscall bool Shields::Powered(Shields *this); // 0060aec0 DWARF original prototype
+"@230860":
+__thiscall void Shields::destructor(Shields *this); // 0060aee0 DWARF original prototype
+"@230930":
+__thiscall bool Shields::ForceIncreasePower(Shields *this, int amount); // 0060afb0 DWARF original prototype
+"@2309b0":
+__thiscall bool Shields::ForceDecreasePower(Shields *this, int amount); // 0060b030 DWARF original prototype
+"@230a90":
+__thiscall void Shields::ShipDestroyed(Shields *this); // 0060b120 DWARF original prototype
+"@230bb0":
+__thiscall void Shields::destructor1(Shields *this); // 0060b160 DWARF original prototype
+"@230d30":
+__thiscall void Shields::constructor(Shields *this, int roomId, int shipId, int startingPower, const std::string& shieldFile);
+"@231380":
+__thiscall void Shields::LoadImages(Shields *this); // 0060b7e0 DWARF original prototype
+"@231460":
+__thiscall void Shields::ActivateBarrierMode(Shields *this); // 0060b8d0 DWARF original prototype
+"@231480":
+__thiscall float Shields::GetDropTimer(Shields *this); // 0060b8f0 DWARF original prototype
+"@2314a0":
+__thiscall void Shields::Save(Shields *this, int fd); // 0060b910 DWARF original prototype
+"@2315f0":
+__thiscall void Shields::Load(Shields *this, int fd); // 0060ba60 DWARF original prototype
+"@231760":
+__thiscall void Shields::DrainSuperShield(Shields *this); // 0060bbd0 DWARF original prototype
+"@231780":
+__thiscall void Shields::AddSuperShield(Shields *this, Point pos);
+"@231800":
+__thiscall void Shields::PowerSuperShields(Shields *this); // 0060bc70 DWARF original prototype
+"@231820":
+__thiscall void Shields::SetBaseEllipse(Shields *this, Globals::Ellipse ellipse);
+"@231860":
+__thiscall void Shields::InstantCharge(Shields *this);
+"@231920":
+__thiscall void Shields::RenderShield(Shields *this, Shields::ShieldAnimation *animation); // 0060bd90 DWARF original prototype
+"@231a60":
+__thiscall void Shields::RenderCover(Shields *this, int level); // 0060bed0 DWARF original prototype
+"@231a70":
+__thiscall bool Shields::SingleCollisionCheck(Shields *this, float x, float y); // 0060bee0 DWARF original prototype
+"@231ae0":
+__thiscall bool Shields::InnerCollisionCheck(Shields *this, float x, float y); // 0060bf50 DWARF original prototype
+"@231b60":
+__thiscall float Shields::GetAngleFromX(Shields *this, float x, float y); // 0060bfd0 DWARF original prototype
+"@231c40":
+__thiscall void Shields::OnRenderDamageMessages(Shields *this); // 0060c0b0 DWARF original prototype
+"@231ca0":
+__thiscall void Shields::RenderBase(Shields *this, float alpha, float superShieldOverwrite);
+"@232400":
+__thiscall void Shields::OnRenderBaseShield(Shields *this, float alpha); // 0060c8f0 DWARF original prototype
+"@232810":
+__thiscall void Shields::OnRenderShields(Shields *this); // 0060ccf0 DWARF original prototype
+"@2329b0":
+__thiscall int Shields::PulsarDamage(Shields *this); // 0060ce80 DWARF original prototype
+"@232b70":
+__thiscall CollisionResponse Shields::Collision(Shields *this, float x, float y, Damage damage, bool real, bool force); // 0060d050 DWARF original prototype
+"@2335a0":
+__thiscall CollisionResponse Shields::CollisionTest(Shields *this, float x, float y, Damage damage);
+"@2336e0":
+__thiscall CollisionResponse Shields::CollisionReal(Shields *this, float x, float y, Damage damage, bool force);
+"@2340d0":
+__thiscall void Shields::Jump(Shields *this);
+"@234180":
+__thiscall void Shields::AddDamage(Shields *this, int amount); // 0060e1f0 DWARF original prototype
+"@2341e0":
+__thiscall void Shields::Restart(Shields *this); // 0060e250 DWARF original prototype
+"@2342a0":
+__thiscall void Shields::OnLoop(Shields *this);
+
+
+
+
+struct Shields
+{{
+	Shields(int roomId, int shipId, int startingPower, const std::string& shieldFile)
+	{
+		this->constructor(roomId, shipId, startingPower, shieldFile);
+	}
+}};

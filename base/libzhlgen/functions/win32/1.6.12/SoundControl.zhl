@@ -1,0 +1,56 @@
+"@1ad010":
+__thiscall bool SoundControl::OnInit(SoundControl *this); // 005ab870 DWARF original prototype
+"@1ad220":
+__thiscall void SoundControl::SetMusicVolume(SoundControl *this, float val); // 005aba80 DWARF original prototype
+"@1ad270":
+__thiscall void SoundControl::SetSoundVolume(SoundControl *this, float val); // 005abad0 DWARF original prototype
+"@1ad2c0":
+__thiscall float SoundControl::GetMusicVolume(SoundControl *this); // 005abb20 DWARF original prototype
+"@1ad2e0":
+__thiscall float SoundControl::GetSoundVolume(SoundControl *this); // 005abb40 DWARF original prototype
+"@1ad300":
+__thiscall bool SoundControl::AddChannelToMixer(SoundControl *this, int track); // 005abb60 DWARF original prototype
+"@1ad380":
+__thiscall void SoundControl::StopChannel(SoundControl *this, int channel, float fade);
+"@1ad420":
+__thiscall void SoundControl::SetChannelVolume(SoundControl *this, int channel, float volume); // 005abc80 DWARF original prototype
+"@1ad470":
+__thiscall void SoundControl::OnCleanup(SoundControl *this); // 005abcd0 DWARF original prototype
+"@1ad670":
+__thiscall void SoundControl::AddSoundFile(SoundControl *this, const std::string& name, void *buffer, int size);
+"@1ad930":
+__thiscall void SoundControl::AddMusicStream(SoundControl *this, const std::string& name, int pos, int size);
+"@1adc40":
+__thiscall bool SoundControl::DynamicTrack(SoundControl *this, const std::string &track); // 005ac4a0 DWARF original prototype
+"@1add80":
+__thiscall void SoundControl::AddMusicTrack(SoundControl *this, const std::string &name, const std::string &track1, const std::string &track2); // 005ac5e0 DWARF original prototype
+"@1ae270":
+__thiscall void SoundControl::StopPlaylist1(SoundControl *this, int fadeout); // 005acad0 DWARF original prototype
+"@1aea50":
+__thiscall void SoundControl::StopPlaylist(SoundControl *this, int fadeOut);
+"@1aea80":
+__thiscall void SoundControl::StartCombat(SoundControl *this); // 005ad2e0 DWARF original prototype
+"@1aeee0":
+__thiscall void SoundControl::StopCombat(SoundControl *this); // 005ad740 DWARF original prototype
+"@1af340":
+__thiscall void SoundControl::SwitchTracks(SoundControl *this); // 005adba0 DWARF original prototype
+"@1b00a0":
+__thiscall void SoundControl::StartPlaylist(SoundControl *this, std::vector<std::string> &playlist);
+"@1b0360":
+__thiscall void SoundControl::PauseLoops(SoundControl *this, bool gamePaused); // 005aebc0 DWARF original prototype
+"@1b0960":
+__thiscall void SoundControl::PauseLoops1(SoundControl *this, bool gamePaused); // 005af1c0 DWARF original prototype
+"@1b09a0":
+__thiscall void SoundControl::OnLoop(SoundControl *this, bool gamePaused); // 005af200 DWARF original prototype
+"@1b0a30":
+__thiscall void SoundControl::Restart(SoundControl *this); // 005af290 DWARF original prototype
+"@1b0fd0":
+__thiscall int SoundControl::PlaySoundMix(SoundControl *this, const std::string& soundName, float volume, bool loop);
+"@1b13a0":
+__thiscall void SoundControl::UpdateSoundLoop(SoundControl *this, const std::string& loopId, float count);
+"@1b1730":
+__thiscall void SoundControl::ParseSoundFile(SoundControl *this, char *buffer, const std::string &filename); // 005aff90 DWARF original prototype
+
+
+"@4cd8c0":
+SoundControl* Global_SoundControl_Sounds;

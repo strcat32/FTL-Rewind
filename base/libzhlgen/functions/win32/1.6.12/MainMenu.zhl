@@ -1,0 +1,48 @@
+"@be350":
+__thiscall bool MainMenu::IsTitle(MainMenu *this); // 004be260 DWARF original prototype
+"@be390":
+__thiscall bool MainMenu::SaveFileExists(MainMenu *this); // 004be2a0 DWARF original prototype
+"@be3d0":
+__thiscall void MainMenu::OnKeyUp(MainMenu *this, SDLKey sym); // 004be2e0 DWARF original prototype
+"@be410":
+__thiscall void MainMenu::OnTextInput(MainMenu *this, int ch); // 004be320 DWARF original prototype
+"@be450":
+__thiscall void MainMenu::OnTextEvent(MainMenu *this, CEvent::TextEvent event); // 004be360 DWARF original prototype
+"@be490":
+__thiscall void MainMenu::OpenShipBuilder(MainMenu *this); // 004be3a0 DWARF original prototype
+"@be4b0":
+__thiscall int MainMenu::Choice(MainMenu *this); // 004be3c0 DWARF original prototype
+"@be4c0":
+__thiscall ShipManager *MainMenu::GetTutorialShip(MainMenu *this); // 004be3d0 DWARF original prototype
+"@be4f0":
+__thiscall ShipManager *MainMenu::GetShip(MainMenu *this); // 004be400 DWARF original prototype
+"@be560":
+__thiscall void MainMenu::SetOpeningError(MainMenu *this, const std::string &error); // 004be470 DWARF original prototype
+"@be590":
+__thiscall void MainMenu::UpdateButtonLanguage(MainMenu *this, Button *button, const std::string &filename); // 004be4a0 DWARF original prototype
+"@be790":
+__thiscall void MainMenu::OnLanguageChange(MainMenu *this); // 004be6a0 DWARF original prototype
+"@bec50":
+__thiscall void MainMenu::constructor(MainMenu *this);
+"@bf2c0":
+__thiscall void MainMenu::ShowChangedLoginMessage(MainMenu *this); // 004bf1d0 DWARF original prototype
+"@bfee0":
+__thiscall void MainMenu::OnRender(MainMenu *this);
+"@c1ba0":
+__thiscall bool MainMenu::Open(MainMenu *this);
+"@c4c60":
+__thiscall bool MainMenu::Close(MainMenu *this); // 004c4b70 DWARF original prototype
+"@c4db0":
+__thiscall void MainMenu::OnKeyDown(MainMenu *this, SDLKey sym, bool bShift); // 004c4cc0 DWARF original prototype
+"@c4ec0":
+__thiscall void MainMenu::MouseMove(MainMenu *this, int x, int y);
+"@c51a0":
+__thiscall void MainMenu::OnLoop(MainMenu *this);
+"@c65b0":
+__thiscall void MainMenu::MouseUp(MainMenu *this, int mX, int mY); // 004c64c0 DWARF original prototype
+"@c6630":
+__thiscall void MainMenu::MouseRClick(MainMenu *this, int mX, int mY); // 004c6520 DWARF original prototype
+"@c6690":
+__thiscall void MainMenu::MouseClick(MainMenu *this, int x, int y);
+"@c6a50":
+__thiscall void MainMenu::OnTouch(MainMenu *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004c6900 DWARF original prototype

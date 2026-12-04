@@ -280,11 +280,18 @@ namespace Rewind
         }
 
         // Shift and Ctrl, as the keys the windows took left them or as the keyboard has them (they may have been
-        // pressed for the game).
+        // pressed for the game). A test run (the harness): its own keys only, not whoever types at the machine meanwhile.
+#ifdef _WIN32
+        static bool Keyboard()
+        {
+            return true;
+        }
+#endif
+
         static bool Shift()
         {
 #ifdef _WIN32
-            if (GetKeyState(VK_SHIFT) & 0x8000) return true;
+            if (Keyboard() && (GetKeyState(VK_SHIFT) & 0x8000)) return true;
 #endif
             return g_shift;
         }
@@ -294,8 +301,8 @@ namespace Rewind
         static bool Ctrl()
         {
 #ifdef _WIN32
-            if (GetKeyState(VK_MENU) & 0x8000) return false;
-            if (GetKeyState(VK_CONTROL) & 0x8000) return true;
+            if (Keyboard() && (GetKeyState(VK_MENU) & 0x8000)) return false;
+            if (Keyboard() && (GetKeyState(VK_CONTROL) & 0x8000)) return true;
 #endif
             return g_ctrl && !g_alt;
         }
@@ -350,6 +357,9 @@ namespace Rewind
 
         void Render()
         {
+            // (Closed outside the windows' input too, as a restore's PutBack closes a question answered before it
+            // (CloseNamed): off the stack now, else it would be drawn on until the next window opens.)
+            Settle();
             g_closed.clear();
             g_quiet = false;
             for (const auto &window : g_windows)
@@ -515,6 +525,91 @@ namespace Rewind
             if (!box.Contains(x, y)) return false;
             on = !on;
             return true;
+        }
+
+        static const float CHOICE_ROW = 26.f;
+
+        // Where an open list's items are: under the field, or above it where the screen ends first.
+        static Style::Box ChoiceList(const Choice &choice)
+        {
+            const float h = CHOICE_ROW * (float)choice.items.size() + 4.f;
+            const float below = choice.box.y + choice.box.h + 2.f;
+            const float y = below + h <= 716.f ? below : choice.box.y - 2.f - h;
+            return Style::Box(choice.box.x, y, choice.box.w, h);
+        }
+
+        void Choice::Render(float x, float y, float w)
+        {
+            const float h = 30.f;
+            box = Style::Box(x, y, w, h);
+            if (!enabled) open = false;
+            const Style::Look look = !enabled ? Style::Look::Off : open || Hover(box) ? Style::Look::Hover : Style::Look::Idle;
+            Style::CutRect(x, y, w, h, 3.f, Style::ButtonBody(look));
+            Style::CutRect(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 2.f, GL_Color(8.f / 255.f, 10.f / 255.f, 14.f / 255.f, 1.f));
+            const std::string label = picked >= 0 && picked < (int)items.size() ? items[picked].second : std::string();
+            CSurface::GL_SetColor(enabled ? GL_Color(1.f, 1.f, 1.f, 1.f) : GL_Color(0.45f, 0.47f, 0.5f, 1.f));
+            freetype::easy_print(FONT, x + 10.f, y + std::floor((h - Style::LineHeight(FONT)) / 2.f) + 3.f, Style::Fit(FONT, label, w - 40.f));
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            // (The arrow: a small triangle pointing down, at the right.)
+            const float ax = x + w - 22.f, ay = y + std::floor(h / 2.f) - 3.f;
+            for (int row = 0; row < 6; ++row) CSurface::GL_DrawRect(ax + row, ay + row, 12.f - 2.f * row, 1.f, Style::ButtonBody(look));
+            Place(name, box);
+        }
+
+        void Choice::RenderList()
+        {
+            if (!open) return;
+            const Style::Box list = ChoiceList(*this);
+            Style::CutRect(list.x, list.y, list.w, list.h, 3.f, Style::ButtonBody(Style::Look::Idle));
+            Style::CutRect(list.x + 2.f, list.y + 2.f, list.w - 4.f, list.h - 4.f, 2.f, GL_Color(0.04f, 0.05f, 0.07f, 1.f));
+            for (size_t i = 0; i < items.size(); ++i)
+            {
+                const Style::Box row(list.x + 2.f, list.y + 2.f + CHOICE_ROW * (float)i, list.w - 4.f, CHOICE_ROW);
+                const bool greyed = std::find(off.begin(), off.end(), items[i].first) != off.end();
+                const bool hover = !greyed && Hover(row);
+                if (hover) CSurface::GL_DrawRect(row.x, row.y, row.w, row.h, GL_Color(0.25f, 0.3f, 0.38f, 1.f));
+                CSurface::GL_SetColor(greyed ? GL_Color(0.4f, 0.42f, 0.45f, 1.f)
+                                      : (int)i == picked ? Style::ButtonBody(Style::Look::Hover) : GL_Color(0.88f, 0.9f, 0.92f, 1.f));
+                freetype::easy_print(FONT, row.x + 8.f, row.y + std::floor((CHOICE_ROW - Style::LineHeight(FONT)) / 2.f) + 3.f,
+                                     Style::Fit(FONT, items[i].second, row.w - 16.f));
+                Place(name + ":" + items[i].first, row);
+            }
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        bool Choice::Click(int x, int y, bool &changed)
+        {
+            changed = false;
+            if (open)
+            {
+                const Style::Box list = ChoiceList(*this);
+                open = false;
+                if (list.Contains(x, y))
+                {
+                    const int i = (int)((float)y - list.y - 2.f) / (int)CHOICE_ROW;
+                    if (i >= 0 && i < (int)items.size() && i != picked &&
+                        std::find(off.begin(), off.end(), items[i].first) == off.end())   // (a greyed one: nothing)
+                    {
+                        picked = i;
+                        changed = true;
+                    }
+                }
+                return true;   // (a click anywhere closes the list, and does nothing else)
+            }
+            if (!enabled || !box.Contains(x, y)) return false;
+            open = true;
+            return true;
+        }
+
+        std::string Choice::Value() const { return picked >= 0 && picked < (int)items.size() ? items[picked].first : std::string(); }
+
+        void Choice::Set(const std::string &value)
+        {
+            picked = 0;
+            for (size_t i = 0; i < items.size(); ++i)
+            {
+                if (items[i].first == value) picked = (int)i;
+            }
         }
 
         void TextEdit::Set(const std::string &utf8)

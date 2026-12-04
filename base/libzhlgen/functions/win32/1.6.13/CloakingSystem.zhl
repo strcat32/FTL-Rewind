@@ -1,0 +1,26 @@
+"@22e900":
+__thiscall void CloakingSystem::destructor(CloakingSystem *this); // 00609080 DWARF original prototype
+"@22e9b0":
+__thiscall void CloakingSystem::destructor1(CloakingSystem *this); // 006090e0 DWARF original prototype
+"@22ea60":
+__thiscall void CloakingSystem::Jump(CloakingSystem *this); // 00609150 DWARF original prototype
+"@22eaf0":
+__thiscall void CloakingSystem::constructor(CloakingSystem *this, int type, int roomId, int shipId, int starting_power); // 006091e0 DWARF original prototype
+"@22ec20":
+__thiscall void CloakingSystem::FiredWeapon(CloakingSystem *this);
+"@22ecb0":
+__thiscall void CloakingSystem::Save(CloakingSystem *this, int fd); // 00609390 DWARF original prototype
+"@22ed30":
+__thiscall void CloakingSystem::Load(CloakingSystem *this, int fd); // 00609410 DWARF original prototype
+"@22edc0":
+__thiscall void CloakingSystem::ForceReady(CloakingSystem *this); // 006094a0 DWARF original prototype
+"@22ee00":
+__thiscall float CloakingSystem::GetTimerProgress(CloakingSystem *this); // 006094e0 DWARF original prototype
+"@22ee20":
+__thiscall bool CloakingSystem::Ready(CloakingSystem *this); // 00609500 DWARF original prototype
+"@22ee50":
+__thiscall void CloakingSystem::SetTurnedOn(CloakingSystem *this, bool val); // 00609530 DWARF original prototype
+"@22ef90":
+__thiscall void CloakingSystem::OnRenderFloor(CloakingSystem *this); // 00609680 DWARF original prototype
+"@22f270":
+__thiscall void CloakingSystem::OnLoop(CloakingSystem *this);

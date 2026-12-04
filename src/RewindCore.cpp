@@ -595,8 +595,9 @@ namespace Rewind
     }
 #endif
 
-#if defined(_WIN32) && !defined(FTL_1_6_9)
-    // In 1.6.14 and 1.6.22, FTL reports to its store (Steam: achievements) through steam_wrapper.dll. A game with Rewind counts
+#if defined(_WIN32) && !defined(FTL_1_6_9) && !defined(FTL_1_6_12)
+    // In 1.6.14 and 1.6.22, FTL reports to its store (Steam: achievements) through steam_wrapper.dll (GOG's 1.6.13:
+    // galaxy_wrapper.dll, the same calls; Epic's 1.6.12 has no store layer, as 1.6.9). A game with Rewind counts
     // for nothing there: the wrapper never starts (FTL ignores whether it did, and goes on as without Steam), and takes
     // no achievements. Before CApp::OnInit, which starts it.
     static bool __cdecl NoStoreInit(void *, void *) { return false; }
@@ -607,14 +608,18 @@ namespace Rewind
     static void CutStore()
     {
         void *game = GetModuleHandleA(nullptr);
+#ifdef FTL_1_6_13
+        const char *const DLL = "galaxy_wrapper.dll";
+#else
         const char *const DLL = "steam_wrapper.dll";
+#endif
         int cut = PatchImport(game, DLL, "StoreWrapper_Init", (void *)&NoStoreInit) +
                   PatchImport(game, DLL, "StoreWrapper_Run", (void *)&NoStoreRun) +
                   PatchImport(game, DLL, "StoreWrapper_InitAchievements", (void *)&NoStoreRun) +
                   PatchImport(game, DLL, "StoreWrapper_AchievementsInitialized", (void *)&NoStoreAchievements) +
                   PatchImport(game, DLL, "StoreWrapper_SetAchievement", (void *)&NoStoreAchievement) +
                   PatchImport(game, DLL, "StoreWrapper_ClearAchievement", (void *)&NoStoreAchievement);
-        Log("Store: %s cut off (%d of its 6 imports): no Steam, no achievements", DLL, cut);
+        Log("Store: %s cut off (%d of its 6 imports): no store, no achievements", DLL, cut);
     }
 #endif
 
@@ -766,6 +771,10 @@ namespace Rewind
 #endif
     }
 
+    void DevAppData()
+    {
+    }
+
     static void Startup()
     {
 #ifdef _WIN32
@@ -778,7 +787,7 @@ namespace Rewind
 #endif
         Profiles::Startup();   // (the active profile's folder: the game's user folder)
         Log("FTL: Rewind module loaded; the tick is %s", Tick::Fixed() ? "fixed at 60 Hz" : "FTL's own (vanilla)");
-#if !defined(_WIN32) || !defined(FTL_1_6_9)
+#if !defined(_WIN32) || (!defined(FTL_1_6_9) && !defined(FTL_1_6_12))
         CutStore();
 #endif
 #if defined(_WIN32) && !defined(FTL_1_6_9)
@@ -793,6 +802,7 @@ namespace Rewind
         else Log("Controllers: none (SIL's opens of /dev/input refused: %d so far)", __sync_fetch_and_add(&g_noControllers, 0));
 #endif
         Memory::LogStart();
+        Data::Start();   // (ftl.dat: complete, and its rules' fingerprint, logged)
         Random::InstallImports();
         Math::Install();
     }

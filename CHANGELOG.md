@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.69 (2026-12-04)
+
+### New
+
+- **GOG and Epic Games Store** versions of FTL are supported, with one installer per store.
+- **Your own FTL profile** is used by default (backed up first); FTL: Rewind's profiles are optional.
+- **Export to FTL Hindsight:** HINDSIGHT in the demo browser adds a demo's run to Hindsight's database.
+- **Modded game data:** any `ftl.dat` that has all of FTL's files works.
+- **Escape menu while watching,** with OPTIONS you can change on the spot.
+- **Skips and fast forward:** skip idle stretches, events, stores, pauses and jumps, or fast-forward through them at
+  up to 16x.
+- **Step size** for Left/Right, from 1 frame to 5 seconds; hold the key to keep stepping.
+- **Auxiliary info:** weapon timing bars and each room's oxygen while watching.
+- **Full sensors** also show the enemy's FTL countdown, missiles and drone parts.
+- **Full Info maps:** every beacon connection, and each sector's type on the sector map.
+- **Paused playback** is clearly marked; the map and ship screens open while paused.
+- **Clips and fragments** have their own tabs in the demo browser.
+- **VERIFY** lists every place a demo goes out of step.
+- **Cheat Engine's speedhack** is fine: demos stay exact.
+
+### Changed
+
+- OPTIONS is split into sections, with DEFAULTS; the run timer is under View.
+- Left/Right step; Ctrl+Left/Right jump by beacon.
+
+### Fixed
+
+- Out of step where a run unlocks a ship.
+- Full sensors now show enemy crew tooltips.
+
+Demos and fragments of 0.6 and later play in 0.69 as they were recorded.
+
 ## 0.68 (2026-11-28)
 
 ### Changed

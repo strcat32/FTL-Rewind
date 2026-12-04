@@ -1,0 +1,61 @@
+"@1064b0":
+__thiscall void StoreBox::MouseClick(StoreBox *this, int x, int y);
+"@1064e0":
+__thiscall void StoreBox::Activate(StoreBox *this);
+"@1077b0":
+__thiscall void StoreBox::InitBlueprint(StoreBox *this, Blueprint* bp);
+"@107990":
+__thiscall void StoreBox::SetShopper(StoreBox *this, ShipManager *ship); // 00507a20 DWARF original prototype
+"@1079a0":
+__thiscall void StoreBox::RelinkShip(StoreBox *this, ShipManager *ship, Equipment *equip); // 00507a30 DWARF original prototype
+"@1079c0":
+__thiscall void StoreBox::constructor(StoreBox *this, const std::string& buttonImage, ShipManager *shopper, Equipment *equip);
+"@10a9f0":
+__thiscall void StoreBox::OnLoop(StoreBox *this);
+"@10aa40":
+__thiscall void StoreBox::Purchase(StoreBox *this);
+"@10c1e0":
+__thiscall void StoreBox::destructor(StoreBox *this); // 0050c270 DWARF original prototype
+"@10c2a0":
+__thiscall void StoreBox::destructor1(StoreBox *this); // 0050c330 DWARF original prototype
+"@10c360":
+__thiscall void StoreBox::SetPosition(StoreBox *this, Point pos);
+"@10c3c0":
+__thiscall void StoreBox::OnRender(StoreBox *this);
+"@10e2a0":
+__thiscall void StoreBox::MouseMove(StoreBox *this, int mX, int mY); // 0050e330 DWARF original prototype
+"@10e910":
+__thiscall void StoreBox::OnTouch(StoreBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 0050e9a0 DWARF original prototype
+"@339f70":
+__thiscall int StoreBox::SetInfoBox(StoreBox *this, InfoBox &box, int forceSystemInfoWidth); // 00737cf0 DWARF original prototype
+"@339f80":
+__thiscall int StoreBox::GetExtraData(StoreBox *this); // 00737d00 DWARF original prototype
+"@339f90":
+__thiscall void StoreBox::SetExtraData(StoreBox *this, int data); // 00737d10 DWARF original prototype
+"@339fa0":
+__thiscall TextString StoreBox::GetConfirmText(StoreBox *this); // 00737d20 DWARF original prototype
+"@339fc0":
+__thiscall bool StoreBox::RequiresConfirm(StoreBox *this); // 00737d40 DWARF original prototype
+"@339fd0":
+__thiscall bool StoreBox::CanHold(StoreBox *this); // 00737d50 DWARF original prototype
+"@339fe0":
+__thiscall void StoreBox::Confirm(StoreBox *this, bool val); // 00737d60 DWARF original prototype
+
+
+
+struct StoreBox
+{{
+	StoreBox()
+	{
+	}
+
+	StoreBox(const std::string& buttonImage, ShipManager *shopper, Equipment *ship)
+	{
+		this->constructor(buttonImage, shopper, ship);
+	}
+
+	void SetPosition(int x, int y)
+	{
+		SetPosition(Point(x, y));
+	}
+}};

@@ -1,0 +1,22 @@
+"@16aab0":
+__thiscall void ControlsScreen::constructor(ControlsScreen *this); // 0056a680 DWARF original prototype
+"@16ab20":
+__thiscall void ControlsScreen::Close(ControlsScreen *this); // 0056a6f0 DWARF original prototype
+"@16ab50":
+__thiscall void ControlsScreen::OnLanguageChange(ControlsScreen *this); // 0056a720 DWARF original prototype
+"@16ad30":
+__thiscall void ControlsScreen::OnLoop(ControlsScreen *this);
+"@16f990":
+__thiscall void ControlsScreen::OnInit(ControlsScreen *this);
+"@170f60":
+__thiscall bool ControlsScreen::KeyDown(ControlsScreen *this, SDLKey sym); // 00570a10 DWARF original prototype
+"@1712c0":
+__thiscall void ControlsScreen::OnRender(ControlsScreen *this);
+"@1724f0":
+__thiscall void ControlsScreen::MouseMove(ControlsScreen *this, int mX, int mY); // 00571fa0 DWARF original prototype
+"@172a10":
+__thiscall void ControlsScreen::MouseClick(ControlsScreen *this, int mX, int mY); // 005724d0 DWARF original prototype
+"@173340":
+__thiscall void ControlsScreen::OnTouch(ControlsScreen *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00572e00 DWARF original prototype
+"@173bb0":
+__thiscall void ControlsScreen::destructor(ControlsScreen *this); // 00573670 DWARF original prototype

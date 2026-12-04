@@ -1,0 +1,73 @@
+"@19bd50":
+__thiscall void Animation::constructor(Animation *this, const std::string& _image, int _length, float _time, Pointf _position, int _imageWidth, int _imageHeight, int _stripStartX, int _numFrames);
+"@19c000":
+__thiscall void Animation::constructor(Animation *this, GL_Texture *image, float length, AnimationDescriptor descriptor, Pointf position); // 0059b230 DWARF original prototype
+"@19c250":
+__thiscall void Animation::constructor(Animation *this, const std::string &image, float length, AnimationDescriptor descriptor, Pointf position); // 0059b480 DWARF original prototype
+"@19c4e0":
+__thiscall void Animation::ClearPrimitives(Animation *this); // 0059b710 DWARF original prototype
+"@19c500":
+__thiscall void Animation::SaveState(Animation *this, int fd);
+"@19c5b0":
+__thiscall void Animation::LoadState(Animation *this, int fd);
+"@19c720":
+__thiscall void Animation::SetProgress(Animation *this, float progress);
+"@19c770":
+__thiscall void Animation::SetCurrentFrame(Animation *this, int frame);
+"@19c7d0":
+__thiscall void Animation::SetFadeOut(Animation *this, float val); // 0059ba00 DWARF original prototype
+"@19c7f0":
+__thiscall bool Animation::Done(Animation *this);
+"@19c810":
+__thiscall int Animation::CalculateCurrentFrame(Animation *this); // 0059ba40 DWARF original prototype
+"@19c850":
+__thiscall int Animation::RandomStart(Animation *this);
+"@19c8c0":
+__thiscall void Animation::SetStartY(Animation *this, int y); // 0059baf0 DWARF original prototype
+"@19c8f0":
+__thiscall void Animation::SetAnimationId(Animation *this, GL_Texture *tex);
+"@19c950":
+__thiscall void Animation::MaskX(Animation *this, int mask_pos, int mask_size); // 0059bb80 DWARF original prototype
+"@19c990":
+__thiscall void Animation::MaskY(Animation *this, int mask_pos, int mask_size); // 0059bbc0 DWARF original prototype
+"@19c9d0":
+__thiscall std::string Animation::GetSoundQueue(Animation *this, int frame); // 0059bc00 DWARF original prototype
+"@19cb20":
+__thiscall void Animation::Update(Animation *this);
+"@19cee0":
+__thiscall void Animation::Start(Animation *this, bool reset);
+"@19cfe0":
+__thiscall void Animation::StartReverse(Animation *this, bool reset);
+"@19d2c0":
+__thiscall void Animation::AddSoundQueue(Animation *this, int frame, const std::string& sound);
+"@19d3c0":
+__thiscall void Animation::InitPrimitives(Animation *this); // 0059c5f0 DWARF original prototype
+"@19d800":
+__thiscall void Animation::OnRender(Animation *this, float opacity, GL_Color color, bool mirror);
+"@33f3a0":
+__thiscall void Animation::constructor(Animation *this, Animation *param_1); // 0073d120 DWARF original prototype
+"@33f630":
+__thiscall void Animation::constructor(Animation *this, Animation ** param_1); // 0073d3b0 DWARF original prototype
+"@33f9e0":
+__thiscall void Animation::destructor(Animation *this);
+"@33fac0":
+__thiscall Animation *Animation::copy_assign_1(Animation *this, Animation *param_2); // 0073d840
+"@33fd20":
+__thiscall Animation *Animation::copy_assign_2(Animation *this, Animation *param_2); // 0073daa0
+
+
+
+struct Animation
+{{
+	Animation()
+	{
+	}
+	Animation(const std::string& _image, int _length, float _time, Pointf _position, int _imageWidth, int _imageHeight, int _stripStartX, int _numFrames)
+	{
+		this->constructor(_image, _length, _time, _position, _imageWidth, _imageHeight, _stripStartX, _numFrames);
+	}
+	inline void Stop()
+	{
+		tracker.Stop(false);
+	}
+}};

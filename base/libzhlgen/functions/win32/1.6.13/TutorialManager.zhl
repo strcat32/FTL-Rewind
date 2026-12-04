@@ -1,0 +1,56 @@
+"@10750":
+__thiscall void TutorialManager::constructor(TutorialManager *this);
+"@10910":
+__thiscall bool TutorialManager::Running(TutorialManager *this);
+"@10920":
+__thiscall void TutorialManager::LinkMap(TutorialManager *this, StarMap *map); // 0040f6e0 DWARF original prototype
+"@10930":
+__thiscall void TutorialManager::UpdateDescBox(TutorialManager *this, const std::string &text); // 0040f6f0 DWARF original prototype
+"@10a00":
+__thiscall LocationEvent *TutorialManager::GetEvent(TutorialManager *this); // 0040f7c0 DWARF original prototype
+"@10ae0":
+__thiscall bool TutorialManager::QuitTutorial(TutorialManager *this); // 0040f890 DWARF original prototype
+"@10af0":
+__thiscall void TutorialManager::Stop(TutorialManager *this); // 0040f8a0 DWARF original prototype
+"@10b70":
+__thiscall void TutorialManager::OnLanguageChange(TutorialManager *this); // 0040f920 DWARF original prototype
+"@11520":
+__thiscall bool TutorialManager::IsStateBefore(TutorialManager *this, const std::string &state); // 0040f930 DWARF original prototype
+"@110d0":
+__thiscall int TutorialManager::StateValue(TutorialManager *this, const std::string &state); // 0040fb10 DWARF original prototype
+"@111e0":
+__thiscall bool TutorialManager::IsState(TutorialManager *this, const std::string &state); // 0040fc40 DWARF original prototype
+"@113b0":
+__thiscall bool TutorialManager::AllowJumping(TutorialManager *this);
+"@11440":
+__thiscall bool TutorialManager::AllowUpgrades(TutorialManager *this);
+"@10f00":
+__thiscall bool TutorialManager::IsStateAfter(TutorialManager *this, const std::string &state); // 0040ff80 DWARF original prototype
+"@149e0":
+__thiscall bool TutorialManager::CheckState(TutorialManager *this); // 00410160 DWARF original prototype
+"@15720":
+__thiscall void TutorialManager::AdvanceState(TutorialManager *this); // 00411010 DWARF original prototype
+"@15ff0":
+__thiscall void TutorialManager::AdvanceState1(TutorialManager *this); // 004118c0 DWARF original prototype
+"@161d0":
+__thiscall void TutorialManager::OnLoop(TutorialManager *this);
+"@16080":
+__thiscall bool TutorialManager::MouseClick(TutorialManager *this);
+"@116f0":
+__thiscall void TutorialManager::LoadTutorial(TutorialManager *this);
+"@141b0":
+__thiscall void TutorialManager::OnInit(TutorialManager *this, ShipManager *ship, CommandGui *gui, CrewControl *crewControl, Upgrades *upgradesScreen, CombatControl *combatControl, SystemControl *sysControl, TabbedWindow *unk);
+"@145b0":
+__thiscall void TutorialManager::Start(TutorialManager *this); // 00414c40 DWARF original prototype
+"@16770":
+__thiscall void TutorialManager::destructor(TutorialManager *this); // 00414c90 DWARF original prototype
+"@16930":
+__thiscall void TutorialManager::OnRender(TutorialManager *this);
+"@17830":
+__thiscall void TutorialManager::MouseMove(TutorialManager *this, int mX, int mY);
+"@17990":
+__thiscall bool TutorialManager::OnTouch(TutorialManager *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00415eb0 DWARF original prototype
+
+
+"@513340":
+TutorialManager* Global_TutorialManager_Tutorial;

@@ -100,15 +100,28 @@ namespace Rewind
         {
             if (!s.error.empty()) return "It can't be read: " + s.error + ".";
             if (s.waiting) return "The run goes on: its profile's Continue (in the main menu) resumes it. It can be watched once it is over.";
+            return HeadProblem(s.head);
+        }
+
+        std::string HeadProblem(const PairList &head)
+        {
             PairList ours = Input::Head();
-            std::string game = s.Head("game"), rewind = s.Head("rewind");
-            // (Another FTL build of the same rules plays it alike: 1.6.9's demos play in 1.6.22.)
-            const std::string theirs = Input::Rules(s.head), mine = Input::Rules(ours);
-            if (theirs != mine)
+            std::string game, rewind;
+            for (const auto &p : head)
             {
-                // (Modded game data, a mod manager's patched ftl.dat, plays by other rules than vanilla's.)
-                if (mine.find("modded") != std::string::npos) return "This game's data (ftl.dat) is modded: it plays demos of vanilla FTL out of step.";
-                if (theirs.find("modded") != std::string::npos) return "It was recorded with modded game data (ftl.dat).";
+                if (p.first == "game") game = p.second;
+                else if (p.first == "rewind") rewind = p.second;
+            }
+            // (Another FTL build of the same rules plays it alike: 1.6.9's demos play in 1.6.22.)
+            const std::string theirs = Input::Rules(head), mine = Input::Rules(ours);
+            if (!Input::SameRules(head, ours))
+            {
+                // (Modded rules, data/'s files of a mod manager's ftl.dat, play by other rules than vanilla's. Modded
+                // images, sound or translations don't: such data plays FTL's own demos.)
+                const bool myMod = mine.find(" with ") != std::string::npos, theirMod = theirs.find(" with ") != std::string::npos;
+                if (myMod && !theirMod) return "This game's data (ftl.dat) has modded rules: it plays demos of vanilla FTL out of step.";
+                if (theirMod && !myMod) return "It was recorded with modded rules in its game data (ftl.dat).";
+                if (myMod && theirMod) return "It was recorded with other modded rules in its game data (ftl.dat) than this game's.";
                 return "It was recorded with another game: " + game + ".";
             }
             // (An older version's demo plays: Rewind keeps playing them as they were. A newer one's may need more.)

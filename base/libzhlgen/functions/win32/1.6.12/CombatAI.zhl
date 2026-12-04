@@ -1,0 +1,22 @@
+"@2072b0":
+__thiscall void CombatAI::LinkShip(CombatAI *this, ShipManager *ship); // 00605b10 DWARF original prototype
+"@207330":
+__thiscall void CombatAI::SetTarget(CombatAI *this, ShipManager *target); // 00605b90 DWARF original prototype
+"@207370":
+__thiscall void CombatAI::UpdateMindControl(CombatAI *this, bool unk);
+"@2076e0":
+__thiscall void CombatAI::DeactiveWeapons(CombatAI *this); // 00605f40 DWARF original prototype
+"@2077c0":
+__thiscall Pointf CombatAI::ChooseSecondTarget(CombatAI *this, Pointf *weapon_target); // 00606020 DWARF original prototype
+"@207830":
+__thiscall void CombatAI::constructor(CombatAI *this); // 00606090 DWARF original prototype
+"@207a00":
+__thiscall int CombatAI::PrioritizeSystem(CombatAI *this, int weaponType);
+"@207eb0":
+__thiscall Pointf CombatAI::ChooseTarget(CombatAI *this, int weaponType); // 00606710 DWARF original prototype
+"@207fa0":
+__thiscall void CombatAI::UpdateWeapons(CombatAI *this);
+"@208420":
+__thiscall void CombatAI::OnLoop(CombatAI *this);
+
+

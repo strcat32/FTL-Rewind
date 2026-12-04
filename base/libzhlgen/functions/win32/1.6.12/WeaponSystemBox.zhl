@@ -1,0 +1,34 @@
+"@ca530":
+__thiscall void WeaponSystemBox::CloseTouchTooltip(WeaponSystemBox *this, bool immediate); // 004ca3e0 DWARF original prototype
+"@ca660":
+__thiscall void WeaponSystemBox::RenderUnderTapBox(WeaponSystemBox *this); // 004ca440 DWARF original prototype
+"@ca8a0":
+__thiscall bool WeaponSystemBox::IsTouchTooltipOpen(WeaponSystemBox *this); // 004ca610 DWARF original prototype
+"@ca8d0":
+__thiscall bool WeaponSystemBox::IsTouchTooltipActive(WeaponSystemBox *this); // 004ca640 DWARF original prototype
+"@cb530":
+__thiscall void WeaponSystemBox::CloseTapBox(WeaponSystemBox *this); // 004cb2a0 DWARF original prototype
+"@d0040":
+__thiscall void WeaponSystemBox::constructor(WeaponSystemBox *this, Point pos, ShipSystem* sys, WeaponControl *weapCtrl);
+"@d3d30":
+__thiscall void WeaponSystemBox::OnLoop(WeaponSystemBox *this); // 004d40d0 DWARF original prototype
+"@d5130":
+__thiscall void WeaponSystemBox::destructor(WeaponSystemBox *this); // 004d54d0 DWARF original prototype
+"@d5180":
+__thiscall void WeaponSystemBox::destructor1(WeaponSystemBox *this); // 004d5520 DWARF original prototype
+"@d51d0":
+__thiscall void WeaponSystemBox::OnRender(WeaponSystemBox *this, bool ignoreStatus); // 004d5570 DWARF original prototype
+"@d5410":
+__thiscall void WeaponSystemBox::OnTouch(WeaponSystemBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004d57b0 DWARF original prototype
+"@3304d0":
+__thiscall bool WeaponSystemBox::HasButton(WeaponSystemBox *this); // 0072e250 DWARF original prototype
+
+
+
+struct WeaponSystemBox
+{{
+	WeaponSystemBox(Point pos, ShipSystem* sys, WeaponControl *weapCtrl)
+	{
+		this->constructor(pos, sys, weapCtrl);
+	}
+}};

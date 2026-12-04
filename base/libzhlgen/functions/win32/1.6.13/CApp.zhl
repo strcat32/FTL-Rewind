@@ -1,0 +1,70 @@
+"@1530":
+__thiscall void CApp::OnTouchDown(CApp *this, int id, int x, int y); // 00401570 DWARF original prototype
+"@1540":
+__thiscall void CApp::OnTouchCancel(CApp *this, int id, int x, int y, int initialX, int initialY); // 00401580 DWARF original prototype
+"@1570":
+__thiscall void CApp::OnInputFocus(CApp *this);
+"@1620":
+__thiscall void CApp::OnInputBlur(CApp *this);
+"@16f0":
+__thiscall void CApp::OnExit(CApp *this);
+"@1730":
+__thiscall void CApp::OnMButtonDown(CApp *this, int x, int y);
+"@17c0":
+__thiscall void CApp::OnTextEvent(CApp *this, CEvent::TextEvent textEvent);
+"@1760":
+__thiscall void CApp::OnTextInput(CApp *this, int ch);
+"@1820":
+__thiscall void CApp::OnRequestExit(CApp *this);
+"@18e0":
+__thiscall void CApp::OnMouseMove(CApp *this, int x, int y, int xdiff, int ydiff, bool holdingLMB, bool holdingRMB, bool holdingMMB);
+"@19a0":
+__thiscall void CApp::OnRButtonUp(CApp *this, int x, int y);
+"@1b30":
+__thiscall void CApp::OnLButtonUp(CApp *this, int x, int y);
+"@1a60":
+__thiscall void CApp::OnRButtonDown(CApp *this, int x, int y);
+"@1c00":
+__thiscall void CApp::OnLButtonDown(CApp *this, int x, int y);
+"@1d00":
+__thiscall void CApp::OnLanguageChange(CApp *this);
+"@1f50":
+__thiscall void CApp::OnKeyUp(CApp *this, SDLKey key);
+"@2010":
+__thiscall void CApp::OnKeyDown(CApp *this, SDLKey key);
+"@21b0":
+__thiscall void CApp::constructor(CApp *this);
+"@22d0":
+__thiscall void CApp::ParseArgs(CApp *this, int argc, const char** argv);
+"@2350":
+__thiscall void CApp::OnLoop(CApp *this);
+"@27b0":
+__thiscall bool CApp::SetupWindow(CApp *this);
+"@2a20":
+__thiscall void CApp::OnCleanup(CApp *this);
+"@2aa0":
+__thiscall void CApp::GenInputEvents(CApp *this);
+"@2d10":
+__thiscall void CApp::OnSuspend(CApp *this);
+"@2d90":
+__thiscall void CApp::OnResume(CApp *this);
+"@2dd0":
+__thiscall Point CApp::TranslateMouse(CApp *this, int x, int y);
+"@2e50":
+__thiscall bool CApp::Restart(CApp *this); // 00402dc0 DWARF original prototype
+"@2e60":
+__thiscall void CApp::UpdateFullScreen(CApp *this);
+"@2fa0":
+__thiscall void CApp::UpdateWindowSettings(CApp *this);
+"@3120":
+__thiscall void CApp::OnRender(CApp *this);
+"@34e0":
+__thiscall bool CApp::OnInit(CApp *this);
+"@37f0":
+__thiscall int CApp::OnExecute(CApp *this);
+"@60a0":
+__thiscall void CApp::OnEvent(CApp *this, const InputEvent *Event); // 00405bc0 DWARF original prototype
+"@369750":
+__thiscall void CApp::destructor(CApp *this); // 007327d0 DWARF original prototype
+"@369950":
+__thiscall void CApp::destructor1(CApp *this); // 007329a0 DWARF original prototype

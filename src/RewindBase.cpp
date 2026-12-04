@@ -39,6 +39,7 @@ void RewindAttach(bool withTheGame)
     ZHL::Init();
     Rewind::OwnInstanceLock();
     Rewind::NoControllers();
+    Rewind::DevAppData();
     Rewind::Verify::InstallWindow();
 }
 #endif

@@ -1,0 +1,12 @@
+"@1ed300":
+__thiscall void ShipEvent::Save(ShipEvent *this, int fd); // 005ebb60 DWARF original prototype
+"@1ed3a0":
+__thiscall void ShipEvent::Load(ShipEvent *this, int fd); // 005ebc00 DWARF original prototype
+"@341290":
+__thiscall void ShipEvent::constructor(ShipEvent *this, const ShipEvent& event);
+"@3415e0":
+__thiscall void ShipEvent::constructor(ShipEvent *this); // 0073f360 DWARF original prototype
+"@341da0":
+__thiscall void ShipEvent::destructor(ShipEvent *this); // 0073fb20 DWARF original prototype
+"@341ed0":
+__thiscall ShipEvent *ShipEvent::copy_assign_1(ShipEvent *this, ShipEvent *param_2); // 0073fc50

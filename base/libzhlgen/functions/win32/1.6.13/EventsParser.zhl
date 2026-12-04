@@ -1,0 +1,53 @@
+"@1e1960":
+static cleanup __cdecl std::string EventsParser::GetEventName(); // 005bd480
+"@1e1cc0":
+__thiscall RandomAmount EventsParser::PullMinMax(EventsParser *this, rapidxml::xml_node<char>* node, const std::string& name);
+"@1e1ec0":
+__thiscall ResourcesTemplate EventsParser::ProcessModifyItem(EventsParser *this, ResourcesTemplate& resources, rapidxml::xml_node<char> *node, const std::string& unk);
+"@1e2520":
+noHook void EventsParser::__STRUCT_OVERRIDE_ANCHOR_13();
+//".8d4c240483e4f0ff71fc5589e5535183ec108b19c70424????????89d9e8????????83ec0485c075??b8010000008d65f8595b5d8d61fcc3908db42600000000c70424????????89d9e8????????83ec0485c074??c70424????????89d9e8????????83ec0485c074??31":  // unique sig
+//static cleanup __cdecl bool EventsParser::ParseBoolean(const std::string &input); // 005be000
+"@1e25a0":
+static cleanup __cdecl TextString *EventsParser::ParseTextNode(rapidxml::xml_node<char> *node); // 005be070
+"@1e26c0":
+__thiscall void EventsParser::OnCleanup(EventsParser *this); // 005be1a0 DWARF original prototype
+"@1e2a90":
+static cleanup __cdecl bool EventsParser::DoesEventExist(EventGenerator *generator, const std::string &event); // 005be4e0
+"@1e3270":
+static cleanup __cdecl bool EventsParser::DoubleCheck(EventGenerator *generator); // 005be540
+"@1e2af0":
+__thiscall std::vector<std::string> EventsParser::ProcessImageList(EventsParser *this, rapidxml::xml_node<char> *node); // 005bf350 DWARF original prototype
+"@1e2bd0":
+__thiscall std::vector<std::pair<std::string, RandomAmount>> EventsParser::ProcessEventCounts(EventsParser *this, rapidxml::xml_node<char> *node); // 005bf420 DWARF original prototype
+"@1e2e40":
+__thiscall std::vector<EventText> EventsParser::ProcessRandomText(EventsParser *this, rapidxml::xml_node<char> *node, EventGenerator *generator); // 005bf6c0 DWARF original prototype
+"@1e3c00":
+__thiscall ShipTemplate EventsParser::ProcessShipEvent(EventsParser *this, rapidxml::xml_node<char> *node);
+"@1e5170":
+__thiscall std::vector<std::string> EventsParser::ProcessShipList(EventsParser *this, rapidxml::xml_node<char> *node); // 005c1090 DWARF original prototype
+"@1e52b0":
+__thiscall std::string EventsParser::ProcessEvent(EventsParser *this, rapidxml::xml_node<char>* node, const std::string& eventName);
+"@1e7d00":
+__thiscall std::vector<std::string> EventsParser::ProcessEventList(EventsParser *this, rapidxml::xml_node<char>* node, const std::string& listName);
+"@1e7e90":
+__thiscall void EventsParser::ProcessChoice(EventsParser *this,EventTemplate *event,rapidxml::xml_node<char> *node,const std::string& eventName);
+"@1e8500":
+__thiscall void EventsParser::ProcessBaseNode(EventsParser *this, rapidxml::xml_node<char>* node, EventGenerator& generator);
+"@1e9750":
+__thiscall void EventsParser::AddEvents(EventsParser *this, EventGenerator& generator, char* file, const std::string& fileName);
+"@1e9f10":
+__thiscall void EventsParser::AddAllEvents(EventsParser *this);
+
+
+"@519c20":
+EventsParser* Global_EventsParser_Parser;
+
+
+struct EventsParser
+{{
+	static bool ParseBoolean(const std::string& str)
+	{
+		return str == "true" || str == "TRUE" || str == "True";
+	}
+}};

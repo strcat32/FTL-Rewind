@@ -47,6 +47,7 @@ namespace Rewind
         static double g_lastFrameMs = -1.0;
         static double g_accumulated = 0.0;           // real time not yet run as ticks, in [-TICK_MS/2, TICK_MS/2)
         static double g_rate = 1.0;                  // game time per real time (watching a demo: its speed, 0 paused)
+        static bool g_slowed = false;                // the rate lowered during this frame's ticks: the rest not run
         static int g_steps = 0;                      // single ticks asked for while paused
         static int g_frameSteps = 0;                 // of those, this frame's
         static double g_lastRenderEndMs = -1.0;
@@ -94,6 +95,8 @@ namespace Rewind
 
         void SetRate(double rate)
         {
+            // (Lowered after a tick, a fast forward's end: the frame's other ticks, due at the higher rate, not run.)
+            if (rate > 0.0 && rate < g_rate) g_slowed = true;
             g_rate = rate;
             if (rate == 0.0) g_accumulated = 0.0;
         }
@@ -118,8 +121,10 @@ namespace Rewind
         {
             if (g_lastFrameMs < 0.0)
             {
+                // (The first frame after a seek or a fast stretch: one tick; paused, none, or a seek that lands paused
+                // would show the tick after the one asked for, and a step of a frame back would land where it began.)
                 g_lastFrameMs = now;
-                return 1;
+                return g_rate > 0.0 ? 1 : 0;
             }
             g_accumulated += (now - g_lastFrameMs) * g_rate;
             g_lastFrameMs = now;
@@ -202,6 +207,7 @@ namespace Rewind
             BeginTick();
             g_inTick = true;
             tick();
+            Player::LookHover();   // (while the ship jumps: the loop stopped before the windows' hover)
             g_inTick = false;
             if (app->gui) app->gui->bPaused = paused;
         }
@@ -209,11 +215,13 @@ namespace Rewind
         // Runs the frame's ticks; `tick` is one CApp::OnLoop.
         template <class F> static void RunFrame(F tick)
         {
+            Player::HeldKeys();   // (a step on or back while Left or Right is held: a seek, which this frame begins)
             double frameStart = RealMs();
             bool fastFrame = g_fast;   // (a fast frame ends by its budget, even if fast mode ends during it)
             int due = fastFrame ? (g_drawEvery > 0 ? g_drawEvery : INT_MAX) : TicksDue(frameStart);
             int ran = 0;
             double budget = fastFrame && Player::SeekScreen() ? SeekBudgetMs() : FAST_BUDGET_MS;
+            g_slowed = false;
             while (ran < due)
             {
                 // The game is closing (its window closed, Save and Quit): no tick after that. FTL has saved the run, or
@@ -257,6 +265,7 @@ namespace Rewind
                 Verify::AfterTick();
                 // Paused during this frame (a watched demo): no tick after this one, but the single steps.
                 if (!fastFrame && g_rate == 0.0 && ran >= g_frameSteps) break;
+                if (!fastFrame && g_slowed) break;   // (slowed down: the next frame's ticks at the new rate)
                 bool budgetSpent = g_drawEvery == 0 && RealMs() - frameStart >= budget;
                 if (fastFrame && (!g_fast || budgetSpent || Input::PlaybackEnded())) break;
             }

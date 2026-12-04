@@ -1,0 +1,24 @@
+"@c6f60":
+__thiscall bool GameOver::KeyDown(GameOver *this, SDLKey sym); // 004c6e10 DWARF original prototype
+"@c6fe0":
+__thiscall void GameOver::OnTouch(GameOver *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004c6e90 DWARF original prototype
+"@c71d0":
+__thiscall void GameOver::MouseClick(GameOver *this, int mX, int mY); // 004c7080 DWARF original prototype
+"@c72f0":
+__thiscall void GameOver::MouseMove(GameOver *this, int mX, int mY); // 004c71a0 DWARF original prototype
+"@c73a0":
+__thiscall void GameOver::destructor(GameOver *this); // 004c7250 DWARF original prototype
+"@c7490":
+__thiscall void GameOver::destructor1(GameOver *this); // 004c7340 DWARF original prototype
+"@c74b0":
+__thiscall void GameOver::OnRender(GameOver *this);
+"@c81a0":
+__thiscall void GameOver::constructor(GameOver *this); // 004c8050 DWARF original prototype
+"@c8250":
+__thiscall void GameOver::SetVictory(GameOver *this, bool victory, const std::string &shipName, std::vector<std::string> *crew); // 004c8100 DWARF original prototype
+"@c84c0":
+__thiscall int GameOver::GetCommand(GameOver *this); // 004c8370 DWARF original prototype
+"@c84f0":
+__thiscall void GameOver::OpenText(GameOver *this, const std::string& text);
+"@ca300":
+__thiscall void GameOver::OnLoop(GameOver *this);

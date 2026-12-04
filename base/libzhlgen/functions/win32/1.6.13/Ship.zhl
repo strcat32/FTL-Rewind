@@ -1,0 +1,284 @@
+"@89410":
+__thiscall float Ship::GetCloakAlpha1(Ship *this, bool complete); // 0047e180 DWARF original prototype
+"@895f0":
+__thiscall void Ship::destructor(Ship *this); // 0047e920 DWARF original prototype
+"@89aa0":
+__thiscall void Ship::destructor1(Ship *this); // 0047ebf0 DWARF original prototype
+"@8b570":
+__thiscall void Ship::constructor(Ship *this, int shipId); // 004803c0 DWARF original prototype
+"@8bb30":
+__thiscall void Ship::LoadImages(Ship *this); // 00480980 DWARF original prototype
+"@8bc90":
+__thiscall void Ship::ClearImages(Ship *this); // 00480ad0 DWARF original prototype
+"@8bd10":
+__thiscall int Ship::DamageHull(Ship *this, int amount); // 00480b50 DWARF original prototype
+"@8bd50":
+__thiscall void Ship::OnRenderSystem(Ship *this, int roomId, int computerLevel); // 00480ba0 DWARF original prototype
+"@8bd90":
+__thiscall Globals::Ellipse Ship::GetBaseEllipse(Ship *this);
+"@8be20":
+__thiscall void Ship::LoadCloakImage(Ship *this); // 00480c80 DWARF original prototype
+"@8bf10":
+__thiscall WeaponMount Ship::GetWeaponMount(Ship *this, int val); // 00480d90 DWARF original prototype
+"@8bfc0":
+__thiscall void Ship::Restart(Ship *this); // 00480e40 DWARF original prototype
+"@8c310":
+__thiscall void Ship::PauseLoop(Ship *this); // 00481120 DWARF original prototype
+"@8c380":
+__thiscall std::pair<int, int> Ship::ContainsHullBreach(Ship *this, int roomId);
+"@8c4d0":
+noHook void Ship::__STRUCT_OVERRIDE_ANCHOR_20();
+//".578d7c240883e4f0ff77fc5589e5575383ec108b4104":  // unique sig
+// __thiscall Pointf Ship::GetRoomCenter(Ship *this, int roomId); // 00481300 DWARF original prototype
+"@8c510":
+__thiscall bool Ship::RoomLocked(Ship *this, int roomId);
+"@8c570":
+__thiscall void Ship::SetHackLevel(Ship *this, int roomId, int hackLevel); // 004813a0 DWARF original prototype
+"@8c690":
+__thiscall void Ship::RoomHacked(Ship *this, int roomId, float hackTime); // 004814e0 DWARF original prototype
+"@8c6d0":
+__thiscall void Ship::TriggerSparks(Ship *this, int room); // 00481520 DWARF original prototype
+"@8c710":
+__thiscall void Ship::SetFireCount(Ship *this, int roomId, int fireId); // 00481560 DWARF original prototype
+"@8c750":
+noHook void Ship::__STRUCT_OVERRIDE_ANCHOR_21();
+//".837c2404ff74":  // unique sig
+// __thiscall void Ship::ProjectileStrike(Ship *this, int roomId, float damage); // 004815a0 DWARF original prototype
+"@8c770":
+__thiscall void Ship::SetCloaked(Ship *this, bool value); // 004815c0 DWARF original prototype
+"@8c880":
+__thiscall bool Ship::DestroyedDone(Ship *this);
+"@8c8c0":
+__thiscall void Ship::SetDestroyed(Ship *this, bool animation, bool bossAnimation); // 00481710 DWARF original prototype
+"@8ca90":
+__thiscall void Ship::ResetDoorHealth(Ship *this); // 00481900 DWARF original prototype
+"@8cad0":
+__thiscall void Ship::OnRenderJump(Ship *this, float progress);
+"@8cf80":
+__thiscall void Ship::OnRenderExplosion(Ship *this); // 00481df0 DWARF original prototype
+"@8d070":
+__thiscall float Ship::GetCloakAlpha(Ship *this, bool complete);
+"@8d100":
+__thiscall Point Ship::GetShipCorner(Ship *this);
+"@8d160":
+__thiscall void Ship::OnRenderSimple(Ship *this, float alpha); // 00481fd0 DWARF original prototype
+"@8d200":
+__thiscall void Ship::OnRenderBase(Ship *this, bool unk);
+"@8d5b0":
+__thiscall void Ship::OnRenderHighlight(Ship *this); // 00482460 DWARF original prototype
+"@8d5f0":
+__thiscall void Ship::OnRenderFire(Ship *this, bool forceView); // 004824b0 DWARF original prototype
+"@8d670":
+__thiscall void Ship::OnRenderBlackout(Ship *this); // 00482520 DWARF original prototype
+"@8d750":
+__thiscall void Ship::OnRenderFloor(Ship *this, bool unk);
+"@8d8b0":
+__thiscall void Ship::OnRenderFloorEffects(Ship *this, bool forceView); // 00482740 DWARF original prototype
+"@8d9a0":
+__thiscall void Ship::HideInterior(Ship *this); // 00482850 DWARF original prototype
+"@8da00":
+__thiscall void Ship::OnRenderSparks(Ship *this);
+"@8da40":
+__thiscall void Ship::OnRenderBreaches(Ship *this);
+"@8dad0":
+__thiscall void Ship::OnCleanup(Ship *this); // 004829a0 DWARF original prototype
+"@8dc60":
+__thiscall int Ship::GetHullDamageCount(Ship *this); // 00482b40 DWARF original prototype
+"@8dce0":
+__thiscall std::vector<Room*> Ship::GetRoomListConst(Ship *this); // 00482bd0 DWARF original prototype
+"@8de90":
+__thiscall std::vector<Door*> Ship::GetDoorListConst(Ship *this); // 00482d80 DWARF original prototype
+"@8e040":
+__thiscall Repairable *Ship::GetHullBreach(Ship *this, Point world); // 00482f30 DWARF original prototype
+"@8e140":
+__thiscall Repairable *Ship::GetSpecificHull(Ship *this, int grid_x, int grid_y); // 00483040 DWARF original prototype
+"@8e220":
+__thiscall bool Ship::BreachSpecificHull(Ship *this, int grid_x, int grid_y);
+"@93be0":
+__thiscall void Ship::BreachRandomHull(Ship *this, int roomId);
+"@8e4e0":
+__thiscall int Ship::GetSelectedRoomId(Ship *this, int x, int y, bool unk);
+"@8e540":
+__thiscall int Ship::GetSelectedRoomId(Ship *this, Point p, bool bIncludeWalls); // 004836e0 DWARF original prototype
+"@8e5a0":
+__thiscall Door *Ship::GetSelectedDoor(Ship *this, int x, int y, float doorScale); // 00483740 DWARF original prototype
+"@8e790":
+__thiscall void Ship::SaveState(Ship *this, int fd); // 00483930 DWARF original prototype
+"@93e90":
+__thiscall std::vector<Repairable*> Ship::GetHullBreaches(Ship *this, bool onlyDamaged);
+"@8f6f0":
+__thiscall std::vector<Door*> Ship::GetRoomAirlocks(Ship *this, int roomId); // 00483c60 DWARF original prototype
+"@8e8a0":
+__thiscall void Ship::ManipulateAllDoors(Ship *this, bool open); // 00483dd0 DWARF original prototype
+"@8eab0":
+__thiscall void Ship::ManipulateDoors(Ship *this, int roomid, bool open); // 00483ff0 DWARF original prototype
+"@90a20":
+__thiscall void Ship::FindOuterWalls(Ship *this); // 00484180 DWARF original prototype
+"@90c30":
+__thiscall void Ship::RemoveRoom(Ship *this, int room); // 00484450 DWARF original prototype
+"@8ec30":
+__thiscall void Ship::TapRoom(Ship *this, int roomId); // 00485410 DWARF original prototype
+"@8ec70":
+__thiscall void Ship::SetSelectedRoom(Ship *this, int roomId);
+"@8ed20":
+__thiscall void Ship::HighlightRoom(Ship *this, int roomId); // 00485500 DWARF original prototype
+"@8ed90":
+__thiscall int Ship::IsOuterWall(Ship *this, int grid_x, int grid_y); // 00485560 DWARF original prototype
+"@8eee0":
+__thiscall void Ship::SetRoomBlackout(Ship *this, int roomId, bool blackout);
+"@8ef20":
+__thiscall bool Ship::GetRoomBlackout(Ship *this, int roomId); // 00485700 DWARF original prototype
+"@8ef50":
+__thiscall void Ship::SetIonedDoors(Ship *this, bool val); // 00485730 DWARF original prototype
+"@8efb0":
+__thiscall void Ship::SetBlastDoors(Ship *this, int val); // 00485790 DWARF original prototype
+"@8f030":
+__thiscall Globals::Rect Ship::GetRoomRect(Ship *this, int id); // 00485820 DWARF original prototype
+"@8f070":
+__thiscall int Ship::GetAvailableRoomSlot(Ship *this, int roomId, bool intruder);
+"@8f0b0":
+__thiscall void Ship::ClearPrimarySlot(Ship *this, int roomId); // 004858a0 DWARF original prototype
+"@8f0d0":
+__thiscall void Ship::SetPrimarySlot(Ship *this, int slotId, int roomId); // 004858c0 DWARF original prototype
+"@8f110":
+__thiscall void Ship::SetPrimaryDirection(Ship *this, int dir, int roomId); // 00485900 DWARF original prototype
+"@8f150":
+__thiscall bool Ship::IsPrimarySlotFilled(Ship *this, int roomId); // 00485940 DWARF original prototype
+"@8f170":
+__thiscall int Ship::GetPrimarySlot(Ship *this, int roomId); // 00485960 DWARF original prototype
+"@8f190":
+__thiscall int Ship::GetPrimaryDirection(Ship *this, int roomId); // 00485980 DWARF original prototype
+"@8f1b0":
+__thiscall void Ship::FillRoomSlot(Ship *this, int slotId, int roomId, bool intruder); // 004859a0 DWARF original prototype
+"@8f1f0":
+__thiscall void Ship::EmptyRoomSlot(Ship *this, int slotId, int roomId, bool intruder); // 004859e0 DWARF original prototype
+"@8f230":
+__thiscall int Ship::EmptySlots(Ship *this, int roomId);
+"@8f2d0":
+__thiscall bool Ship::IsSlotFilled(Ship *this, int slotId, int roomId, bool intruder); // 00485ac0 DWARF original prototype
+"@8f310":
+__thiscall bool Ship::EmptyRoom(Ship *this, int id, bool intruder); // 00485b00 DWARF original prototype
+"@8f350":
+__thiscall bool Ship::FullRoom(Ship *this, int roomId, bool intruder);
+"@8f3c0":
+__thiscall int Ship::GetAvailableRoom(Ship *this, int preferred, bool intruder);
+"@8f6d0":
+__thiscall void Ship::SetRoomWarning(Ship *this, int roomId, bool warning); // 00485e80 DWARF original prototype
+"@8f7c0":
+__thiscall Path Ship::DFS(Ship *this, int startRoom, Path *lastPath); // 00485ea0 DWARF original prototype
+"@919e0":
+__thiscall bool Ship::Import(Ship *this, const std::string &shipName); // 00486500 DWARF original prototype
+"@923d0":
+__thiscall void Ship::ChoosePrimarySlot(Ship *this, int roomId); // 00487070 DWARF original prototype
+"@8fd60":
+__thiscall bool Ship::UpdateDoorState(Ship *this, int index, Door *door); // 00487350 DWARF original prototype
+"@8fdf0":
+__thiscall void Ship::AddDoorVertices(Ship *this, Door *door, std::vector<GL_ColorTexVertex> *vertices); // 004873e0 DWARF original prototype
+"@902d0":
+__thiscall void Ship::UpdateDoorsPrimitive(Ship *this, bool doorControlMode);
+"@90630":
+__thiscall void Ship::OnRenderWalls(Ship *this, bool forceView, bool doorControlMode);
+"@963b0":
+__thiscall void Ship::LoadState(Ship *this, int fd);
+"@94af0":
+__thiscall void Ship::OnLoop(Ship *this, std::vector<float>& oxygenLevels);
+"@94f50":
+__thiscall void Ship::LockdownRoom(Ship *this, int roomId, Pointf pos);
+"@96720":
+__thiscall void Ship::OnInit(Ship *this, ShipBlueprint* bp);
+
+
+// (not in this build) "!1ef7ffff(c6841d5afefeff01)":
+// noop void* Global__NOP__Ship_OnInit_0;
+// (not in this build) "!89ca7d08(c6841d58fefeff01)":
+// noop void* Global__NOP__Ship_OnInit_1;
+// (not in this build) "!89c87ddf(c6841d56fefeff01)":
+// noop void* Global__NOP__Ship_OnInit_2;
+// (not in this build) "!89c87d08(c6841d54fefeff01)":
+// noop void* Global__NOP__Ship_OnInit_3;
+
+
+struct Ship depends (ShipGraph, Globals::Ellipse) {{
+	Pointf GetRoomCenter(int room)
+	{
+		auto graph = ShipGraph::GetShipInfo(this->iShipId);
+		return graph->GetRoomCenter(room);
+	}
+
+	std::vector<LockdownShard*> GetShards()
+    {
+        std::vector<LockdownShard*> ret = std::vector<LockdownShard*>();
+        for (int i=0; i < (int)this->lockdowns.size(); ++i)
+        {
+            ret.push_back(&this->lockdowns[i]);
+        }
+
+        return ret;
+    }
+
+	void RenderEngineAnimation(bool showEngines, float alpha);
+
+	enum DoorStateType
+	{
+	  DOOR_CLOSED = 0x0,
+	  DOOR_OPEN = 0x1,
+	  DOOR_OPEN_FORCED = 0x2,
+	  DOOR_HIT = 0x3,
+	  DOOR_ANIMATING = 0x4,
+	};
+
+	//Reimplementation of GetSelectedDoor that includes locked down and forced open doors
+	Door* HS_GetSelectedDoor(int x, int y, float doorScale, bool force)
+	{
+		Door* ret = nullptr;
+		int lastDistance = 2147483647;
+		for (Door* door : vDoorList)
+		{
+			if (door->HS_ContainsPoint(x, y, doorScale, force))
+			{
+				int distance = door->GetCenterPoint().Distance(Point(x, y));
+				if (distance < lastDistance)
+				{
+					lastDistance = distance;
+					ret = door;
+				}
+			}
+		}
+		for (Door* door : vOuterAirlocks)
+		{
+			if (door->HS_ContainsPoint(x, y, doorScale, force))
+			{
+				int distance = door->GetCenterPoint().Distance(Point(x, y));
+				if (distance < lastDistance)
+				{
+					lastDistance = distance;
+					ret = door;
+				}
+			}
+		}
+		return ret;
+	}
+
+	Door* GetDoorById(int doorId)
+	{
+		if (doorId == -1) return nullptr;
+		for (Door* door : vDoorList)
+		{
+			if (door->iDoorId == doorId) return door;
+		}
+		for (Door* door : vOuterAirlocks)
+		{
+			if (door->iDoorId == doorId) return door;
+		}
+
+		return nullptr;
+	}
+
+	void ProjectileStrike(int roomId, float damage)
+	{
+		if (roomId != -1)
+		{
+			this->hullIntegrity.first -= static_cast<int>(damage);
+		}
+	}
+}};

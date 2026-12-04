@@ -1,0 +1,32 @@
+"@137900":
+__thiscall int DroneControl::NumArmamentSlots(DroneControl *this); // 00537970 DWARF original prototype
+"@137910":
+__thiscall void DroneControl::RenderWarnings(DroneControl *this); // 00537980 DWARF original prototype
+"@137980":
+__thiscall ArmamentBox *DroneControl::CreateArmamentBox(DroneControl *this, Point loc); // 005379f0 DWARF original prototype
+"@1379d0":
+__thiscall void DroneControl::SwapArmaments(DroneControl *this, unsigned int a, unsigned int b); // 00537a40 DWARF original prototype
+"@137b80":
+__thiscall TextString DroneControl::HolderLabel(DroneControl *this);
+"@137bc0":
+__thiscall SDLKey DroneControl::ArmamentHotkey(DroneControl *this, unsigned int i);
+"@138150":
+__thiscall void DroneControl::DeselectArmament(DroneControl *this, unsigned int i); // 005381c0 DWARF original prototype
+"@138260":
+__thiscall void DroneControl::SelectArmament(DroneControl *this, unsigned int i);
+"@1388c0":
+__thiscall void DroneControl::SelectArmament1(DroneControl *this, unsigned int i); // 00538930 DWARF original prototype
+"@138940":
+__thiscall void DroneControl::constructor(DroneControl *this); // 005389b0 DWARF original prototype
+"@138f30":
+__thiscall void DroneControl::CheckDrones(DroneControl *this); // 00538fa0 DWARF original prototype
+"@138fd0":
+__thiscall void DroneControl::OnLoop(DroneControl *this);
+"@139230":
+__thiscall void DroneControl::OnRender(DroneControl *this, bool front); // 005392a0 DWARF original prototype
+"@139280":
+__thiscall bool DroneControl::OnTouch(DroneControl *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 005392f0 DWARF original prototype
+"@328d10":
+__thiscall void DroneControl::destructor(DroneControl *this); // 00726920 DWARF original prototype
+"@328ec0":
+__thiscall void DroneControl::destructor1(DroneControl *this); // 00726ad0 DWARF original prototype

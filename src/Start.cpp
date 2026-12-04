@@ -48,7 +48,7 @@ extern "C" int RewindGameBuild()
 {
     if (g_gameBuild >= 0) return g_gameBuild;
 #ifdef _WIN32
-    // Steam's 1.6.14 and 1.6.22, and 1.6.9 as Hyperspace's downgrade makes it (with its debug information, or without
+    // Steam's 1.6.14 and 1.6.22, GOG's 1.6.13, Epic's 1.6.12, and 1.6.9 as Hyperspace's downgrade makes it (with its debug information, or without
     // it as FTL-Version-Rollback's patch leaves it), by their headers and their files' CRC-32. Any other: none
     // (DllMain says so and stops). (A file that can't be read at all, which the running game's should never be, is
     // taken by its header, as before 0.6.)
@@ -61,6 +61,8 @@ extern "C" int RewindGameBuild()
         {0x6978a25d, 0x0792f000, 0xeea4a08f, FTL_BUILD_1_6_22},   // Steam's 1.6.22 (122,446,535 bytes)
         {0x00000000, 0x00b77000, 0x1199eeeb, FTL_BUILD_1_6_14},   // Steam's 1.6.14 (5,497,856 bytes)
 #ifndef REWIND_WEB
+        {0x5e5541c3, 0x07e87000, 0x39379d62, FTL_BUILD_1_6_13},   // GOG's 1.6.13 (128,019,802 bytes)
+        {0x350734e5, 0x00b29000, 0xebfb6528, FTL_BUILD_1_6_12},   // Epic's 1.6.12 (5,178,880 bytes)
         {0x5bf2ef92, 0x07bac000, 0x37702bf9, FTL_BUILD_1_6_9},    // 1.6.9 with its debug information (125,087,845 bytes)
         {0x6aad21c6, 0x00b27000, 0xb0d039f4, FTL_BUILD_1_6_9},    // 1.6.9 without it (5,168,640 bytes)
 #endif
@@ -123,6 +125,10 @@ void operator delete[](void *p, size_t) noexcept { std::free(p); }
 #ifndef REWIND_WEB
 namespace ftl_1_6_9 { void RewindAttach(bool withTheGame); }
 #endif
+#ifndef REWIND_WEB
+namespace ftl_1_6_12 { void RewindAttach(bool withTheGame); }
+namespace ftl_1_6_13 { void RewindAttach(bool withTheGame); }
+#endif
 namespace ftl_1_6_14 { void RewindAttach(bool withTheGame); }
 namespace ftl_1_6_22 { void RewindAttach(bool withTheGame); }
 
@@ -136,6 +142,8 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE module, DWORD reason, LPVOID reserved
     {
 #ifndef REWIND_WEB
     case FTL_BUILD_1_6_9: ftl_1_6_9::RewindAttach(withTheGame); break;
+    case FTL_BUILD_1_6_12: ftl_1_6_12::RewindAttach(withTheGame); break;
+    case FTL_BUILD_1_6_13: ftl_1_6_13::RewindAttach(withTheGame); break;
 #endif
     case FTL_BUILD_1_6_14: ftl_1_6_14::RewindAttach(withTheGame); break;
     case FTL_BUILD_1_6_22: ftl_1_6_22::RewindAttach(withTheGame); break;
@@ -143,7 +151,9 @@ extern "C" BOOL APIENTRY DllMain(HINSTANCE module, DWORD reason, LPVOID reserved
         // (Before FTL has started anything: its memory map, its allocator and its functions would be another build's.)
         MessageBoxA(nullptr,
                     "FTL: Rewind doesn't know this FTL (FTLGame.exe), so it can't start.\n\n"
-                    "It runs with Steam's FTL 1.6.14 or 1.6.22, or FTL 1.6.9 as FTL: Hyperspace's installer leaves it. "
+                    "It runs with Steam's FTL 1.6.14 or 1.6.22, GOG's FTL 1.6.13, the Epic Games Store's FTL 1.6.12, or "
+                    "FTL 1.6.9 as FTL: Hyperspace's "
+                    "installer leaves it. "
                     "Install FTL: Rewind again from one of those (INSTALL.md says how).",
                     "FTL: Rewind", MB_OK | MB_ICONERROR);
         TerminateProcess(GetCurrentProcess(), 1);

@@ -1,0 +1,12 @@
+"@19b540":
+__thiscall void EventSystem::constructor(EventSystem *this); // 0059a770 DWARF original prototype
+"@19b5f0":
+__thiscall bool EventSystem::PollEvent(EventSystem *this, int id);
+"@19b620":
+__thiscall void EventSystem::AddEvent(EventSystem *this, int id);
+"@19b640":
+__thiscall void EventSystem::OnLoop(EventSystem *this); // 0059a870 DWARF original prototype
+
+
+"@4cd6c0":
+EventSystem* Global_EventSystem_EventManager;

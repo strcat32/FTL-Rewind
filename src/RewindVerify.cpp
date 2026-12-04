@@ -43,6 +43,7 @@ namespace Rewind
         {
             bool parsed = false, on = false;
             std::string demo, report, folder, log;
+            std::string hindsight;   // -hindsight <folder>: the verified run into FTL Hindsight's database (RewindHindsight.cpp)
         };
 
         static std::vector<std::string> Arguments()
@@ -155,6 +156,12 @@ namespace Rewind
                 break;
             }
             if (!o.on) return o;
+            for (size_t i = 1; i + 1 < args.size(); ++i)
+            {
+                std::string arg = args[i];
+                for (char &c : arg) c = (char)std::tolower((unsigned char)c);
+                if (arg == "-hindsight" || arg == "--hindsight" || arg == "/hindsight") o.hindsight = Absolute(args[i + 1]);
+            }
             if (o.report.empty() && !o.demo.empty()) o.report = ReportPath(o.demo);
             if (o.report.empty()) o.report = Absolute("verify.json");
             o.log = WithoutExtension(o.report, ".json") + ".log";
@@ -275,6 +282,7 @@ namespace Rewind
         {
             uint32_t tick;
             std::string kind, detail;
+            uint32_t until;       // out of step: the tick of the demo's save that put the replay back in step (0: none did)
         };
 
         enum class State { Idle, Waiting, Running, Done };
@@ -289,9 +297,13 @@ namespace Rewind
         static double g_started = 0.0;
         static uint32_t g_menuTicks = 0;
         static unsigned g_progressShown = 0;
+        // A demo of before 0.69 whose run unlocks a ship, played again from its start with that ship locked (Again):
+        // the ship, for the progress box ("" in the first run through).
+        static std::string g_againShip;
         // The result, for the browser's notice once the playback is left.
         static int g_code = -1;                         // 0 verified, 1 not, 2 not checked, 3 stopped
         static std::string g_summary;
+        static std::string g_reportFolder;   // the report folder written for the browser's check (the option "verify_report")
 
         bool Active() { return g_state == State::Running; }
 
@@ -325,7 +337,7 @@ namespace Rewind
         {
             if (g_state != State::Running) return;
             Log("Verify: PROBLEM at tick %u (%s): %s", tick, kind.c_str(), detail.c_str());
-            if (g_found.size() < 50) g_found.push_back(Found{tick, kind, detail});
+            if (g_found.size() < 50) g_found.push_back(Found{tick, kind, detail, 0});
         }
 
         // A save after the first is loaded where the game left the run and saved it. True: the game's own save is
@@ -563,9 +575,12 @@ namespace Rewind
                                    (claimedRestarts.empty() ? 0 : std::atoi(claimedRestarts.c_str())) == restarts});
             int pauses = 0, autoPauses = 0;
             Index::PauseCounts(pauses, autoPauses);
-            Compare(values, "pauses", std::to_string(pauses));
-            Compare(values, "auto_pauses", std::to_string(autoPauses));
-            Compare(values, "paused", pauses > 0 ? "1" : "0");
+            if (result != "fragment")
+            {
+                Compare(values, "pauses", std::to_string(pauses));
+                Compare(values, "auto_pauses", std::to_string(autoPauses));
+                Compare(values, "paused", pauses > 0 ? "1" : "0");
+            }
             if (Find(g_meta, "pausing_off") == "1") values.push_back(Value{"pausing_off", "1", pauses ? "paused" : "1", pauses == 0});
             // A demo of a run from its start (not begun with a save, nor REWIND's fragment) begins with the run's
             // first beacon, and the run's time begins at its first tick (the recorder's start; only a Restart moves it
@@ -680,8 +695,11 @@ namespace Rewind
             for (size_t i = 0; i < g_found.size(); ++i)
             {
                 const Found &f = g_found[i];
-                out += std::string(i ? "," : "") + "\n    {\"tick\": " + std::to_string(f.tick) + ", \"kind\": " + Json(f.kind) +
-                       ", \"detail\": " + Json(f.detail) + "}";
+                out += std::string(i ? "," : "") + "\n    {\"tick\": " + std::to_string(f.tick) + ", \"time\": " + Json(Clock(f.tick)) +
+                       ", \"kind\": " + Json(f.kind) + ", \"detail\": " + Json(f.detail);
+                // (An out-of-step stretch: where the demo's next save put the replay back in step.)
+                if (f.until) out += ", \"in_step_again\": {\"tick\": " + std::to_string(f.until) + ", \"time\": " + Json(Clock(f.until)) + "}";
+                out += "}";
             }
             out += g_found.empty() ? "],\n" : "\n  ],\n";
             out += "  \"replay\": {\"ticks\": " + std::to_string(ticks) + ", \"reached_end\": " + (reachedEnd ? "true" : "false") +
@@ -707,6 +725,9 @@ namespace Rewind
             }
             out += "  \"meta_not_checked\": " + JsonPairs(other, "  ") + ",\n";
             out += "  \"not_checked\": \"the run's start (save 0) is taken as the demo has it; META's other keys as listed\",\n";
+#ifdef REWIND_HINDSIGHT
+            if (Export::Active()) out += "  \"hindsight\": " + Export::ReportJson() + ",\n";
+#endif
             out += "  \"recorded_with\": " + JsonPairs(g_head, "  ") + ",\n";
             PairList ours = Input::Head();
             out += "  \"verified_with\": " + JsonPairs(ours, "  ") + "\n";
@@ -719,23 +740,85 @@ namespace Rewind
         static void Finish(int code, const std::string &why, const std::vector<Value> &values = std::vector<Value>(), size_t hashes = 0,
                            size_t hashesTotal = 0, int markers = 0, int lines = 0, bool reachedEnd = false)
         {
+            // (An export with the check: the run into FTL Hindsight's database if the demo is verified, nothing if not.)
+            bool exportFailed = false;
+#ifdef REWIND_HINDSIGHT
+            if (Export::Active())
+            {
+                if (code == 0) Export::Write();
+                else Export::Discard();
+                exportFailed = code == 0 && !Export::Written();
+            }
+#endif
             std::string report = Report(code, why, values, hashes, hashesTotal, markers, lines, reachedEnd);
             bool written = WriteText(g_report, report);
             g_code = code;
             g_state = State::Done;
             Log("Verify: %s; the report %s %s", g_summary.c_str(), written ? "is in" : "can't be written to", g_report.c_str());
             if (!written && code != 2) g_code = 2;
+            // (The browser's VERIFY: a report folder too, as an out-of-step watch writes one (the demo, the log so far,
+            // this report), for a demo not verified or not checkable; with the option "verify_report" for every demo.)
+            g_reportFolder.clear();
+            if (!g_fromCommandLine && written && (code == 1 || code == 2 || (code == 0 && Setting("verify_report") == "on")))
+                g_reportFolder = Player::WriteVerifyReport(g_demo, g_report, g_summary);
             if (!g_fromCommandLine) return;
             // (The command line's game: no save, no profile, no settings written; its own folder removed.)
             std::string folder = Options().folder;
             if (!folder.empty()) Files::RemoveTree(folder);   // (a link in it is removed, never entered)
-            Log("Verify: the game ends (exit code %d)", g_code);
+            // (Verified, the export's write failed: 4.)
+            const int exitCode = exportFailed && g_code == 0 ? 4 : g_code;
+            Log("Verify: the game ends (exit code %d)", exitCode);
 #ifdef _WIN32
-            TerminateProcess(GetCurrentProcess(), (UINT)g_code);
+            TerminateProcess(GetCurrentProcess(), (UINT)exitCode);
 #else
             std::fflush(nullptr);
-            std::_Exit(g_code);
+            std::_Exit(exitCode);
 #endif
+        }
+
+        // The run once more from the demo's start, what was found so far put aside: the playback takes the demo's
+        // player to have had other ships unlocked (Input::OtherUnlocks; a demo of before 0.69 doesn't say).
+        static void Again()
+        {
+            Log("Verify: the demo is played again from its start (%u problems of the run before put aside)", (unsigned)g_found.size());
+            g_found.clear();
+            g_savesChecked = g_savesDiffering = 0;
+            g_firstLevel = g_firstVisited = -1;
+            g_progressShown = 0;
+            g_againShip = Input::TrialShip();
+            std::remove(Input::PlaybackSaveFile().c_str());   // (the game's own saves from the start again)
+#ifdef REWIND_HINDSIGHT
+            Export::Again();
+#endif
+            Player::VerifyAgain();
+        }
+
+        // The replay's state differs from the recording's at this tick. A demo of before 0.69 may differ for the ship
+        // its player hadn't unlocked: then the demo is replayed from its start with that ship locked. Otherwise it
+        // is a finding, and the replay goes on: out of step until the demo's next save is loaded (Input's Load takes
+        // the demo's there, not the game's own), then checked again, so the report lists every stretch that differs.
+        void OutOfStep(uint32_t tick)
+        {
+            if (g_state != State::Running) return;
+            if (Input::OtherUnlocks(tick))
+            {
+                Again();
+                return;
+            }
+            Problem(tick, "out_of_step", "the game's state differs from the recording's state hash");
+        }
+
+        // One of the demo's saves is loaded while the replay was out of step: in step again from here.
+        void InStepAgain(uint32_t tick)
+        {
+            if (g_state != State::Running) return;
+            for (size_t i = g_found.size(); i-- > 0;)
+            {
+                if (g_found[i].kind != "out_of_step") continue;
+                if (!g_found[i].until) g_found[i].until = tick;
+                break;
+            }
+            Log("Verify: in step again at tick %u, with the demo's save there", tick);
         }
 
         void Ended(bool cancelled)
@@ -747,6 +830,9 @@ namespace Rewind
                 g_code = 3;
                 g_summary = "Stopped: the demo wasn't checked.";
                 Log("Verify: stopped at tick %u", Input::RunTick());
+#ifdef REWIND_HINDSIGHT
+                Export::Discard();
+#endif
                 Player::StopVerifying();
                 return;
             }
@@ -755,29 +841,78 @@ namespace Rewind
             const bool reachedEnd = Input::PlaybackEnded();
             std::vector<Value> values;
             int markers = 0, lines = 0;
-            bool outOfStep = false;
-            for (const Found &f : g_found) outOfStep = outOfStep || f.kind == "out_of_step";
-            if (reachedEnd && !outOfStep)
+            bool outOfStep = false, outAtEnd = false;
+            uint32_t lastOut = 0;
+            for (const Found &f : g_found)
             {
-                CompareMeta(values);
-                for (const Value &v : values)
+                if (f.kind != "out_of_step") continue;
+                outOfStep = true;
+                outAtEnd = !f.until;   // (the last stretch: never back in step)
+                lastOut = f.tick;
+            }
+            // Every check runs, out of step or not, so that the report lists all that differs: META's end where the
+            // replay is in step at its end (out of step there, the end's values would only follow from it), the
+            // markers and the log but where a stretch was out of step (they follow from it there).
+            if (reachedEnd)
+            {
+                if (!outAtEnd)
                 {
-                    if (!v.ok) Problem(Input::RunTick(), "meta", "META's " + v.key + " is \"" + Cut(v.claimed).substr(0, 60) + "\", the replay's \"" +
-                                                                   Cut(v.replayed).substr(0, 60) + "\"");
+                    CompareMeta(values);
+                    for (const Value &v : values)
+                    {
+                        if (!v.ok) Problem(Input::RunTick(), "meta", "META's " + v.key + " is \"" + Cut(v.claimed).substr(0, 60) + "\", the replay's \"" +
+                                                                       Cut(v.replayed).substr(0, 60) + "\"");
+                    }
                 }
-                CompareIndex(markers, lines);
-                if (total == 0 && Input::RunTick() > 1200) Problem(0, "sync", "the demo holds no state hashes");
-                else if (hashes + 1 < total)
+                else Problem(Input::RunTick(), "meta", "META's end not compared: the replay was out of step from tick " + std::to_string(lastOut) + " to its end");
+                // (A fragment, REWIND's or a clip, has no time line, log or pause counts of its own: its state hashes,
+                // saves and META's other keys are what it claims.)
+                if (Find(g_meta, "result") != "fragment")
+                {
+                    const size_t before = g_found.size();
+                    CompareIndex(markers, lines);
+                    // (Out of step: what the stretches put there differs because of them.)
+                    std::vector<Found> kept(g_found.begin(), g_found.begin() + (long)before);
+                    size_t dropped = 0;
+                    for (size_t i = before; i < g_found.size(); ++i)
+                    {
+                        bool inStretch = false;
+                        for (size_t j = 0; j < before; ++j)
+                        {
+                            const Found &o = g_found[j];
+                            if (o.kind == "out_of_step" && o.tick <= g_found[i].tick && (!o.until || g_found[i].tick < o.until)) inStretch = true;
+                        }
+                        if (inStretch) ++dropped;
+                        else kept.push_back(g_found[i]);
+                    }
+                    if (dropped) Log("Verify: %u marker or log differences left out: inside a stretch out of step", (unsigned)dropped);
+                    g_found.swap(kept);
+                }
+                // (The state hashes' count: not after a stretch out of step, whose hashes weren't checked.)
+                if (!outOfStep && total == 0 && Input::RunTick() > 1200) Problem(0, "sync", "the demo holds no state hashes");
+                else if (!outOfStep && hashes + 1 < total)
                 {
                     // (A recording's are all at ticks its replay reaches: one past the end at most.)
                     Problem(0, "sync", std::to_string(total - hashes) + " of the demo's " + std::to_string(total) +
                                            " state hashes are at ticks the replay never checked");
                 }
-                else if (hashes < total)
+                else if (!outOfStep && hashes < total)
                     Log("Verify: %u of the demo's %u state hashes were at ticks the replay didn't check", (unsigned)(total - hashes), (unsigned)total);
             }
-            else if (!reachedEnd && !outOfStep)
-                Problem(Input::RunTick(), "end", "the replay stopped before the demo's end");
+            else Problem(Input::RunTick(), "end", "the replay stopped before the demo's end");
+            // In step to the end, but a marker or a log entry differs: a demo of before 0.69 may differ there for the
+            // ship its player hadn't unlocked (the event's text, with no state hash while its box was open). Then it
+            // is replayed from its start with that ship locked, and what that run finds is the finding.
+            uint32_t differs = Input::NO_ACTION;
+            for (const Found &f : g_found)
+            {
+                if (!outOfStep && (f.kind == "index" || f.kind == "log")) differs = std::min(differs, f.tick);
+            }
+            if (differs != Input::NO_ACTION && Input::OtherUnlocks(differs))
+            {
+                Again();
+                return;
+            }
             Finish(g_found.empty() ? 0 : 1, std::string(), values, hashes, total, markers, lines, reachedEnd);
             if (!g_fromCommandLine) Player::StopVerifying();
         }
@@ -795,6 +930,7 @@ namespace Rewind
             g_firstLevel = g_firstVisited = -1;
             g_started = RealMs();
             g_progressShown = 0;
+            g_againShip.clear();
             g_summary.clear();
             g_state = State::Running;
             Log("Verify: %s, the report to %s", demo.c_str(), report.c_str());
@@ -843,7 +979,7 @@ namespace Rewind
                 return false;
             }
             PairList ours = Input::Head();
-            if (Input::Rules(g_head) != Input::Rules(ours))
+            if (!Input::SameRules(g_head, ours))
             {
                 Finish(2, "it was recorded with another game (" + Find(g_head, "game") + ", " + Input::Rules(g_head) +
                               "; this game plays by " + Input::Rules(ours) + ")");
@@ -855,6 +991,17 @@ namespace Rewind
                               ", which plays demos of 0.6 and later");
                 return false;
             }
+#ifdef REWIND_HINDSIGHT
+            if (fromCommandLine && !Options().hindsight.empty())
+            {
+                std::string problem;
+                if (!Export::Prepare(demo, Options().hindsight, problem))
+                {
+                    Finish(2, "the run can't be exported to FTL Hindsight: " + problem);
+                    return false;
+                }
+            }
+#endif
             std::remove(Input::PlaybackSaveFile().c_str());   // (a save there is the game's own from now on)
             if (!Player::OpenToVerify(demo))
             {
@@ -931,7 +1078,32 @@ namespace Rewind
             uint32_t length = Input::PlaybackLength(), now = Input::RunTick();
             done = length ? std::min(1.f, (float)now / (float)length) : 0.f;
             if (g_state != State::Running) return "Done.";
-            return "Checked " + Clock(now) + " of " + Clock(length) + ", every state hash.";
+            // (Played again from the start: said, as the bar begins anew.)
+            const std::string again = g_againShip.empty() ? std::string() : ", again from the start with the " + g_againShip + " locked";
+#ifdef REWIND_HINDSIGHT
+            if (Export::Active()) return "Checked " + Clock(now) + " of " + Clock(length) + again + "." + Export::Progress();
+#endif
+            return "Checked " + Clock(now) + " of " + Clock(length) + (again.empty() ? ", every state hash." : again + ".");
+        }
+
+        std::string Title()
+        {
+#ifdef REWIND_HINDSIGHT
+            if (Export::Active()) return "EXPORTING TO FTL HINDSIGHT";
+#endif
+            return "VERIFYING";
+        }
+
+        std::string StopHint()
+        {
+            // (Why it goes again: a demo of before 0.69 doesn't say which ships its player had.)
+            const std::string why = g_againShip.empty() ? std::string()
+                                                        : "Its run unlocks the " + g_againShip + ", and this demo (recorded before 0.69) doesn't say "
+                                                          "whether its player had it. ";
+#ifdef REWIND_HINDSIGHT
+            if (Export::Active()) return why + "Escape stops it: nothing is written then.";
+#endif
+            return why + "Escape stops the check.";
         }
 
         void AfterLeft()
@@ -943,8 +1115,15 @@ namespace Rewind
             std::string file = g_report.substr(g_report.find_last_of("/\\") + 1);
             const char *title = code == 0 ? "VERIFIED" : code == 1 ? "NOT VERIFIED" : code == 2 ? "NOT CHECKED" : "VERIFY";
             std::string text = g_summary + (code <= 2 ? ". The report is beside the demo: " + file : std::string());
+            const std::string folder = g_reportFolder;
+            g_reportFolder.clear();
+#ifdef REWIND_HINDSIGHT
+            if (Export::AfterLeft(code, g_summary, folder)) return;   // (the export's notice: written, or why not)
+#endif
+            if (!folder.empty()) text += ". A report folder is ready too: REPORT shows it.";
             Log("Verify: the notice %s: %s", title, text.c_str());
-            Windows::ShowNotice(title, text, {"OK"});
+            if (folder.empty()) Windows::ShowNotice(title, text, {"OK"});
+            else Windows::ShowNotice(title, text, {"REPORT", "OK"}, [folder](int button) { if (button == 0) Files::Explore(folder); });
         }
     }
 }

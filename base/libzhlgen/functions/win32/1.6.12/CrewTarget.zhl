@@ -1,0 +1,34 @@
+"@3234a0":
+__thiscall bool CrewTarget::InsideRoom(CrewTarget *this, int roomId); // 007210b0 DWARF original prototype
+"@3234b0":
+__thiscall bool CrewTarget::MultiShots(CrewTarget *this); // 007210c0 DWARF original prototype
+"@3234c0":
+__thiscall bool CrewTarget::ApplyDamage(CrewTarget *this, float damage); // 007210d0 DWARF original prototype
+"@3234d0":
+__thiscall bool CrewTarget::ExactTarget(CrewTarget *this); // 007210e0 DWARF original prototype
+"@3234e0":
+__thiscall int CrewTarget::GetPriority(CrewTarget *this); // 007210f0 DWARF original prototype
+"@3234f0":
+__thiscall bool CrewTarget::ValidTarget(CrewTarget *this, int shipId); // 00721100 DWARF original prototype
+"@323500":
+__thiscall float CrewTarget::PositionShift(CrewTarget *this); // 00721110 DWARF original prototype
+"@323510":
+__thiscall bool CrewTarget::IsCrew(CrewTarget *this); // 00721120 DWARF original prototype
+"@323520":
+__thiscall bool CrewTarget::IsDrone(CrewTarget *this); // 00721130 DWARF original prototype
+"@323530":
+__thiscall bool CrewTarget::IsCloned(CrewTarget *this); // 00721140 DWARF original prototype
+"@323540":
+__thiscall void CrewTarget::destructor(CrewTarget *this); // 00721150 DWARF original prototype
+"@323560":
+__thiscall void CrewTarget::destructor1(CrewTarget *this); // 00721170 DWARF original prototype
+"@3448c0":
+__thiscall Point CrewTarget::GetPosition(CrewTarget *this); // 00742650 DWARF original prototype
+
+struct CrewTarget depends (ShipObject)
+{{
+	ShipObject* GetShipObject()
+	{
+		return (ShipObject*)(this);
+	}
+}};

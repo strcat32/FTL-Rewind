@@ -1,0 +1,97 @@
+// (not in this build) "578d7c240883e4f0ff77fc5589f889e557565383ec4c8b50":  // unique sig
+// __thiscall void WorldManager::ModifyStatusEffect1(WorldManager *this, StatusEffect effect, ShipManager *target, int targetType); // 005ed150 DWARF original prototype
+"@212350":
+__thiscall void WorldManager::constructor(WorldManager *this);
+"@212ce0":
+__thiscall int WorldManager::OnInit(WorldManager *this);
+"@212d80":
+__thiscall int WorldManager::PossibleDamage(WorldManager *this, EventDamage damage);
+"@213000":
+__thiscall void WorldManager::CreateStore(WorldManager *this, LocationEvent* event);
+"@2130d0":
+__thiscall bool WorldManager::CheckRequirements(WorldManager *this, LocationEvent* event, bool hidden);
+"@213430":
+__thiscall bool WorldManager::AddBoarders(WorldManager *this, BoardingEvent& boardingEvent);
+"@2134d0":
+__thiscall CommandGui *WorldManager::CreateCommandGui(WorldManager *this); // 005ee0d0 DWARF original prototype
+"@2134e0":
+__thiscall void WorldManager::CountCrews(WorldManager *this); // 005ee0e0 DWARF original prototype
+"@213500":
+__thiscall void WorldManager::CheckMusic(WorldManager *this); // 005ee100 DWARF original prototype
+"@2135e0":
+__thiscall bool WorldManager::HostileEnvironment(WorldManager *this);
+"@213620":
+__thiscall void WorldManager::PrepareNextLocation(WorldManager *this, LocationEvent *event, bool boss); // 005ee230 DWARF original prototype
+"@213630":
+__thiscall void WorldManager::ModifyEnvironment(WorldManager *this, int envFlag, int envTarget);
+"@213750":
+__thiscall void WorldManager::ModifyStatusEffect(WorldManager *this, StatusEffect effect, ShipManager *target, int targetType);
+"@2138b0":
+noHook void WorldManager::__STRUCT_OVERRIDE_ANCHOR_37();
+//".578d7c240883e4f0ff77fc5589e557565383ec5c89":  // unique sig
+// __thiscall void WorldManager::ModifyAllStatusEffects(WorldManager *this, ShipManager *target, int targetType); // 005ee4b0 DWARF original prototype
+"@213940":
+__thiscall void WorldManager::KeyDown(WorldManager *this, SDLKey sym); // 005ee6a0 DWARF original prototype
+"@213cf0":
+__thiscall void WorldManager::AddShip(WorldManager *this, CompleteShip *ship); // 005ee6b0 DWARF original prototype
+"@213a00":
+__thiscall void WorldManager::CheckStatusEffects(WorldManager *this, std::vector<StatusEffect>& vec);
+"@2149b0":
+__thiscall CompleteShip *WorldManager::CreateShip(WorldManager *this, ShipEvent* shipEvent, bool boss);
+"@214cf0":
+__thiscall void WorldManager::ClearLocation(WorldManager *this);
+"@2158d0":
+__thiscall void WorldManager::OnCleanup(WorldManager *this); // 005efb30 DWARF original prototype
+"@213ec0":
+__thiscall std::vector<std::string> WorldManager::RetrieveShipList(WorldManager *this, LocationEvent *event, bool boss); // 005efb80 DWARF original prototype
+"@215920":
+__thiscall LocationEvent *WorldManager::ModifyResources(WorldManager *this, LocationEvent *event);
+"@216670":
+__thiscall void WorldManager::CreateChoiceBox(WorldManager *this, LocationEvent* event);
+"@218310":
+__thiscall void WorldManager::CreateChoiceBox1(WorldManager *this, LocationEvent *event); // 005f2b70 DWARF original prototype
+"@218390":
+__thiscall void WorldManager::CreateLocation(WorldManager *this, Location *loc);
+"@219120":
+__thiscall void WorldManager::TestBlueprints(WorldManager *this); // 005f3980 DWARF original prototype
+"@21a780":
+__thiscall void WorldManager::CreateNewGame(WorldManager *this);
+"@21a8f0":
+__thiscall void WorldManager::StartGame(WorldManager *this, ShipManager *ship);
+"@21aac0":
+__thiscall void WorldManager::Restart(WorldManager *this);
+"@21ab70":
+__thiscall void WorldManager::CheckLoadEvent(WorldManager *this); // 005f4aa0 DWARF original prototype
+"@219fb0":
+__thiscall bool WorldManager::CheckForNewLocation(WorldManager *this, bool savingGame); // 005f4fa0 DWARF original prototype
+"@21a390":
+__thiscall void WorldManager::SaveGame(WorldManager *this);
+"@21a720":
+__thiscall void WorldManager::PrepareAutoSave(WorldManager *this); // 005f5780 DWARF original prototype
+"@21b070":
+__thiscall void WorldManager::UpdateLocation(WorldManager *this, LocationEvent* event);
+"@21b8c0":
+__thiscall void WorldManager::UpdateLocation1(WorldManager *this, LocationEvent *event); // 005f6010 DWARF original prototype
+"@21d580":
+__thiscall void WorldManager::PauseLoop(WorldManager *this);
+"@21b920":
+__thiscall void WorldManager::OnLoop(WorldManager *this);
+"@21d990":
+__thiscall void WorldManager::LoadGame(WorldManager *this, const std::string& fileName);
+"@21e670":
+__thiscall void WorldManager::destructor(WorldManager *this); // 005f8e70 DWARF original prototype
+
+
+struct WorldManager
+{{
+	bool SwitchShip(std::string shipName);
+    bool SwitchShipTransfer(std::string shipName, int overrideSystem);
+
+    void ModifyAllStatusEffects(ShipManager *target, int targetType)
+    {
+        for (StatusEffect effect : this->currentEffects)
+        {
+            this->ModifyStatusEffect(effect, target, targetType);
+        }
+    }
+}};

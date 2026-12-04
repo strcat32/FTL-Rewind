@@ -1,0 +1,16 @@
+"@29c60":
+__thiscall void CAchievement::constructor(CAchievement *this);
+"@29f40":
+__thiscall void CAchievement::destructor(CAchievement *this); // 00429e60 DWARF original prototype
+"@2a0c0":
+__thiscall void CAchievement::OnRender(CAchievement *this, Point pos, int selected, bool showNew);
+
+
+
+struct CAchievement
+{{
+	CAchievement()
+	{
+		this->constructor();
+	}
+}};

@@ -80,6 +80,13 @@ extern char **environ;   // (here, outside the copies' namespaces: RewindFiles.c
 
 #include "rapidxml.hpp"
 
+#ifdef REWIND_HINDSIGHT
+// FTL Hindsight's database (src/RewindHindsight.cpp): SQLite, and the ports of Hindsight's parser and tracker, compiled
+// once outside the copies (::Rewind::Hindsight).
+#include "sqlite3.h"
+#include "RewindHindsight.h"
+#endif
+
 // The FTL build this process runs (FTL_BUILD_1_6_9, ...; 0: none of Rewind's, and the game stops at once), from the
 // game's executable as loaded (src/Start.cpp). Each copy of Rewind's code acts only when it is its own
 // (REWIND_GAME_BUILD).
@@ -89,7 +96,8 @@ enum
     FTL_BUILD_1_6_9 = 169,
     FTL_BUILD_1_6_14 = 1614,
     FTL_BUILD_1_6_22 = 1622,
-    FTL_BUILD_1_6_13 = 1613,   // Steam's Linux FTL (FTL.amd64)
+    FTL_BUILD_1_6_13 = 1613,   // Windows: GOG's FTLGame.exe; Linux: Steam's FTL.amd64
+    FTL_BUILD_1_6_12 = 1612,   // the Epic Games Store's FTLGame.exe
 };
 extern "C" int RewindGameBuild();
 // FTL: Rewind's own module (dbghelp.dll on Windows, FTLRewind.so on Linux) and its parts, as src/Start.cpp and

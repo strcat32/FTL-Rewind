@@ -1,0 +1,26 @@
+"@1fa9f0":
+static cleanup __cdecl void ShipGenerator::AddDrone(ShipManager *ship, DroneBlueprint *drone, int *scrap); // 005f9250
+"@1faa50":
+static cleanup __cdecl bool ShipGenerator::UpgradeSystem(ShipManager *ship, std::vector<int> &systemMaxes, unsigned int sysId);
+"@1fad40":
+static cleanup __cdecl int ShipGenerator::GetDroneFlags(DroneBlueprint *blueprint); // 005f95a0
+"@1fad60":
+static cleanup __cdecl int ShipGenerator::GetWeaponFlags(WeaponBlueprint *blueprint); // 005f95c0
+"@1fade0":
+static cleanup __cdecl std::vector<CrewBlueprint> ShipGenerator::GetPossibleCrewList(ShipManager *ship, const std::string &crewList, int flags);
+"@1fc9e0":
+static cleanup __cdecl std::vector<WeaponBlueprint*> ShipGenerator::GetPossibleWeaponList(ShipManager *ship, const std::string &weaponList, int scrap, int flags);
+"@1fce60":
+static cleanup __cdecl std::vector<DroneBlueprint*> ShipGenerator::GetPossibleDroneList(ShipManager *ship, const std::string &droneList, int scrap, int flags, bool repeat);
+"@1fd2f0":
+static cleanup __regparm3 std::vector<int> ShipGenerator::GetPossibleSystemUpgrades1(ShipManager *ship, std::vector<int> &systemMaxes, int scrap, int type);
+"@1fd630":
+static cleanup __cdecl std::vector<int> ShipGenerator::GenerateSystemMaxes(const ShipBlueprint &ship, int level);
+"@1fd800":
+static cleanup __cdecl std::vector<int> ShipGenerator::GetPossibleSystemUpgrades(ShipManager *ship, std::vector<int> &systemMaxes, int scrap, int type);
+"@1fdb70":
+static cleanup __regparm3 std::vector<int> ShipGenerator::GetPossibleSystemUpgrades2(ShipManager *ship, std::vector<int> &systemMaxes, int scrap, int type);
+"@1fdec0":
+static cleanup __regparm3 std::vector<int> ShipGenerator::GetPossibleSystemUpgrades0(ShipManager *ship, std::vector<int> &systemMaxes, int scrap, int type);
+"@1fe1e0":
+static cleanup __cdecl ShipManager* ShipGenerator::CreateShip(const std::string& name, int sector, ShipEvent& event);

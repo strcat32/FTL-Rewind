@@ -1,0 +1,50 @@
+"@100270":
+__thiscall bool CrewBox::MouseClick(CrewBox *this);
+"@1002a0":
+__thiscall CrewMember *CrewBox::GetSelected(CrewBox *this, int x, int y, int width, int height); // 00500360 DWARF original prototype
+"@100320":
+__thiscall void CrewBox::OnRenderSkillLevel(CrewBox *this);
+"@100430":
+__thiscall void CrewBox::RenderIcon(CrewBox *this);
+"@100540":
+__thiscall void CrewBox::RenderLabels(CrewBox *this);
+"@1006d0":
+__thiscall void CrewBox::RenderCloneDying(CrewBox *this);
+"@100780":
+__thiscall void CrewBox::constructor(CrewBox *this, Point pos, CrewMember *crew, int number);
+"@101720":
+__thiscall void CrewBox::destructor(CrewBox *this);
+"@101980":
+__thiscall void CrewBox::OnLoop(CrewBox *this, bool selected);
+"@101a90":
+__thiscall void CrewBox::OnTouch(CrewBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00501b50 DWARF original prototype
+"@101b00":
+__thiscall CrewMember *CrewBox::GetSelected(CrewBox *this, int mouseX, int mouseY);
+"@104180":
+__thiscall void CrewBox::OnRender(CrewBox *this);
+"@345af0":
+__thiscall Point CrewBox::GetBottomRight(CrewBox *this); // 00743880 DWARF original prototype
+
+
+
+struct CrewBox
+{{
+	CrewBox(Point pos_, CrewMember *crew_, int number_)
+	{
+		this->constructor(pos_, crew_, number_);
+	}
+
+	void DestroyCustom();
+
+	~CrewBox()
+	{
+		// redefined to avoid double destroy
+		DestroyCustom();
+		CSurface::GL_DestroyPrimitive(boxBackground);
+		CSurface::GL_DestroyPrimitive(boxOutline);
+		CSurface::GL_DestroyPrimitive(skillBoxBackground);
+		CSurface::GL_DestroyPrimitive(skillBoxOutline);
+		CSurface::GL_DestroyPrimitive(cooldownBar);
+		CSurface::GL_DestroyPrimitive(healthBar);
+	}
+}};

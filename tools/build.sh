@@ -3,7 +3,7 @@
 #
 #   wsl -d Ubuntu-24.04 -u root -e bash /mnt/<drive>/<path>/tools/build.sh
 #
-# REWIND_PLATFORM: windows (the default): build/dbghelp.dll, one DLL for FTL 1.6.9, 1.6.14 and 1.6.22. linux: Steam's
+# REWIND_PLATFORM: windows (the default): build/dbghelp.dll, one DLL for FTL 1.6.9, 1.6.12 (Epic), 1.6.13 (GOG), 1.6.14 and 1.6.22. linux: Steam's
 # Linux FTL (FTL.amd64, 1.6.13): build/linux/FTLRewind.so and its launch script, FTLRewind. web: the web player's
 # build (CMakeLists.txt, REWIND_WEB): build/web/dbghelp.dll. web-dev: the windows build with the web build's compared
 # pages, to try them in the game: build/web-dev/dbghelp.dll.

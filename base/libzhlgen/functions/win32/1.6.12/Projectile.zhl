@@ -1,0 +1,82 @@
+"@4ecd0":
+__thiscall CollisionResponse Projectile::CollisionMoving(Projectile *this, Pointf start, Pointf finish, Damage damage, bool raytrace);
+"@4ed80":
+__thiscall void Projectile::ComputeHeading(Projectile *this); // 0044eca0 DWARF original prototype
+"@4eea0":
+__thiscall void Projectile::EnterDestinationSpace(Projectile *this); // 0044edc0 DWARF original prototype
+"@4efb0":
+__thiscall void Projectile::OnUpdate1(Projectile *this); // 0044eed0 DWARF original prototype
+"@4f100":
+__thiscall bool Projectile::Dead(Projectile *this); // 0044f020 DWARF original prototype
+"@4f9a0":
+__thiscall void Projectile::LoadProjectile(Projectile *this, int fd); // 0044f8c0 DWARF original prototype
+"@50520":
+__thiscall void Projectile::OnUpdate(Projectile *this);
+"@50680":
+__thiscall void Projectile::CollisionCheck(Projectile *this, Collideable *other);
+"@51340":
+__thiscall void Projectile::SaveProjectile(Projectile *this, int fd); // 00451260 DWARF original prototype
+"@51910":
+__thiscall void Projectile::constructor(Projectile *this, Pointf position, int ownerId, int targetId, Pointf target);
+"@52210":
+__thiscall void Projectile::Initialize(Projectile *this, const WeaponBlueprint& bp);
+"@53180":
+__thiscall void Projectile::Initialize(Projectile *this, const std::string &blueprint); // 004530a0 DWARF original prototype
+"@53280":
+__thiscall bool Projectile::AtTarget(Projectile *this); // 004531a0 DWARF original prototype
+"@53320":
+__thiscall void Projectile::SetTarget(Projectile *this, Pointf target); // 00453240 DWARF original prototype
+"@53350":
+__thiscall bool Projectile::StartedDeath(Projectile *this); // 00453270 DWARF original prototype
+"@542d0":
+static cleanup __cdecl Pointf Projectile::RandomSidePoint(int side);
+"@54510":
+static cleanup __cdecl Pointf Projectile::RandomSidePoint(); // 00454430
+"@546f0":
+__thiscall void Projectile::OnRender(Projectile *this, int spaceId); // 00454610 DWARF original prototype
+"@3239b0":
+__thiscall int Projectile::GetOwnerId(Projectile *this); // 007215c0 DWARF original prototype
+"@3239c0":
+__thiscall int Projectile::GetSpaceId(Projectile *this); // 007215d0 DWARF original prototype
+"@3239d0":
+__thiscall bool Projectile::ValidTarget(Projectile *this);
+"@3239e0":
+__thiscall void Projectile::SetMovingTarget(Projectile *this, Targetable *target); // 007215f0 DWARF original prototype
+"@3239f0":
+__thiscall int Projectile::ForceRenderLayer(Projectile *this);
+"@323a00":
+__thiscall void Projectile::OnRenderSpecific(Projectile *this, int spaceId); // 00721610 DWARF original prototype
+"@323a10":
+__thiscall void Projectile::SetWeaponAnimation(Projectile *this, WeaponAnimation *animation); // 00721620 DWARF original prototype
+"@323a20":
+__thiscall Pointf Projectile::GetWorldCenterPoint(Projectile *this); // 00721630 DWARF original prototype
+"@323a30":
+__thiscall void Projectile::SetDestinationSpace(Projectile *this, int space); // 00721640 DWARF original prototype
+"@323a40":
+__thiscall Pointf Projectile::GetRandomTargettingPoint(Projectile *this, bool valuable); // 00721650 DWARF original prototype
+"@323a50":
+__thiscall void Projectile::Kill(Projectile *this); // 00721660 DWARF original prototype
+"@323a70":
+__thiscall int Projectile::GetType(Projectile *this); // 00721680 DWARF original prototype
+"@323a80":
+__thiscall void Projectile::SetSpin(Projectile *this, float spin); // 00721690 DWARF original prototype
+"@323a90":
+__thiscall Pointf Projectile::GetSpeed(Projectile *this); // 007216a0 DWARF original prototype
+"@323ab0":
+__thiscall int Projectile::GetSelfId(Projectile *this); // 007216c0 DWARF original prototype
+"@323ac0":
+__thiscall void Projectile::SetDamage(Projectile *this, Damage damage); // 007216d0 DWARF original prototype
+"@323b20":
+__thiscall void Projectile::constructor(Projectile *this, Projectile *param_1); // 00721730 DWARF original prototype
+"@323df0":
+__thiscall void Projectile::destructor(Projectile *this);
+"@324010":
+__thiscall void Projectile::destructor1(Projectile *this); // 00721c20 DWARF original prototype
+
+
+
+struct Projectile
+{{
+	void HS_OnUpdate();
+	void HS_CollisionCheck(Collideable *other);
+}};

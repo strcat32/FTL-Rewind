@@ -1,0 +1,35 @@
+"@7ecf0":
+__thiscall void LockdownShard::constructor(LockdownShard *this, int lockingRoom, Pointf start, Point goal); //0047ec10
+// .constprop.635 clone, GCC folded superFreeze away so it is not passed here
+// (ret $0x14 against the real constructor's ret $0x18)
+"@7f370":
+__thiscall void LockdownShard::constructor(LockdownShard *this, int lockingRoom, Pointf start, Point goal, bool superFreeze); //0047f290
+"@7fa00":
+__thiscall void LockdownShard::constructor(LockdownShard *this, int fd); //0047f920
+"@80120":
+__thiscall void LockdownShard::SaveState(LockdownShard *this, int fd); //00480040
+"@80250":
+__thiscall void LockdownShard::Update(LockdownShard *this); //00480170
+"@803f0":
+__thiscall bool LockdownShard::Done(LockdownShard *this); // 00480310 DWARF original prototype
+"@80400":
+__thiscall void LockdownShard::OnRender(LockdownShard *this); //00480320
+
+
+struct LockdownShard
+{{
+    LockdownShard() {}
+
+	LockdownShard(int lockingRoom, Pointf start, Point goal, bool superFreeze)
+	{
+		this->constructor(lockingRoom, start, goal, superFreeze);
+	}
+
+	LockdownShard(int fd)
+	{
+		this->constructor(fd);
+	}
+
+	void Initialize(bool loading, bool superFreeze);
+	void LinkDoor(Door* door);
+}};

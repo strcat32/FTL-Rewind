@@ -1,0 +1,56 @@
+"@237610":
+__thiscall void DroneSystem::ForceBatteryPower(DroneSystem *this, int val); // 00611530 DWARF original prototype
+"@237680":
+__thiscall void DroneSystem::ShipDestroyed(DroneSystem *this); // 00611590 DWARF original prototype
+"@237730":
+__thiscall bool DroneSystem::DePowerDrone(DroneSystem *this, Drone *drone, bool unk);
+"@237840":
+__thiscall void DroneSystem::destructor(DroneSystem *this); // 00611730 DWARF original prototype
+"@2379b0":
+__thiscall void DroneSystem::destructor1(DroneSystem *this); // 006117a0 DWARF original prototype
+"@237a80":
+__thiscall void DroneSystem::AddDamage(DroneSystem *this, int amount); // 006118e0 DWARF original prototype
+"@237b60":
+__thiscall bool DroneSystem::ForceDecreasePower(DroneSystem *this, int amount); // 006119d0 DWARF original prototype
+"@237d30":
+__thiscall void DroneSystem::Jump(DroneSystem *this);
+"@238b70":
+__thiscall bool DroneSystem::PowerDrone(DroneSystem *this, Drone *drone, bool userDriven, bool force); // 00611c90 DWARF original prototype
+"@239020":
+__thiscall void DroneSystem::RemoveBatteryPower(DroneSystem *this); // 00612090 DWARF original prototype
+"@237f20":
+__thiscall bool DroneSystem::ForceIncreasePower(DroneSystem *this, int amount); // 006122e0 DWARF original prototype
+"@238450":
+__thiscall void DroneSystem::constructor(DroneSystem *this, int roomId, int shipId, int starting_power, int slot_count); // 00612460 DWARF original prototype
+"@238610":
+static cleanup __cdecl int DroneSystem::StringToDrone(std::string &name);
+"@238700":
+__thiscall void DroneSystem::DroneRemoval(DroneSystem *this, Drone *drone); // 00612700 DWARF original prototype
+"@2387b0":
+__thiscall int DroneSystem::GetDroneValue(DroneSystem *this, int slot); // 006127b0 DWARF original prototype
+"@2387e0":
+__thiscall Drone* DroneSystem::RemoveDrone(DroneSystem *this, int slot);
+"@238900":
+__thiscall void DroneSystem::CheckRecall(DroneSystem *this, Drone *drone, bool jumping); // 00612920 DWARF original prototype
+"@238b10":
+__thiscall Drone *DroneSystem::GetDrone(DroneSystem *this, int slot); // 00612ab0 DWARF original prototype
+"@238b40":
+__thiscall void DroneSystem::ModifyDroneCount(DroneSystem *this, int amount); // 00612ae0 DWARF original prototype
+"@238b70":
+__thiscall bool DroneSystem::PowerDrone1(DroneSystem *this, Drone *drone, bool userDriven, bool force); // 00612b10 DWARF original prototype
+"@2391d0":
+__thiscall void DroneSystem::UpdateBonusPower(DroneSystem *this);
+"@239480":
+virtual __thiscall void DroneSystem::SetBonusPower(DroneSystem *this, int amount, int permanentPower);
+"@2394b0":
+__thiscall void DroneSystem::SwapDrones(DroneSystem *this, int slot1, int slot2); // 006132c0 DWARF original prototype
+"@239510":
+__thiscall bool DroneSystem::DePowerDrone1(DroneSystem *this, Drone *drone, bool userDriven); // 00613320 DWARF original prototype
+"@239630":
+__thiscall Drone *DroneSystem::AddDrone(DroneSystem *this, Drone *drone, int slot); // 00613380 DWARF original prototype
+"@239800":
+__thiscall void DroneSystem::Restart(DroneSystem *this); // 00613570 DWARF original prototype
+"@239a40":
+__thiscall void DroneSystem::OnLoop(DroneSystem *this);
+"@239fc0":
+__thiscall void DroneSystem::CheckMaxPower(DroneSystem *this); // 00613dd0 DWARF original prototype

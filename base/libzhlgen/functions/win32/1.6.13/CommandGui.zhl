@@ -1,0 +1,133 @@
+"@12c8f0":
+__thiscall void CommandGui::CheckGameover(CommandGui *this);
+"@12ce10":
+__thiscall void CommandGui::SetPaused(CommandGui *this, bool val, bool isAutoPause); // 00518c10 DWARF original prototype
+"@12ce30":
+__thiscall void CommandGui::SetBossDead(CommandGui *this, bool val); // 00518c30 DWARF original prototype
+"@12ce40":
+__thiscall void CommandGui::SpaceBar(CommandGui *this); // 00518c40 DWARF original prototype
+"@12ceb0":
+__thiscall void CommandGui::ExportData(CommandGui *this, int fd); // 00518cb0 DWARF original prototype
+"@12cf90":
+__thiscall void CommandGui::ImportData(CommandGui *this, int fd); // 00518d90 DWARF original prototype
+"@12d030":
+__thiscall void CommandGui::AddWeapon(CommandGui *this, WeaponBlueprint *blueprint, bool free); // 00518e10 DWARF original prototype
+"@12d080":
+__thiscall void CommandGui::AddAugment(CommandGui *this, AugmentBlueprint *augment, bool free); // 00518e60 DWARF original prototype
+"@12d0d0":
+__thiscall void CommandGui::AddDrone(CommandGui *this, DroneBlueprint *blueprint, bool free); // 00518eb0 DWARF original prototype
+"@12d120":
+__thiscall int CommandGui::GetChoice(CommandGui *this); // 00518f00 DWARF original prototype
+"@12d170":
+__thiscall void CommandGui::NewLocation(CommandGui *this, const std::string& mainText, std::vector<ChoiceText> *choices, ResourceEvent& resources, bool testingEvents);
+"@12f730":
+__thiscall void CommandGui::LinkSpace(CommandGui *this, SpaceManager *space); // 0051b430 DWARF original prototype
+"@12f7a0":
+__thiscall void CommandGui::RunCommand(CommandGui *this, std::string& command);
+"@130a20":
+__thiscall void CommandGui::CheckCommandPrompt(CommandGui *this); // 0051c5d0 DWARF original prototype
+"@130aa0":
+__thiscall void CommandGui::ForceJumpComplete(CommandGui *this); // 0051c650 DWARF original prototype
+"@130b00":
+__thiscall bool CommandGui::IsJumpComplete(CommandGui *this); // 0051c6b0 DWARF original prototype
+"@130b90":
+__thiscall Location *CommandGui::GetNewLocation(CommandGui *this); // 0051c740 DWARF original prototype
+"@130bb0":
+__thiscall int CommandGui::GetCommand(CommandGui *this); // 0051c760 DWARF original prototype
+"@130c40":
+__thiscall void CommandGui::Victory(CommandGui *this);
+"@131010":
+__thiscall void CommandGui::ConfirmUpgrades(CommandGui *this); // 0051cb90 DWARF original prototype
+"@131040":
+__thiscall void CommandGui::CheckGameover1(CommandGui *this); // 0051cbc0 DWARF original prototype
+"@131070":
+__thiscall bool CommandGui::IsGameOver(CommandGui *this);
+"@131100":
+__thiscall void CommandGui::KeyUp(CommandGui *this, SDLKey sym); // 0051cc90 DWARF original prototype
+"@1311a0":
+__thiscall void CommandGui::OnTextInput(CommandGui *this, int ch); // 0051cd30 DWARF original prototype
+"@131220":
+__thiscall void CommandGui::OnTextEvent(CommandGui *this, CEvent::TextEvent event); // 0051cdb0 DWARF original prototype
+"@1312a0":
+noHook void CommandGui::__STRUCT_OVERRIDE_ANCHOR_5();
+//".807c24040074":  // unique sig
+// __thiscall void CommandGui::SetSecretSector(CommandGui *this, bool secret); // 0051ce30 DWARF original prototype
+"@1312c0":
+__thiscall bool CommandGui::CanSave(CommandGui *this); // 0051ce50 DWARF original prototype
+"@1312e0":
+__thiscall bool CommandGui::CanAutoSave(CommandGui *this); // 0051ce70 DWARF original prototype
+"@1313c0":
+__thiscall Pointf CommandGui::UpdateShake(CommandGui *this); // 0051cf50 DWARF original prototype
+"@131890":
+__thiscall void CommandGui::LinkShip(CommandGui *this,CompleteShip *ship);
+"@131ff0":
+__thiscall void CommandGui::LinkMap(CommandGui *this, StarMap *map); // 0051dc40 DWARF original prototype
+"@132080":
+__thiscall void CommandGui::OnInit(CommandGui *this);
+"@132600":
+__thiscall void CommandGui::OnCleanup(CommandGui *this); // 0051e2e0 DWARF original prototype
+"@1326a0":
+__thiscall void CommandGui::AddEnemyShip(CommandGui *this, CompleteShip *ship);
+"@132930":
+__thiscall void CommandGui::ClearLocation(CommandGui *this);
+"@1329e0":
+__thiscall bool CommandGui::IsPaused(CommandGui *this); // 0051e680 DWARF original prototype
+"@132a00":
+__thiscall void CommandGui::RenderPause(CommandGui *this); // 0051e6a0 DWARF original prototype
+"@1331e0":
+__thiscall Point CommandGui::GetWorldCoordinates(CommandGui *this, Point point, bool fromTarget);
+"@133290":
+__thiscall void CommandGui::RenderPlayerShip(CommandGui *this, Point &shipCenter, float jumpScale);
+"@1333f0":
+__thiscall void CommandGui::LButtonUp(CommandGui *this, int mX, int mY, bool shiftHeld);
+"@1334e0":
+__thiscall void CommandGui::RButtonDown(CommandGui *this, int mX, int mY, bool shift); // 0051f0f0 DWARF original prototype
+"@133610":
+__thiscall void CommandGui::RButtonUp(CommandGui *this, int mX, int mY, bool shift); // 0051f220 DWARF original prototype
+"@133620":
+__thiscall std::pair<std::string, int> CommandGui::LoadEvent(CommandGui *this); // 0051f230 DWARF original prototype
+"@133730":
+__thiscall void CommandGui::ShowWriteError(CommandGui *this); // 0051f330 DWARF original prototype
+"@133d00":
+__thiscall void CommandGui::ClearWriteError(CommandGui *this); // 0051f800 DWARF original prototype
+"@133d10":
+__thiscall void CommandGui::destructor(CommandGui *this); // 0051f810 DWARF original prototype
+"@1342e0":
+__thiscall void CommandGui::SetStore(CommandGui *this, Store *store, bool bOpen); // 0051fdc0 DWARF original prototype
+"@134390":
+__thiscall Store* CommandGui::CreateNewStore(CommandGui *this, int sectorNumber);
+"@1344b0":
+__thiscall void CommandGui::Restart(CommandGui *this);
+"@134660":
+__thiscall void CommandGui::Close(CommandGui *this); // 005201e0 DWARF original prototype
+"@134810":
+__thiscall void CommandGui::KeyDown(CommandGui *this, SDLKey key, bool shiftHeld);
+"@135060":
+__thiscall void CommandGui::RenderStatic(CommandGui *this);
+"@135a10":
+__thiscall void CommandGui::LButtonDown(CommandGui *this, int mX, int mY, bool shiftHeld);
+"@135df0":
+__thiscall void CommandGui::MouseMove(CommandGui *this, int mX, int mY);
+"@1366d0":
+__thiscall void CommandGui::MouseMove1(CommandGui *this, int mX, int mY); // 00522020 DWARF original prototype
+"@136760":
+__thiscall void CommandGui::OnLoop(CommandGui *this);
+"@1370b0":
+__thiscall void CommandGui::OnTouch(CommandGui *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 005229f0 DWARF original prototype
+"@137cb0":
+__thiscall void CommandGui::OnLanguageChange(CommandGui *this); // 00523520 DWARF original prototype
+"@138700":
+__thiscall void CommandGui::constructor(CommandGui *this);
+
+
+
+struct CommandGui
+{{
+    void SetSecretSector(bool secret)
+    {
+        if (secret)
+        {
+            this->secretSector = true;
+        }
+    }
+}};

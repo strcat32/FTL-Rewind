@@ -28,21 +28,39 @@ GAME="$FTL/data"
 TARGET="$FTL/FTLRewind"
 echo "Installing FTL: Rewind from \"$FTL\" into \"$TARGET\""
 
-# 2. The game's data: vanilla FTL's (the untouched copy a mod manager keeps, if there is one). A mod manager's patched
-#    ftl.dat plays by other rules than vanilla's, so it isn't taken: its SHA-256 must be FTL 1.6's own.
+# 2. The game's data: ftl.dat as FTL plays it, FTL's own or modded (0.69 on). A mod's images, sound and translations
+#    are used; modded rules (data/'s files) play their own demos. The game checks it has all of FTL's files.
 DATA="$GAME/ftl.dat"
-[ -f "$GAME/ftl.dat.vanilla" ] && DATA="$GAME/ftl.dat.vanilla"
-# (From its input, not by its name: sha256sum marks the sum of a file whose name has a \ in it.)
-case "$(sha256sum < "$DATA" | cut -d' ' -f1)" in
-    d7c4744f91f96303c0342b30c2dcb63843050e0f489426200c683d02fb8abc7d) ;;
-    5a4c570d5d21c2cdb5919c8ffb0b067aac188d2ebe330a07f1ff824e267061cc) ;;
+if [ ! -f "$DATA" ]; then
+    echo "No ftl.dat, FTL's game data, in \"$GAME\". In Steam: FTL's Properties, Installed Files, Verify integrity"
+    echo "of game files; then run this installer again. Nothing was installed."
+    [ -t 0 ] && read -r -p "Press Enter to close. " _ || true
+    exit 1
+fi
+# Which FTL this is, by FTL.amd64's SHA-256: FTL: Rewind runs Steam's Linux FTL 1.6.13 and no other. And whether
+# ftl.dat is one FTL ships: any other (a mod's) is taken too, with a word about it.
+echo "Checking FTL's files in \"$GAME\"..."
+if [ "$(sha256sum "$GAME/FTL.amd64" | cut -d' ' -f1)" != "23897b7e7b538da7b5858e86aed87bd2a1e567d33d12d956761099628f557d80" ]; then
+    echo "This FTL.amd64 is not one FTL: Rewind can run: it runs Steam's Linux FTL 1.6.13 as Steam installs it. In"
+    echo "Steam: FTL's Properties, Installed Files, Verify integrity of game files; then run this installer again."
+    echo "Nothing was installed."
+    [ -t 0 ] && read -r -p "Press Enter to close. " _ || true
+    exit 1
+fi
+case "$(sha256sum "$DATA" | cut -d' ' -f1)" in
+    d7c4744f91f96303c0342b30c2dcb63843050e0f489426200c683d02fb8abc7d | 5a4c570d5d21c2cdb5919c8ffb0b067aac188d2ebe330a07f1ff824e267061cc) ;;
     *)
-        echo "FTL's data, \"$DATA\", isn't vanilla FTL's: a mod manager (Slipstream, for one) has patched it."
-        echo "FTL: Rewind plays vanilla FTL. Restore FTL's own files (in Steam: FTL's Properties, Installed Files,"
-        echo "Verify integrity of game files), run this installer again, then apply your mods again if you want them."
-        echo "Nothing was installed."
-        [ -t 0 ] && read -r -p "Press Enter to close. " _ || true
-        exit 1;;
+        echo
+        if [ -f "$GAME/ftl.dat.vanilla" ]; then
+            echo "A mod manager has patched FTL's ftl.dat: FTL: Rewind takes it as FTL plays it, the mod's images and sounds too."
+        else
+            echo "Note: this ftl.dat is not one FTL ships: a mod's, or a damaged file. FTL: Rewind takes it as it is."
+        fi
+        echo "If it lacks some of FTL's own files, the game says so at its main menu. If the mod changes the game's rules,"
+        echo "its demos play only where the same rules are, and don't count in the rankings. If you didn't mod FTL, have"
+        echo "Steam check FTL's files (Properties, Installed Files, Verify integrity) and run this installer again."
+        echo
+        ;;
 esac
 
 # 3. The game: its program, Steam's library and the licenses, and that data.
@@ -56,7 +74,7 @@ cp -f "$DATA" "$TARGET/ftl.dat"
 # 4. FTL: Rewind: FTLRewind.so and its launch script, FTLRewind (it starts the game with it), and the documents.
 cp -f FTLRewind.so "$TARGET/"
 cp -f FTLRewind "$TARGET/" && chmod +x "$TARGET/FTLRewind"
-for f in README.md INSTALL.md CHANGELOG.md LICENSE COPYRIGHT.md; do [ -f "$f" ] && cp -f "$f" "$TARGET/"; done
+for f in README.md INSTALL.md CHANGELOG.md LICENSE LICENSE-AGPL-3.0 COPYRIGHT.md; do [ -f "$f" ] && cp -f "$f" "$TARGET/"; done
 if [ -f docs/usage.md ]; then mkdir -p "$TARGET/docs" && cp -f docs/usage.md "$TARGET/docs/"; fi
 
 # 5. "FTL Rewind" in the applications menu and on the desktop. The folder's name as a desktop entry writes it: in a

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds FTL: Rewind from source: build\dbghelp.dll, one DLL for FTL 1.6.9, 1.6.14 and 1.6.22 on Windows; for Steam's
+    Builds FTL: Rewind from source: build\dbghelp.dll, one DLL for FTL 1.6.9, 1.6.12 (Epic), 1.6.13 (GOG), 1.6.14 and 1.6.22 on Windows; for Steam's
     Linux FTL (1.6.13), build\linux\FTLRewind.so and its launch script (FTLRewind).
 
 .DESCRIPTION

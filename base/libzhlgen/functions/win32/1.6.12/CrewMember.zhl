@@ -1,0 +1,349 @@
+"@6c4a0":
+__thiscall void CrewMember::Jump(CrewMember *this);
+"@6c4c0":
+__thiscall bool CrewMember::GetIntruder(CrewMember *this);
+"@6c4f0":
+__thiscall void CrewMember::SetOutOfGame(CrewMember *this);
+"@6c560":
+__thiscall float CrewMember::PositionShift(CrewMember *this);
+"@6d560":
+virtual __thiscall bool CrewMember::CanHeal(CrewMember *this);
+"@6d5e0":
+__thiscall bool CrewMember::IsBusy1(CrewMember *this); // 0046d500 DWARF original prototype
+"@6d750":
+__thiscall void CrewMember::OnRender(CrewMember *this, bool outlineOnly);
+"@6d910":
+__thiscall void CrewMember::SaveState(CrewMember *this, int fileHelper);
+"@6dab0":
+__thiscall bool CrewMember::CanTeleport(CrewMember *this);
+"@6dc50":
+__thiscall void CrewMember::destructor(CrewMember *this);
+"@6dff0":
+__thiscall void CrewMember::Cleanup(CrewMember *this);
+"@6e160":
+__thiscall void CrewMember::LoadState(CrewMember *this, int fileHelper);
+"@6e2f0":
+__thiscall void CrewMember::SetCurrentSystem(CrewMember *this, ShipSystem *sys);
+"@6e4c0":
+__thiscall bool CrewMember::IsManningArtillery(CrewMember *this);
+"@6e4d0":
+__thiscall void CrewMember::IncreaseSkill(CrewMember *this, int skillId);
+"@6e6d0":
+__thiscall void CrewMember::CheckSkills(CrewMember *this);
+"@6e8c0":
+__thiscall void CrewMember::MasterSkill(CrewMember *this, int skillId);
+"@6e8e0":
+static cleanup __cdecl int CrewMember::GetSkillFromSystem(int systemId);
+"@6e930":
+__thiscall void CrewMember::SetResisted(CrewMember *this, bool resisted);
+"@6e940":
+__thiscall bool CrewMember::GetResisted(CrewMember *this);
+"@6e950":
+__thiscall void CrewMember::SetSkillProgress(CrewMember *this, int skillId, int skillLevel);
+"@6e970":
+__thiscall int CrewMember::GetSkillLevel(CrewMember *this, int skillId);
+"@6e9b0":
+__thiscall std::pair<int, int> CrewMember::GetSkillProgress(CrewMember *this, int skillId);
+"@6e9e0":
+__thiscall float CrewMember::GetSkillModifier(CrewMember *this, int skillId);
+"@6ea40":
+__thiscall bool CrewMember::BadAtCombat(CrewMember *this);
+"@6eae0":
+__thiscall void CrewMember::EmptySlot(CrewMember *this);
+"@6ebc0":
+__thiscall bool CrewMember::NeedsSlot(CrewMember *this);
+"@6ec00":
+__thiscall bool CrewMember::DirectModifyHealth(CrewMember *this, float health);
+"@6ee40":
+__thiscall void CrewMember::ModifyHealth(CrewMember *this, float health);
+"@6eea0":
+__thiscall bool CrewMember::ApplyDamage(CrewMember *this, float damage);
+"@6ef00":
+__thiscall bool CrewMember::RepairingSystem(CrewMember *this);
+"@6ef90":
+__thiscall bool CrewMember::Sabotaging(CrewMember *this);
+"@6f000":
+__thiscall bool CrewMember::RepairingFire(CrewMember *this);
+"@6f040":
+__thiscall Pointf CrewMember::SelectSabotageTarget(CrewMember *this);
+"@6f160":
+__thiscall void CrewMember::SavePosition(CrewMember *this);
+"@6f1a0":
+__thiscall void CrewMember::ClearPosition(CrewMember *this);
+"@6f1c0":
+__thiscall Slot CrewMember::GetSavedPosition(CrewMember *this);
+"@6f1f0":
+__thiscall void CrewMember::SetSavePosition(CrewMember *this, Slot position);
+"@6f220":
+__thiscall void CrewMember::StopRepairing(CrewMember *this);
+"@6f2b0":
+__thiscall bool CrewMember::Repairing(CrewMember *this);
+"@6f2c0":
+__thiscall void CrewMember::SetFrozen(CrewMember *this, bool frozen);
+"@6f310":
+__thiscall void CrewMember::SetFrozenLocation(CrewMember *this, bool frozenLocation);
+"@6f320":
+__thiscall void CrewMember::SetTask(CrewMember *this, CrewTask task);
+"@6f350":
+__thiscall Slot CrewMember::FindSlot(CrewMember *this, int roomId, int slotId, bool closeEnough);
+"@6f580":
+__thiscall bool CrewMember::CheckRoomPath(CrewMember *this, int roomId);
+"@6f6d0":
+__thiscall void CrewMember::SetPosition(CrewMember *this, Point pos);
+"@6f770":
+__thiscall void CrewMember::ClearTask(CrewMember *this);
+"@6f790":
+__thiscall void CrewMember::ClearPath(CrewMember *this);
+"@6f8e0":
+__thiscall void CrewMember::SetRoom(CrewMember *this, int roomId);
+"@6fb00":
+__thiscall bool CrewMember::IsBusy(CrewMember *this);
+"@6fb30":
+__thiscall bool CrewMember::OnInit(CrewMember *this);
+"@6fb50":
+__thiscall Point CrewMember::GetFinalGoal(CrewMember *this);
+"@6fbb0":
+__thiscall Point CrewMember::GetNextGoal(CrewMember *this);
+"@6fc20":
+__thiscall void CrewMember::CloseDoorBehind(CrewMember *this, Door *door);
+// Excluded unresolved signature: ".f3c38db426000000008dbc2700000000578d7c240883e4f0ff77fc5589e55756538d75":  // unique sig
+// Excluded unresolved prototype: static cleanup __cdecl undefined CrewMember::Arrived(); // 0046fb50
+"@6fc40":
+__thiscall float CrewMember::GetMoveSpeed(CrewMember *this);
+"@6fe70":
+__thiscall void CrewMember::Restart(CrewMember *this);
+"@700f0":
+__thiscall void CrewMember::SetDamageBoost(CrewMember *this, float damageBoost);
+"@70110":
+__thiscall void CrewMember::SetHealthBoost(CrewMember *this, int healthBoost);
+"@701a0":
+__thiscall void CrewMember::InitializeSkills(CrewMember *this);
+"@70210":
+__thiscall void CrewMember::SetCloneReady(CrewMember *this, bool cloneReady);
+"@702a0":
+__thiscall void CrewMember::Kill(CrewMember *this, bool noClone);
+"@70400":
+__thiscall bool CrewMember::NeedFrozenLocation(CrewMember *this);
+"@70470":
+__thiscall void CrewMember::SetCurrentShip(CrewMember *this, int shipId);
+"@70490":
+__thiscall void CrewMember::CheckFighting(CrewMember *this);
+"@704a0":
+__thiscall void CrewMember::SetDeathNumber(CrewMember *this, int deathNum);
+"@704c0":
+__thiscall void CrewMember::ForceMindControl(CrewMember *this, bool force);
+"@704d0":
+__thiscall void CrewMember::RenderSkillUpAnimation(CrewMember *this, Point pos);
+"@70730":
+__thiscall void CrewMember::Clone(CrewMember *this);
+"@70b00":
+__thiscall void CrewMember::UpdateHealth(CrewMember *this);
+"@70d50":
+__thiscall void CrewMember::OnRenderPath(CrewMember *this);
+"@70e70":
+__thiscall bool CrewMember::SetPath(CrewMember *this, Path *path);
+"@710b0":
+__thiscall void CrewMember::SetRoomPath(CrewMember *this, int slotId, int roomId);
+"@71220":
+__thiscall Point CrewMember::GetLocation(CrewMember *this);
+"@71290":
+__thiscall bool CrewMember::AtGoal(CrewMember *this);
+"@712f0":
+__thiscall bool CrewMember::AtFinalGoal(CrewMember *this);
+"@71350":
+__thiscall void CrewMember::OnRenderHealth(CrewMember *this);
+"@71c00":
+__thiscall int CrewMember::GetIntegerHealth(CrewMember *this);
+"@71c20":
+__thiscall int CrewMember::GetRepairingId(CrewMember *this);
+"@71c40":
+__thiscall bool CrewMember::WithinRect(CrewMember *this, int x, int y, int w, int h);
+"@71cd0":
+__thiscall std::string CrewMember::GetLongName(CrewMember *this);
+"@71d60":
+__thiscall void CrewMember::SetName(CrewMember *this, TextString *name, bool force);
+"@71ed0":
+__thiscall std::string CrewMember::GetName(CrewMember *this);
+"@71f60":
+__thiscall void CrewMember::SetCurrentTarget(CrewMember *this, CrewTarget *target, bool unk);
+"@71ff0":
+__thiscall void CrewMember::CheckForTeleport(CrewMember *this);
+"@72090":
+__thiscall bool CrewMember::GetNewGoal(CrewMember *this);
+"@72720":
+__thiscall bool CrewMember::MoveToRoom(CrewMember *this, int roomId, int slotId, bool forceMove);
+"@729a0":
+__thiscall void CrewMember::SetMindControl(CrewMember *this, bool controlled);
+"@72ad0":
+__thiscall bool CrewMember::RestorePosition(CrewMember *this);
+"@72cc0":
+__thiscall bool CrewMember::ContainsPoint(CrewMember *this, int x, int y);
+"@72d50":
+__thiscall void CrewMember::OnCleanup(CrewMember *this); // 00472c70 DWARF original prototype
+"@72d60":
+__thiscall void CrewMember::SetMedbay(CrewMember *this, float health);
+"@72e20":
+__thiscall void CrewMember::StartTeleport(CrewMember *this);
+"@72e90":
+__thiscall void CrewMember::StartTeleportArrive(CrewMember *this);
+"@73df0":
+__thiscall void CrewMember::StartRepair(CrewMember *this, Repairable* toRepair);
+"@74040":
+__thiscall void CrewMember::UpdateRepair(CrewMember *this);
+"@74690":
+__thiscall void CrewMember::UpdateMovement(CrewMember *this);
+"@748d0":
+__thiscall void CrewMember::OnLoop(CrewMember *this);
+"@763d0":
+__thiscall std::string CrewMember::GetTooltip(CrewMember *this);
+"@769d0":
+static cleanup __cdecl std::string CrewMember::GetSkillTooltip(int skillId, int skillLevel, std::pair<int,int> progress, bool infoScreen);
+"@78050":
+__thiscall void CrewMember::SetSex(CrewMember *this, bool male);
+"@780d0":
+__thiscall void CrewMember::CycleColorLayer(CrewMember *this, int unk);
+"@7a4e0":
+__thiscall void CrewMember::constructor(CrewMember *this, CrewBlueprint& blueprint, int shipId, bool intruder, CrewAnimation *animation);
+"@322ef0":
+__thiscall bool CrewMember::Functional(CrewMember *this);
+"@322f20":
+__thiscall std::string CrewMember::GetSpecies(CrewMember *this); // 00720b30 DWARF original prototype
+"@322fe0":
+__thiscall bool CrewMember::InsideRoom(CrewMember *this, int roomId);
+"@322ff0":
+__thiscall bool CrewMember::MultiShots(CrewMember *this); // 00720c00 DWARF original prototype
+"@323000":
+__thiscall bool CrewMember::PowerReady(CrewMember *this); // 00720c10 DWARF original prototype
+"@323010":
+__thiscall void CrewMember::ResetPower(CrewMember *this); // 00720c20 DWARF original prototype
+"@323020":
+__thiscall bool CrewMember::ShipDamage(CrewMember *this, float amount);
+"@323050":
+virtual __thiscall bool CrewMember::CanSabotage(CrewMember *this);
+"@323060":
+__thiscall bool CrewMember::ExactTarget(CrewMember *this); // 00720c70 DWARF original prototype
+"@323070":
+__thiscall int CrewMember::GetPriority(CrewMember *this); // 00720c80 DWARF original prototype
+"@323080":
+__thiscall bool CrewMember::IsAnaerobic(CrewMember *this); // 00720c90 DWARF original prototype
+"@323090":
+__thiscall bool CrewMember::ValidTarget(CrewMember *this, int shipId); // 00720ca0 DWARF original prototype
+"@3230d0":
+__thiscall bool CrewMember::CanSuffocate(CrewMember *this); // 00720ce0 DWARF original prototype
+"@3230e0":
+__thiscall int CrewMember::GetMaxHealth(CrewMember *this); // 00720cf0 DWARF original prototype
+"@3230f0":
+__thiscall bool CrewMember::IsTelepathic(CrewMember *this); // 00720d00 DWARF original prototype
+"@323100":
+__thiscall bool CrewMember::ReadyToFight(CrewMember *this); // 00720d10 DWARF original prototype
+"@323110":
+__thiscall void CrewMember::ActivatePower(CrewMember *this); // 00720d20 DWARF original prototype
+"@323120":
+__thiscall Damage CrewMember::GetRoomDamage(CrewMember *this);
+"@323190":
+__thiscall bool CrewMember::ProvidesPower(CrewMember *this); // 00720da0 DWARF original prototype
+"@3231a0":
+__thiscall float CrewMember::GetRepairSpeed(CrewMember *this); // 00720db0 DWARF original prototype
+"@3231b0":
+__thiscall bool CrewMember::PermanentDeath(CrewMember *this); // 00720dc0 DWARF original prototype
+"@3231c0":
+__thiscall bool CrewMember::ProvidesVision(CrewMember *this); // 00720dd0 DWARF original prototype
+"@3231e0":
+__thiscall bool CrewMember::CountForVictory(CrewMember *this);
+"@323240":
+__thiscall bool CrewMember::GetControllable(CrewMember *this);
+"@3232a0":
+__thiscall bool CrewMember::HasSpecialPower(CrewMember *this); // 00720eb0 DWARF original prototype
+"@3232b0":
+__thiscall std::pair<float, float> CrewMember::GetPowerCooldown(CrewMember *this); // 00720ec0 DWARF original prototype
+"@3232c0":
+__thiscall std::string CrewMember::GetUniqueRepairing(CrewMember *this);
+"@3232f0":
+__thiscall float CrewMember::GetDamageMultiplier(CrewMember *this); // 00720f00 DWARF original prototype
+"@323300":
+__thiscall float CrewMember::GetMoveSpeedMultipler(CrewMember *this); // 00720f10 DWARF original prototype
+"@323310":
+__thiscall float CrewMember::GetSuffocationModifier(CrewMember *this); // 00720f20 DWARF original prototype
+"@323320":
+__thiscall bool CrewMember::FireFightingSoundEffect(CrewMember *this); // 00720f30 DWARF original prototype
+"@323350":
+__thiscall float CrewMember::GetFireRepairMultiplier(CrewMember *this); // 00720f60 DWARF original prototype
+"@323360":
+virtual __thiscall bool CrewMember::CanMan(CrewMember *this);
+"@3233a0":
+__thiscall bool CrewMember::IsCrew(CrewMember *this); // 00720fb0 DWARF original prototype
+"@3233c0":
+__thiscall bool CrewMember::IsDead(CrewMember *this); // 00720fd0 DWARF original prototype
+"@3233d0":
+__thiscall bool CrewMember::CanBurn(CrewMember *this); // 00720fe0 DWARF original prototype
+"@3233e0":
+__thiscall bool CrewMember::CanStim(CrewMember *this); // 00720ff0 DWARF original prototype
+"@3233f0":
+__thiscall bool CrewMember::IsDrone(CrewMember *this); // 00721000 DWARF original prototype
+"@323400":
+__thiscall bool CrewMember::CanFight(CrewMember *this); // 00721010 DWARF original prototype
+"@323410":
+__thiscall bool CrewMember::IsCloned(CrewMember *this); // 00721020 DWARF original prototype
+"@323420":
+__thiscall int CrewMember::BlockRoom(CrewMember *this); // 00721030 DWARF original prototype
+"@323430":
+virtual __thiscall bool CrewMember::CanRepair(CrewMember *this);
+"@323490":
+__thiscall bool CrewMember::OutOfGame(CrewMember *this); // 007210a0 DWARF original prototype
+"@344880":
+__thiscall Point CrewMember::GetPosition(CrewMember *this); // 00742610 DWARF original prototype
+
+
+
+
+
+
+struct CrewMember depends (CrewAnimation, CrewBlueprint, ShipObject)
+{{
+	CrewMember()
+	{
+
+	}
+
+	CrewMember(CrewBlueprint& bp, int shipId, bool enemy, CrewAnimation *animation)
+	{
+
+		this->constructor(bp, shipId, enemy, animation);
+	}
+
+	ShipObject* GetShipObject()
+	{
+		return (ShipObject*)(this);
+	}
+
+	int GetPowerOwner();
+
+	bool _HS_ValidTarget(int shipId);
+    bool _HS_GetControllable();
+	bool _HS_CanSuffocate();
+	bool _HS_CanFight();
+	bool _HS_CanRepair();
+	bool _HS_CanSabotage();
+	bool _HS_CanMan();
+    bool _HS_CanTeleport();
+	bool _HS_CanBurn();
+	int _HS_GetMaxHealth();
+	float _HS_GetMoveSpeedMultiplier();
+	float _HS_GetRepairSpeed();
+	float _HS_GetDamageMultiplier();
+	bool _HS_ProvidesPower();
+	float _HS_FireRepairMultiplier();
+	bool _HS_IsTelepathic();
+	float _HS_GetSuffocationModifier();
+	bool _HS_IsAnaerobic();
+	bool _HS_HasSpecialPower();
+	std::pair<float, float> _HS_GetPowerCooldown();
+	bool _HS_PowerReady();
+	void _HS_ResetPower();
+	void _HS_ActivatePower();
+
+	inline Point GetGridPosition()
+	{
+		return Point((int)this->x, (int)this->y);
+	}
+}};

@@ -1,0 +1,84 @@
+"@13f9d0":
+virtual __thiscall void EquipmentBox::SetPosition(EquipmentBox *this, Point pos); // 0052aa30
+"@13f9f0":
+virtual __thiscall void EquipmentBox::MouseMove(EquipmentBox *this, int x, int y); // 0052aa50
+"@13ffe0":
+__thiscall void EquipmentBox::OnTouch(EquipmentBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 0052aa80 DWARF original prototype
+"@13fa30":
+virtual __thiscall void EquipmentBox::AddItem(EquipmentBox *this, EquipmentBoxItem item); // 0052aac0
+"@13fa20":
+virtual __thiscall void EquipmentBox::Restart(EquipmentBox *this); // 0052aae0 original name: RemoveItem
+"@13fa50":
+__thiscall bool EquipmentBox::CanHoldAugment(EquipmentBox *this); // 0052aaf0 DWARF original prototype
+"@13fa80":
+__thiscall void EquipmentBox::destructor1(EquipmentBox *this); // 0052ab20 DWARF original prototype
+"@13fef0":
+__thiscall void EquipmentBox::RenderIcon(EquipmentBox *this); // 0052af90 DWARF original prototype
+"@140030":
+virtual __thiscall void EquipmentBox::destructor(EquipmentBox *this);
+"@1400a0":
+virtual __thiscall bool EquipmentBox::CanHoldWeapon(EquipmentBox *this); // 0052b0f0
+"@1400d0":
+virtual __thiscall bool EquipmentBox::CanHoldDrone(EquipmentBox *this); // 0052b130
+"@140100":
+virtual __thiscall int EquipmentBox::GetType(EquipmentBox *this, bool forcedEmpty);  // 0052b160
+"@140140":
+virtual __thiscall void EquipmentBox::OnRender(EquipmentBox *this, bool isEmpty); // 0052b3d0
+"@140790":
+virtual __thiscall void EquipmentBox::UpdateBoxImage(EquipmentBox *this, bool unk); // 0052b790
+"@141140":
+virtual __thiscall void EquipmentBox::RenderLabels(EquipmentBox *this, bool unk); // 0052c0f0
+"@141ce0":
+__thiscall void EquipmentBox::constructor(EquipmentBox *this, Point pos, int slot);
+"@141ee0":
+__thiscall void EquipmentBox::constructor(EquipmentBox *this, Point loc, int slot, Point size); // 0052c8d0 DWARF original prototype
+"@1420e0":
+__thiscall void EquipmentBox::InitPrimitives(EquipmentBox *this); // 0052cad0 DWARF original prototype
+"@142210":
+__thiscall void EquipmentBox::ForceHitBox(EquipmentBox *this, Globals::Rect *newBox); // 0052cc00
+"@142230":
+__thiscall void EquipmentBox::SetBlocked(EquipmentBox *this, bool val); // 0052cc20 DWARF original prototype
+"@142240":
+__thiscall void EquipmentBox::SetColor(EquipmentBox *this, GL_Color color); // 0052cc30 DWARF original prototype
+"@142260":
+noHook void EquipmentBox::__STRUCT_OVERRIDE_ANCHOR_12();
+//".8b516031":  // unique sig
+// __thiscall bool EquipmentBox::IsEmpty(EquipmentBox *this); // 0052cc50 DWARF original prototype
+"@142290":
+__thiscall int EquipmentBox::GetItemValue(EquipmentBox *this); // 0052cc80
+"@1422c0":
+__thiscall void EquipmentBox::SetBlueprint(EquipmentBox *this, InfoBox *infoBox, bool detailedBox); // 0052ccc0
+"@1423e0":
+__thiscall Blueprint* EquipmentBox::GetBlueprint(EquipmentBox *this); // 0052cde0
+"@35b8f0":
+__thiscall bool EquipmentBox::IsCargoBox(EquipmentBox *this); // 00726cc0 DWARF original prototype
+"@35b900":
+__thiscall bool EquipmentBox::CanHoldCrew(EquipmentBox *this); // 00726cd0 DWARF original prototype
+"@35b910":
+__thiscall void EquipmentBox::CheckContents(EquipmentBox *this); // 00726ce0 DWARF original prototype
+"@35b920":
+__thiscall void EquipmentBox::SetShipManager(EquipmentBox *this, ShipManager *ship); // 00726cf0 DWARF original prototype
+"@35b930":
+__thiscall bool EquipmentBox::CanDoJob(EquipmentBox *this); // 00726d00 DWARF original prototype
+
+
+
+
+
+
+struct EquipmentBox depends (AugmentBlueprint)
+{{
+	EquipmentBox()
+	{
+	}
+
+	EquipmentBox(Point pos, int slot)
+	{
+		this->constructor(pos, slot);
+	}
+
+	bool IsEmpty()
+	{
+		return !item.pWeapon && !item.pDrone && (!item.augment || item.augment->name.empty()) && !item.pCrew;
+	}
+}};

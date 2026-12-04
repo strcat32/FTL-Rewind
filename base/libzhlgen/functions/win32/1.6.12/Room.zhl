@@ -1,0 +1,118 @@
+"@673d0":
+__thiscall void Room::destructor(Room *this);
+"@67940":
+__thiscall void Room::destructor1(Room *this); // 00467860 DWARF original prototype
+"@67970":
+__thiscall void Room::constructor(Room *this, int iShipId, int x, int y, int w, int h, int roomId);
+"@6a030":
+__thiscall void Room::TapRoom(Room *this); // 00469f50 DWARF original prototype
+"@6a060":
+__thiscall void Room::SetStunning(Room *this, bool val); // 00469f80 DWARF original prototype
+"@6a070":
+__thiscall void Room::SetHacked(Room *this, float val); // 00469f90 DWARF original prototype
+"@6a090":
+__thiscall void Room::SetFireCount(Room *this, int newFires); // 00469fb0 DWARF original prototype
+"@6a0a0":
+__thiscall bool Room::IsPrimarySlotFilled(Room *this); // 00469fc0 DWARF original prototype
+"@6a0e0":
+__thiscall void Room::SetPrimaryDirection(Room *this, int val); // 0046a000 DWARF original prototype
+"@6a0f0":
+__thiscall int Room::GetPrimaryDirection(Room *this); // 0046a010 DWARF original prototype
+"@6a100":
+__thiscall int Room::GetPrimarySlot(Room *this); // 0046a020 DWARF original prototype
+"@6a110":
+__thiscall void Room::ClearPrimarySlot(Room *this); // 0046a030 DWARF original prototype
+"@6a120":
+__thiscall void Room::SetPrimarySlot(Room *this, int slot); // 0046a040 DWARF original prototype
+"@6a150":
+__thiscall int Room::GetEmptySlots(Room *this, bool intruder);
+"@6a180":
+__thiscall bool Room::Full(Room *this, bool intruder);
+"@6a1b0":
+__thiscall bool Room::Empty(Room *this, bool intruder); // 0046a0d0 DWARF original prototype
+"@6a1d0":
+__thiscall int Room::GetEmptySlot(Room *this, bool intruder);
+"@6a260":
+__thiscall void Room::EmptySlot(Room *this, int slot, bool intruder); // 0046a180 DWARF original prototype
+"@6a2b0":
+__thiscall void Room::FillSlot(Room *this, int slot, bool intruder);
+"@6a300":
+__thiscall void Room::Restart(Room *this); // 0046a220 DWARF original prototype
+"@6a5e0":
+noHook void Room::__STRUCT_OVERRIDE_ANCHOR_18();
+//".5589c889e583e4f08b5508f30f6f42":  // unique sig
+// __thiscall Globals::Rect Room::GetRect(Room *this); // 0046a500 DWARF original prototype
+"@6a600":
+__thiscall void Room::OnRenderSparks(Room *this); // 0046a520 DWARF original prototype
+"@6a880":
+__thiscall void Room::OnRenderFire(Room *this); // 0046a7a0 DWARF original prototype
+"@6a9d0":
+__thiscall void Room::OnRenderSystem(Room *this, int glowLevel); // 0046a8f0 DWARF original prototype
+"@6abf0":
+__thiscall void Room::OnRenderFloor(Room *this, float alpha, bool experimental);
+"@6acb0":
+__thiscall void Room::OnRenderO2Low(Room *this, float alpha); // 0046abd0 DWARF original prototype
+"@6ace0":
+__thiscall void Room::OnRenderBlackout(Room *this, float alpha); // 0046ac00 DWARF original prototype
+"@6ad10":
+__thiscall void Room::SetBlackout(Room *this, bool blackout); // 0046ac30 DWARF original prototype
+"@6ad20":
+__thiscall void Room::OnRenderWalls(Room *this, float alpha);
+"@6ada0":
+__thiscall void Room::OnRenderHighlight(Room *this); // 0046acc0 DWARF original prototype
+"@6aef0":
+noHook void Room::__STRUCT_OVERRIDE_ANCHOR_19();
+//".5789ca8d7c240883e4f0ff77fc5589f8":  // unique sig
+// __thiscall Point Room::GetIntoRoom(Room *this, Point p); // 0046ae10 DWARF original prototype
+"@6b000":
+__thiscall void Room::OnCleanup(Room *this); // 0046af20 DWARF original prototype
+"@6b010":
+__thiscall bool Room::ContainsPoint(Room *this, int x, int y, bool bIncludeWalls); // 0046af30 DWARF original prototype
+"@6b070":
+__thiscall void Room::TriggerSparks(Room *this, bool firstTrigger); // 0046af90 DWARF original prototype
+"@6b6e0":
+__thiscall void Room::OnLoop(Room *this);
+"@6bd70":
+__thiscall std::vector<GL_Line> Room::GetGridLines(Room *this); // 0046bc90 DWARF original prototype
+
+// (not in this build) "890424e8????????89742404893c2489c1c744240800000000e8????????89433883ec0c8d65f45b5e5f5d":
+// noHook void Room::__DO_NOT_HOOK();
+
+struct Room depends (Globals, Point) {{
+	Point GetIntoRoom(Point pos)
+	{
+		int posX = pos.x;
+		int posY = pos.y;
+
+		int rectY = this->rect.y;
+		int rectH = this->rect.h;
+
+		int rectX = this->rect.x;
+		int rectW = this->rect.w;
+
+		//printf("%d %d %d %d %d %d\n", posX, posY, rectX, rectW, rectY, rectH);
+
+		if (rectY + rectH - posY > 15 && posY - rectY > 15)
+		{
+			if (rectW + rectX - posX > 15 && posX - rectX > 15)
+			{
+				return Point(-1, -1);
+			}
+		}
+
+
+
+
+		Point center = Point(rectX + rectW / 2, rectY + rectH / 2);
+
+		Point toGrid = Point((posX + 2 * (center.x > posX) - 1) / 35, (posY + 2 * (center.y > posY) - 1) / 35);
+		Point fromGrid = Point(toGrid.x * 35, toGrid.y * 35);
+
+		return Point(fromGrid.x + 17, fromGrid.y + 17);
+	}
+
+	Globals::Rect GetRect()
+	{
+		return this->rect;
+	}
+}};

@@ -1,0 +1,24 @@
+"@1061b0":
+__thiscall int RepairStoreBox::SetInfoBox(RepairStoreBox *this, InfoBox &box, int forceSystemInfoWidth); // 00506240 DWARF original prototype
+"@109960":
+__thiscall void RepairStoreBox::constructor(RepairStoreBox *this, ShipManager *ship, bool repairAll, int price);
+"@10bde0":
+__thiscall void RepairStoreBox::OnLoop(RepairStoreBox *this); // 0050be70 DWARF original prototype
+"@10bf90":
+__thiscall void RepairStoreBox::Purchase(RepairStoreBox *this); // 0050c020 DWARF original prototype
+"@10dd70":
+__thiscall void RepairStoreBox::OnRender(RepairStoreBox *this); // 0050de00 DWARF original prototype
+"@32e370":
+__thiscall void RepairStoreBox::destructor(RepairStoreBox *this); // 0072c0f0 DWARF original prototype
+"@32e450":
+__thiscall void RepairStoreBox::destructor1(RepairStoreBox *this); // 0072c1d0 DWARF original prototype
+
+
+
+struct RepairStoreBox
+{{
+	RepairStoreBox(ShipManager *_ship, bool _repairAll, int _price)
+	{
+		this->constructor(_ship, _repairAll, _price);
+	}
+}};

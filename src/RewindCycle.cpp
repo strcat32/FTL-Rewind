@@ -484,9 +484,9 @@ namespace Rewind
             return true;
         }
 
-        // Over the top of the screen, where the run's timer is (under it, if it is shown).
+        // At the top of the screen, under the run's timer if it is shown (`top`: its bottom).
         // Only in FTL's menu (Escape): the run itself looks as FTL's does.
-        void Render()
+        void Render(float top)
         {
             CApp *app = G_->GetCApp();
             bool recording = Input::GetMode() == Input::Mode::Record, off;
@@ -500,7 +500,7 @@ namespace Rewind
                                                                    : ". PAUSED: THIS RUN FAILS ITS CYCLE");
             float w = (float)freetype::easy_measureWidth(10, label) + 12.f;
             // (Red for a paused cycle run, which fails its cycle; a paused tournament run broke no rule.)
-            Style::Label(640.f - w / 2.f, 1.f, 16.f, label, 10,
+            Style::Label(640.f - w / 2.f, top > 0.f ? top + 2.f : 1.f, 16.f, label, 10,
                          paused && code.version != 2 ? GL_Color(1.f, 0.45f, 0.35f, 1.f) : GL_Color(1.f, 0.84f, 0.3f, 1.f));
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }

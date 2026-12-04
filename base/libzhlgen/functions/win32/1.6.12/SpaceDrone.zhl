@@ -1,0 +1,92 @@
+"@1d9d0":
+__thiscall void SpaceDrone::MouseMove(SpaceDrone *this, int mX, int mY); // 0041d8f0 DWARF original prototype
+"@1da20":
+virtual __thiscall void SpaceDrone::SetMovementTarget(SpaceDrone *this, Targetable *target);
+"@1dad0":
+__thiscall void SpaceDrone::SetCurrentLocation(SpaceDrone *this, Pointf loc); // 0041d9f0 DWARF original prototype
+"@1dc20":
+__thiscall void SpaceDrone::SaveState(SpaceDrone *this, int fd); // 0041db40 DWARF original prototype
+"@1df90":
+__thiscall void SpaceDrone::LoadState(SpaceDrone *this, int fd); // 0041deb0 DWARF original prototype
+"@1e4e0":
+__thiscall CollisionResponse SpaceDrone::CollisionMoving(SpaceDrone *this, Pointf start, Pointf finish, Damage damage, bool raytrace);
+"@1e710":
+__thiscall void SpaceDrone::OnLoop(SpaceDrone *this); // 0041e630 DWARF original prototype
+"@1e770":
+__thiscall Pointf SpaceDrone::GetSpeed(SpaceDrone *this); // 0041e690 DWARF original prototype
+"@1ec70":
+__thiscall void SpaceDrone::RandomizeStartingPosition(SpaceDrone *this); // 0041eb90 DWARF original prototype
+"@1ecc0":
+virtual __thiscall void SpaceDrone::SetDeployed(SpaceDrone *this, bool deployed);
+"@1f070":
+__thiscall void SpaceDrone::OnRender(SpaceDrone *this, int spaceId); // 0041ef90 DWARF original prototype
+"@200a0":
+__thiscall bool SpaceDrone::ValidTarget(SpaceDrone *this); // 0041ffc0 DWARF original prototype
+"@20230":
+__thiscall void SpaceDrone::destructor(SpaceDrone* this);
+"@20cb0":
+__thiscall void SpaceDrone::destructor1(SpaceDrone *this); // 00420bd0 DWARF original prototype
+"@22560":
+__thiscall void SpaceDrone::BlowUp(SpaceDrone *this, bool silent); // 00422480 DWARF original prototype
+"@22de0":
+__thiscall void SpaceDrone::constructor(SpaceDrone* this, int iShipId, int selfId, DroneBlueprint *blueprint);
+"@261c0":
+__thiscall void SpaceDrone::SetDestination(SpaceDrone *this, float angle, float distance); // 004260e0 DWARF original prototype
+"@26290":
+__thiscall float SpaceDrone::UpdateAimingAngle(SpaceDrone *this, Pointf location, float percentage, float forceDesired);
+"@26610":
+__thiscall bool SpaceDrone::BlowingUp(SpaceDrone *this); // 00426530 DWARF original prototype
+"@26620":
+__thiscall bool SpaceDrone::UpdateExplosion(SpaceDrone *this); // 00426540 DWARF original prototype
+"@266a0":
+__thiscall void SpaceDrone::Ionize(SpaceDrone *this, int amount); // 004265c0 DWARF original prototype
+"@266c0":
+__thiscall bool SpaceDrone::ContainsPoint(SpaceDrone *this, int mX, int mY); // 004265e0 DWARF original prototype
+"@26750":
+__thiscall void SpaceDrone::UpdatePoweredDown(SpaceDrone *this); // 00426670 DWARF original prototype
+"@286e0":
+__thiscall void SpaceDrone::UpdateLocation(SpaceDrone *this); // 00428600 DWARF original prototype
+"@28d90":
+virtual __thiscall Projectile* SpaceDrone::GetNextProjectile(SpaceDrone *this);
+"@324700":
+__thiscall bool SpaceDrone::DamageArea(SpaceDrone *this, Pointf location, Damage damage, bool forceHit); // 00722310 DWARF original prototype
+"@324710":
+__thiscall bool SpaceDrone::DamageBeam(SpaceDrone *this, Pointf current, Pointf last, Damage damage); // 00722320 DWARF original prototype
+"@324720":
+__thiscall int SpaceDrone::GetOwnerId(SpaceDrone *this); // 00722330 DWARF original prototype
+"@324730":
+__thiscall int SpaceDrone::GetSpaceId(SpaceDrone *this); // 00722340 DWARF original prototype
+"@324740":
+__thiscall bool SpaceDrone::GetStunned(SpaceDrone *this); // 00722350 DWARF original prototype
+"@324770":
+__thiscall std::string SpaceDrone::GetTooltip(SpaceDrone *this); // 00722380 DWARF original prototype
+"@324790":
+__thiscall void SpaceDrone::PickTarget(SpaceDrone *this); // 007223a0 DWARF original prototype
+"@3247a0":
+__thiscall void SpaceDrone::RenderDrone(SpaceDrone *this); // 007223b0 DWARF original prototype
+"@3247b0":
+__thiscall bool SpaceDrone::RecallOnJump(SpaceDrone *this); // 007223c0 DWARF original prototype
+"@3247c0":
+__thiscall bool SpaceDrone::CanBeRecovered(SpaceDrone *this); // 007223d0 DWARF original prototype
+"@3247d0":
+__thiscall Globals::Ellipse SpaceDrone::GetShieldShape(SpaceDrone *this); // 007223e0 DWARF original prototype
+"@324820":
+__thiscall bool SpaceDrone::HideUnderOwner(SpaceDrone *this); // 00722430 DWARF original prototype
+"@324830":
+__thiscall void SpaceDrone::PickDestination(SpaceDrone *this); // 00722440 DWARF original prototype
+"@324840":
+__thiscall void SpaceDrone::SetWeaponTarget(SpaceDrone *this, Targetable *target); // 00722450 DWARF original prototype
+"@324850":
+__thiscall CrewDrone *SpaceDrone::GetBoardingDrone(SpaceDrone *this); // 00722460 DWARF original prototype
+"@324860":
+__thiscall float SpaceDrone::GetWeaponCooldown(SpaceDrone *this); // 00722470 DWARF original prototype
+"@324880":
+__thiscall bool SpaceDrone::ValidTargetObject(SpaceDrone *this, Targetable *target); // 00722490 DWARF original prototype
+"@324890":
+__thiscall Pointf SpaceDrone::GetWorldCenterPoint(SpaceDrone *this); // 007224a0 DWARF original prototype
+"@3248a0":
+__thiscall Pointf SpaceDrone::GetRandomTargettingPoint(SpaceDrone *this, bool valuable); // 007224b0 DWARF original prototype
+"@3248b0":
+__thiscall int SpaceDrone::GetSelfId(SpaceDrone *this); // 007224c0 DWARF original prototype
+"@3248c0":
+__thiscall bool SpaceDrone::HasTarget(SpaceDrone *this); // 007224d0 DWARF original prototype

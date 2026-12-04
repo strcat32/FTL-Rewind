@@ -1,0 +1,25 @@
+// (not in this build) "!ef090000018d65f8b8010000005b5f5d8d67f85fc38d65f831c05b5f5d8d67f85fc3":  // unique sig
+// noHook void MantisAnimation::__DO_NOT_HOOK_46d2cf(); // 0046d2cf
+"@78a00":
+__thiscall bool MantisAnimation::FireShot(MantisAnimation *this);
+"@791d0":
+__thiscall std::string MantisAnimation::GetDeathSound(MantisAnimation *this);
+"@7f4e0":
+__thiscall std::string MantisAnimation::GetShootingSound(MantisAnimation *this);
+"@362db0":
+__thiscall int MantisAnimation::GetFiringFrame(MantisAnimation *this); // 0072ced0 DWARF original prototype
+"@362dc0":
+__thiscall void MantisAnimation::destructor(MantisAnimation *this); // 0072cee0 DWARF original prototype
+"@362df0":
+__thiscall void MantisAnimation::destructor1(MantisAnimation *this); // 0072cf10 DWARF original prototype
+
+// (not in this build) "5e5f5d8d67f85fc20400908d742600e8????????89c1e9????????8d7426000f1040080f114308eb??":
+// noHook void MantisAnimation::__DO_NOT_HOOK();
+// (not in this build) "578d41088d7c240883e4f0ff77fc5589e5575389cb83ec108901":
+// noHook void MantisAnimation::__DO_NOT_HOOK2();
+
+
+struct MantisAnimation
+{{
+
+}};

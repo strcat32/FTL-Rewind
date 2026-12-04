@@ -1,0 +1,32 @@
+"@d89a0":
+__thiscall int CloakingBox::GetCooldownLevel(CloakingBox *this); // 004ca3c0 DWARF original prototype
+"@d8d10":
+__thiscall float CloakingBox::GetCooldownFraction(CloakingBox *this); // 004ca690 DWARF original prototype
+"@d98d0":
+__thiscall void CloakingBox::OnRender(CloakingBox *this, bool ignoreStatus); // 004cb180 DWARF original prototype
+"@d9c60":
+__thiscall void CloakingBox::destructor(CloakingBox *this); // 004cb520 DWARF original prototype
+"@d9d10":
+__thiscall void CloakingBox::destructor1(CloakingBox *this); // 004cb5c0 DWARF original prototype
+"@dab00":
+__thiscall bool CloakingBox::MouseClick(CloakingBox *this, bool force); // 004cc070 DWARF original prototype
+"@dc670":
+__thiscall void CloakingBox::OnTouch(CloakingBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004cdbc0 DWARF original prototype
+"@dcbc0":
+__thiscall void CloakingBox::KeyDown(CloakingBox *this, SDLKey key_sym, bool shift); // 004ce170 DWARF original prototype
+"@e2f10":
+__thiscall void CloakingBox::MouseMove(CloakingBox *this, int mX, int mY); // 004d3d30 DWARF original prototype
+"@e43b0":
+__thiscall void CloakingBox::constructor(CloakingBox *this, Point pos, CloakingSystem* sys);
+"@3578e0":
+__thiscall bool CloakingBox::HasButton(CloakingBox *this); // 00723060 DWARF original prototype
+
+
+
+struct CloakingBox
+{{
+	CloakingBox(Point pos, CloakingSystem* sys)
+	{
+		this->constructor(pos, sys);
+	}
+}};

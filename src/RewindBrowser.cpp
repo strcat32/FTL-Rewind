@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <functional>
 
@@ -24,7 +25,9 @@
 // demo: a finished demo is final (its player and comment come from the end of its run). A demo that can't be
 // watched here is greyed, and says why when picked. Its second tab, FRAGMENTS (Tab switches), lists the fragments kept
 // from REWIND plays (in their own folder), with their own columns: when kept, the name and comment given at
-// RETURN, the demo they branched from and where, how long the player played on.
+// RETURN, the demo they branched from and where, how long the player played on. Its third, CLIPS, the clips kept
+// (CLIP: a stretch of a demo's own play; the same folder, META clip 1), as the site lists them apart too: their
+// title, the demo and where, how long.
 namespace Rewind
 {
     namespace Menu
@@ -224,10 +227,11 @@ namespace Rewind
     {
         enum Column { DATE, PROFILE, TITLE, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
                       SECTOR, PAUSED, DIFFICULTY, SEED, COLUMNS };
-        enum Tab { DEMOS_TAB, FRAGMENTS_TAB, TABS };
-        static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS"};
-        static const char *const TAB_NAMES[TABS] = {"demos", "fragments"};   // (placed as "tab:<name>")
-        static const int D = 1 << DEMOS_TAB, F = 1 << FRAGMENTS_TAB;
+        // (As the site has them: a run's demos; fragments, a REWIND's play kept; clips, a stretch of a demo's own play.)
+        enum Tab { DEMOS_TAB, FRAGMENTS_TAB, CLIPS_TAB, TABS };
+        static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS", "CLIPS"};
+        static const char *const TAB_NAMES[TABS] = {"demos", "fragments", "clips"};   // (placed as "tab:<name>")
+        static const int D = 1 << DEMOS_TAB, F = 1 << FRAGMENTS_TAB, C = 1 << CLIPS_TAB;
         struct ColumnInfo
         {
             const char *head, *name;
@@ -236,16 +240,16 @@ namespace Rewind
             int tabs;              // the tabs it is a column of
         };
         static const ColumnInfo INFO[COLUMNS] = {
-            {"DATE", "date", 116.f, true, false, D | F},           {"PROFILE", "profile", 110.f, false, false, D | F},
-            {"TITLE", "title", 150.f, false, false, F},
-            {"PLAY TIME", "playtime", 80.f, true, false, D},       {"DEMO", "demo", 62.f, true, false, D},
-            {"PLAYER", "player", 96.f, false, false, D | F},         {"COMMENT", "comment", 0.f, false, false, D | F},
-            {"FROM", "from", 116.f, false, false, F},              {"AT", "at", 62.f, true, false, F},
-            {"PLAYED", "played", 70.f, true, false, F},            {"SHIP NAME", "shipname", 110.f, false, false, D | F},
-            {"SHIP", "ship", 92.f, false, false, D | F},           {"SCORE", "score", 66.f, true, false, D},
-            {"RESULT", "result", 72.f, false, false, D},           {"STATUS", "status", 92.f, false, false, D},
-            {"SECTOR", "sector", 62.f, true, false, D | F},        {"PAUSED", "paused", 64.f, false, false, D},
-            {"DIFFICULTY", "difficulty", 72.f, true, true, D | F}, {"SEED", "seed", 128.f, true, true, D | F},
+            {"DATE", "date", 116.f, true, false, D | F | C},           {"PROFILE", "profile", 110.f, false, false, D | F | C},
+            {"TITLE", "title", 150.f, false, false, F | C},
+            {"PLAY TIME", "playtime", 80.f, true, false, D},           {"DEMO", "demo", 62.f, true, false, D},
+            {"PLAYER", "player", 96.f, false, false, D | F | C},         {"COMMENT", "comment", 0.f, false, false, D | F | C},
+            {"FROM", "from", 116.f, false, false, F | C},              {"AT", "at", 62.f, true, false, F | C},
+            {"PLAYED", "played", 70.f, true, false, F | C},             {"SHIP NAME", "shipname", 110.f, false, false, D | F | C},
+            {"SHIP", "ship", 92.f, false, false, D | F | C},           {"SCORE", "score", 66.f, true, false, D},
+            {"RESULT", "result", 72.f, false, false, D},               {"STATUS", "status", 92.f, false, false, D},
+            {"SECTOR", "sector", 62.f, true, false, D | F | C},        {"PAUSED", "paused", 64.f, false, false, D},
+            {"DIFFICULTY", "difficulty", 72.f, true, true, D | F | C}, {"SEED", "seed", 128.f, true, true, D | F | C},
         };
         static const float BX = 40.f, BY = 70.f, BW = 1200.f, BH = 600.f;
         static const float LX = BX + 30.f, LW = BW - 60.f, LIST_Y = BY + 104.f, ROW_H = 24.f;
@@ -738,7 +742,7 @@ namespace Rewind
                 Text(x + 30.f, y + 122.f, "COMMENT", soft);
                 comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
                 const float keepX = x + w - 30.f - 140.f, backX = keepX - 12.f - 120.f, discardX = backX - 12.f - 120.f;
-                Text(x + 30.f, y + h - 50.f, Fit("In DEMOS, under FRAGMENTS.", (clip ? discardX : backX) - x - 42.f), soft);
+                Text(x + 30.f, y + h - 50.f, Fit(clip ? "In DEMOS, under CLIPS." : "In DEMOS, under FRAGMENTS.",(clip ? discardX : backX) - x - 42.f), soft);
                 if (clip) discard.Render(discardX, y + h - 64.f, 120.f, 34.f);
                 else discard.box = Style::Box();
                 back.Render(backX, y + h - 64.f, 120.f, 34.f);
@@ -835,10 +839,13 @@ namespace Rewind
             Windows::List list;
             Windows::CheckBox checks[COLUMNS];
             Windows::Button in, watch, verify, close, options;
+#ifdef REWIND_HINDSIGHT
+            Windows::Button hindsight;     // the picked demo's run into FTL Hindsight's database (RewindHindsight.cpp)
+#endif
             Style::Box heads[COLUMNS];
             std::string message;
             int tab = DEMOS_TAB;
-            std::vector<Row> other;        // the other tab's rows (`all` is the open one's)
+            std::vector<Row> held[TABS];   // the other tabs' rows (`all` is the open one's; its own here is empty)
             Style::Box tabs[TABS];
             // Where the rows come from (FROM): the active profile, another one, the external folder, or all of them.
             struct Source
@@ -864,6 +871,10 @@ namespace Rewind
                 watch.label = "WATCH";
                 verify.name = "verify";
                 verify.label = "VERIFY";
+#ifdef REWIND_HINDSIGHT
+                hindsight.name = "hindsight";
+                hindsight.label = "HINDSIGHT";
+#endif
                 close.name = "close";
                 close.label = "CLOSE";
                 options.name = "options";
@@ -893,14 +904,16 @@ namespace Rewind
                 Load("opened");
             }
 
-            // The rows of the source picked. (A fragment in a demos folder is listed with the others.)
+            // The rows of the source picked. (A fragment in a demos folder is listed with the others; a clip, META clip
+            // 1, under CLIPS, as the site lists them.)
             void Load(const char *why)
             {
-                std::vector<Row> demos, fragments;
+                std::vector<Row> rows[TABS];
                 auto folder = [&](const std::string &path, const std::string &name, bool fragmentsFolder) {
                     for (const Library::Summary &s : Library::List(path))
                     {
-                        (fragmentsFolder || s.Meta("result") == "fragment" ? fragments : demos).push_back(MakeRow(s, name));
+                        const bool fragment = fragmentsFolder || s.Meta("result") == "fragment";
+                        rows[!fragment ? DEMOS_TAB : s.Meta("clip") == "1" ? CLIPS_TAB : FRAGMENTS_TAB].push_back(MakeRow(s, name));
                     }
                 };
                 std::function<void(const std::string &, const std::string &, int)> external =
@@ -918,8 +931,8 @@ namespace Rewind
                     folder(demosFolder + "fragments/", p.second, true);
                 }
                 if (key == "all" || key == "external") external(Profiles::ExternalFolder(), "External", 0);
-                all.swap(tab == FRAGMENTS_TAB ? fragments : demos);
-                other.swap(tab == FRAGMENTS_TAB ? demos : fragments);
+                all.swap(rows[tab]);
+                for (int t = 0; t < TABS; ++t) held[t].swap(rows[t]);
                 list.picked = -1;
                 list.first = 0;
                 Update(why);
@@ -930,12 +943,13 @@ namespace Rewind
 
             bool InTab(int c) const { return (INFO[c].tabs & (1 << tab)) != 0; }
             bool On(int c) const { return InTab(c) && (!INFO[c].optional || optional[c]) && (c != PROFILE || Mixed()); }
-            const char *Things() const { return tab == FRAGMENTS_TAB ? "fragments" : "demos"; }
+            const char *Things() const { return TAB_NAMES[tab]; }
 
             void SwitchTab(int to)
             {
                 if (to == tab) return;
-                std::swap(all, other);
+                held[tab].swap(all);
+                all.swap(held[to]);
                 tab = to;
                 if (!InTab(sortColumn))
                 {
@@ -946,7 +960,7 @@ namespace Rewind
                 list.picked = -1;
                 list.first = 0;
                 message.clear();
-                Update(tab == FRAGMENTS_TAB ? "fragments" : "demos");
+                Update(TAB_NAMES[tab]);
             }
 
             std::string Name() const override { return "demo browser"; }
@@ -1101,16 +1115,19 @@ namespace Rewind
 
                 // Under the list: how many; the picked demo's problem, if it has one; OPTIONS, CLOSE, VERIFY and WATCH.
                 float sy = LIST_Y + ROW_H * ROWS + 16.f;
-                bool fragments = tab == FRAGMENTS_TAB;
-                std::string things = fragments ? " fragments." : " demos.";
+                static const char *const ONE[TABS] = {" demo.", " fragment.", " clip."};
+                const std::string things = std::string(" ") + Things() + ".";
                 const std::string &key = sources[source].key;
-                std::string none = key == "external" ? (fragments ? "No fragments here." : "No demos here yet: put demos from elsewhere into " + ExternalPath() + " (subfolders too).")
-                                 : key == "all"      ? (fragments ? "No fragments yet." : "No demos yet.")
-                                 : source != (int)activeSource ? (fragments ? "No fragments in this profile." : "No demos in this profile.")
-                                 : fragments         ? "No fragments yet: CLIP a stretch of a demo you watch, or REWIND and keep your play."
-                                                     : "No demos yet: every run you play is recorded here.";
+                const std::string plural = Things();
+                static const char *const FIRST[TABS] = {"No demos yet: every run you play is recorded here.",
+                                                        "No fragments yet: REWIND while you watch a demo, and keep your play.",
+                                                        "No clips yet: CLIP a stretch of a demo you watch."};
+                std::string none = key == "external" ? (tab != DEMOS_TAB ? "No " + plural + " here." : "No demos here yet: put demos from elsewhere into " + ExternalPath() + " (subfolders too).")
+                                 : key == "all"      ? "No " + plural + " yet."
+                                 : source != (int)activeSource ? "No " + plural + " in this profile."
+                                                     : std::string(FIRST[tab]);
                 std::string count = all.empty() ? none
-                                  : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? (fragments ? " fragment." : " demo.") : things)
+                                  : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? std::string(ONE[tab]) : things)
                                                                : std::to_string(shown.size()) + " of " + std::to_string(all.size()) + things;
                 Text(LX, sy, Fit(count, LW), light);
                 const Row *picked = Picked();
@@ -1122,6 +1139,22 @@ namespace Rewind
                                                                         : "WATCH, a second click on it, or Enter watches it.")
                                  : key == "external" ? "Demos from elsewhere: " + ExternalPath() + " (subfolders too)."
                                                      : "A click on a row picks it; a click on a column's head sorts by it.";
+#ifdef REWIND_HINDSIGHT
+                // (From the right: WATCH, VERIFY, HINDSIGHT, CLOSE, OPTIONS; the note in what is left.)
+                const float GAP = 12.f, WATCH_W = 140.f, VERIFY_W = 112.f, HINDSIGHT_W = 136.f, CLOSE_W = 112.f, OPTIONS_W = 124.f;
+                const float watchX = BX + BW - 30.f - WATCH_W, verifyX = watchX - GAP - VERIFY_W, hindsightX = verifyX - GAP - HINDSIGHT_W,
+                            closeX = hindsightX - GAP - CLOSE_W, optionsX = closeX - GAP - OPTIONS_W;
+                Text(LX, by + 12.f, Fit(note, optionsX - 38.f - LX), picked && !picked->s.problem.empty() ? red : soft);
+                options.Render(optionsX, by, OPTIONS_W, 34.f);
+                close.Render(closeX, by, CLOSE_W, 34.f);
+                // (HINDSIGHT: a demo's whole run, verified, into FTL Hindsight's database.)
+                hindsight.enabled = picked && picked->s.problem.empty() && tab == DEMOS_TAB;
+                hindsight.Render(hindsightX, by, HINDSIGHT_W, 34.f);
+                verify.enabled = picked && picked->s.problem.empty();
+                verify.Render(verifyX, by, VERIFY_W, 34.f);
+                watch.enabled = picked && picked->s.problem.empty();
+                watch.Render(watchX, by, WATCH_W, 34.f);
+#else
                 Text(LX, by + 12.f, Fit(note, LW - 632.f), picked && !picked->s.problem.empty() ? red : soft);
                 options.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 130.f - 12.f - 138.f, by, 138.f, 34.f);
                 close.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 130.f, by, 130.f, 34.f);
@@ -1130,6 +1163,7 @@ namespace Rewind
                 verify.Render(BX + BW - 30.f - 160.f - 12.f - 130.f, by, 130.f, 34.f);
                 watch.enabled = picked && picked->s.problem.empty();
                 watch.Render(BX + BW - 30.f - 160.f, by, 160.f, 34.f);
+#endif
                 if (fromOpen) RenderSources(white, gold, soft);
                 CSurface::GL_SetColor(white);
             }
@@ -1209,6 +1243,18 @@ namespace Rewind
                 Verify::Start(path);
             }
 
+#ifdef REWIND_HINDSIGHT
+            // HINDSIGHT: where Hindsight is and what its database has, then the check with the export (Export); the
+            // browser stays until it begins.
+            void ExportPicked()
+            {
+                const Row *picked = Picked();
+                if (!picked || !picked->s.problem.empty() || tab != DEMOS_TAB) return;
+                Log("Browser: HINDSIGHT for %s", picked->s.file.c_str());
+                Export::Ask(picked->s.path);
+            }
+#endif
+
             void Click(int x, int y) override
             {
                 message.clear();
@@ -1276,6 +1322,9 @@ namespace Rewind
                 }
                 if (watch.Hit(x, y)) Watch();
                 else if (verify.Hit(x, y)) VerifyPicked();
+#ifdef REWIND_HINDSIGHT
+                else if (hindsight.Hit(x, y)) ExportPicked();
+#endif
                 else if (close.Hit(x, y)) Close();
                 else if (options.Hit(x, y)) OpenOptions();
             }
@@ -1304,98 +1353,309 @@ namespace Rewind
         void Open() { Windows::Open(new Window()); }
 
         // Rewind's options, the profile's (its settings in profiles.ini; each "on" or "off", the default as the
-        // table has it). Recording: whether runs are recorded, the run's timer. Watching: the sensors and the star map
-        // a demo begins with, the log panel, the input log, the clicks, quick seeks. Each takes effect with the next run
-        // or demo.
+        // table has it), in two columns. WATCHING DEMOS: what is shown (the sensors and the star map a demo begins with,
+        // the player bar), the logs, seeks (how far a step goes) and VERIFY; then the flow: the paused demo's frame, and what goes by on its
+        // own as the demo comes to it (idle stretches skipped: no input and no hit on either ship; event boxes, the
+        // store and the ship's screens fast forwarded to just before each decision, skipped at once, or so much of the
+        // player's play before it shown at 1x or played at a speed: two drop-down lists, the second greyed while the
+        // first skips at once; the player's pauses skipped). The run's timer is under View (shown in runs too).
+        // PLAYING: whether runs are recorded. Each takes effect with the next run or demo.
+        // Opened from a watched demo's menu (`watching`), it has only those that take effect at once, in two columns,
+        // as the demo has them now (Player::WatchOption); a change is the demo's at once and the profile's setting too.
         struct Options : Windows::Window
         {
+            enum Section { VIEW, LOGGING, SEEKS, FLOW, SKIPS, AUX, PLAYING, SECTIONS };
             struct Option
             {
                 const char *key, *label;
+                const char *now;         // the label while watching; none: not while watching
                 bool byDefault;
-                bool watching;               // (under "Watching demos"; otherwise "Playing")
+                Section section;
             };
-            static const int COUNT = 8;
+            static const int COUNT = 18;
             const Option options[COUNT] = {
-                {"record", "Record every run (its demo, in DEMOS)", true, false},
-                {"run_timer", "The run's timer at the top of the screen (hh:mm:ss.mmm, for speedruns)", false, false},
-                {"full_sensors", "Full sensors when a demo begins (F switches while watching)", false, true},
-                {"full_map", "The star map's full information when a demo begins (M switches while watching)", false, true},
-                {"run_log", "Log panel: choices, the store, equipment, crew, upgrades, notes", true, true},
-                {"input_log", "Input log: the demo's keys, clicks and wheel as it plays", false, true},
-                {"click_marks", "Clicks: a ring where each of the demo's clicks lands (blue left, orange right)", true, true},
-                {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens (a minute an hour)", true, true},
+                {"full_sensors", "Full sensors as a demo begins (F switches)", "Full sensors: the enemy ship's inside (F)", false, VIEW},
+                {"full_map", "The star map's full information as a demo begins (M switches)", "The star map's full information (M)", false, VIEW},
+                {"hide_bar", "No player bar: keys only, to play, pause and seek (B switches)", "No player bar: keys only (B)", false, VIEW},
+                // (The run's timer: played and watched alike, under View in both windows; while watching,
+                // T switches.)
+                {"run_timer", "The run's timer at the top, while playing too (T switches)", "The run's timer at the top (T)", false, VIEW},
+                {"run_log", "Log panel: choices, the store, equipment, crew, upgrades, notes", "Log panel: choices, the store, equipment, crew", true, LOGGING},
+                {"input_log", "Input log: the demo's keys, clicks and wheel as it plays", "Input log: the demo's keys, clicks and wheel", false, LOGGING},
+                {"click_marks", "Clicks: a ring where each click lands (blue left, orange right)", "Clicks: a ring where each click lands", true, LOGGING},
+                {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens", nullptr, true, SEEKS},
+                {"verify_report", "VERIFY: a report folder always (else only if not verified)", nullptr, false, SEEKS},
+                {"pause_frame", "A shimmering frame while you pause the demo", "A shimmering frame while you pause the demo", true, FLOW},
+                {"skip_idle", "Idle stretches: 5 s with no key, click or hit on either ship",
+                 "Idle stretches: 5 s with no key, click or hit on either ship", false, SKIPS},
+                {"skip_events", "Events: just before each choice", "Events: just before each choice", false, SKIPS},
+                {"skip_screens", "Store, ship's screens, map: before each buy, sale, upgrade",
+                 "Store, ship's screens, map: before each buy, sale, upgrade", false, SKIPS},
+                {"skip_pauses", "Pauses: as if every order was given without one", "Pauses: as if every order was given without one", false, SKIPS},
+                {"skip_jumps", "Jumps: the ship's flight from beacon to beacon", "Jumps: the ship's flight from beacon to beacon", false, SKIPS},
+                // (The travel bars: Mike Hopley's earlier work, Zeso Dzleasa's idea; the rooms' oxygen also Zeso Dzleasa's.)
+                {"travel_bars", "Weapon timing: shot flight progress", "Weapon timing: shot flight progress", true, AUX},
+                {"room_oxygen", "Oxygen: each room's below full, with full sensors (O switches)",
+                 "Oxygen: each room's below full, with full sensors (O)", true, AUX},
+                {"record", "Record every run (its demo, in DEMOS)", nullptr, true, PLAYING},
             };
             Windows::CheckBox checks[COUNT];
-            Windows::Button close;
+            // The fast forward's two drop-down lists, under the skips (Player's g_ffSpeed, g_ffLead, g_ffAll): how it
+            // goes, at once or at a speed; how much of the player's own play before each decision is shown at most, or
+            // all of it at the speed ("Everything": nothing skipped, which at 1x would be no fast forward at all, so the
+            // two can't be picked together). The step: how far Left and Right, the player bar's -1S and +1S go (Player's
+            // g_stepTicks; their labels say it).
+            static const int CHOICES = 3, STEP = 2;   // (0, 1: the fast forward's)
+            struct ChoiceOption
+            {
+                const char *key, *label, *byDefault;
+            };
+            const ChoiceOption choiceOptions[CHOICES] = {
+                {"ff_speed", "Fast forward:", "1"},
+                {"ff_lead", "Shown before each decision: (Max.)", "1"},
+                {"step", "Step back and on (Left, Right):", "1"},
+            };
+            Windows::Choice choices[CHOICES];
+            Windows::Button defaults, close;
+            const bool watching;
 
-            Options()
+            explicit Options(bool whileWatching = false) : watching(whileWatching)
             {
                 for (int i = 0; i < COUNT; ++i)
                 {
                     checks[i].name = std::string("option:") + options[i].key;
-                    checks[i].label = options[i].label;
+                    checks[i].label = watching && options[i].now ? options[i].now : options[i].label;
+                    if (WebSeeks(i)) checks[i].label = "Quick seeks (from the next demo on; slow in the browser)";
                     std::string value = Setting(options[i].key);
-                    checks[i].on = value.empty() ? options[i].byDefault : value == "on";
+                    checks[i].on = value.empty() ? ByDefault(i) : value == "on";
+                    bool now = false;
+                    if (watching && options[i].now && Player::WatchOption(options[i].key, now)) checks[i].on = now;
                 }
+                choices[0].items = {{"skip", "Skipped at once"}, {"1", "At 1x speed"}, {"2", "At 2x speed"},
+                                    {"4", "At 4x speed"}, {"8", "At 8x speed"}, {"16", "At 16x speed"}};
+                choices[1].items = {{"0.5", "Half a second"}, {"1", "1 second"}, {"2", "2 seconds"}, {"3", "3 seconds"},
+                                    {"5", "5 seconds"}, {"10", "10 seconds"}, {"all", "Everything"}};
+                choices[STEP].items = {{"1f", "1 frame"}, {"10f", "10 frames"}, {"1", "1 second"}, {"2", "2 seconds"}, {"5", "5 seconds"}};
+                for (int i = 0; i < CHOICES; ++i)
+                {
+                    choices[i].name = std::string("option:") + choiceOptions[i].key;
+                    std::string value = Setting(choiceOptions[i].key);
+                    if (watching) Player::WatchChoice(choiceOptions[i].key, value);
+                    choices[i].Set(value.empty() ? choiceOptions[i].byDefault : value);
+                }
+                defaults.name = "defaults";
+                defaults.label = "DEFAULTS";
                 close.name = "close";
                 close.label = "CLOSE";
             }
 
-            std::string Name() const override { return "options"; }
+            // DEFAULTS: every option the window shows as it is by default, the profile's settings with them (and the
+            // demo's at once while watching).
+            void Defaults()
+            {
+                int changed = 0;
+                for (int i = 0; i < COUNT; ++i)
+                {
+                    if (!Shown(i) || checks[i].on == ByDefault(i)) continue;
+                    checks[i].on = ByDefault(i);
+                    SetSetting(options[i].key, checks[i].on ? "on" : "off");
+                    if (watching) Player::SetWatchOption(options[i].key, checks[i].on);
+                    ++changed;
+                }
+                for (int i = 0; i < CHOICES; ++i)
+                {
+                    choices[i].open = false;
+                    if (choices[i].Value() == choiceOptions[i].byDefault) continue;
+                    choices[i].Set(choiceOptions[i].byDefault);
+                    Choose(i);
+                    ++changed;
+                }
+                Log("Browser: options: the defaults, %d changed%s", changed, watching ? " (while watching)" : "");
+            }
+
+            // The drop-down lists `from` to before `to`, from `row` down (a line each, its label then the list, the lists
+            // in line); `row` after them.
+            void RenderChoices(float x, float &row, int from, int to)
+            {
+                const GL_Color soft = Rgb(220, 224, 230);
+                float labelW = 0.f;
+                for (int i = from; i < to; ++i) labelW = std::max(labelW, (float)freetype::easy_measureWidth(12, choiceOptions[i].label));
+                // (Skipped at once, nothing of the player's play before a decision is shown: its list greyed. At 1x,
+                // "Everything" would skip nothing at all, so neither can be picked with the other.)
+                choices[1].enabled = choices[0].Value() != "skip";
+                choices[0].off.clear();
+                choices[1].off.clear();
+                if (choices[1].Value() == "all") choices[0].off.push_back("1");
+                if (choices[0].Value() == "1") choices[1].off.push_back("all");
+                for (int i = from; i < to; ++i)
+                {
+                    Text(x, row + 7.f, choiceOptions[i].label, choices[i].enabled ? soft : Rgb(110, 114, 120));
+                    choices[i].Render(x + labelW + 14.f, row, 190.f);
+                    row += 36.f;
+                }
+            }
+
+            void RenderChoiceLists()
+            {
+                for (Windows::Choice &c : choices) c.RenderList();
+            }
+
+            std::string Name() const override { return watching ? "watch options" : "options"; }
+
+            bool Shown(int i) const { return !watching || options[i].now || WebSeeks(i); }
+
+            // The web player's watching OPTIONS (the only ones it has: the page keeps what they say for the next demo)
+            // have the quick seeks too, for the next demo; there they are off unless switched on (Player's QuickSeeks).
+            bool WebSeeks(int i) const { return watching && Web::ViewOnly() && std::strcmp(options[i].key, "prepare_demos") == 0; }
+            bool ByDefault(int i) const { return Web::ViewOnly() && std::strcmp(options[i].key, "prepare_demos") == 0 ? false : options[i].byDefault; }
+
+            // A section's options, from `row` down (`pitch` px each); `row` after them.
+            void RenderSection(Section section, float x, float &row, float pitch = 34.f)
+            {
+                for (int i = 0; i < COUNT; ++i)
+                {
+                    if (options[i].section != section || !Shown(i)) continue;
+                    checks[i].Render(x, row);
+                    row += pitch;
+                }
+            }
 
             void Render() override
             {
-                float lines = 0.f;
-                for (int i = 0; i < COUNT; ++i) lines = std::max(lines, Style::CHECK_SIZE + 10.f + (float)freetype::easy_measureWidth(12, checks[i].label));
-                const float w = Style::DialogWidth(760.f, "OPTIONS", lines), h = 476.f, x = std::floor((1280.f - w) / 2.f), y = 122.f;
-                Style::Dialog(x, y, w, h, "OPTIONS");
+                static const char *const SUBTITLES[SECTIONS] = {"View", "Logs", "Seeks and VERIFY", "Flow and pauses",
+                                                                "Autoskip and fast forward, as the demo comes to them (S skips by hand):",
+                                                                "Auxiliary info", ""};
                 const GL_Color soft = Rgb(178, 186, 196);
-                float row = y + 30.f;
-                Text(x + 30.f, row, "Playing", soft);
-                row += 26.f;
-                for (int i = 0; i < COUNT; ++i)
+                if (watching)
                 {
-                    if (options[i].watching) continue;
-                    checks[i].Render(x + 30.f, row);
-                    row += 36.f;
+                    // (Two columns: what is shown on the left, the flow on the right. The web player's a row taller,
+                    // for its quick seeks under Seeks.)
+                    const float extra = Web::ViewOnly() ? 31.f : 0.f;
+                    const float w = 1100.f, h = 520.f + extra, x = std::floor((1280.f - w) / 2.f), y = 90.f - std::floor(extra / 2.f),
+                                left = x + 30.f, right = x + 30.f + 520.f;
+                    Style::Dialog(x, y, w, h, "OPTIONS");
+                    float row = y + 34.f;
+                    Text(left, row, "For this demo now, and the next ones", soft);
+                    row += 30.f;
+                    const float top = row;
+                    for (Section s : {VIEW, LOGGING, AUX})
+                    {
+                        Text(left, row, SUBTITLES[s], soft);
+                        row += 24.f;
+                        RenderSection(s, left + 10.f, row, 31.f);
+                        row += 6.f;
+                    }
+                    row = top;
+                    for (Section s : {FLOW, SKIPS, SEEKS})
+                    {
+                        Text(right, row, s == SKIPS ? "Autoskip and fast forward (S skips by hand)" : s == SEEKS ? "Seeks" : SUBTITLES[s], soft);
+                        row += 24.f;
+                        RenderSection(s, right + 10.f, row, 31.f);
+                        if (s == SKIPS) RenderChoices(right + 10.f, row, 0, STEP);
+                        if (s == SEEKS) RenderChoices(right + 10.f, row, STEP, CHOICES);
+                        row += 6.f;
+                    }
+                    defaults.Render(x + w - 30.f - 130.f - 14.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                    close.Render(x + w - 30.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                    RenderChoiceLists();   // (over the rest)
+                    CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+                    return;
                 }
-                row += 8.f;
-                Text(x + 30.f, row, "Watching demos", soft);
-                row += 26.f;
-                for (int i = 0; i < COUNT; ++i)
+                const float column = 560.f, w = 1200.f, h = 612.f, x = std::floor((1280.f - w) / 2.f), y = 54.f;
+                Style::Dialog(x, y, w, h, "OPTIONS");
+                const float left = x + 30.f, right = x + 30.f + column + 30.f;
+                float row = y + 34.f;
+                Style::SectionLabel(left, row, "WATCHING DEMOS");
+                row += 34.f;
+                const float top = row;
+                for (Section s : {VIEW, LOGGING, SEEKS, AUX})
                 {
-                    if (!options[i].watching) continue;
-                    checks[i].Render(x + 30.f, row);
-                    row += 36.f;
+                    Text(left, row, SUBTITLES[s], soft);
+                    row += 24.f;
+                    RenderSection(s, left + 10.f, row);
+                    if (s == SEEKS) RenderChoices(left + 10.f, row, STEP, CHOICES);
+                    row += 8.f;
                 }
+                row = top;
+                Text(right, row, SUBTITLES[FLOW], soft);
+                row += 24.f;
+                RenderSection(FLOW, right + 10.f, row);
+                Text(right + 10.f, row + 2.f, SUBTITLES[SKIPS], soft);
+                row += 26.f;
+                RenderSection(SKIPS, right + 20.f, row);
+                RenderChoices(right + 20.f, row, 0, STEP);
+                row += 18.f;
+                Style::SectionLabel(right, row, "PLAYING");
+                row += 34.f;
+                RenderSection(PLAYING, right + 10.f, row);
+                defaults.Render(x + w - 30.f - 130.f - 14.f - 130.f, y + h - 64.f, 130.f, 34.f);
                 close.Render(x + w - 30.f - 130.f, y + h - 64.f, 130.f, 34.f);
+                RenderChoiceLists();   // (over the rest)
                 CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             }
 
             void Click(int x, int y) override
             {
+                // (An open list takes the click first: an item picked, or the list closed.)
+                for (int i = 0; i < CHOICES; ++i)
+                {
+                    if (!choices[i].open) continue;
+                    bool changed = false;
+                    choices[i].Click(x, y, changed);
+                    if (changed) Choose(i);
+                    return;
+                }
                 if (close.Hit(x, y))
                 {
                     Close();
                     return;
                 }
-                for (int i = 0; i < COUNT; ++i)
+                if (defaults.Hit(x, y))
                 {
-                    if (!checks[i].Toggle(x, y)) continue;
-                    SetSetting(options[i].key, checks[i].on ? "on" : "off");
-                    Log("Browser: options: %s %s", options[i].key, checks[i].on ? "on" : "off");
+                    Defaults();
                     return;
                 }
+                for (int i = 0; i < COUNT; ++i)
+                {
+                    if (!Shown(i) || !checks[i].Toggle(x, y)) continue;
+                    SetSetting(options[i].key, checks[i].on ? "on" : "off");
+                    Log("Browser: options: %s %s%s", options[i].key, checks[i].on ? "on" : "off", watching ? " (while watching)" : "");
+                    if (watching) Player::SetWatchOption(options[i].key, checks[i].on);
+                    return;
+                }
+                for (int i = 0; i < CHOICES; ++i)
+                {
+                    bool changed = false;
+                    if (choices[i].Click(x, y, changed)) return;   // (opened)
+                }
+            }
+
+            // A drop-down list's new choice: the profile's setting, and the demo's at once while watching.
+            void Choose(int i)
+            {
+                const std::string value = choices[i].Value();
+                SetSetting(choiceOptions[i].key, value);
+                Log("Browser: options: %s %s%s", choiceOptions[i].key, value.c_str(), watching ? " (while watching)" : "");
+                if (watching) Player::SetWatchChoice(choiceOptions[i].key, value);
             }
 
             void Key(int key) override
             {
+                // (Escape with a list open closes the list.)
+                for (Windows::Choice &c : choices)
+                {
+                    if (c.open && key == 27)
+                    {
+                        c.open = false;
+                        return;
+                    }
+                }
                 if (key == 27 || key == 13 || key == 271) Close();
             }
         };
 
         void OpenOptions() { Windows::Open(new Options()); }
+        void OpenWatchOptions() { Windows::Open(new Options(true)); }
 
     }
 }
@@ -1414,6 +1674,7 @@ HOOK_METHOD_PRIORITY(MainMenu, Open, -9000, () -> bool)
     LOG_HOOK("HOOK_METHOD_PRIORITY -> MainMenu::Open -> Begin (RewindBrowser.cpp)\n")
     bool result = super();
     Rewind::Menu::Place(*this);
+    Rewind::Data::MenuOpened();   // (an incomplete ftl.dat: said once)
     return result;
 }
 

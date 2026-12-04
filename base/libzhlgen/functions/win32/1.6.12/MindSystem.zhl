@@ -1,0 +1,48 @@
+"@20b210":
+__thiscall void MindSystem::destructor(MindSystem *this); // 00609a70 DWARF original prototype
+"@20b270":
+__thiscall void MindSystem::destructor1(MindSystem *this); // 00609ad0 DWARF original prototype
+"@20b2e0":
+__thiscall void MindSystem::constructor(MindSystem *this, int type, int roomId, int shipId, int starting_power); // 00609b40 DWARF original prototype
+"@20b3c0":
+__thiscall void MindSystem::SetBlocked(MindSystem *this, bool val); // 00609c20 DWARF original prototype
+"@20b3d0":
+__thiscall void MindSystem::SetSuperShields(MindSystem *this, bool val); // 00609c30 DWARF original prototype
+"@20b3e0":
+__thiscall void MindSystem::Save(MindSystem *this, int fd); // 00609c40 DWARF original prototype
+"@20b430":
+__thiscall float MindSystem::GetControlProgress(MindSystem *this); // 00609c90 DWARF original prototype
+"@20b460":
+__thiscall bool MindSystem::InUse(MindSystem *this); // 00609cc0 DWARF original prototype
+"@20b480":
+__thiscall bool MindSystem::Charged(MindSystem *this); // 00609ce0 DWARF original prototype
+"@20b4b0":
+__thiscall int MindSystem::GetMindPowerLevel(MindSystem *this); // 00609d10 DWARF original prototype
+"@20b4e0":
+__thiscall void MindSystem::ReleaseCrew(MindSystem *this);
+"@20b600":
+__thiscall void MindSystem::ShipDestroyed(MindSystem *this); // 00609e60 DWARF original prototype
+"@20b610":
+__thiscall void MindSystem::SetHackingLevel(MindSystem *this, int hackingLevel);
+"@20b680":
+__thiscall int MindSystem::GetControlLimit(MindSystem *this); // 00609ee0 DWARF original prototype
+"@20b6c0":
+__thiscall int MindSystem::GetArmed(MindSystem *this); // 00609f20 DWARF original prototype
+"@20b6d0":
+__thiscall void MindSystem::SetArmed(MindSystem *this, int armed);
+"@20b7a0":
+__thiscall void MindSystem::ForceReady(MindSystem *this); // 0060a000 DWARF original prototype
+"@20b7d0":
+__thiscall void MindSystem::SetCanUse(MindSystem *this, bool val); // 0060a030 DWARF original prototype
+"@20b7e0":
+__thiscall void MindSystem::QueueMindControl(MindSystem *this, std::vector<CrewMember*> *crew, int roomId, int shipId); // 0060a040 DWARF original prototype
+"@20b9a0":
+__thiscall bool MindSystem::CanUse(MindSystem *this); // 0060a200 DWARF original prototype
+"@20ba20":
+__thiscall void MindSystem::InitiateMindControl(MindSystem *this);
+"@20bff0":
+__thiscall void MindSystem::Load(MindSystem *this, int fd); // 0060a850 DWARF original prototype
+"@20c130":
+__thiscall void MindSystem::OnLoop(MindSystem *this);
+"@20c5c0":
+__thiscall void MindSystem::Jump(MindSystem *this); // 0060ae20 DWARF original prototype

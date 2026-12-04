@@ -28,8 +28,16 @@
 // active one's at the next start, as the game has its folder open. Numbered folders get their names at the next
 // start too.
 // At start-up, before FTL reads anything, the active profile's folder becomes the game's user folder
-// (the hook on FileHelper::getUserFolder below): the game never reaches FTL's own folder. The first start makes a profile. If
-// Rewind's folder can't be used, Rewind stops with a message instead.
+// (the hook on FileHelper::getUserFolder below). If Rewind's folder can't be used, Rewind stops with a message instead.
+//
+// FTL's own profile ("FTL's own profile", profiles.ini's "ftl_own on"): the game plays in FTL's own folder
+// (FtlFolder), as vanilla FTL does: the same ae_prof.sav and continue.sav, not a copy (IMPORT's is one). Rewind's own
+// files for it (its mark, the playback's save, its demos) stay in Rewind's folder, under its id. The first start of a
+// new Rewind folder plays it (Import::OfferOnce's welcome: play on with it, or the profile manager for a new one);
+// an older Rewind folder gets it in its list. Before the game first plays it, FTL's folder's files are copied into
+// backups\FTL <date>\ (Rewind stops if they can't be). It can't be renamed, deleted or exported; DUPLICATE copies its
+// ae_prof.sav and continue.sav into a profile of Rewind's. FTL's settings (its controls) are the player's own: on
+// Windows they are every profile's anyway, on Linux FTL's own settings.ini plays with it.
 //
 // The PROFILES window (from FTL's main menu) lists them: the name, the last play, the ships unlocked, a run in
 // progress. NEW, RENAME, DUPLICATE (the profile's files; its demos stay with it), DELETE (the profile and its demos,
@@ -52,11 +60,18 @@ namespace Rewind
         static std::string g_active;
         static bool g_firstStart = false;           // Rewind's folder was new: its first profile made now
         static std::string g_userFolder;            // the game's user folder: the active profile's (with '/')
+        static std::string g_ftlFolder;             // FTL's own folder (with '/'), where FTL's own profile plays; empty: not offered
+
+        static uint32_t g_settingsChanges = 0;      // SetSetting's count (SettingsAfterRestore)
+
+        static const char *const FTLS = "ftl_own";             // (the setting that marks FTL's own profile: "on")
+        static const char *const FTLS_NAME = "FTL's own profile";
 
         bool FirstStart() { return g_firstStart; }
 
         std::string Root() { return g_root; }
         std::string ActiveId() { return g_active; }
+        // (Rewind's own files of a profile: for FTL's own profile, not the game's folder: GameFolder.)
         std::string Folder(const std::string &id) { return g_root + "profiles/" + id + "/"; }
         std::string DemosFolder() { return g_root + "demos/" + g_active + "/"; }
         std::string FragmentsFolder() { return DemosFolder() + "fragments/"; }
@@ -99,6 +114,41 @@ namespace Rewind
             }
             return nullptr;
         }
+
+        static std::string SettingOf(const Profile &p, const std::string &key)
+        {
+            for (const auto &s : p.settings)
+            {
+                if (s.first == key) return s.second;
+            }
+            return std::string();
+        }
+
+        static bool IsFtls(const Profile &p) { return SettingOf(p, FTLS) == "on"; }
+
+        static Profile *FindFtls()
+        {
+            for (Profile &p : g_profiles)
+            {
+                if (IsFtls(p)) return &p;
+            }
+            return nullptr;
+        }
+
+        // Where the game keeps a profile's files: FTL's own folder for FTL's own profile, else its folder of Rewind's.
+        static std::string GameFolder(const std::string &id)
+        {
+            const Profile *p = Find(id);
+            return p && IsFtls(*p) ? g_ftlFolder : Folder(id);
+        }
+
+        bool PlaysFtls()
+        {
+            const Profile *p = Find(g_active);
+            return p && IsFtls(*p) && !g_userFolder.empty();
+        }
+
+        std::string FtlsFolder() { return g_ftlFolder; }
 
         std::string ActiveName()
         {
@@ -295,6 +345,7 @@ namespace Rewind
         static bool Reconcile(Profile &p)
         {
             if (!ValidId(p.id)) return false;   // (never a folder that isn't a profile's: Read leaves those out)
+            if (IsFtls(p)) return false;        // (FTL's own profile keeps its id: its name is Rewind's)
             const std::string wanted = FolderName(p.name, p.id);
             if (wanted == p.id) return false;
             const std::string profiles = g_root + "profiles/", demos = g_root + "demos/";
@@ -329,6 +380,77 @@ namespace Rewind
             std::fflush(nullptr);
             std::_Exit(1);
 #endif
+        }
+
+        // FTL's own folder, where vanilla FTL keeps its files (Windows: Documents\My Games\FasterThanLight\; Linux:
+        // the XDG data folder's FasterThanLight/), with '/' at the end; rewind.cfg "ftl_folder" names another
+        // (relative to the game folder). Empty where FTL's own profile isn't offered: "ftl_profile off"; the web
+        // player; a game that verifies a demo (a Rewind folder of its own, for a moment); a test, unless its game's
+        // rewind.cfg says "ftl_profile on" (its scenario is read only later). A development copy (rewind.cfg's
+        // rewind_folder) without ftl_folder plays a stand-in, FasterThanLight\ in its own Rewind folder: never the
+        // player's own. (g_root first.)
+        static std::string FindFtlFolder()
+        {
+#ifdef REWIND_WEB
+            return std::string();
+#else
+            const std::string offered = Config("ftl_profile");
+            if (offered == "off" || !Verify::Folder().empty()) return std::string();
+            std::string folder = Config("ftl_folder");
+            if (!folder.empty())
+            {
+                if (!Files::IsAbsolute(folder)) folder = Files::CurrentFolder() + "/" + folder;
+            }
+            else if (!Config("rewind_folder").empty() || !Config("user_folder").empty()) folder = g_root + "FasterThanLight";
+            else
+            {
+                const std::string games = Files::GamesFolder();
+                if (games.empty()) return std::string();
+                folder = games + "/FasterThanLight";
+            }
+            for (char &c : folder)
+            {
+                if (c == '\\') c = '/';
+            }
+            if (folder.back() != '/') folder += '/';
+            return folder;
+#endif
+        }
+
+        // FTL's own profile, as listed (its id a folder name of Rewind's: for its demos and Rewind's files of it).
+        static Profile NewFtls()
+        {
+            return Profile{FolderName("FTL", std::string()), FTLS_NAME, {{FTLS, "on"}}};
+        }
+
+        // Before the game first plays FTL's own profile: every file in FTL's folder (its profile, its saved run, and
+        // whatever else is there, Hyperspace's for one; not its subfolders) copied into backups\FTL <date>\ in
+        // Rewind's folder, where `where` names it (relative to Rewind's folder). False if any can't be.
+        static bool BackUpFtls(std::string &where)
+        {
+            char date[32];
+            const std::time_t now = std::time(nullptr);
+            std::strftime(date, sizeof(date), "%Y-%m-%d %H-%M-%S", std::localtime(&now));
+            where = std::string("backups/FTL ") + date + "/";
+            if (!MakeFolder(g_root + where)) return false;
+            int files = 0, copied = 0;
+            for (const Files::Entry &e : Files::List(g_ftlFolder))
+            {
+                if (e.folder) continue;
+                ++files;
+                if (Files::CopyNew(g_ftlFolder + e.name, g_root + where + e.name)) ++copied;
+                else Log("Profiles: %s%s NOT backed up (%lu)", g_ftlFolder.c_str(), e.name.c_str(), Files::LastError());
+            }
+            Log("Profiles: FTL's own profile backed up before it is played: %d of %d files of %s in %s%s", copied, files,
+                g_ftlFolder.c_str(), g_root.c_str(), where.c_str());
+            return copied == files;
+        }
+
+        // A profile the game can play now: its folders there, or made (FTL's own profile: FTL's folder too).
+        static bool Playable(const Profile &p)
+        {
+            if (IsFtls(p) && g_ftlFolder.empty()) return false;
+            return MakeFolder(GameFolder(p.id)) && MakeFolder(Folder(p.id)) && MakeFolder(DemosFolderOf(p.id));
         }
 
         bool Startup()
@@ -368,15 +490,23 @@ namespace Rewind
                 Stop("its folder " + g_root + " can't be made.");
                 return false;
             }
+            g_ftlFolder = FindFtlFolder();
             // (An entry left out: the file as it was stays beside the new one, once.)
             bool changed = Read();
             if (changed) Files::CopyNew(g_root + "profiles.ini", g_root + "profiles.ini.rejected");
             for (Profile &p : g_profiles) changed = Reconcile(p) || changed;   // (nothing is open yet)
             if (g_profiles.empty())
             {
-                g_profiles.push_back(Profile{FolderName("Profile 1", std::string()), "Profile 1", {}});
+                // (A new Rewind folder: FTL's own profile plays, where it is offered; else a new one of Rewind's.)
+                g_profiles.push_back(!g_ftlFolder.empty() ? NewFtls() : Profile{FolderName("Profile 1", std::string()), "Profile 1", {}});
                 changed = true;
                 g_firstStart = true;
+            }
+            else if (!g_ftlFolder.empty() && !FindFtls())
+            {
+                g_profiles.push_back(NewFtls());   // (last: the order the player knows stays)
+                changed = true;
+                Log("Profiles: FTL's own profile (%s) is in the list now", g_ftlFolder.c_str());
             }
             if (!Find(g_active))
             {
@@ -384,26 +514,46 @@ namespace Rewind
                 changed = true;
             }
             // The active profile's folders. Should they not be there and not be made (a name the system doesn't take
-            // after all, a folder gone read-only), the first profile whose are plays instead, rather than no game.
-            std::string user = Folder(g_active);
-            if (!MakeFolder(user) || !MakeFolder(DemosFolder()))
+            // after all, a folder gone read-only; FTL's own profile not offered now), the first profile whose are
+            // plays instead, rather than no game; or a new one of Rewind's.
+            if (!Playable(*Find(g_active)))
             {
-                const std::string wanted = g_active;
+                const std::string wanted = g_active, wantedName = ActiveName();
                 for (const Profile &p : g_profiles)
                 {
-                    if (p.id == wanted || !MakeFolder(Folder(p.id)) || !MakeFolder(DemosFolderOf(p.id))) continue;
+                    if (p.id == wanted || !Playable(p)) continue;
                     g_active = p.id;
                     break;
                 }
                 if (g_active == wanted)
                 {
-                    Stop("the profile's folder " + user + " can't be made.");
-                    return false;
+                    Profile made{FolderName("Profile 1", std::string()), "Profile 1", {}};
+                    if (!Playable(made))
+                    {
+                        Stop("the profile's folder " + GameFolder(wanted) + " can't be made.");
+                        return false;
+                    }
+                    g_profiles.push_back(made);
+                    g_active = made.id;
                 }
-                Log("Profiles: the folder %s can't be made (%lu): \"%s\" plays instead", user.c_str(), Files::LastError(), ActiveName().c_str());
-                user = Folder(g_active);
+                Log("Profiles: \"%s\" can't be played (its folder %s: %lu): \"%s\" plays instead", wantedName.c_str(), GameFolder(wanted).c_str(),
+                    Files::LastError(), ActiveName().c_str());
                 changed = true;
             }
+            // FTL's own profile: its files backed up, before the game first plays them.
+            Profile *active = Find(g_active);
+            if (IsFtls(*active) && SettingOf(*active, "backup").empty())
+            {
+                std::string backup;
+                if (!BackUpFtls(backup))
+                {
+                    Stop("FTL's own profile (" + g_ftlFolder + ") can't be backed up into " + g_root + backup + " before it is played.");
+                    return false;
+                }
+                active->settings.emplace_back("backup", backup);
+                changed = true;
+            }
+            std::string user = GameFolder(g_active);
             if (changed && !Write())
             {
                 Stop("its list of profiles " + g_root + "profiles.ini can't be written.");
@@ -429,16 +579,27 @@ namespace Rewind
             std::string lastPlay;        // "YYYY-MM-DD HH:MM", or "never"
             int ships = -1;              // layouts unlocked (-1: not known, as for a profile never played)
             bool runSaved = false;       // a run waiting for Continue
+            bool ftls = false;           // FTL's own profile
+            bool playable = true;        // (FTL's own profile: offered now, FtlFolder)
         };
 
         static bool Exists(const std::string &path) { return Files::Exists(path); }
 
+        // The game's files of FTL's own profile (FTL's folder holds others too: Hyperspace's, its settings on Linux).
+        static const char *const FTLS_FILES[] = {"ae_prof.sav", "continue.sav"};
+
         // The newest write of the profile's files, the profile file present.
         static std::string LastPlay(const std::string &id)
         {
-            std::string folder = Folder(id);
-            if (!Exists(folder + "ae_prof.sav")) return "never";
+            const std::string folder = GameFolder(id);
+            if (folder.empty() || !Exists(folder + "ae_prof.sav")) return "never";
             uint64_t newest = 0;
+            const Profile *p = Find(id);
+            if (p && IsFtls(*p))
+            {
+                for (const char *name : FTLS_FILES) newest = std::max(newest, Files::Written(folder + name));
+                return Files::When(newest);
+            }
             for (const Files::Entry &e : Files::List(folder))
             {
                 if (!e.folder && e.written > newest) newest = e.written;
@@ -469,14 +630,16 @@ namespace Rewind
                 info.id = p.id;
                 info.name = p.name;
                 info.active = p.id == g_active;
+                info.ftls = IsFtls(p);
+                info.playable = !info.ftls || !g_ftlFolder.empty();
                 info.lastPlay = LastPlay(p.id);
-                info.runSaved = Exists(Folder(p.id) + "continue.sav");
+                info.runSaved = info.playable && Exists(GameFolder(p.id) + "continue.sav");
                 if (info.active) info.ships = active;
                 else if (info.lastPlay != "never")
                 {
                     if (!loaded) G_->GetScoreKeeper()->Save(false);
                     loaded = true;
-                    if (Player::LoadProfile(Folder(p.id) + "ae_prof.sav")) info.ships = UnlockedNow();
+                    if (Player::LoadProfile(GameFolder(p.id) + "ae_prof.sav")) info.ships = UnlockedNow();
                 }
                 list.push_back(info);   // (never played: no unlocks to tell yet)
             }
@@ -503,7 +666,7 @@ namespace Rewind
         static std::string Rename(const std::string &id, const std::string &name)
         {
             Profile *p = Find(id);
-            if (!p) return id;
+            if (!p || IsFtls(*p)) return id;   // (FTL's own profile: its name says what it is)
             Log("Profiles: \"%s\" renamed \"%s\"", p->name.c_str(), name.c_str());
             p->name = name;
             if (id != g_active) Reconcile(*p);
@@ -519,17 +682,34 @@ namespace Rewind
             if (!from) return std::string();
             Profile copy = *from;
             const std::string fromName = from->name;   // (the list may move as it grows)
+            const bool ftls = IsFtls(*from);
+            const std::string source = GameFolder(id);
+            if (ftls && source.empty()) return std::string();
             copy.id = FolderName(name, std::string());
             copy.name = name;
+            // (A copy of FTL's own profile is one of Rewind's: not marked as FTL's, nor as backed up.)
+            copy.settings.erase(std::remove_if(copy.settings.begin(), copy.settings.end(),
+                                               [](const std::pair<std::string, std::string> &s) { return s.first == FTLS || s.first == "backup"; }),
+                                copy.settings.end());
             if (!MakeFolder(Folder(copy.id)))
             {
                 Log("Profiles: \"%s\" NOT duplicated: the folder \"%s\" can't be made (%lu)", fromName.c_str(), copy.id.c_str(), Files::LastError());
                 return std::string();
             }
             g_profiles.push_back(copy);
-            for (const Files::Entry &e : Files::List(Folder(id)))
+            if (ftls)
             {
-                if (!e.folder) Files::CopyNew(Folder(id) + e.name, Folder(copy.id) + e.name);
+                for (const char *file : FTLS_FILES)
+                {
+                    if (Exists(source + file)) Files::CopyNew(source + file, Folder(copy.id) + file);
+                }
+            }
+            else
+            {
+                for (const Files::Entry &e : Files::List(source))
+                {
+                    if (!e.folder) Files::CopyNew(source + e.name, Folder(copy.id) + e.name);
+                }
             }
             Write();
             Log("Profiles: \"%s\" duplicated as \"%s\", in \"%s\"", fromName.c_str(), name.c_str(), copy.id.c_str());
@@ -548,7 +728,7 @@ namespace Rewind
         static bool Delete(const std::string &id)
         {
             Profile *p = Find(id);
-            if (!p || id == g_active) return false;
+            if (!p || id == g_active || IsFtls(*p)) return false;   // (never FTL's own profile: vanilla FTL's too)
             std::string name = p->name;
             bool removed = Remove(Folder(id), id, "profile") && Remove(g_root + "demos/" + id + "/", id, "demos");
             if (removed)
@@ -573,7 +753,11 @@ namespace Rewind
             Files::Explore(path);
         }
 
-        static void OpenFolder(const std::string &id) { OpenPath(Folder(id)); }
+        static void OpenFolder(const std::string &id)
+        {
+            const std::string folder = GameFolder(id);
+            if (!folder.empty()) OpenPath(folder);
+        }
 
         static bool g_restart = false;
 
@@ -582,7 +766,7 @@ namespace Rewind
             Profile *p = Find(id);
             if (!p || id == g_active) return;
             // (Its folder must be there for the game that starts: one that can't be made isn't switched to.)
-            if (!MakeFolder(Folder(id)))
+            if (!Playable(*p))
             {
                 Log("Profiles: NOT switched to \"%s\": its folder can't be made (%lu)", p->name.c_str(), Files::LastError());
                 Windows::ShowNotice("SWITCH PROFILE", "\"" + p->name + "\" can't be played: its folder can't be made.", {"OK"});
@@ -804,9 +988,10 @@ namespace Rewind
                 const Info *picked = Picked();
                 float by = y + h - 112.f;
                 create.Render(lx, by, 90.f, 34.f);
-                rename.enabled = duplicate.enabled = folder.enabled = picked != nullptr;
-                remove.enabled = picked && !picked->active;
-                exporting.enabled = picked && picked->active;   // (the game holds only the active one's progress)
+                duplicate.enabled = folder.enabled = picked && picked->playable;
+                rename.enabled = picked && !picked->ftls;   // (FTL's own profile: neither renamed, nor deleted, nor exported:
+                remove.enabled = picked && !picked->active && !picked->ftls;   // it is vanilla FTL's own)
+                exporting.enabled = picked && picked->active && !picked->ftls;   // (the game holds only the active one's progress)
                 rename.Render(lx + 102.f, by, 110.f, 34.f);
                 duplicate.Render(lx + 224.f, by, 130.f, 34.f);
                 remove.Render(lx + 366.f, by, 110.f, 34.f);
@@ -816,12 +1001,15 @@ namespace Rewind
                 float bottom = y + h - 60.f;
                 std::string note = !message.empty() ? message
                                  : !picked ? "A click on a profile picks it."
+                                 : picked->ftls && !picked->playable ? "FTL's own profile: vanilla FTL's files. Not offered in this game."
+                                 : picked->ftls && picked->active ? "The game plays FTL's own profile now: vanilla FTL's files, in FTL's folder."
+                                 : picked->ftls ? "FTL's own profile: vanilla FTL's files. SWITCH starts the game again with it."
                                  : picked->active ? "The game plays this profile now. EXPORT writes its progress for vanilla FTL."
                                                   : "SWITCH starts the game again with this profile.";
                 CSurface::GL_SetColor(soft);
                 freetype::easy_print(10, lx, bottom + 12.f, note);
                 close.Render(x + w - 30.f - 160.f - 12.f - 130.f, bottom, 130.f, 34.f);
-                change.enabled = picked && !picked->active;
+                change.enabled = picked && !picked->active && picked->playable;
                 change.Render(x + w - 30.f - 160.f, bottom, 160.f, 34.f);
                 CSurface::GL_SetColor(white);
             }
@@ -970,7 +1158,26 @@ namespace Rewind
             }
         }
         if (!set) p->settings.emplace_back(key, line);
+        ++Profiles::g_settingsChanges;
         if (!Profiles::Write()) Log("Profiles: can't write %sprofiles.ini", Profiles::g_root.c_str());
+        Web::SettingChanged(key, line);   // (the web player's page keeps it for the next demo)
+    }
+
+    namespace Profiles
+    {
+        uint32_t SettingsChanges() { return g_settingsChanges; }
+
+        void SettingsAfterRestore(uint32_t changesBefore)
+        {
+            if (changesBefore == g_settingsChanges) return;
+            // (Changed after the keyframe: profiles.ini has them as SetSetting wrote them last. Profiles aren't made,
+            // renamed or switched while a demo is watched, so the file's profiles are these.)
+            const std::string active = g_active;
+            Read();
+            if (g_active.empty()) g_active = active;
+            g_settingsChanges = changesBefore;
+            Log("Profiles: the settings as profiles.ini has them, read again after a restore (changed after its keyframe)");
+        }
     }
 }
 
@@ -1001,11 +1208,13 @@ HOOK_GLOBAL_PRIORITY(sys_userdata_get_data_path, -9000, (const char *program_nam
 // FTL's settings (settings.ini: the screen, the sound, the controls) are every profile's, as on Windows, where FTL
 // keeps them in the game's folder: on Linux in Rewind's folder, not the profile's. SIL takes a path for its next
 // operation (userdata_override_file_path, which FTL's Windows build calls for settings.ini itself); without it a new
-// profile would start with FTL's first start (its language chooser) and its own settings.
+// profile would start with FTL's first start (its language chooser) and its own settings. FTL's own profile plays with
+// FTL's own settings.ini, in its folder: the player's controls as vanilla FTL has them.
 static void SharedSettings(const char *path)
 {
     const std::string root = Rewind::Profiles::Root();
-    if (path && std::string(path) == "settings.ini" && !root.empty()) userdata_override_file_path((root + "settings.ini").c_str());
+    if (path && std::string(path) == "settings.ini" && !root.empty() && !Rewind::Profiles::PlaysFtls())
+        userdata_override_file_path((root + "settings.ini").c_str());
 }
 
 HOOK_GLOBAL_PRIORITY(userdata_load_data, -9000, (const char *path, void **data_ret, unsigned int *size_ret) -> int)

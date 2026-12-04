@@ -1,0 +1,20 @@
+"@106370":
+__thiscall int ItemStoreBox::SetInfoBox(ItemStoreBox *this, InfoBox &box, int forceSystemInfoWidth); // 00506400 DWARF original prototype
+"@1094e0":
+__thiscall void ItemStoreBox::constructor(ItemStoreBox *this, ShipManager *ship, const std::string& resourceName);
+"@10b8f0":
+__thiscall void ItemStoreBox::Purchase(ItemStoreBox *this); // 0050b980 DWARF original prototype
+"@329130":
+__thiscall void ItemStoreBox::destructor(ItemStoreBox *this); // 00726d40 DWARF original prototype
+"@3291f0":
+__thiscall void ItemStoreBox::destructor1(ItemStoreBox *this); // 00726e00 DWARF original prototype
+
+
+
+struct ItemStoreBox
+{{
+	ItemStoreBox(ShipManager *_ship, const std::string& _resourceName)
+	{
+		this->constructor(_ship, _resourceName);
+	}
+}};

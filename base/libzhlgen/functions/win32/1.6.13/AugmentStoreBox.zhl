@@ -1,0 +1,35 @@
+"@118cd0":
+__thiscall int AugmentStoreBox::SetInfoBox(AugmentStoreBox *this, InfoBox &box, int forceSystemInfoWidth); // 005062a0 DWARF original prototype
+"@119490":
+__thiscall bool AugmentStoreBox::CanHold(AugmentStoreBox *this); // 00506800
+"@11a870":
+noHook void AugmentStoreBox::__STRUCT_OVERRIDE_ANCHOR_2();
+//".578d7c240883e4f0ff77fc5589e55756538d7dd08d45cc8d75d889cb83ec3c89f9c745cc15":  // unique sig
+// __thiscall void AugmentStoreBox::constructor(AugmentStoreBox *this); // 00507d70 DWARF original prototype
+"@11a940":
+__thiscall void AugmentStoreBox::constructor(AugmentStoreBox *this, ShipManager *ship, const AugmentBlueprint* bp); // 00507e40
+"@11d910":
+__thiscall void AugmentStoreBox::Purchase(AugmentStoreBox *this); // 0050abe0
+"@1219b0":
+__thiscall void  AugmentStoreBox::MouseMove(AugmentStoreBox *this, int mX, int mY); // 0050e370
+// (not in this build) "!.90909090909090905589e55389cb83e4f083ec108b4130c701????????890424e8????????8b4334890424e8????????8b4338890424e8????????8b433c890424e8????????8b4304890424e8????????8b43188d532039d074??890424e8????????891c24e8????????8b5dfcc9c390909090909090905589e55389cb83c32083e4f083ec108b4130c701????????890424e8????????8b4314890424e8????????8b4318890424e8????????8b431c890424e8????????8b43e4890424e8????????8b43f839d874??890424e8????????8b5dfcc9c3":  // unique sig
+// noHook void AugmentStoreBox::__DO_NOT_HOOK_72cc5f(); // 0072cc5f
+"@362b40":
+__thiscall void AugmentStoreBox::destructor(AugmentStoreBox *this); // 0072cc60 DWARF original prototype
+"@362c00":
+__thiscall void AugmentStoreBox::destructor1(AugmentStoreBox *this); // 0072cd20 DWARF original prototype
+
+
+
+struct AugmentStoreBox
+{{
+	AugmentStoreBox(ShipManager *_ship, const AugmentBlueprint* _bp)
+	{
+		this->constructor(_ship, _bp);
+	}
+
+	AugmentStoreBox()
+	{
+		StoreBox::constructor("storeUI/store_weapons", nullptr, nullptr);
+	}
+}};

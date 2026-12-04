@@ -1,8 +1,10 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <cctype>
 #include <cstring>
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -19,15 +21,20 @@
 //   Space        pause or play
 //   + and -      faster or slower: 1/4x, 1/2x, 1x, 2x, 4x, 8x, 16x (Up and Down too)
 //   .            one tick on, while paused
-//   Ctrl+Right   a second on; Ctrl+Left: a second back
-//   Left, Right  the previous or the next beacon; Home: the start
+//   Right, Left  a step on, a step back (OPTIONS' step: a second by default; 1 or 10 frames, 2 or 5 s); held down,
+//                on and on until let go
+//   Ctrl+Left, Ctrl+Right  the previous or the next beacon; Home: the start
 //   Escape       leave the demo (asked first)
 //   S            skip the store or the event box open in the demo, its pause, or its idle stretch
 //   F            the player's view or full sensors
+//   M            the star map's full information
+//   O            the rooms' oxygen numbers (with full sensors)
+//   T            the run's timer (OPTIONS' run_timer for this demo)
+//   H           the controls slid away or back (the handle stays); B: the player bar hidden whole, or back
 //   Enter        REWIND: play on from here yourself (Escape, or the REWIND button again: back to the demo)
 //   C            CLIP: a clip of the demo begins here; again, it ends here and is kept (named) as a fragment
 // and the controls above the weapons, in FTL's look, across the screen (the enemy window ends above them while a demo
-// is watched): the previous beacon, play or pause, the next beacon, a second on, the speed, SKIP, and the time line,
+// is watched): the previous beacon, play or pause, the next beacon, a step back and on, the speed, SKIP, and the time line,
 // where a click goes to that moment, with CLIP over their left end; leaving is Escape, or the pause menu's MAIN MENU. The sensors' two buttons sit in the enemy window's header,
 // beside TARGET and the enemy's hull: the player's view (what the player's sensors showed) or full sensors (the
 // enemy's interior, crew and power, in drawing only). FTL draws its own controls dimmed while one of its windows is
@@ -89,14 +96,28 @@ namespace Rewind
         static const int NO_PREVIEW = -1, PREVIEW_BACK = -2, PREVIEW_CLOSED = -3;
         static int g_previewWanted = NO_PREVIEW;
         static int g_preview = -1, g_previewHome = -1;
-        // FTL's pause menu while watching (a look's: the run's difficulty and seed to see), with CONTINUE WATCHING and
-        // MAIN MENU (out of the demo) only, in the web player CONTINUE WATCHING and OPTIONS (its page is the demo's:
-        // nothing to leave to): asked for by its button or Escape (at the frame's end), open, and whether the demo
-        // played as it was asked for (CONTINUE WATCHING plays on then). The ship's screens asked for by SHIP.
+        // The demo's own sector map while a preview is shown: Seeds::PreviewSector moves the ship to the sector
+        // previewed (the map's sector and world level, the sectors visited and reachable from it), kept here as they
+        // were before it and swapped in while the sector map is drawn (SwapPreviewHome), so the ship stays where the
+        // demo is. (Numbers only: the restore that ends the preview takes them back with the rest.)
+        static const int HOME_SECTORS = 64;
+        static int g_homeSectorCount = 0, g_homeWorldLevel = 0;
+        static Sector *g_homeSector = nullptr;
+        static bool g_homeVisited[HOME_SECTORS], g_homeReachable[HOME_SECTORS];
+        // FTL's shake of its controls this frame (CommandGui::RenderStatic draws them moved by it): the outlines over
+        // SHIP and the FTL drive's button move with them.
+        static float g_shakeX = 0.f, g_shakeY = 0.f;
+        static bool g_paleLinksDue = false;             // (full information: every beacon's lines, before FTL's first)
+        // FTL's pause menu while watching (a look's: the run's difficulty and seed to see), with CONTINUE WATCHING,
+        // OPTIONS (Rewind's for watching) and MAIN MENU (out of the demo) only, in the web player SOUND AND KEYS in
+        // MAIN MENU's place (its page is the demo's: nothing to leave to): asked for by its button or Escape (at the
+        // frame's end), open, and whether the demo played as it was asked for (CONTINUE WATCHING plays on then). The
+        // ship's screens asked for by SHIP.
         static bool g_watchMenuWanted = false, g_watchMenu = false, g_watchMenuResume = false;
         static bool g_shipScreensWanted = false;
-        // The web player's OPTIONS, opened in that look: FTL's options screen, for the sound's and the music's volume
-        // and the viewer's own hotkeys; its other options off (WatchOptionsTick).
+        static bool g_mapWanted = false;                // (the star map asked for by JUMP, paused: the frame's end opens it)
+        // The web player's SOUND AND KEYS, opened in that look: FTL's options screen, for the sound's and the music's
+        // volume and the viewer's own hotkeys; its other options off (WatchOptionsTick).
         static bool g_watchOptions = false;
         // What the viewer set there (set: they did), kept for the watch: a restore (a seek, the look undone) puts the
         // game's settings back as the keyframe had them, so these go over them after each (PutBack). And in the web
@@ -132,6 +153,126 @@ namespace Rewind
         // choice taken in it (the run's log). Their decisions are shown in the log panel once SKIP is there.
         static std::vector<Stretch> g_stores, g_events;
         static uint32_t g_skipFrom = Input::NO_ACTION, g_skipTo = Input::NO_ACTION;   // (the SKIP under way)
+        // Skipping the pauses (OPTIONS' "skip_pauses", off unless switched on, as the demo opened): the game stands still
+        // while paused, so the demo played on past each pause it comes to is the run as if every order had been given
+        // without one. A pause the demo comes to while playing is skipped (AutoSkip), without the seek's box unless it
+        // takes a while (QuietSkip); one the viewer went into themselves (a seek, -1S, a seek stopped) is shown.
+        static bool g_skipPauses = false;
+        // And the rest OPTIONS can skip on their own (off unless switched on): the idle stretches (no key, click or move
+        // for QUIET_TICKS: g_quiet, from then to the next input, and no hit on a ship for as long: g_hits), the event
+        // boxes (g_events) and the store (g_stores) and the ship's screens (no markers: played on until the demo closes
+        // them, g_skipShut).
+        static bool g_skipIdle = false, g_skipEvents = false, g_skipScreens = false, g_skipJumps = false;
+        static const uint32_t QUIET_TICKS = 5 * 60;
+        static std::vector<Stretch> g_quiet;
+        // A player without input isn't a game standing still: the weapons fire on their own (autofire, the enemy's),
+        // asteroids and hazards strike. A hit on either ship (its hull, a system, a shield layer, a crew member's
+        // health) ends an idle stretch: it is idle again QUIET_TICKS after the last one, and the skip lands HIT_LEAD
+        // before the next one, the shots on their way. The hits as the play goes through the demo, tick after tick from
+        // the run's start (the prepared pass: all of it), as stretches (hits less than HIT_GAP apart in one): up to
+        // `to`, where the ticks stop following one another (a seek's load further on). Kept across restores (Keep);
+        // beyond `to` an idle stretch is played through by a seek in line, which stops at a hit (SeekAfterTick).
+        static const uint32_t HIT_LEAD = 2 * 60, HIT_GAP = QUIET_TICKS + HIT_LEAD;
+        struct Hits
+        {
+            static const int MAX = 2048;
+            Stretch list[MAX];
+            int count;
+            uint32_t to;
+        };
+        static Hits g_hits = {};
+        // What the last tick left of the ships (a global: a restore puts it back with the game it was taken from).
+        struct Harm
+        {
+            uint32_t tick;
+            const void *ship[2];
+            int hull[2], systems[2], shields[2];
+            float crew[2];
+        };
+        static Harm g_harm = {};
+        static bool g_hitNow = false;                   // (a hit in the tick just run)
+        static uint32_t g_lastHit = Input::NO_ACTION;   // (the last one the play went through)
+        static bool g_skipToHit = false;                // (the idle skip under way, beyond the hits known: stops at one)
+        static bool g_skipShut = false;                 // (the skip under way ends where the demo's ship's screens close)
+        static bool g_skipMenu = false;                 // (... where the demo's own pause menu closes: idle time)
+        static bool g_skipJump = false;                 // (... where the demo's ship has jumped: its animation over)
+        static int g_jumpOver = 0;                      // (ticks since that animation ended: a jump plays it twice, away and in)
+        static const int JUMP_OVER = 4;                 // (... ticks it stays over, past the one between the two)
+        static bool g_menuKept = false;                 // (the viewer's seek landed in the demo's pause menu, or stopped there)
+        static bool g_skipInLine = false;               // (the seek AutoSkip asks for next goes in line, to stop there)
+        static bool g_screensKept = false;              // (the ship's screens open where the viewer paused or sought: shown)
+        static bool g_jumpKept = false;                 // (the ship jumping where the viewer paused: shown)
+        static const char *g_autoSkipWhat = "pause";    // (what the skip under way skips, for its box)
+        static bool g_autoSkipAhead = false;            // (... on to just before a decision of the player's: fast forward)
+        // The demo's decisions, for the fast forward (OPTIONS' skip_events, skip_screens): the ticks of its log's
+        // choices, purchases, sales, upgrades, crew and items gained or lost, dismissals (FindVisits), in order; the
+        // fast forward lands DECISION_LEAD before each, so that it shows.
+        static std::vector<uint32_t> g_decisions;
+        static const uint32_t DECISION_LEAD = 60;
+        // How the fast forward goes (OPTIONS' drop-down lists, as the demo opened or changed while watching): ff_speed
+        // "skip" (g_ffWhole: a seek straight to the decision, nothing of the player's play before it shown: ff_lead
+        // greyed in OPTIONS), "1" (the default, "at 1x speed": a seek to ff_lead before it, which then plays at the
+        // viewer's speed: g_ffSpeed 0) or the demo played at that speed (2, 4, 8, 16 times), the game in sight, to
+        // ff_lead before it; ff_lead, how much of the player's own play before each decision is shown at the viewer's
+        // speed (0.5 to 10 seconds, at most: a decision sooner shows from where the stretch began; DECISION_LEAD unless
+        // set), or "all" (g_ffAll, "Everything": at a speed, the whole stretch at it, decisions and all, nothing
+        // skipped; OPTIONS doesn't offer it with 1x, which would be no fast forward at all).
+        static double g_ffSpeed = 0.0;
+        static bool g_ffWhole = false;
+        static uint32_t g_ffLead = DECISION_LEAD;
+        static bool g_ffAll = false;
+        // A fast forward at a speed under way: until that tick (NO_ACTION: none), or until the demo's ship's screens
+        // close (g_ffScreens), or until its ship's jump is over (g_ffJump: g_jumpOver ticks without its animation).
+        // What it goes through: g_autoSkipWhat, g_autoSkipAhead (to just before a decision).
+        static uint32_t g_ffUntil = Input::NO_ACTION;
+        static bool g_ffScreens = false;
+        static bool g_ffJump = false;
+
+        // ff_speed's and ff_lead's values (their settings' text: anything else is the default).
+        static double FastForwardSpeed(const std::string &value)
+        {
+            for (double speed : {2.0, 4.0, 8.0, 16.0})
+            {
+                if (value == std::to_string((int)speed)) return speed;
+            }
+            return 0.0;
+        }
+
+        static uint32_t FastForwardLead(const std::string &value)
+        {
+            g_ffAll = value == "all";
+            if (value == "0.5") return 30;
+            for (uint32_t seconds : {1u, 2u, 3u, 5u, 10u})
+            {
+                if (value == std::to_string(seconds)) return seconds * 60;
+            }
+            return DECISION_LEAD;
+        }
+
+        static std::string LeadText(uint32_t ticks)
+        {
+            return g_ffAll ? std::string("all") : ticks == 30 ? std::string("0.5") : std::to_string(ticks / 60);
+        }
+
+        // "Everything" in force: the stretches AutoSkip comes to played whole at the fast forward's speed.
+        static bool FastForwardAll() { return g_ffAll && g_ffSpeed > 0.0 && !g_ffWhole; }
+
+        // The play shown before each decision the fast forward goes to: where ff_speed skips at once, only the moment
+        // before it (the click's ring on its way: WHOLE_LEAD).
+        static const uint32_t WHOLE_LEAD = 6;
+        static uint32_t DecisionLead() { return g_ffWhole ? WHOLE_LEAD : g_ffLead; }
+        // The demo's windows set aside while the viewer's ship's screens or star map are open over them (an event's
+        // box, the store: SetAside), in the look; back when the viewer's are closed. (Numbers only: a restore puts them
+        // back with the rest, the look's undo empties them.)
+        static FocusWindow *g_setAside[8];
+        static int g_setAsideCount = 0;
+        static bool g_autoSkip = false;                 // (the seek under way is such a skip)
+        // (Where the viewer paused or a seek of theirs landed: a stretch around it is shown, not skipped.)
+        static uint32_t g_pauseKept = Input::NO_ACTION;
+        // The player bar hidden whole (OPTIONS' hide_bar, B while watching): no controls, no handle, the keys alone.
+        static bool g_barHidden = false;
+        static bool g_pauseFrame = true;                // the frame around the paused demo (OPTIONS' pause_frame)
+        static const double QUIET_SKIP_MS = 1000.0;
 
         // REWIND (it counts for nothing): paused, the watching player takes the game over where
         // it is and plays on (Input::TakeOver: the demo's input stops, theirs is kept, the playback's sandbox stays);
@@ -176,9 +317,13 @@ namespace Rewind
         static bool g_preparing = false;                // the pass under way (a seek to the demo's end)
         static bool g_prepared = false;                 // it ran, or ran some way: seeks keep to the keyframes
         static bool g_prepareBack = false;              // its end: back to the run's start, in a frame without a tick
+        static bool g_prepareAgain = false;             // the pass begins anew once the seek under way is at the run's start (AgainFromSave)
         static uint32_t g_prepareNext = 0;              // the tick of its next keyframe
         static uint32_t g_prepareEvery = 0;             // (the spacing it took last)
         static uint32_t g_preparedTo = 0;               // how far it got (a stopped pass: not to the end)
+        // (The furthest tick the pass has run to: its bar doesn't go back where it goes over a stretch again, SeekAgain.)
+        static uint32_t g_prepareFurthest = 0;
+        static uint32_t g_prepareResume = Input::NO_ACTION;   // (the pass on from its keyframe there, between ticks: AgainFromSave)
 
         // Verifying (Verify): the demo run through from the start to its end in line, unseen, as one seek; nothing of
         // the watching player's reaches it but Escape, which stops it.
@@ -206,9 +351,11 @@ namespace Rewind
             std::string text;
             double at;
             GL_Color color;
+            uint32_t tick;
         };
         static unsigned g_loggedCount = 0;              // (lines added so far)
         static bool g_inputLog = false, g_runLogShown = true;
+        static bool g_logDrawn = false;                 // (this frame, under FTL's windows: RenderLogUnder)
         static std::vector<Logged> g_logged;
         static std::vector<Index::LogLine> g_runLog;
         static size_t g_runLogNext = 0;                 // the next one to come
@@ -218,7 +365,9 @@ namespace Rewind
         bool Watching() { return g_watching; }
         bool Seeking() { return g_seek != Seek::None; }
         bool Quiet() { return g_watching && (g_seek != Seek::None || g_verifying); }
-        bool SeekScreen() { return g_watching && (g_seek != Seek::None || g_verifying); }
+        // (A pause skipped by the option: the game, paused, stays drawn while it is quick.)
+        static bool QuietSkip() { return g_autoSkip && g_seek == Seek::Running && RealMs() - g_seekStarted < QUIET_SKIP_MS; }
+        bool SeekScreen() { return g_watching && (g_seek != Seek::None || g_verifying) && !QuietSkip(); }
         bool Verifying() { return g_watching && g_verifying; }
         uint32_t SeekingTo() { return g_watching && g_seek == Seek::Running && !g_backPending ? g_seekTarget : Input::NO_ACTION; }
 
@@ -226,7 +375,8 @@ namespace Rewind
         bool FullMap() { return g_watching && g_fullMap && !g_rewound; }
         bool SectorView() { return g_watching && g_sectorView && !g_rewound; }
         bool Rewound() { return g_watching && g_rewound; }
-        bool InputLogShown() { return g_watching && g_inputLog && !Quiet(); }
+        // (Also through an OPTIONS skip: the pause's Space and what the player did in what it skips, kept as it lands.)
+        bool InputLogShown() { return g_watching && g_inputLog && (!Quiet() || (g_autoSkip && !g_verifying)); }
         bool Looking() { return g_watching && g_looking; }
 
         // ---- The controls and the cursors (drawing only: nothing here changes the game)
@@ -271,9 +421,24 @@ namespace Rewind
         };
         static std::vector<Ring> g_rings;               // the recorded clicks, as they are played
         static bool g_clickMarks = true;                // (OPTIONS' "click_marks", as the demo opened)
+        // OPTIONS' auxiliary info: the enemy's shots in flight, a bar by each weapon's charge (travel_bars), each room's
+        // oxygen (room_oxygen).
+        static bool g_travelBars = true, g_roomOxygen = true;
+        bool TravelBars() { return g_watching && g_travelBars && !g_rewound && !g_verifying; }
+        bool RoomOxygen() { return g_watching && g_roomOxygen && g_fullSensors && !g_rewound && !g_verifying; }   // (full sensors only)
+        static bool g_runTimer = false;                 // OPTIONS' run_timer while this demo is watched (T switches)
+        // OPTIONS' "step": how far -1S and +1S, Left and Right go, in ticks (1 or 10 frames; 1, 2 or 5 seconds).
+        static uint32_t g_stepTicks = Tick::RATE;
+        // Left or Right held down (276, 275; 0: neither): its step as it went down, then again and again until it is
+        // let go (HeldKeys, each frame).
+        static int g_heldKey = 0;
+        static double g_heldSince = 0.0, g_heldLast = 0.0;
 
         static void Beacon(int direction);
         static void Second(int direction);
+        static uint32_t StepTicks(const std::string &value);
+        static std::string StepLabel(uint32_t ticks);
+        static std::string StepWords(uint32_t ticks);
         static void ToggleRetract();
         static void TogglePause();
         static void ChangeSpeed(int step);
@@ -289,13 +454,17 @@ namespace Rewind
         static bool CanRewind();
         static bool CanStartRewind();
         static void EndLook();
+        static bool DemosShipScreens();
+        static bool DemosJump();
         static void UndoLook();
         static int ClickedSector(int x, int y);
         static void AskPreview(int what);
         static void Preview(int what);
         static std::string SectorLabel(StarMap *map, int index);
+        static bool NextSectorAt(int x, int y);
         static bool HudButtonAt(const Globals::Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
         static void AskScreen(bool menu);
+        static void AskMap();
         static bool WatchMenuClick(int x, int y);
         static void CloseWatchMenu(bool leave);
         static void OpenWatchMenu();
@@ -304,12 +473,18 @@ namespace Rewind
         static void ApplyViewerOptions();
         static void LookHotkeysBack();
         static void OpenShipScreens();
+        static void BringBackSetAside();
+        static bool ShipJumping();
+        static bool SetAsideable(CommandGui *gui, FocusWindow *window);
+        static bool AsideOpen(CommandGui *gui);
+        static bool DemosMenu(CommandGui *gui, bool *menu = nullptr, bool *options = nullptr);
         static void Skip();
         static bool CanSkip();
         enum class Skippable { None, Store, Event, Pause, Idle };   // (what SKIP skips where the demo is)
         static uint32_t SkipTarget(Skippable *what = nullptr);
         static uint32_t OpenWindows();
         static void StopAtEnd(bool sought);
+        static double PlayRate();
         static void RenderRings();
         static void RenderNote();
         static float RenderInputLog(float bottom);
@@ -413,6 +588,10 @@ namespace Rewind
                 for (const auto &quiet : Input::QuietStretches(pause.from, pause.to, Index::IDLE_TICKS))
                     g_idle.push_back(Stretch{quiet.first, quiet.second});
             }
+            // (OPTIONS' idle stretches: QUIET_TICKS after an input of the player's, to the next.)
+            g_quiet.clear();
+            for (const auto &quiet : Input::QuietStretches(0, length, QUIET_TICKS))
+                g_quiet.push_back(Stretch{quiet.first + QUIET_TICKS, quiet.second});
             std::sort(g_idle.begin(), g_idle.end(), [](const Stretch &a, const Stretch &b) { return a.from < b.from; });
             std::vector<Stretch> merged;
             for (const Stretch &s : g_idle)
@@ -450,6 +629,15 @@ namespace Rewind
                 }
             }
             if (open) g_stores.push_back(Stretch{from, length});
+            g_decisions.clear();
+            for (const Index::LogLine &line : g_runLog)
+            {
+                const int k = line.kind;
+                if (k == Index::LOG_CHOICE || k == Index::LOG_BOUGHT || k == Index::LOG_SOLD || k == Index::LOG_UPGRADED || k == Index::LOG_GAINED ||
+                    k == Index::LOG_LOST || k == Index::LOG_DISMISSED)
+                    g_decisions.push_back(line.tick);
+            }
+            std::sort(g_decisions.begin(), g_decisions.end());
             size_t next = 0;
             uint32_t box = Input::NO_ACTION;   // where the box open at a choice began
             for (const Index::LogLine &line : g_runLog)
@@ -475,6 +663,159 @@ namespace Rewind
                 if (s.from <= tick && tick < s.to) return &s;
             }
             return nullptr;
+        }
+
+        // What the ships have now that a hit takes away: hull, systems' health (as damage), shield layers up, the
+        // crew's health; each ship by its address (the enemy: the one there now).
+        static Harm HarmNow(uint32_t tick)
+        {
+            Harm h = {};
+            h.tick = tick;
+            WorldManager *world = G_->GetWorld();
+            if (!world || !world->bStartedGame || !world->playerShip) return h;
+            CompleteShip *ships[2] = {world->playerShip, world->playerShip->enemyShip};
+            for (int i = 0; i < 2; ++i)
+            {
+                ShipManager *ship = ships[i] ? ships[i]->shipManager : nullptr;
+                if (!ship) continue;
+                h.ship[i] = ship;
+                h.hull[i] = ship->ship.hullIntegrity.first;
+                for (ShipSystem *system : ship->vSystemList)
+                {
+                    if (system) h.systems[i] += system->healthState.second - system->healthState.first;
+                }
+                if (ship->shieldSystem) h.shields[i] = ship->shieldSystem->shields.power.first;
+                for (CrewMember *crew : ship->vCrewList)
+                {
+                    if (crew) h.crew[i] += crew->health.first;
+                }
+            }
+            return h;
+        }
+
+        // After each tick of the playback: whether either ship took a hit in it (g_hitNow), and the hits noted while
+        // the ticks follow on from the run's start (g_hits).
+        static void NoteHits()
+        {
+            if (g_seek == Seek::ToRun) return;
+            const uint32_t tick = Input::RunTick();
+            const Harm now = HarmNow(tick);
+            g_hitNow = false;
+            if (g_harm.tick + 1 == tick)
+            {
+                for (int i = 0; i < 2; ++i)
+                {
+                    if (!now.ship[i] || now.ship[i] != g_harm.ship[i]) continue;   // (a ship that just came: no hit)
+                    if (now.hull[i] < g_harm.hull[i] || now.systems[i] > g_harm.systems[i] || now.shields[i] < g_harm.shields[i] ||
+                        now.crew[i] < g_harm.crew[i] - 0.001f)
+                        g_hitNow = true;
+                }
+            }
+            g_harm = now;
+            if (g_hitNow) g_lastHit = tick;
+            if (tick != g_hits.to + 1) return;
+            g_hits.to = tick;
+            if (!g_hitNow) return;
+            if (g_hits.count > 0 && tick <= g_hits.list[g_hits.count - 1].to + HIT_GAP) g_hits.list[g_hits.count - 1].to = tick;
+            else if (g_hits.count < Hits::MAX) g_hits.list[g_hits.count++] = Stretch{tick, tick};
+            else g_hits.to = tick - 1;   // (no room: unknown from here)
+        }
+
+        // The ship's arrivals at beacons: FTL plays the jump's animation twice, the ship flying away, then (a tick or
+        // so later, the new beacon loaded) flying in; the tick the second begins is an arrival. Noted as the play goes
+        // through them (every tick: the prepared pass, seeks, play), in order, kept across restores (Keep): a beacon's
+        // seek lands there (Beacon), the ship coming in, not leaving.
+        struct Arrivals
+        {
+            static const int MAX = 1024;
+            struct Jump
+            {
+                uint32_t away, in;   // (the ticks the two animations begin)
+            } list[MAX];
+            int count;
+        };
+        static Arrivals g_arrivals = {};
+        static const uint32_t ARRIVAL_GAP = 10;   // (ticks at most between away and in)
+        // (The last tick's jump, a global: a restore puts it back with the game it was taken from.)
+        struct JumpSeen
+        {
+            uint32_t tick, awayFrom, awayOver;   // (where the animation last began, and last ran out)
+            bool running;
+        };
+        static JumpSeen g_jumpSeen = {Input::NO_ACTION, Input::NO_ACTION, Input::NO_ACTION, false};
+
+        static void NoteArrival()
+        {
+            if (g_seek == Seek::ToRun) return;
+            const uint32_t tick = Input::RunTick();
+            ShipManager *ship = G_->GetShipManager(0);
+            const bool running = ship && ship->jumpAnimation.running;
+            const bool following = g_jumpSeen.tick != Input::NO_ACTION && g_jumpSeen.tick + 1 == tick;
+            if (!following) g_jumpSeen.awayFrom = g_jumpSeen.awayOver = Input::NO_ACTION;
+            else if (g_jumpSeen.running && !running) g_jumpSeen.awayOver = tick;
+            else if (!g_jumpSeen.running && running)
+            {
+                if (g_jumpSeen.awayOver == Input::NO_ACTION || tick - g_jumpSeen.awayOver > ARRIVAL_GAP)
+                {
+                    g_jumpSeen.awayFrom = tick;   // (away)
+                    g_jumpSeen.awayOver = Input::NO_ACTION;
+                }
+                else
+                {
+                    // (In again: an arrival, if it isn't noted yet.)
+                    int at = 0;
+                    while (at < g_arrivals.count && g_arrivals.list[at].in < tick) ++at;
+                    if ((at == g_arrivals.count || g_arrivals.list[at].in != tick) && g_arrivals.count < Arrivals::MAX &&
+                        g_jumpSeen.awayFrom != Input::NO_ACTION)
+                    {
+                        for (int i = g_arrivals.count; i > at; --i) g_arrivals.list[i] = g_arrivals.list[i - 1];
+                        g_arrivals.list[at] = Arrivals::Jump{g_jumpSeen.awayFrom, tick};
+                        ++g_arrivals.count;
+                        Log("Player: the ship arrives at tick %u (its jump's animation in again, %u ticks after it ran out; away from "
+                            "tick %u)", tick, tick - g_jumpSeen.awayOver, g_jumpSeen.awayFrom);
+                    }
+                    g_jumpSeen.awayFrom = g_jumpSeen.awayOver = Input::NO_ACTION;
+                }
+            }
+            g_jumpSeen.tick = tick;
+            g_jumpSeen.running = running;
+        }
+
+        // The hits known only up to `tick` (the play after it goes again, maybe otherwise: out of step).
+        static void HitsBackTo(uint32_t tick)
+        {
+            if (g_hits.to <= tick) return;
+            while (g_hits.count > 0 && g_hits.list[g_hits.count - 1].from > tick) --g_hits.count;
+            if (g_hits.count > 0 && g_hits.list[g_hits.count - 1].to > tick) g_hits.list[g_hits.count - 1].to = tick;
+            g_hits.to = tick;
+        }
+
+        // OPTIONS' idle stretch the demo is in at `now` (none: false): no input for QUIET_TICKS (g_quiet) and no hit for
+        // as long, to the next input (`lead`: STILL_LEAD before it) or to the next hit (HIT_LEAD before it); `known`:
+        // the hits are known as far as it goes.
+        static bool IdleAt(uint32_t now, Stretch &idle, uint32_t &lead, bool &known)
+        {
+            const Stretch *quiet = StretchAt(g_quiet, now);
+            if (!quiet) return false;
+            idle = *quiet;
+            lead = Index::STILL_LEAD;
+            // (The last hit the play itself went through, where the hits aren't known: after a seek's load further on.)
+            if (g_lastHit <= now && now < g_lastHit + QUIET_TICKS) return false;
+            int next = 0;
+            while (next < g_hits.count && g_hits.list[next].from <= now) ++next;
+            if (next > 0)
+            {
+                const Stretch &last = g_hits.list[next - 1];
+                if (now < last.to + QUIET_TICKS) return false;   // (hits under way, or less than QUIET_TICKS ago)
+                idle.from = std::max(idle.from, last.to + QUIET_TICKS);
+            }
+            if (next < g_hits.count && g_hits.list[next].from < idle.to)
+            {
+                idle.to = g_hits.list[next].from;
+                lead = HIT_LEAD;
+            }
+            known = g_hits.to + 1 >= idle.to;
+            return true;
         }
 
         static std::string Clock(uint32_t tick)
@@ -525,6 +866,8 @@ namespace Rewind
             if (g_seek == Seek::Running) g_seekTarget = Input::RunTick();
             else if (g_seek == Seek::Leaving) g_seekTarget = g_runStart;
             else return;
+            // (An OPTIONS skip stopped: the viewer's seek now, what it stopped in shown, not skipped again.)
+            g_autoSkip = g_skipShut = g_skipMenu = g_skipJump = g_skipToHit = false;
             Log("Player: the seek stops where it has got to");
         }
 
@@ -564,15 +907,26 @@ namespace Rewind
                 Log("Player: the %s map, tick %u", g_sectorView ? "sector" : "beacon", Input::RunTick());
             }
             else if (g_previewBackButton.Contains(x, y)) AskPreview(PREVIEW_BACK);
+            else if (NextSectorAt(x, y))
+            {
+                g_sectorView = true;
+                Log("Player: NEXT SECTOR: the sector map, tick %u", Input::RunTick());
+            }
             else if (g_line.Contains(x, y)) SeekTo(BarTick(x));
             else if (ClickedSector(x, y) >= 0) AskPreview(ClickedSector(x, y));
             else if (WatchOptionsOpen()) return false;   // (the web player's OPTIONS: the game's, LookClick)
             else if (g_watchMenu) WatchMenuClick(x, y);   // (nothing else of the game's while it is open)
-            else if (!gui || gui->menuBox.bOpen || gui->choiceBox.bOpen || gui->gameOverScreen.bOpen) return false;
+            // (The demo's own menu, unseen, isn't in the way: DemosMenu.)
+            else if (!gui || (gui->menuBox.bOpen && !DemosMenu(gui)) || gui->gameOverScreen.bOpen) return false;
             else if (HudButtonAt(gui->optionsButton.hitbox, x, y)) AskScreen(true);
             // (SHIP: FTL's own way while it can be used and the demo is paused, a look's; Rewind's otherwise, as when
-            // the demo's player couldn't use it.)
-            else if (HudButtonAt(gui->upgradeButton.hitbox, x, y) && !gui->shipScreens.bOpen && (!gui->upgradeButton.bActive || !g_paused)) AskScreen(false);
+            // the demo's player couldn't use it, or a window of the demo's is in the way: an event's box, the store,
+            // its menu; while the ship jumps, FTL takes no click on it.)
+            else if (HudButtonAt(gui->upgradeButton.hitbox, x, y) && !gui->shipScreens.bOpen &&
+                     (!gui->upgradeButton.bActive || !g_paused || AsideOpen(gui) || ShipJumping() || DemosMenu(gui)))
+                AskScreen(false);
+            // (JUMP: the star map, Rewind's way always, the FTL drive charged or not: to look at, no jump.)
+            else if (gui->starMap && !gui->starMap->bOpen && HudButtonAt(gui->ftlButton.hitbox, x, y)) AskMap();
             else return false;   // (not the controls': the game's, while the demo is paused, Look)
             return true;
         }
@@ -580,6 +934,7 @@ namespace Rewind
         void RecordedClick(int x, int y, bool right)
         {
             if (!g_watching || g_seek != Seek::None || !g_clickMarks) return;
+            if (DemosMenu(G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr)) return;   // (in its menu, unseen)
             if (g_rings.size() >= 16) g_rings.erase(g_rings.begin());   // (the oldest goes: at 16x clicks come thick)
             g_rings.push_back(Ring{x, y, right, RealMs()});
         }
@@ -674,6 +1029,10 @@ namespace Rewind
         }
 
         static bool g_rewindDrawn = false;              // this frame (with FTL's top buttons: RenderWithHud)
+
+        // REWIND drawn under FTL's scrap box this frame: FTL's warning of a critical hull goes under it (WarningMessage's
+        // hook).
+        bool RewindButtonShown() { return g_watching && g_rewindButton.w > 0.f; }
 
         // Drawn with FTL's own buttons at the top (RenderWithHud), as they are: dimmed with them while one of FTL's
         // windows is open.
@@ -809,8 +1168,9 @@ namespace Rewind
             {
                 // The clip so far: a red mark where CLIP began it, a red band along the bottom from there to here.
                 const GL_Color red(1.f, 0.38f, 0.32f, 1.f);
-                const float begun = BarX(g_clipFrom);
-                Rect(std::min(begun, at), bottom - 2.f, std::max(1.f, std::fabs(at - begun)), 2.f, red);
+                // (REWIND's play isn't the demo's: the clip waits where it took over.)
+                const float begun = BarX(g_clipFrom), end = g_rewound ? BarX(g_rewindTick) : at;
+                Rect(std::min(begun, end), bottom - 2.f, std::max(1.f, std::fabs(end - begun)), 2.f, red);
                 Rect(begun - 1.f, top, 2.f, bottom - top, red);
             }
             Rect(at - 2.f, g_barY + 6.f, 4.f, H - 12.f, GL_Color(1.f, 1.f, 1.f, 1.f));
@@ -823,24 +1183,27 @@ namespace Rewind
             float hx = (float)g_pointerX, hy = g_barY - 22.f;
             if (g_handle.Contains(g_pointerX, g_pointerY))
             {
-                hint = std::string(g_retracted ? "Show the controls (H)" : "Hide the controls (H)") + (Web::ViewOnly() ? ". Esc: the menu, for the options" : ". Esc leaves the demo");
+                hint = g_retractedByLook ? std::string("The controls come back as this window closes")
+                                         : std::string(g_retracted ? "Show the controls (H)" : "Hide the controls (H)") +
+                                               (Web::ViewOnly() ? ". Esc: the menu, for the options" : ". Esc leaves the demo");
             }
-            else if (g_previous.Contains(g_pointerX, g_pointerY)) hint = "The previous beacon (Left), the start (Home)";
+            else if (g_previous.Contains(g_pointerX, g_pointerY)) hint = "The previous beacon (Ctrl+Left), the start (Home)";
             else if (g_play.Contains(g_pointerX, g_pointerY))
             {
                 hint = g_paused && Input::RunTick() >= LastTick() ? (Web::ViewOnly() ? "The demo's end: seek back to watch more" : "The demo's end: seek back, or Esc to leave it")
                        : g_paused ? "Play (Space), a tick on (.). Paused, the game's screens and tooltips work: all undone as it plays on"
                                   : "Pause (Space)";
             }
-            else if (g_next.Contains(g_pointerX, g_pointerY)) hint = "The next beacon (Right)";
-            else if (g_secondBackButton.Contains(g_pointerX, g_pointerY)) hint = "A second back (Ctrl+Left)";
-            else if (g_secondButton.Contains(g_pointerX, g_pointerY)) hint = "A second on (Ctrl+Right)";
+            else if (g_next.Contains(g_pointerX, g_pointerY)) hint = "The next beacon (Ctrl+Right)";
+            else if (g_secondBackButton.Contains(g_pointerX, g_pointerY)) hint = StepWords(g_stepTicks) + " back (Left, held: on and on; OPTIONS: how far)";
+            else if (g_secondButton.Contains(g_pointerX, g_pointerY)) hint = StepWords(g_stepTicks) + " on (Right, held: on and on; OPTIONS: how far)";
             else if (g_speedButton.Contains(g_pointerX, g_pointerY)) hint = "The speed: faster (+, Up), slower (-, Down)";
             else if (g_clipButton.Contains(g_pointerX, g_pointerY))
             {
                 std::string problem = ClipProblem();
-                hint = g_clipping         ? "End the clip here (it began at " + Clock(RunTime(g_clipFrom)) + "), then keep it (C)"
-                       : problem.empty() ? "Clip the demo from here: CLIP again ends the clip, kept under FRAGMENTS (C)"
+                hint = g_clipping && g_rewound ? "The clip begun at " + Clock(LineTime(g_clipFrom)) + " waits while you play: it goes on after RETURN"
+                       : g_clipping            ? "End the clip here (it began at " + Clock(LineTime(g_clipFrom)) + "), then keep it (C)"
+                       : problem.empty()       ? "Clip the demo from here: CLIP again ends the clip, kept under CLIPS (C)"
                                          : problem;
                 hx = 0.f;   // (right of CLIP)
             }
@@ -869,15 +1232,15 @@ namespace Rewind
                 hx = BarX(to);
                 Rect(hx, g_barY + 3.f, 1.f, H - 6.f, GL_Color(1.f, 0.9f, 0.4f, 1.f));
                 int sector = SectorAt(to);
-                hint = (sector > 0 ? "Sector " + std::to_string(sector) + "   " : std::string()) + Clock(RunTime(to));
+                hint = (sector > 0 ? "Sector " + std::to_string(sector) + "   " : std::string()) + Clock(LineTime(to));
                 for (const Stretch &s : g_idle)
                 {
                     if (s.to <= g_runStart || std::fabs(BarX(s.from) - (float)g_pointerX) > 2.f) continue;
-                    hint = "Nothing happened from " + Clock(RunTime(s.from)) + " to " + Clock(RunTime(s.to)) + ": left out of the line";
+                    hint = "Nothing happened here for " + Clock(InRun(s).to - InRun(s).from) + ": left out of the line and the time";
                 }
                 for (const auto &note : g_notes)
                 {
-                    if (std::fabs(BarX(note.first) - (float)g_pointerX) <= 3.f) hint = "Note at " + Clock(RunTime(note.first)) + ": " + note.second;
+                    if (std::fabs(BarX(note.first) - (float)g_pointerX) <= 3.f) hint = "Note at " + Clock(LineTime(note.first)) + ": " + note.second;
                 }
             }
             if (hint.empty()) return;
@@ -891,6 +1254,69 @@ namespace Rewind
 
         // One of FTL's windows open (CommandGui's focus windows: the store, the map, an event, the ship's screens, the
         // menus, the game over screen).
+        // A window open that the viewer's ship's screens or star map would set aside (an event's box, the store: not
+        // the ship's screens, the star map, the menu, the options or the game over screen).
+        static bool SetAsideable(CommandGui *gui, FocusWindow *window)
+        {
+            return window != (FocusWindow *)&gui->shipScreens && window != (FocusWindow *)gui->starMap && window != (FocusWindow *)&gui->menuBox &&
+                   window != (FocusWindow *)&gui->optionsBox && window != (FocusWindow *)&gui->gameOverScreen;
+        }
+
+        // The demo's own pause menu (Escape) or the options its player opened from it: open in the game, never shown
+        // (a demo holds nothing of its player's menu: its time is idle time, Index's TrackIdle). Not the viewer's
+        // (OpenWatchMenu, the web player's OPTIONS), nor while the player plays on from REWIND.
+        static bool DemosMenu(CommandGui *gui, bool *menu, bool *options)
+        {
+            const bool m = g_watching && !g_rewound && gui && gui->menuBox.bOpen && !g_watchMenu;
+            const bool o = g_watching && !g_rewound && gui && gui->optionsBox.bOpen && !g_watchOptions;
+            if (menu) *menu = m;
+            if (options) *options = o;
+            return m || o;
+        }
+
+        bool HideDemosMenu(CommandGui *gui, bool hide)
+        {
+            // (While drawing: closed, and the game not paused by it, so FTL draws neither the menu nor PAUSED for it;
+            // open again after.)
+            static bool menu = false, options = false, menuPause = false;
+            if (hide)
+            {
+                if (!DemosMenu(gui, &menu, &options)) return false;
+                menuPause = gui->menu_pause;
+                if (menu) gui->menuBox.bOpen = false;
+                if (options) gui->optionsBox.bOpen = false;
+                gui->menu_pause = false;
+                return true;
+            }
+            if (menu) gui->menuBox.bOpen = true;
+            if (options) gui->optionsBox.bOpen = true;
+            gui->menu_pause = menuPause;
+            menu = options = false;
+            return true;
+        }
+
+        // A look begun: the demo's menu closed in it (its undo opens it again), so that the viewer's clicks reach what
+        // they click (FTL gives them to an open window first) and their own menu can open.
+        static void CloseDemosMenu()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            bool menu = false, options = false;
+            if (!DemosMenu(gui, &menu, &options)) return;
+            if (menu) gui->menuBox.bOpen = false;
+            if (options) gui->optionsBox.bOpen = false;
+            gui->menu_pause = false;
+            Log("Player: the demo's pause menu closed in the look at tick %u", Input::RunTick());
+        }
+
+        static bool AsideOpen(CommandGui *gui)
+        {
+            for (FocusWindow *window : gui->focusWindows)
+            {
+                if (window && window->bOpen && SetAsideable(gui, window)) return true;
+            }
+            return false;
+        }
+
         static bool WindowOpen()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
@@ -913,7 +1339,8 @@ namespace Rewind
         static bool PointerOnBar()
         {
             float end = g_retracted || g_retractedByLook ? BAR_X + W_HANDLE : BarEnd();
-            if (g_pointerX >= BAR_X - 6.f && g_pointerX <= end + 6.f && g_pointerY >= g_barY - 26.f && g_pointerY <= g_barY + H + 6.f) return true;
+            if (!g_barHidden && g_pointerX >= BAR_X - 6.f && g_pointerX <= end + 6.f && g_pointerY >= g_barY - 26.f && g_pointerY <= g_barY + H + 6.f)
+                return true;
             for (const Style::Box *b : {&g_clipButton, &g_viewButton, &g_sensorsButton, &g_mapViewButton, &g_mapFullButton, &g_mapSwitchButton,
                                         &g_sectorClose, &g_previewBackButton})
             {
@@ -927,7 +1354,23 @@ namespace Rewind
         // ... or on REWIND.
         static bool PointerOnControls() { return PointerOnBar() || g_rewindButton.Contains(g_pointerX, g_pointerY); }
 
-        bool HideGameCursor() { return g_watching && g_looking && PointerOnControls(); }
+        // Paused by the viewer (no seek), one cursor: FTL's, at the viewer's pointer (a look's or not yet), plain; over
+        // Rewind's controls the viewer's dot instead. Playing, two: FTL's is the recorded mouse, the dot the viewer's.
+        bool ViewerCursor(int &x, int &y)
+        {
+            if (!g_watching || !g_paused || g_seek != Seek::None || g_rewound || g_verifying || g_pointerX < 0) return false;
+            x = g_pointerX;
+            y = g_pointerY;
+            return true;
+        }
+
+        bool HideGameCursor()
+        {
+            int x, y;
+            // (Nor the demo's pointer in its own menu, unseen: DemosMenu.)
+            if (!g_looking && DemosMenu(G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr)) return true;
+            return (g_looking || ViewerCursor(x, y)) && PointerOnControls();
+        }
 
         // Away: slid away by the player, or by a look that opened the ship's screens or the store (the windows reach
         // down over the controls, ACCEPT among them).
@@ -958,16 +1401,18 @@ namespace Rewind
             return 0;
         }
 
-        // The ship's screens or the store open, and the look opened it (not the demo's: those stay as they are).
+        // The ship's screens, the store or the star map (the beacon map, the sector map, a sector's preview) open, and
+        // the look opened it (not the demo's: those stay as they are; but the sector map or a preview the viewer shows
+        // in the demo's own map is theirs).
         static bool LookScreenOpen()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!g_looking || !gui) return false;
-            for (FocusWindow *window : {(FocusWindow *)&gui->shipScreens, (FocusWindow *)&gui->storeScreens})
+            for (FocusWindow *window : {(FocusWindow *)&gui->shipScreens, (FocusWindow *)&gui->storeScreens, (FocusWindow *)gui->starMap})
             {
-                if (window->bOpen && !(g_lookWindows & WindowBit(gui, window))) return true;
+                if (window && window->bOpen && !(g_lookWindows & WindowBit(gui, window))) return true;
             }
-            return false;
+            return gui->starMap && gui->starMap->bOpen && (g_sectorView || g_preview >= 0);
         }
 
         static void FollowLookScreens()
@@ -984,7 +1429,10 @@ namespace Rewind
         static void RenderHandle()
         {
             g_handle = Style::Box{BAR_X, g_barY, W_HANDLE, H};
-            Style::Look look = g_handle.Contains(g_pointerX, g_pointerY) ? Style::Look::Hover : Style::Look::Idle;
+            // (Away while the ship's screens, the store or the map are open over them: greyed, they come back as it closes.)
+            Style::Look look = g_retractedByLook                          ? Style::Look::Off
+                               : g_handle.Contains(g_pointerX, g_pointerY) ? Style::Look::Hover
+                                                                          : Style::Look::Idle;
             Style::Button(BAR_X, g_barY, W_HANDLE, H, "", 12, look);
             GL_Color ink = Style::ButtonText();
             int cx = (int)(BAR_X + W_HANDLE / 2.f), cy = (int)(g_barY + H / 2.f);
@@ -993,6 +1441,10 @@ namespace Rewind
         }
 
         static void RenderBar(bool behind);
+        static void RenderViewerWindows(CommandGui *gui);
+        static void RenderPausedMarks();
+        static void OpenViewerMap();
+        static bool DemosWindow(CommandGui *gui, FocusWindow *window);
 
         static void ClearControls()
         {
@@ -1013,9 +1465,70 @@ namespace Rewind
 
         // The sensors' buttons, with the enemy window as FTL drew it (CombatControl::RenderTarget's hook below):
         // dimmed with it, under FTL's windows; they slide away with the controls.
+        // Full sensors: the enemy's missiles and drone parts (the flagship's too), in FTL's own boxes for the player's
+        // (statusUI/top_missiles_on.png, top_drones_on.png: their icon, the count in the box's right part, as
+        // ShipStatus::RenderResources prints it, font 0 in its colour), side by side under FTL's "Class:" and
+        // "Relationship:" at the window's top right, where nothing of the ship is drawn (those lines measured from
+        // screenshots: 37 and 53 px below the window's top, their right edge 32 px inside its picture's, the
+        // flagship's 479 px from its left). The pictures' drawn parts: missiles x 8-69 of 80, drones 5-66 of 75,
+        // both y 4-36 of 40; the count's middle 52 and 49 px from their left, its top 14 px from theirs. The missiles
+        // only if a weapon of the ship's takes them (missiles, bombs), the drone parts only if it has drones; the one
+        // shown alone at the right.
+        static void RenderEnemySupplies()
+        {
+            if (!g_watching || g_rewound || g_verifying || !g_fullSensors || SeekScreen()) return;
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!gui || !gui->combatControl.currentTarget || !gui->combatControl.currentTarget->shipManager) return;
+            const CombatControl &combat = gui->combatControl;
+            ShipManager *enemy = combat.currentTarget->shipManager;
+            static const int WEAPON_SYSTEM = 3, DRONE_SYSTEM = 4;   // (FTL's systems' ids)
+            bool showMissiles = false;
+            if (enemy->systemKey[WEAPON_SYSTEM] != -1 && enemy->weaponSystem)
+            {
+                for (const ProjectileFactory *weapon : enemy->weaponSystem->weapons)
+                {
+                    if (weapon && weapon->blueprint && weapon->blueprint->missiles > 0) showMissiles = true;
+                }
+            }
+            const bool showDrones = enemy->systemKey[DRONE_SYSTEM] != -1 && enemy->droneSystem;
+            if (!showMissiles && !showDrones) return;
+            const float left = (float)(combat.position.x + combat.boxPosition.x), top = (float)(combat.position.y + combat.boxPosition.y);
+            float right = left + 479.f;
+            if (!combat.boss_visual)
+            {
+                GL_Texture *picture = G_->GetResources()->GetImageId("combatUI/box_hostiles2.png");
+                right = left + (picture ? (float)picture->width_ : 410.f) - 32.f;
+            }
+            GL_Texture *missiles = G_->GetResources()->GetImageId("statusUI/top_missiles_on.png");
+            GL_Texture *drones = G_->GetResources()->GetImageId("statusUI/top_drones_on.png");
+            const std::string m = std::to_string(enemy->GetMissileCount()), d = std::to_string(enemy->GetDroneCount());
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            if (!missiles || !drones)
+            {
+                // (A game without them.)
+                const std::string text = std::string(showMissiles ? "Missiles: " + m : "") + (showMissiles && showDrones ? "    " : "") +
+                                         (showDrones ? "Drone parts: " + d : "");
+                freetype::easy_printRightAlign(10, right, top + 69.f, text);
+                return;
+            }
+            const float y = top + 62.f;                    // (their drawn part from 66, under the two lines)
+            // (4 px between their drawn parts, the right one's drawn part ending at `right`: the drones' 66 of 75, the
+            // missiles' 69 of 80.)
+            const float dx = right - 67.f, mx = showDrones ? dx - 68.f : right - 70.f;
+            const GL_Color white(1.f, 1.f, 1.f, 1.f);
+            // (Whole, with the partial blit: the same call in every build.)
+            if (showMissiles) CSurface::GL_BlitImagePartial(missiles, mx, y, 80.f, 40.f, 0.f, 1.f, 0.f, 1.f, 1.f, white, false);
+            if (showDrones) CSurface::GL_BlitImagePartial(drones, dx, y, 75.f, 40.f, 0.f, 1.f, 0.f, 1.f, 1.f, white, false);
+            CSurface::GL_SetColor(GL_Color(0.953f, 1.f, 0.902f, 1.f));
+            if (showMissiles) freetype::easy_printCenter(0, mx + 52.f, y + 14.f, m);
+            if (showDrones) freetype::easy_printCenter(0, dx + 49.f, y + 14.f, d);
+            CSurface::GL_SetColor(white);
+        }
+
         void RenderSensors()
         {
             g_targetDrawn = true;
+            RenderEnemySupplies();
             g_viewButton.w = g_sensorsButton.w = 0.f;
             float sx, sy;
             if (!g_watching || g_rewound || Slid() > 0.f || !SensorsPlace(sx, sy)) return;
@@ -1150,12 +1663,117 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
+        // A sector's kind in a word or two, for the sector map's labels: FTL's short name for it ("Pirate Controlled",
+        // "Uncharted Nebula", "Engi Homeworlds"; its name where it has none) without the words the map's sectors are
+        // too close for: "Pirate", "Nebula", "Engi Home". (FTL's English words: in another language its short name.)
+        static std::string SectorKind(Sector *sector)
+        {
+            std::string name = sector->description.shortName.GetText();
+            if (name.empty()) name = sector->description.name.GetText();
+            std::istringstream words(name);
+            std::string word, out;
+            while (words >> word)
+            {
+                if (word == "Sector" || word == "Controlled" || word == "Uncharted" || word == "The") continue;
+                if (word == "Homeworlds") word = "Home";
+                out += (out.empty() ? "" : " ") + word;
+            }
+            return out.empty() ? name : out;
+        }
+
+        void SwapPreviewHome(StarMap *map)
+        {
+            if (!g_watching || g_preview < 0 || !g_homeSector || g_homeSectorCount > (int)map->sectors.size()) return;
+            std::swap(map->currentSector, g_homeSector);
+            std::swap(map->worldLevel, g_homeWorldLevel);
+            for (int i = 0; i < g_homeSectorCount; ++i)
+            {
+                Sector *sector = map->sectors[i];
+                if (!sector) continue;
+                std::swap(sector->visited, g_homeVisited[i]);
+                std::swap(sector->reachable, g_homeReachable[i]);
+            }
+        }
+
+        void PaleLinks(bool due) { g_paleLinksDue = due && g_watching && !g_rewound; }
+
+        bool PaleLinksDue()
+        {
+            const bool due = g_paleLinksDue;
+            g_paleLinksDue = false;
+            return due;
+        }
+
+        void HudShake(float x, float y)
+        {
+            g_shakeX = x;
+            g_shakeY = y;
+        }
+
+        // Full information on the sector map: every sector's kind by it (SectorKind), in the colour of FTL's dot for
+        // its type; no pointer needed, nor FTL's names of the next sectors (StarMap::RenderSectorName's hook): each
+        // is named already. Under its dot; where that would run into a label placed before (left to right), above
+        // it, else a row further down, else a row further up. Drawn only.
+        static void RenderSectorNames(StarMap *map)
+        {
+            static const GL_Color civilian(0.55f, 0.95f, 0.55f, 1.f), hostile(1.f, 0.5f, 0.45f, 1.f), nebula(0.8f, 0.65f, 1.f, 1.f),
+                other(1.f, 1.f, 1.f, 1.f);
+            static const float ROW = 12.f, ROWS[] = {7.f, -19.f, 20.f, -32.f};   // (from the dot's centre)
+            std::vector<Sector *> order;
+            for (Sector *sector : map->sectors)
+            {
+                if (sector) order.push_back(sector);
+            }
+            std::stable_sort(order.begin(), order.end(), [](const Sector *a, const Sector *b) { return a->location.x < b->location.x; });
+            std::vector<Style::Box> placed;
+            for (Sector *sector : order)
+            {
+                std::string text = SectorKind(sector);
+                const GL_Color &color = sector->type == 0 ? civilian : sector->type == 1 ? hostile : sector->type == 2 ? nebula : other;
+                const float cx = (float)(SECTOR_MAP_AT.x + sector->location.x), cy = (float)(SECTOR_MAP_AT.y + sector->location.y);
+                const float w = (float)freetype::easy_measureWidth(8, text) + 6.f;
+                Style::Box label(cx - w / 2.f, cy + ROWS[0], w, ROW);
+                for (float row : ROWS)
+                {
+                    const Style::Box at(cx - w / 2.f, cy + row, w, ROW);
+                    bool free = true;
+                    for (const Style::Box &other : placed)
+                    {
+                        if (at.x < other.x + other.w + 2.f && other.x < at.x + at.w + 2.f && at.y < other.y + other.h + 1.f && other.y < at.y + at.h + 1.f)
+                            free = false;
+                    }
+                    if (!free) continue;
+                    label = at;
+                    break;
+                }
+                placed.push_back(label);
+                CSurface::GL_DrawRect(label.x, label.y, label.w, label.h, GL_Color(0.f, 0.f, 0.f, 0.7f));
+                CSurface::GL_SetColor(color);
+                freetype::easy_printCenter(8, cx, label.y, text);
+            }
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        // FTL's NEXT SECTOR on the beacon map at the sector's exit, under (x, y): for the viewer, the sector map drawn in
+        // the beacon map's place, as SECTOR MAP (FTL's own would choose the next sector, in the demo's game).
+        static bool NextSectorAt(int x, int y)
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            StarMap *map = gui ? gui->starMap : nullptr;
+            if (!g_watching || g_rewound || !map || !map->bOpen || map->bChoosingNewSector || g_sectorView || !map->currentLoc ||
+                !map->currentLoc->beacon)
+                return false;
+            const Globals::Rect &r = map->endButton.hitbox;   // (from the map's place)
+            const int left = map->position.x + r.x, top = map->position.y + r.y;
+            return x >= left && x < left + r.w && y >= top && y < top + r.h;
+        }
+
         // The star map's buttons, at its top right over the map, drawn with it: PLAYER'S VIEW
         // or FULL INFO (M): every beacon's store, ship, hazard and distress signal, as on a map revealed, and every
         // sector's name; and SECTOR MAP or BEACON MAP: the whole sector map drawn in the beacon map's place (drawn
         // only: the game's map stays the beacon map), which the player only opens at a sector's exit. Under the
-        // pointer, their line of text; with full information, the name of the sector under it. Not while the player
-        // plays on (REWIND).
+        // pointer, their line of text; on the sector map, the name of the sector under it (with full information every
+        // sector's kind instead, RenderSectorNames: no name under the pointer). Not while the player plays on (REWIND).
         void RenderMapButtons(StarMap *map)
         {
             g_mapDrawn = true;
@@ -1164,16 +1782,17 @@ namespace Rewind
             bool sectors = map->bChoosingNewSector || g_sectorView;
             float right, top;
             MapCorner(map, sectors, right, top);
-            // (At the sector's exit beacon FTL's NEXT SECTOR takes the beacon map's top right: they go above the map's
-            // frame then, at the screen's right, and their line of text above them.)
+            // (At the sector's exit beacon FTL's NEXT SECTOR takes the beacon map's top right: they go left of it,
+            // between it and the map's title, and NEXT SECTOR is SECTOR MAP's: NextSectorAt.)
             const bool atExit = !sectors && map->currentLoc && map->currentLoc->beacon;
             if (atExit)
             {
-                right = 1270.f;
-                top -= 33.f;
+                const Globals::Rect &end = map->endButton.hitbox;   // (from the map's place)
+                right = (float)(map->position.x + end.x) - 10.f;
+                top = (float)(map->position.y + end.y) + std::floor(((float)end.h - SENSORS_H) / 2.f);
             }
             float x = right;
-            if (!map->bChoosingNewSector)
+            if (!map->bChoosingNewSector && !atExit)
             {
                 const char *label = g_sectorView ? BEACON_MAP_LABEL : SECTOR_MAP_LABEL;
                 x -= SensorsWidth(label);
@@ -1205,16 +1824,15 @@ namespace Rewind
             else if (g_mapSwitchButton.Contains(g_pointerX, g_pointerY))
                 hint = g_sectorView ? "Back to the beacon map" : "The sector map, all of it (a click on a sector shows its beacons)";
             else if (g_previewBackButton.Contains(g_pointerX, g_pointerY)) hint = "The demo's own sector again, as it was";
-            else if (sectors && SectorAtPointer(map)) hint = "A click shows its beacons";
-            else if (previewing && !sectors)
-                hint = "A preview: " + SectorLabel(map, g_preview) + " as the run would find it, entered from here";
+            else if (NextSectorAt(g_pointerX, g_pointerY)) hint = "The sector map, all of it (a click on a sector shows its beacons)";
             const GL_Color white(1.f, 1.f, 1.f, 1.f);
             if (!hint.empty())
             {
                 float w = (float)freetype::easy_measureWidth(10, hint) + 12.f;
-                Style::Label(right - w, atExit ? top - 22.f : top + SENSORS_H + 4.f, 18.f, hint, 10, white);
+                Style::Label(right - w, top + SENSORS_H + 4.f, 18.f, hint, 10, white);
             }
-            if (sectors && !(g_looking && map->bChoosingNewSector))
+            if (sectors && g_fullMap) RenderSectorNames(map);
+            else if (sectors && !(g_looking && map->bChoosingNewSector))
             {
                 // (The sector under the watching player's pointer, by its name: but where a look has FTL's own sector
                 // map open, FTL's line under the pointer says it, GetPotentialSectorChoiceName below.)
@@ -1230,20 +1848,21 @@ namespace Rewind
 
         // Out of step (OutOfStep), while it lasts: a red notice over the note's place (the log panel goes above it),
         // with REPORT, which shows the report's folder (WriteReport). Returns its top.
-        static float RenderOutOfStep(float bottom)
+        static float RenderOutOfStep(float bottom, bool draw = true)
         {
-            g_reportButton.w = 0.f;
+            if (draw) g_reportButton.w = 0.f;
             if (!g_playOnOutOfStep || g_seek != Seek::None || SeekScreen()) return bottom;
             const GL_Color red(1.f, 0.3f, 0.25f, 1.f), white(1.f, 1.f, 1.f, 1.f);
             const float x = 12.f, width = 440.f, buttonW = 78.f;
             const bool report = g_reported > 0 && !Web::ViewOnly();   // (the web player's: no folder to show)
-            std::string text = "From " + Clock(RunTime(g_outOfStepAt)) + " the game may differ from the run that was played, "
+            std::string text = "From " + Clock(LineTime(g_outOfStepAt)) + " the game may differ from the run that was played, "
                                "until the demo's next checkpoint (two minutes at most).";
             if (!Web::ViewOnly()) text += " REWIND waits until then.";
             if (report) text += " A report is ready to send in: REPORT shows its folder.";
             const float textW = width - 24.f - (report ? buttonW + 8.f : 0.f);
             const float h = std::max(H + 12.f, freetype::easy_measurePrintLines(10, 0.f, 0.f, (int)textW, text).y + 30.f);
             const float y = bottom - h - 6.f;
+            if (!draw) return y;   // (where it will be)
             CSurface::GL_DrawRect(x, y, width, h, GL_Color(0.f, 0.f, 0.f, 0.8f));
             CSurface::GL_DrawRect(x, y, 3.f, h, red);
             CSurface::GL_SetColor(red);
@@ -1291,14 +1910,14 @@ namespace Rewind
             if (g_sectorView && !(mapGui && mapGui->starMap && mapGui->starMap->bOpen)) g_sectorView = false;   // (the map closed)
             if (g_rewound)
             {
-                // (While the player plays on, the game as it is played: nothing of the player's but REWIND, and the log
-                // panel with what REWIND says.)
+                // (While the player plays on, the game as it is played: nothing of the player's but REWIND, no log
+                // panel.)
                 ClearControls();
-                g_barDrawn = false;
+                g_barDrawn = g_logDrawn = false;
                 RenderRewindHint();
-                RenderInputLog(NoteTop());
                 return;
             }
+            RenderPausedMarks();   // (under the controls: the bar in front of a window is in front of its outline too)
             if (!g_barDrawn && BossWindow() && !PointerOnBar())
             {
                 // (Behind the flagship's window: drawn as far as its left edge, over FTL's own controls as always.)
@@ -1311,9 +1930,204 @@ namespace Rewind
             g_barDrawn = false;   // (the next frame's)
             RenderRewindHint();
             RenderNote();
-            RenderInputLog(RenderOutOfStep(NoteTop()));
+            const float logBottom = RenderOutOfStep(NoteTop());
+            if (!g_logDrawn) RenderInputLog(logBottom);   // (under FTL's windows if it could be: RenderLogUnder)
+            g_logDrawn = false;
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             RenderRings();
+            g_shakeX = g_shakeY = 0.f;   // (the next frame's, as FTL draws its controls)
+        }
+
+        // FTL's own outlines (1.6.9's pictures, measured from screenshots): each shape's edge pixels, outermost, in
+        // order round it, from the place it's drawn at.
+        struct Corner { short x, y; };
+        // SHIP (from its hitbox) and JUMP (the FTL drive's button, from its hitbox: the frame round it, not "FTL Drive"
+        // over it).
+        static const Corner SHIP_OUTLINE[] = {{6, 4}, {55, 4}, {60, 9}, {60, 39}, {55, 44}, {6, 44}, {1, 39}, {1, 9}};
+        static const Corner JUMP_OUTLINE[] = {{1, -6}, {72, -6}, {78, 0}, {78, 28}, {72, 34}, {1, 34}, {-5, 28}, {-5, 0}};
+        // The star map (from StarMap::position): the beacon map (its title, the sector's bar and CANCEL under it), and
+        // the sector map drawn in it (smaller, CLOSE under it).
+        static const Corner BEACON_MAP_OUTLINE[] = {{12, 0}, {739, 0}, {751, 12}, {751, 521}, {729, 543}, {729, 572}, {722, 579},
+                                                    {594, 579}, {588, 573}, {588, 542}, {579, 533}, {485, 533}, {457, 561}, {5, 561},
+                                                    {0, 556}, {0, 12}};
+        static const Corner SECTOR_MAP_OUTLINE[] = {{37, 135}, {579, 135}, {591, 147}, {591, 449}, {569, 471}, {569, 502}, {563, 508},
+                                                    {460, 508}, {453, 501}, {453, 472}, {442, 461}, {37, 461}, {25, 449}, {25, 147}};
+        // The ship's screens (from FocusWindow::position): the tabs' tops (SYSTEMS, CREW, CARGO: left and right end), and
+        // the frame from its top right corner round to its left side, per tab shown (UNDO under the systems only; the
+        // small notches where its panels meet).
+        static const int TAB_TOPS[3][2] = {{32, 85}, {125, 165}, {205, 261}};
+        static const Corner FRAME_SYSTEMS[] = {{583, 41}, {593, 51}, {593, 282}, {587, 288}, {587, 290}, {593, 296}, {593, 455}, {575, 474},
+                                               {575, 503}, {568, 510}, {434, 510}, {428, 504}, {428, 473}, {418, 463}, {293, 463}, {286, 457},
+                                               {280, 463}, {146, 463}, {136, 473}, {136, 504}, {130, 510}, {33, 510}, {26, 503}, {26, 474},
+                                               {7, 455}, {7, 296}, {13, 290}, {13, 288}, {7, 282}};
+        static const Corner FRAME_CREW[] = {{583, 41}, {593, 51}, {593, 455}, {575, 474}, {575, 503}, {568, 510}, {434, 510}, {428, 504},
+                                            {428, 473}, {418, 463}, {15, 463}, {7, 455}};
+        static const Corner FRAME_CARGO[] = {{583, 41}, {593, 51}, {593, 146}, {588, 151}, {588, 155}, {593, 160}, {593, 256}, {587, 262},
+                                             {587, 264}, {593, 270}, {593, 455}, {575, 474}, {575, 503}, {568, 510}, {434, 510}, {428, 504},
+                                             {428, 473}, {418, 463}, {304, 463}, {297, 457}, {291, 463}, {15, 463}, {7, 455}, {7, 270},
+                                             {13, 264}, {13, 262}, {7, 256}, {7, 160}, {13, 154}, {13, 152}, {7, 146}};
+
+        struct Vec { float x, y; };
+
+        static void AddCorners(std::vector<Vec> &shape, const Corner *corners, size_t n, float x, float y)
+        {
+            for (size_t i = 0; i < n; ++i) shape.push_back(Vec{x + corners[i].x + 0.5f, y + corners[i].y + 0.5f});   // (the pixels' centres)
+        }
+
+        template <size_t N> static std::vector<Vec> Shape(const Corner (&corners)[N], float x, float y)
+        {
+            std::vector<Vec> shape;
+            AddCorners(shape, corners, N, x, y);
+            return shape;
+        }
+
+        static void GlimmerShape(const std::vector<Vec> &shape, float out = 1.5f, float in = 3.5f);
+        // A window's (the ship's screens, the star map): outside its edge, its own border and corners left whole
+        // (the band from 2.5 to 6 px past the edge's pixels, its dark rims to 0.5 and 8).
+        static const float WINDOW_OUT = 6.f, WINDOW_IN = -2.5f;
+
+        // The ship's screens' outline: one line round the whole window, whichever tab is shown. Over the three tabs' tops
+        // (each tab's sides at 45°: two tabs side by side meet in a notch between them; the first one's left side down
+        // to the frame's left edge, the last one's right side down to the frame's top), then the frame per tab shown.
+        static void GlimmerShipScreens(const TabbedWindow &screens)
+        {
+            const float x = (float)((const FocusWindow &)screens).position.x, y = (float)((const FocusWindow &)screens).position.y;
+            const unsigned shown = std::min(screens.currentTab, 2u);
+            std::vector<Vec> frame;
+            const Corner leftSide[] = {{7, (short)(TAB_TOPS[0][0] - 7)}};
+            AddCorners(frame, leftSide, 1, x, y);
+            for (unsigned tab = 0; tab < 3; ++tab)
+            {
+                const short l = (short)TAB_TOPS[tab][0], r = (short)TAB_TOPS[tab][1];
+                const Corner top[] = {{l, 0}, {r, 0}};
+                AddCorners(frame, top, 2, x, y);
+                if (tab == 2) break;
+                const short half = (short)((TAB_TOPS[tab + 1][0] - r) / 2);   // (this one's right side meets the next one's left)
+                const Corner notch[] = {{(short)(r + half), half}};
+                AddCorners(frame, notch, 1, x, y);
+            }
+            const Corner rightSide[] = {{(short)(TAB_TOPS[2][1] + 41), 41}};
+            AddCorners(frame, rightSide, 1, x, y);
+            if (shown == 0) AddCorners(frame, FRAME_SYSTEMS, sizeof(FRAME_SYSTEMS) / sizeof(Corner), x, y);
+            else if (shown == 1) AddCorners(frame, FRAME_CREW, sizeof(FRAME_CREW) / sizeof(Corner), x, y);
+            else AddCorners(frame, FRAME_CARGO, sizeof(FRAME_CARGO) / sizeof(Corner), x, y);
+            GlimmerShape(frame, WINDOW_OUT, WINDOW_IN);
+        }
+
+        // The windows the viewer opened (a look's; FTL's own drawn already): outlined in the shimmer, apart from the
+        // demo's own. The ship's screens (their place, FocusWindow::position, and the tab shown), the star map (its own
+        // place, StarMap::position: the beacon map, or the sector map drawn in it); the sector map or a sector's
+        // preview the viewer shows in the demo's own map, too.
+        static void RenderViewerWindows(CommandGui *gui)
+        {
+            const FocusWindow *screens = (FocusWindow *)&gui->shipScreens;
+            if (screens->bOpen && !DemosWindow(gui, (FocusWindow *)screens)) GlimmerShipScreens(gui->shipScreens);
+            StarMap *map = gui->starMap;
+            if (map && map->bOpen && (!DemosWindow(gui, (FocusWindow *)map) || g_sectorView || g_preview >= 0))
+            {
+                const float x = (float)map->position.x, y = (float)map->position.y;
+                GlimmerShape(map->bChoosingNewSector || g_sectorView ? Shape(SECTOR_MAP_OUTLINE, x, y) : Shape(BEACON_MAP_OUTLINE, x, y),
+                             WINDOW_OUT, WINDOW_IN);
+            }
+        }
+
+        // The demo paused by the viewer (not a seek, REWIND's play, the main menu): what it shows is the viewer's to
+        // look at, which the frame and the pause sign say, apart from a pause of the demo's own player (FTL's PAUSED).
+        static bool PausedForViewer()
+        {
+            return g_watching && g_paused && !g_rewound && !g_leaving && !g_verifying && g_seek == Seek::None && !SeekScreen() &&
+                   !G_->GetCApp()->menu.bOpen && Input::RunTick() >= g_runStart;
+        }
+
+        // Light blue fading to white and back, slowly (`phase`: apart from another piece's).
+        static GL_Color Glimmer(float phase = 0.f, float alpha = 1.f)
+        {
+            const float t = (float)(0.5 + 0.5 * std::sin(RealMs() / 950.0 + phase));
+            return GL_Color(0.4f + 0.6f * t, 0.72f + 0.28f * t, 1.f, alpha * (0.8f + 0.2f * t));
+        }
+
+        // A closed shape's points moved `d` outward (inward if negative), mitred at its corners (`shape` round it
+        // either way).
+        static std::vector<Vec> Offset(const std::vector<Vec> &shape, float d)
+        {
+            const size_t n = shape.size();
+            float area = 0.f;
+            for (size_t i = 0; i < n; ++i) area += shape[i].x * shape[(i + 1) % n].y - shape[(i + 1) % n].x * shape[i].y;
+            const float side = area >= 0.f ? 1.f : -1.f;   // (clockwise on the screen, y down: (dy, -dx) points out)
+            std::vector<Vec> normals(n), moved(n);
+            for (size_t i = 0; i < n; ++i)
+            {
+                const Vec &a = shape[i], &b = shape[(i + 1) % n];
+                const float dx = b.x - a.x, dy = b.y - a.y, length = std::max(1e-3f, std::sqrt(dx * dx + dy * dy));
+                normals[i] = Vec{side * dy / length, -side * dx / length};
+            }
+            for (size_t i = 0; i < n; ++i)
+            {
+                const Vec &n0 = normals[(i + n - 1) % n], &n1 = normals[i];
+                const float k = std::max(0.25f, 1.f + n0.x * n1.x + n0.y * n1.y);   // (the mitre, kept short at sharp corners)
+                moved[i] = Vec{shape[i].x + d * (n0.x + n1.x) / k, shape[i].y + d * (n0.y + n1.y) / k};
+            }
+            return moved;
+        }
+
+        static Point Pixel(const Vec &v) { return Point((int)std::lround(v.x), (int)std::lround(v.y)); }
+
+        static void Quad(const Vec &a, const Vec &b, const Vec &c, const Vec &d, const GL_Color &color)
+        {
+            CSurface::GL_DrawTriangle(Pixel(a), Pixel(b), Pixel(c), color);
+            CSurface::GL_DrawTriangle(Pixel(a), Pixel(c), Pixel(d), color);
+        }
+
+        // A closed shape's outline in the viewer's shimmer, over FTL's own: a band from `out` past the centres of the
+        // edge's pixels to `in` inside them (FTL's line, thicker), dark-rimmed on both sides, its colour fading between
+        // light blue and white (Glimmer).
+        static void GlimmerShape(const std::vector<Vec> &shape, float out, float in)
+        {
+            const size_t n = shape.size();
+            if (n < 3) return;
+            const float rim = 2.f;
+            const std::vector<Vec> darkOut = Offset(shape, out + rim), darkIn = Offset(shape, -(in + rim)), bandOut = Offset(shape, out),
+                                   bandIn = Offset(shape, -in);
+            const GL_Color dark(0.f, 0.f, 0.f, 0.8f), band = Glimmer(0.f, 0.95f);
+            for (size_t i = 0; i < n; ++i) Quad(darkOut[i], darkOut[(i + 1) % n], darkIn[(i + 1) % n], darkIn[i], dark);
+            for (size_t i = 0; i < n; ++i) Quad(bandOut[i], bandOut[(i + 1) % n], bandIn[(i + 1) % n], bandIn[i], band);
+        }
+
+        // Paused by the viewer: the frame round the game (OPTIONS' pause_frame), the pause sign at the top right, and
+        // what they can open (SHIP, JUMP) outlined while nothing of FTL's covers them; the screens they opened
+        // themselves (a look's: the ship's screens, the star map) outlined too, the demo's own not. Each over FTL's
+        // own outline, in its shape.
+        static void RenderPausedMarks()
+        {
+            if (!PausedForViewer()) return;
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (g_pauseFrame)
+            {
+                // (The screen's edge: the band from it inward.)
+                const Corner screen[] = {{0, 0}, {1279, 0}, {1279, 719}, {0, 719}};
+                GlimmerShape(Shape(screen, 0.f, 0.f), 0.5f, 3.5f);
+            }
+            // (The sign: two bars, dark-edged, in the shimmer.)
+            const float sx = 1280.f - 34.f, sy = 10.f;
+            for (int bar = 0; bar < 2; ++bar)
+            {
+                Rect(sx + bar * 10.f - 1.f, sy - 1.f, 7.f, 20.f, GL_Color(0.f, 0.f, 0.f, 0.8f));
+                Rect(sx + bar * 10.f, sy, 5.f, 18.f, Glimmer(1.5f));
+            }
+            if (!gui) return;
+            // (Not under FTL's menu or game over screen; not while the demo has its own ship's screens or star map open:
+            // the viewer's can't open then. While the ship jumps too: Rewind draws the viewer's, RenderJumpWindow.)
+            const bool covered = ((gui->menuBox.bOpen || gui->optionsBox.bOpen) && !DemosMenu(gui)) || gui->gameOverScreen.bOpen || g_watchMenu ||
+                                 DemosWindow(gui, (FocusWindow *)&gui->shipScreens) || (gui->starMap && DemosWindow(gui, (FocusWindow *)gui->starMap));
+            if (!covered)
+            {
+                // (Moved as FTL shakes its controls this frame: a hit on the ship, a seek's landing.)
+                const Globals::Rect &ship = gui->upgradeButton.hitbox, &jump = gui->ftlButton.hitbox;
+                GlimmerShape(Shape(SHIP_OUTLINE, (float)ship.x + g_shakeX, (float)ship.y + g_shakeY));
+                GlimmerShape(Shape(JUMP_OUTLINE, (float)jump.x + g_shakeX, (float)jump.y + g_shakeY));
+            }
+            RenderViewerWindows(gui);
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
         // CLIP, over the controls' left end, a button like theirs (grey while it can't be used: a seek, the run not under
@@ -1338,7 +2152,7 @@ namespace Rewind
             Style::CutRect(x + 5.f, y + 5.f, W_CLIP - 10.f, H - 10.f, 2.f, hover ? lightRed : red);
             CSurface::GL_SetColor(Style::ButtonText());
             freetype::easy_printCenter(12, x + W_CLIP / 2.f, y + std::floor((H - Style::LineHeight(12)) / 2.f) + 3.f, CLIP_LABEL);
-            const uint32_t now = g_seek != Seek::None ? g_seekTarget : Input::RunTick();
+            const uint32_t now = g_rewound ? g_rewindTick : g_seek != Seek::None ? g_seekTarget : Input::RunTick();
             const uint32_t length = now > g_clipFrom ? now - g_clipFrom : g_clipFrom - now;
             g_clipRight += 6.f + Style::Label(g_clipRight + 6.f, y + 4.f, H - 8.f, Clock(length), 12, lightRed);
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
@@ -1348,6 +2162,9 @@ namespace Rewind
         {
             g_barDrawn = true;
             ClearControls();
+            if (g_barHidden) return;   // (B, OPTIONS' hide_bar: the keys alone)
+            // (Not yet while the demo starts and its time line is prepared: that is waited through, or stopped.)
+            if (g_seek == Seek::ToRun || g_preparing || g_prepareBack || g_prepareAgain || g_prepareResume != Input::NO_ACTION) return;
             uint32_t now = g_seek != Seek::None ? g_seekTarget : Input::RunTick();
             uint32_t length = Input::PlaybackLength();
             // (Laid out where they stand when out; while sliding, drawn that much further left; away, not drawn.)
@@ -1369,11 +2186,15 @@ namespace Rewind
             x += W_ICON + GAP;
             IconButton(g_next, x, Icon::Next);
             x += W_ICON + GAP;
-            Button(g_secondBackButton, x, W_SECOND, "-1S", g_seek == Seek::None && now > g_runStart);
-            x += W_SECOND + GAP;
-            Button(g_secondButton, x, W_SECOND, "+1S", g_seek == Seek::None && now < LastTick());
-            x += W_SECOND + GAP;
-            Button(g_speedButton, x, W_SPEED, SpeedText(SPEEDS[g_speed]));
+            // (OPTIONS' "step": -1S, +1S by default. As wide as their label and a margin, W_SECOND at least: FTL's font
+            // 12 draws wider than it measures.)
+            const std::string step = StepLabel(g_stepTicks);
+            const float wSecond = std::max(W_SECOND, (float)freetype::easy_measureWidth(12, "+" + step) + 20.f);
+            Button(g_secondBackButton, x, wSecond, "-" + step, g_seek == Seek::None && now > g_runStart);
+            x += wSecond + GAP;
+            Button(g_secondButton, x, wSecond, "+" + step, g_seek == Seek::None && now < LastTick());
+            x += wSecond + GAP;
+            Button(g_speedButton, x, W_SPEED, SpeedText(PlayRate()));   // (a fast forward's while it runs)
             x += W_SPEED + GAP;
             // SKIP: grey but in a store, an event box, a pause or an idle stretch of the demo, which it skips.
             Skippable what = Skippable::None;
@@ -1386,9 +2207,10 @@ namespace Rewind
             g_skipPlace = Style::Box{x, g_barY, skipW, H};
             Button(g_skipButton, x, skipW, LABELS[canSkip ? (int)what : 0], canSkip);
             x += skipW + GAP;
-            // The run's time and its length right of the line, as wide as the length makes them (the line stays put).
-            std::string time = Clock(RunTime(now)) + " / " + Clock(RunTime(length));
-            float timeW = (float)freetype::easy_measureWidth(12, Clock(RunTime(length)) + " / " + Clock(RunTime(length))) + 16.f;
+            // The demo's time and its length right of the line, as wide as the length makes them (the line stays put): the
+            // run's time without the idle stretches, as the line has it (and the browser's DEMO column, META demo_ticks).
+            std::string time = Clock(LineTime(now)) + " / " + Clock(LineTime(length));
+            float timeW = (float)freetype::easy_measureWidth(12, Clock(LineTime(length)) + " / " + Clock(LineTime(length))) + 16.f;
             float lineW = std::max(120.f, lineEnd - x - GAP - timeW);
             RenderLine(x, lineW, now, LastTick());
             CSurface::GL_DrawRect(x + lineW + GAP, g_barY + 2.f, timeW, H - 4.f, GL_Color(0.f, 0.f, 0.f, 0.65f));
@@ -1415,10 +2237,21 @@ namespace Rewind
             return y - 6.f;
         }
 
+        // The log panel's clock: real time, but standing still while the viewer has the demo paused (its lines stay
+        // as long as it is).
+        static double LogNow()
+        {
+            static double last = -1.0, clock = 0.0;
+            const double now = RealMs();
+            if (last >= 0.0 && !(g_watching && g_paused && !g_rewound)) clock += now - last;
+            last = now;
+            return clock;
+        }
+
         static void AddLogged(const std::string &text, const GL_Color &color, uint32_t tick = Input::NO_ACTION)
         {
             if (tick == Input::NO_ACTION) tick = Input::RunTick();
-            g_logged.push_back(Logged{Clock(RunTime(tick)) + "  " + text, RealMs(), color});
+            g_logged.push_back(Logged{Clock(LineTime(tick)) + "  " + text, LogNow(), color, tick});
             if (g_logged.size() > 40) g_logged.erase(g_logged.begin());
             ++g_loggedCount;
         }
@@ -1426,6 +2259,7 @@ namespace Rewind
         void NoteInput(const std::string &text)
         {
             if (!InputLogShown()) return;
+            if (DemosMenu(G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr)) return;   // (in its menu, unseen)
             AddLogged(text, GL_Color(1.f, 0.95f, 0.8f, 1.f));
         }
 
@@ -1435,6 +2269,12 @@ namespace Rewind
         {
             BlueprintManager *b = G_->GetBlueprints();
             if (!b) return name;
+            // A system by its own table: "drones" is an item's name too (drone parts).
+            if (name.compare(0, 7, "system ") == 0)
+            {
+                auto system = b->systemBlueprints.find(name.substr(7));
+                return system != b->systemBlueprints.end() ? system->second.desc.title.GetText() : name.substr(7);
+            }
             auto weapon = b->weaponBlueprints.find(name);
             if (weapon != b->weaponBlueprints.end()) return weapon->second.desc.title.GetText();
             auto drone = b->droneBlueprints.find(name);
@@ -1454,7 +2294,6 @@ namespace Rewind
                 std::string kind = crew != b->crewBlueprints.end() ? crew->second.desc.title.GetText() : species;
                 return member.empty() ? kind : member + " (" + kind + ")";
             }
-            if (name.compare(0, 7, "system ") == 0) return Title(name.substr(7));
             // ("<type> <blueprint>", as the log has its items since 0.55.)
             for (const char *type : {"weapon ", "drone ", "augment ", "item "})
             {
@@ -1512,12 +2351,12 @@ namespace Rewind
             }
         }
 
-        // The panel's lines from a tick on (after a seek: none of what came before it).
-        static void RunLogFrom(uint32_t tick)
+        // The panel's lines from a tick on (after a seek: none of what came before it, unless `keep`).
+        static void RunLogFrom(uint32_t tick, bool keep = false)
         {
             g_runLogNext = 0;
             while (g_runLogNext < g_runLog.size() && g_runLog[g_runLogNext].tick < tick) ++g_runLogNext;
-            g_logged.clear();
+            if (!keep) g_logged.clear();
         }
 
         // The input log's lines, the newest at the bottom (`bottom`), on a dark backdrop as wide as the longest.
@@ -1526,7 +2365,7 @@ namespace Rewind
             if (g_logged.empty() || SeekScreen()) return bottom;
             const int font = 10;
             const float x = 12.f, lineHeight = 14.f, maxWidth = 420.f;
-            double now = RealMs();
+            double now = LogNow();
             std::vector<const Logged *> shown;
             for (auto it = g_logged.rbegin(); it != g_logged.rend() && shown.size() < LOGGED_SHOWN; ++it)
             {
@@ -1555,13 +2394,68 @@ namespace Rewind
             return top;
         }
 
+        // The log panel under FTL's windows: drawn with FTL's controls, after the weapons' front layer (the last of
+        // CommandGui::RenderStatic's controls still dimmed while a window is open), dimmed with them. Above where the note and the out-of-step notice
+        // will be drawn (over the windows, Render). Not drawn there this frame (no controls drawn): Render draws it.
+        void RenderLogUnder()
+        {
+            if (!g_watching || g_verifying || g_rewound) return;   // (REWIND's play: no log panel)
+            g_logDrawn = true;
+            RenderInputLog(RenderOutOfStep(NoteTop(), false));
+        }
+
+        // The pause menu's switch for the run's timer while a run is played (recorded), under FTL's menu box: HIDE TIMER
+        // while it shows, SHOW TIMER once hidden here (none for a player who never turned the timer on). Its click is
+        // the player's own, not the run's: taken before the recorder (TimerSwitch). w 0: not drawn this frame.
+        static Style::Box g_timerSwitch;
+        static bool g_timerSwitchPressed = false, g_timerSwitched = false;
+
+        static void RenderTimerSwitch()
+        {
+            g_timerSwitch.w = 0.f;
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (Input::GetMode() != Input::Mode::Record || g_watching || !gui || !gui->menuBox.bOpen || gui->menuBox.confirmDialog.bOpen ||
+                gui->menuBox.buttons.empty() || !gui->menuBox.buttons.back())
+                return;
+            const bool on = Setting("run_timer") == "on";
+            if (!on && !g_timerSwitched) return;
+            // (As wide as the menu's buttons, under its box: its last button's bottom, then the box's edge.)
+            const Globals::Rect &last = gui->menuBox.buttons.back()->hitbox;
+            g_timerSwitch = Style::Box{(float)last.x, (float)(last.y + last.h) + 16.f, (float)last.w, 24.f};
+            Point mouse = G_->GetMouseControl()->position;
+            Style::Button(g_timerSwitch.x, g_timerSwitch.y, g_timerSwitch.w, g_timerSwitch.h, on ? "HIDE TIMER" : "SHOW TIMER", 12,
+                          g_timerSwitchPressed ? Style::Look::Pressed : g_timerSwitch.Contains(mouse.x, mouse.y) ? Style::Look::Hover : Style::Look::Idle);
+        }
+
+        bool TimerSwitch(bool down, int x, int y)
+        {
+            if (!down)
+            {
+                bool pressed = g_timerSwitchPressed;   // (its button let go: not the game's either)
+                g_timerSwitchPressed = false;
+                return pressed;
+            }
+            if (!g_timerSwitch.Contains(x, y)) return false;
+            g_timerSwitchPressed = true;
+            g_timerSwitched = true;
+            const bool on = Setting("run_timer") != "on";
+            SetSetting("run_timer", on ? "on" : "off");
+            Log("Player: the run's timer %s from the pause menu at tick %u", on ? "shown" : "hidden", Input::RunTick());
+            return true;
+        }
+
         // The run's timer (an option, off by default; for speedruns): hh:mm:ss.mmm of the run's
         // time, from the briefing's Continue (timer_start) to the flagship breaking apart (timer_stop), in ticks; the
-        // same while the run is played (recorded) and while its demo is watched. At the top, over the jump button: the
-        // top right is the enemy window's.
-        void RenderTimer()
+        // same while the run is played (recorded) and while its demo is watched (T shows or hides it then, and the
+        // watching OPTIONS). At the top, between the frame of a
+        // paused demo (to y 6) and the jump button's "FTL Drive" (from y 20): the top right is the enemy window's. Its
+        // digits each in a cell as wide as the widest, so that they stand still as they count.
+        float RenderTimer()
         {
-            if (Setting("run_timer") != "on" || Input::GetMode() == Input::Mode::Off || SeekScreen() || (g_watching && g_rewound)) return;
+            RenderTimerSwitch();
+            // (Watched: as the demo has it, OPTIONS' run_timer as it opened, T and the watching OPTIONS switch it.)
+            const bool shown = g_watching ? g_runTimer : Setting("run_timer") == "on";
+            if (!shown || Input::GetMode() == Input::Mode::Off || SeekScreen() || (g_watching && g_rewound)) return 0.f;
             // (Recorded: the recording's META as it stands; watched: the demo's TIMER markers, as META isn't read.)
             bool started = false, stopped = false;
             uint32_t from = 0, to = 0, now = Input::RunTick();
@@ -1582,15 +2476,38 @@ namespace Rewind
                     if (mark.value == 0 && mark.tick <= now) stopped = true, to = mark.tick;
                 }
             }
-            if (!started || now < from) return;
+            if (!started || now < from) return 0.f;
             if (stopped) now = std::min(now, to);
             uint64_t ms = now > from ? (uint64_t)(now - from) * 1000 / Tick::RATE : 0;
             char text[32];
             std::snprintf(text, sizeof(text), "%02u:%02u:%02u.%03u", (unsigned)(ms / 3600000), (unsigned)(ms / 60000 % 60),
                           (unsigned)(ms / 1000 % 60), (unsigned)(ms % 1000));
-            float w = (float)freetype::easy_measureWidth(12, text) + 12.f;
-            Style::Label(640.f - w / 2.f, 1.f, 17.f, text, 12, stopped ? GL_Color(1.f, 0.84f, 0.3f, 1.f) : GL_Color(1.f, 1.f, 1.f, 1.f));
+            const int font = 10;
+            const float top = 6.f, h = 14.f;
+            static float digit = 0.f;   // (the widest digit's width)
+            if (digit <= 0.f)
+            {
+                for (char c = '0'; c <= '9'; ++c) digit = std::max(digit, (float)freetype::easy_measureWidth(font, std::string(1, c)));
+            }
+            // (Each digit in a cell of its own, a pixel wider than the widest, the separators with room either side:
+            // the clock doesn't shift as it counts, nor crowd.)
+            auto width = [&](char c)
+            { return c >= '0' && c <= '9' ? digit + 1.f : (float)freetype::easy_measureWidth(font, std::string(1, c)) + 3.f; };
+            float w = 0.f;
+            for (const char *c = text; *c; ++c) w += width(*c);
+            const float x = std::floor(640.f - (w + 10.f) / 2.f);
+            CSurface::GL_DrawRect(x, top, w + 10.f, h, GL_Color(0.f, 0.f, 0.f, 0.65f));
+            CSurface::GL_SetColor(stopped ? GL_Color(1.f, 0.84f, 0.3f, 1.f) : GL_Color(1.f, 1.f, 1.f, 1.f));
+            const float y = top + std::floor((h - Style::LineHeight(font)) / 2.f) + 1.f;
+            float at = x + 5.f;
+            for (const char *c = text; *c; ++c)
+            {
+                const float cell = width(*c);
+                freetype::easy_printCenter(font, std::floor(at + cell / 2.f), y, std::string(1, *c));
+                at += cell;
+            }
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            return top + h;
         }
 
         // A note just written while the run is recorded: where it shows when the demo is watched, a little longer.
@@ -1715,18 +2632,27 @@ namespace Rewind
             else if (preparing)
             {
                 where = "Running the demo through once: every seek is quick after it.";
-                const uint32_t last = LastTick();
-                done = g_prepareBack || last <= g_runStart ? 1.f : std::min(1.f, (float)(now > g_runStart ? now - g_runStart : 0) / (float)(last - g_runStart));
+                const uint32_t last = LastTick(), reached = std::max(now, g_prepareFurthest);   // (not back where it goes again)
+                done = g_prepareBack || last <= g_runStart ? 1.f : std::min(1.f, (float)(reached > g_runStart ? reached - g_runStart : 0) / (float)(last - g_runStart));
             }
             else
             {
                 int sector = SectorAt(g_seekTarget);
-                where = "To " + Clock(RunTime(g_seekTarget)) + (sector > 0 ? ", sector " + std::to_string(sector) : std::string()) + ".";
+                where = "To " + Clock(LineTime(g_seekTarget)) + (sector > 0 ? ", sector " + std::to_string(sector) : std::string()) + ".";
                 if (g_seek == Seek::Running && g_seekTarget > g_seekFrom && now >= g_seekFrom)
                     done = std::min(1.f, (float)(now - g_seekFrom) / (float)(g_seekTarget - g_seekFrom));
             }
-            const std::string title = g_verifying ? "VERIFYING" : toRun ? "STARTING THE DEMO" : preparing ? "PREPARING THE TIME LINE" : "SEEKING";
-            const std::string how = g_verifying ? "Escape stops the check."
+            std::string skipping = g_autoSkipWhat;
+            for (char &c : skipping) c = (char)std::toupper((unsigned char)c);
+            if (g_autoSkip && !g_verifying && !toRun && !preparing)
+                where = g_autoSkipAhead ? "On to just before the player's next decision, at " + Clock(LineTime(g_seekTarget)) + " (OPTIONS)."
+                        : g_skipShut    ? std::string("On until the demo closes its ship's screens or map (OPTIONS).")
+                        : g_skipMenu    ? std::string("On until the demo closes its pause menu: idle time (OPTIONS).")
+                        : g_skipJump    ? std::string("On until the ship has jumped (OPTIONS).")
+                                        : "Past the " + std::string(g_autoSkipWhat) + " to " + Clock(LineTime(g_seekTarget)) + " (OPTIONS).";
+            const std::string title = g_verifying ? Verify::Title() : toRun ? "STARTING THE DEMO" : preparing ? "PREPARING THE TIME LINE"
+                                    : g_autoSkip ? (g_autoSkipAhead ? "FAST FORWARD: THE " : "SKIPPING THE ") + skipping : "SEEKING";
+            const std::string how = g_verifying ? Verify::StopHint()
                                   : toRun     ? "The demo begins at the run's first beacon."
                                   : preparing ? "Escape, a click or Space stops it there: watching begins."
                                               : "A click or Space stops it where it has got to.";
@@ -1759,7 +2685,7 @@ namespace Rewind
         // volume. (One-shot sounds aren't even started then: PlaySoundMix below.)
         static void UpdateSound()
         {
-            bool mute = SeekScreen() || Recorder::Reloading() || Input::Reloading();
+            bool mute = Quiet() || Recorder::Reloading() || Input::Reloading();
             if (mute == g_muted) return;
             g_muted = mute;
 #ifdef _WIN32
@@ -1805,8 +2731,11 @@ namespace Rewind
         // After the game's cursor: the watching player's own pointer.
         void RenderPointer()
         {
-            // (Looking around, FTL's own cursor is the watching player's, off the controls and REWIND.)
-            if (!g_watching || g_pointerX < 0 || g_rewound || (g_looking && !PointerOnControls())) return;
+            // (Paused or looking around, FTL's own cursor is the watching player's, off the controls and REWIND: ViewerCursor.
+            // With one of Rewind's windows open, FTL's pointer is drawn where the mouse is: Windows::RenderPointer.)
+            int vx, vy;
+            if (!g_watching || g_pointerX < 0 || g_rewound || Windows::IsOpen()) return;
+            if ((g_looking || ViewerCursor(vx, vy)) && !PointerOnControls()) return;
             CSurface::GL_DrawCircle(g_pointerX, g_pointerY, 5.f, GL_Color(0.f, 0.f, 0.f, 0.8f));
             CSurface::GL_DrawCircle(g_pointerX, g_pointerY, 3.f, GL_Color(1.f, 1.f, 1.f, 1.f));
         }
@@ -1868,7 +2797,20 @@ namespace Rewind
             else Log("Player: no profile file to restore from; the profile stays empty, as a new one");
         }
 
-        static void ApplyRate() { Tick::SetRate(g_paused ? 0.0 : SPEEDS[g_speed]); }
+        // The demo's speed playing: the viewer's, or a fast forward's while it runs (the faster of the two).
+        static double PlayRate() { return g_ffUntil != Input::NO_ACTION ? std::max(g_ffSpeed, SPEEDS[g_speed]) : SPEEDS[g_speed]; }
+
+        static void ApplyRate() { Tick::SetRate(g_paused ? 0.0 : PlayRate()); }
+
+        // A fast forward at a speed over (its tick come, or stopped: a pause, a seek, the viewer's own speed).
+        static void StopFastForward(const char *why)
+        {
+            if (g_ffUntil == Input::NO_ACTION) return;
+            g_ffUntil = Input::NO_ACTION;
+            g_ffScreens = g_ffJump = false;
+            ApplyRate();
+            Log("Player: the fast forward over at tick %u (%s)", Input::RunTick(), why);
+        }
 
         // Whether a demo opened now gets the prepared pass: rewind.cfg's "prepare_demos on|off", else the profile's
         // option, on unless switched off (in the web player off unless switched on).
@@ -1905,7 +2847,7 @@ namespace Rewind
             g_retriedAt = Input::NO_ACTION;
             g_preview = g_previewHome = -1;
             g_previewWanted = NO_PREVIEW;
-            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = g_watchOptions = g_lookHotkeys = false;
+            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = g_mapWanted = g_watchOptions = g_lookHotkeys = false;
             g_viewer = ViewerOptions{};   // (not the last demo's: settings.ini's again, as the game has them)
             g_looking = g_lookUndo = g_lookWanted = g_leaveWanted = g_askingLeave = g_retractedByLook = false;
             g_jumpTo = -1;
@@ -1913,8 +2855,9 @@ namespace Rewind
             g_clipping = g_clipAsking = false;
             g_clipFrom = 0;
             g_prepare = QuickSeeks();
-            g_preparing = g_prepared = g_prepareBack = false;
-            g_preparedTo = 0;
+            g_preparing = g_prepared = g_prepareBack = g_prepareAgain = false;
+            g_preparedTo = g_prepareFurthest = 0;
+            g_prepareResume = Input::NO_ACTION;
             g_prepareEvery = 0;
             g_demoPath = path;
             // (The options, the profile's: PLAYER'S VIEW or FULL SENSORS to begin with, the input log.)
@@ -1924,6 +2867,34 @@ namespace Rewind
             g_inputLog = Setting("input_log") == "on";
             g_runLogShown = Setting("run_log") != "off";
             g_clickMarks = Setting("click_marks") != "off";
+            g_travelBars = Setting("travel_bars") != "off";
+            g_roomOxygen = Setting("room_oxygen") != "off";
+            g_runTimer = Setting("run_timer") == "on";
+            g_stepTicks = StepTicks(Setting("step"));
+            g_heldKey = 0;
+            // (rewind.cfg "skip_pauses on|off" goes before the option.)
+            const std::string skipConfig = Config("skip_pauses");
+            g_skipPauses = skipConfig == "on" || (skipConfig != "off" && Setting("skip_pauses") == "on");
+            g_skipIdle = Setting("skip_idle") == "on";
+            g_skipEvents = Setting("skip_events") == "on";
+            g_skipScreens = Setting("skip_screens") == "on";
+            g_skipJumps = Setting("skip_jumps") == "on";
+            g_skipShut = g_screensKept = g_skipMenu = g_menuKept = g_skipJump = g_jumpKept = false;
+            g_ffSpeed = FastForwardSpeed(Setting("ff_speed"));
+            g_ffWhole = Setting("ff_speed") == "skip";
+            g_ffLead = FastForwardLead(Setting("ff_lead"));   // (g_ffAll with it)
+            g_ffUntil = Input::NO_ACTION;
+            g_ffScreens = g_ffJump = false;
+            g_arrivals.count = 0;
+            g_jumpSeen = JumpSeen{Input::NO_ACTION, Input::NO_ACTION, Input::NO_ACTION, false};
+            g_hits = Hits{};
+            g_harm = Harm{};
+            g_lastHit = Input::NO_ACTION;
+            g_hitNow = g_skipToHit = false;
+            g_barHidden = Setting("hide_bar") == "on";
+            g_pauseFrame = Setting("pause_frame") != "off";
+            g_autoSkip = false;
+            g_pauseKept = Input::NO_ACTION;
             g_rings.clear();
             g_logged.clear();
             g_runLog = Index::ReadLog(path);
@@ -1962,6 +2933,24 @@ namespace Rewind
             return true;
         }
 
+        // The verify's run once more from the demo's start, in line (Verify's Again: Input takes the demo's player to
+        // have had other ships unlocked): to the main menu as a seek back goes, then the demo from its first event.
+        void VerifyAgain()
+        {
+            if (!g_verifying || g_verifyOver) return;
+            g_playOnOutOfStep = false;
+            Input::ClearDesync();
+            Memory::DropKeyframes();
+            g_jumpTo = -1;
+            g_routePending = g_routeLoad = 0;
+            g_backPending = false;
+            g_seekTarget = Input::NO_ACTION - 1;
+            g_seek = Seek::Leaving;
+            Input::SkipRest();
+            Tick::SetFast(true);
+            Tick::SetHeadless(true);
+        }
+
         void StopVerifying()
         {
             if (!g_verifying || g_verifyOver) return;
@@ -1986,6 +2975,7 @@ namespace Rewind
         void SeekTo(uint32_t target)
         {
             if (!g_watching || g_leaving) return;
+            if (!g_forceBack) g_prepareAgain = false;   // (a seek of the viewer's: no prepared pass after it)
             if (g_seek == Seek::ToRun)
             {
                 g_afterRun = target;   // (once the run has begun)
@@ -2001,6 +2991,13 @@ namespace Rewind
             }
             if (target > LastTick()) target = LastTick();
             if (target < g_runStart) target = g_runStart;
+            StopFastForward("a seek");
+            g_autoSkip = g_skipShut = g_skipMenu = g_skipJump = false;   // (AutoSkip sets them again after: any other seek takes over from such a skip)
+            // (An idle stretch's skip beyond the hits known: in line, to stop at a hit; a skip of the demo's screens or
+            // its menu, to stop where they close. Any other seek: not.)
+            const bool inLine = g_skipInLine;
+            const bool toHit = (g_skipToHit || inLine) && g_seek == Seek::None && target > Input::RunTick();
+            g_skipToHit = g_skipInLine = false;
             g_seekTarget = target;
             if (g_seek == Seek::None)
             {
@@ -2017,7 +3014,7 @@ namespace Rewind
             // (Nor a look's preview or menu: a keyframe's restore takes them back, a seek through a checkpoint doesn't.)
             g_preview = g_previewHome = -1;
             g_previewWanted = NO_PREVIEW;
-            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = g_watchOptions = false;
+            g_watchMenu = g_watchMenuWanted = g_shipScreensWanted = g_mapWanted = g_watchOptions = false;
             Tick::SetFast(true);
             Tick::SetHeadless(true);
             // Back (or far on): from a keyframe in memory (behind the position, or ahead of it: a seek went back from
@@ -2044,11 +3041,13 @@ namespace Rewind
             // would start over from a save, and the keyframes go with it. Past a stopped pass's end, as usual.)
             if (g_prepared && viaKey != NONE && target <= (uint64_t)g_preparedTo + g_prepareEvery) viaCheckpoint = NONE;
             uint64_t onFromHere = !backwards ? target - Input::RunTick() : NONE;
-            if (onFromHere != NONE && onFromHere <= viaKey && onFromHere <= viaCheckpoint)
+            if (onFromHere != NONE && ((onFromHere <= viaKey && onFromHere <= viaCheckpoint) || toHit))
             {
                 g_seek = Seek::Running;
                 g_backPending = false;   // (a seek's restore not done yet: not needed now)
-                Log("Player: seeking tick %u, on from %u", target, Input::RunTick());
+                g_skipToHit = toHit && !inLine;
+                Log("Player: seeking tick %u, on from %u%s", target, Input::RunTick(),
+                    !toHit ? "" : inLine ? " (in line: it stops where what it skips ends)" :" (in line: it stops at a hit on a ship)");
                 return;
             }
             if (viaKey != NONE && viaKey <= viaCheckpoint)
@@ -2081,26 +3080,82 @@ namespace Rewind
             return g_seek != Seek::None ? g_seekTarget : Input::RunTick();
         }
 
-        // A second on or back (where the last seek goes, while one runs).
+        // OPTIONS' "step" in ticks (its setting's text; anything else: the default, a second), and as the player bar's
+        // buttons and their hints show it.
+        static uint32_t StepTicks(const std::string &value)
+        {
+            if (value == "1f") return 1;
+            if (value == "10f") return 10;
+            if (value == "2") return 2 * Tick::RATE;
+            if (value == "5") return 5 * Tick::RATE;
+            return Tick::RATE;
+        }
+
+        static std::string StepSetting(uint32_t ticks)
+        {
+            return ticks < (uint32_t)Tick::RATE ? std::to_string(ticks) + "f" : std::to_string(ticks / Tick::RATE);
+        }
+
+        static std::string StepLabel(uint32_t ticks)   // ("1S", "10F")
+        {
+            return ticks < (uint32_t)Tick::RATE ? std::to_string(ticks) + "F" : std::to_string(ticks / Tick::RATE) + "S";
+        }
+
+        static std::string StepWords(uint32_t ticks)   // ("A second", "10 frames")
+        {
+            if (ticks == 1) return "A frame";
+            if (ticks == (uint32_t)Tick::RATE) return "A second";
+            return ticks < (uint32_t)Tick::RATE ? std::to_string(ticks) + " frames" : std::to_string(ticks / Tick::RATE) + " seconds";
+        }
+
+        // A step on or back, as far as OPTIONS' "step" says (a second by default; from where the last seek goes, while
+        // one runs).
         static void Second(int direction)
         {
             uint32_t now = StepFrom();
-            if (direction > 0) SeekTo(std::min(LastTick(), now + Tick::RATE));
-            else SeekTo(now > g_runStart + Tick::RATE ? now - Tick::RATE : g_runStart);
+            if (direction > 0) SeekTo(std::min(LastTick(), now + g_stepTicks));
+            else SeekTo(now > g_runStart + g_stepTicks ? now - g_stepTicks : g_runStart);
         }
 
-        // The previous or the next beacon on the time line (where the last seek goes, while one runs).
+        // Where a beacon on the time line is shown from: the ship arriving there (its jump's animation in again, as the
+        // play noted it: NoteArrival), not leaving the beacon before; where that isn't known, the beacon's marker (the
+        // jump's start).
+        static const uint32_t MARK_NEAR = 30;   // (ticks at most between a beacon's marker and its jump's start)
+        static uint32_t BeaconShown(uint32_t mark)
+        {
+            for (int i = 0; i < g_arrivals.count; ++i)
+            {
+                const Arrivals::Jump &j = g_arrivals.list[i];
+                if (j.away + MARK_NEAR >= mark && j.away <= mark + MARK_NEAR) return j.in;
+            }
+            return mark;
+        }
+
+        // The previous or the next beacon on the time line (from where the last seek goes, while one runs): back, the
+        // beacon before the one the demo is at (each Ctrl+Left one more); on, the next one.
         static void Beacon(int direction)
         {
-            uint32_t now = StepFrom();
-            uint32_t to = direction > 0 ? LastTick() : g_runStart;
+            const uint32_t now = StepFrom();
+            std::vector<uint32_t> shown;
             for (const Index::Mark &mark : g_marks)
             {
-                if (mark.kind != Index::BEACON) continue;
-                if (direction > 0 && mark.tick > now && mark.tick < to) to = mark.tick;
-                // (back from just after a beacon's arrival: the one before)
-                if (direction < 0 && mark.tick + Tick::RATE < now && mark.tick > to) to = mark.tick;
+                if (mark.kind == Index::BEACON) shown.push_back(BeaconShown(mark.tick));
             }
+            std::sort(shown.begin(), shown.end());
+            uint32_t to = direction > 0 ? LastTick() : g_runStart;
+            if (direction > 0)
+            {
+                auto next = std::upper_bound(shown.begin(), shown.end(), now);
+                if (next != shown.end()) to = *next;
+            }
+            else
+            {
+                // (The beacon the demo is at: the last one shown at or before now; the one before it.)
+                auto at = std::upper_bound(shown.begin(), shown.end(), now);
+                if (at != shown.begin() && --at != shown.begin()) to = *(at - 1);
+            }
+            if (to < g_runStart) to = g_runStart;
+            Log("Player: the %s beacon, tick %u (from %u)", direction > 0 ? "next" : "previous", to, now);
             SeekTo(to);
         }
 
@@ -2181,7 +3236,7 @@ namespace Rewind
             g_askLeaveWanted = false;
             g_askingLeave = true;
             // (A clip under way isn't kept: said, so CLIP can keep it first.)
-            const std::string clip = g_clipping ? " The clip begun at " + Clock(RunTime(g_clipFrom)) + " isn't kept: CLIP keeps it." : std::string();
+            const std::string clip = g_clipping ? " The clip begun at " + Clock(LineTime(g_clipFrom)) + " isn't kept: CLIP keeps it." : std::string();
             Windows::ShowNotice("STOP WATCHING", "Leave the demo, back to the main menu?" + clip, {"STOP WATCHING", "KEEP WATCHING"},
                                 [](int button) {
                                     g_askingLeave = false;
@@ -2189,8 +3244,16 @@ namespace Rewind
                                 });
         }
 
+        static void ToggleBarHidden()
+        {
+            g_barHidden = !g_barHidden;
+            AddLogged(g_barHidden ? "The player bar is hidden: B shows it again" : "The player bar is back (B hides it)", GL_Color(1.f, 0.84f, 0.3f, 1.f));
+            Log("Player: the player bar %s, tick %u", g_barHidden ? "hidden" : "shown", Input::RunTick());
+        }
+
         static void ToggleRetract()
         {
+            if (g_retractedByLook) return;   // (greyed: they come back as the look's screen closes)
             bool was = Retracted();
             g_retracted = !g_retracted;
             if (Retracted() != was) StartSlide();
@@ -2212,6 +3275,15 @@ namespace Rewind
                 return;
             }
             if (g_paused) EndLook();   // (the look undone before the demo plays on)
+            else
+            {
+                // (Paused by the viewer: what the demo is in there is theirs to see, OPTIONS don't skip it, nor fast
+                // forward it on.)
+                g_pauseKept = Input::RunTick();
+                g_screensKept = DemosShipScreens();
+                g_jumpKept = DemosJump();
+                StopFastForward("paused");
+            }
             g_paused = !g_paused;
             g_lookWanted = g_paused;   // (a look's keyframe ready by the time the pointer gets to the game)
             ApplyRate();
@@ -2226,14 +3298,23 @@ namespace Rewind
         {
             if (step == 0) g_speed = (g_speed + 1) % SPEED_COUNT;
             else g_speed = std::max(0, std::min(SPEED_COUNT - 1, g_speed + step));
+            if (g_ffUntil != Input::NO_ACTION)
+            {
+                // (The viewer's own speed for what the fast forward went through: it goes on at that.)
+                g_pauseKept = Input::RunTick();
+                g_screensKept = DemosShipScreens();
+                StopFastForward("the viewer's speed");
+            }
             ApplyRate();
             Log("Player: %s at %gx, tick %u", g_paused ? "paused" : "playing", SPEEDS[g_speed], Input::RunTick());
         }
 
+        static GL_Color ClipText() { return GL_Color(1.f, 0.55f, 0.5f, 1.f); }   // (what CLIP says in the log panel)
+
         // REWIND can take over now (playing or paused: StartRewind pauses first), and at this tick (paused).
         static bool CanStartRewind()
         {
-            return g_watching && !g_leaving && !g_rewound && g_seek == Seek::None && !g_playOnOutOfStep && Memory::Keyframes() &&
+            return g_watching && !g_leaving && !g_rewound && !g_clipAsking && g_seek == Seek::None && !g_playOnOutOfStep && Memory::Keyframes() &&
                    Input::RunTick() >= g_runStart && !Web::ViewOnly();
         }
 
@@ -2276,9 +3357,11 @@ namespace Rewind
             g_paused = false;
             g_speed = NORMAL_SPEED;
             ApplyRate();
-            // (Said where the notes and the log panel's lines show.)
-            AddLogged("REWIND: you play from here (it counts for nothing)", GL_Color(1.f, 0.84f, 0.3f, 1.f));
-            AddLogged("REWIND again or Esc: back to the demo", GL_Color(1.f, 0.84f, 0.3f, 1.f));
+            // (The play looks as a normal game does: no log panel, nothing of the demo's views. The log panel's lines
+            // so far go, so that none shows again after RETURN.)
+            g_logged.clear();
+            // (A clip under way is the demo's: it waits, and goes on from here after RETURN.)
+            if (g_clipping) Log("Player: REWIND with the clip from tick %u open: it waits for RETURN", g_clipFrom);
             Log("Player: REWIND at tick %u: the player plays on (it counts for nothing)", tick);
         }
 
@@ -2299,14 +3382,12 @@ namespace Rewind
             std::vector<std::string> choices = {"SAVE FRAGMENT", "RETURN"};
             if (!over) choices.push_back("PLAY ON");
             Windows::ShowNotice("REWIND",
-                                std::string(over ? "Your play is over. " : "") + "Back to the demo at " + Clock(RunTime(g_rewindTick)) +
-                                    ", where you took over? Your " + Clock(played) + " of play counts for nothing. SAVE FRAGMENT "
-                                    "keeps it as a demo of its own (in DEMOS, under FRAGMENTS); RETURN just goes back.",
+                                std::string(over ? "Your play is over. " : "") + "Return to the demo at " + Clock(LineTime(g_rewindTick)) + "?",
                                 choices, [played](int button) {
                                     if (button == 0)
                                     {
                                         // (The play since REWIND is the watcher's: their name.)
-                                        Browser::OpenFragment("Your play from " + Clock(RunTime(g_rewindTick)) + " in the demo, " +
+                                        Browser::OpenFragment("Your play from " + Clock(LineTime(g_rewindTick)) + " in the demo, " +
                                                                   Clock(played) + " of it.", PlayerName(),
                                                               [](bool keep, const std::string &player, const std::string &title, const std::string &comment) {
                                                                   g_asking = false;
@@ -2335,6 +3416,7 @@ namespace Rewind
         // begins, between its sessions, a checkpoint's load).
         static std::string ClipProblem()
         {
+            if (g_rewound) return "CLIP is for the demo's own play: after RETURN";
             if (g_seek != Seek::None) return "CLIP can be used once the seek is done";
             if (Input::RunTick() < g_runStart || G_->GetCApp()->menu.bOpen || Input::Reloading()) return "CLIP can be used while the run plays";
             return std::string();
@@ -2345,7 +3427,6 @@ namespace Rewind
         static void KeepClip(uint32_t from, uint32_t to, const std::string &player, const std::string &title, const std::string &comment);
         static std::string DemoPlayer();
 
-        static GL_Color ClipText() { return GL_Color(1.f, 0.55f, 0.5f, 1.f); }   // (what CLIP says in the log panel)
 
         // CLIP (or C): the first click begins a clip where the demo is; the second ends it there, pauses the demo and
         // asks for the clip's name and a comment.
@@ -2372,7 +3453,7 @@ namespace Rewind
             Log("Player: CLIP: the clip ends at tick %u: ticks %u to %u of the demo", now, from, to);
             // (The clip's play is the demo's: its player's name, else the watcher's.)
             std::string player = DemoPlayer();
-            Browser::OpenClip("The demo from " + Clock(RunTime(from)) + " to " + Clock(RunTime(to)) + ", " + Clock(to - from) + " of it.",
+            Browser::OpenClip("The demo from " + Clock(LineTime(from)) + " to " + Clock(LineTime(to)) + ", " + Clock(to - from) + " of it.",
                               player.empty() ? PlayerName() : player,
                               [from, to](int choice, const std::string &player, const std::string &title, const std::string &comment) {
                                   g_clipAsking = false;
@@ -2404,6 +3485,84 @@ namespace Rewind
             if (g_fullMap == on) return;
             g_fullMap = on;
             Log("Player: %s, tick %u", on ? "the full map" : "the player's map", Input::RunTick());
+        }
+
+        // O: the rooms' oxygen numbers on or off (OPTIONS' room_oxygen while this demo is watched).
+        static void SetRoomOxygen(bool on)
+        {
+            if (g_roomOxygen == on) return;
+            g_roomOxygen = on;
+            Log("Player: the rooms' oxygen %s, tick %u", on ? "shown" : "hidden", Input::RunTick());
+        }
+
+        // T: the run's timer on or off (OPTIONS' run_timer while this demo is watched).
+        static void SetRunTimer(bool on)
+        {
+            if (g_runTimer == on) return;
+            g_runTimer = on;
+            Log("Player: the run's timer %s, tick %u", on ? "shown" : "hidden", Input::RunTick());
+        }
+
+        // OPTIONS' that take effect at once, while a demo is watched (its menu's OPTIONS: Browser::OpenWatchOptions).
+        static bool *WatchOptionFlag(const std::string &key)
+        {
+            static const struct
+            {
+                const char *key;
+                bool *flag;
+            } flags[] = {{"full_sensors", &g_fullSensors}, {"full_map", &g_fullMap}, {"hide_bar", &g_barHidden}, {"run_log", &g_runLogShown},
+                         {"input_log", &g_inputLog}, {"click_marks", &g_clickMarks}, {"pause_frame", &g_pauseFrame}, {"skip_idle", &g_skipIdle},
+                         {"skip_events", &g_skipEvents}, {"skip_screens", &g_skipScreens}, {"skip_pauses", &g_skipPauses},
+                         {"skip_jumps", &g_skipJumps},
+                         {"travel_bars", &g_travelBars}, {"room_oxygen", &g_roomOxygen}, {"run_timer", &g_runTimer}};
+            for (const auto &f : flags)
+            {
+                if (key == f.key) return f.flag;
+            }
+            return nullptr;
+        }
+
+        bool WatchOption(const std::string &key, bool &on)
+        {
+            bool *flag = g_watching ? WatchOptionFlag(key) : nullptr;
+            if (flag) on = *flag;
+            return flag != nullptr;
+        }
+
+        void SetWatchOption(const std::string &key, bool on)
+        {
+            bool *flag = g_watching ? WatchOptionFlag(key) : nullptr;
+            if (!flag || *flag == on) return;
+            if (key == "full_sensors") SetFullSensors(on);
+            else if (key == "full_map") SetFullMap(on);
+            else *flag = on;
+            Log("Player: %s %s while watching, tick %u", key.c_str(), on ? "on" : "off", Input::RunTick());
+        }
+
+        bool WatchChoice(const std::string &key, std::string &value)
+        {
+            if (!g_watching) return false;
+            if (key == "ff_speed") value = g_ffWhole ? std::string("skip") : g_ffSpeed > 0.0 ? std::to_string((int)g_ffSpeed) : std::string("1");
+            else if (key == "ff_lead") value = LeadText(g_ffLead);
+            else if (key == "step") value = StepSetting(g_stepTicks);
+            else return false;
+            return true;
+        }
+
+        void SetWatchChoice(const std::string &key, const std::string &value)
+        {
+            if (!g_watching) return;
+            if (key == "ff_speed")
+            {
+                g_ffSpeed = FastForwardSpeed(value);
+                g_ffWhole = value == "skip";
+                if (g_ffSpeed == 0.0) StopFastForward(g_ffWhole ? "ff_speed: skipped at once" : "ff_speed: 1x");   // (AutoSkip goes on as a seek)
+                else ApplyRate();
+            }
+            else if (key == "ff_lead") g_ffLead = FastForwardLead(value);
+            else if (key == "step") g_stepTicks = StepTicks(value);
+            else return;
+            Log("Player: %s %s while watching, tick %u", key.c_str(), value.c_str(), Input::RunTick());
         }
 
         // The watching player's input that Rewind's controls didn't take: into the game while the demo is paused and
@@ -2446,6 +3605,7 @@ namespace Rewind
             }
             g_looking = true;
             g_lookTick = tick;
+            CloseDemosMenu();
             g_lookWindows = OpenWindows();
             Log("Player: looking around at tick %u, paused (the game's own screens and tooltips; undone as it plays on)", tick);
             Input::ReleaseHeldButtons();   // (paused between the demo's press and release: no selection box to drag)
@@ -2499,7 +3659,8 @@ namespace Rewind
                 return choice || in(options.closeButton.hitbox) || in(options.soundVolume.box) || in(options.soundVolume.marker) ||
                        in(options.musicVolume.box) || in(options.musicVolume.marker);
             }
-            if (gui->choiceBox.bOpen || gui->menuBox.bOpen || gui->gameOverScreen.bOpen || gui->optionsBox.bOpen) return false;
+            // (The demo's own menu: closed as the look begins, Look.)
+            if (gui->choiceBox.bOpen || gui->gameOverScreen.bOpen || ((gui->menuBox.bOpen || gui->optionsBox.bOpen) && !DemosMenu(gui))) return false;
             // (A sector's preview: its map, to look at and close, nothing else: its beacons aren't the demo's.)
             if (g_preview >= 0) return gui->starMap && gui->starMap->bOpen && (gui->starMap->closeButton.bHover || gui->starMap->closeSectorButton.bHover);
             for (TabbedWindow *tabs : {&gui->shipScreens, &gui->storeScreens})
@@ -2621,6 +3782,12 @@ namespace Rewind
                 g_shipScreensWanted = false;
                 OpenShipScreens();
             }
+            if (g_mapWanted && !g_lookUndo)
+            {
+                g_mapWanted = false;
+                OpenViewerMap();
+            }
+            BringBackSetAside();
             if (!g_lookWanted) return;
             g_lookWanted = false;
             if (!g_watching || g_leaving || !g_paused || g_seek != Seek::None || !Memory::Keyframes()) return;
@@ -2683,6 +3850,198 @@ namespace Rewind
             g_skipTo = g_seekTarget;
         }
 
+        // The demo's ship's screens or its star map (the beacon map or the sector map) open (not a look's): OPTIONS'
+        // skip_screens goes on until the demo closes them.
+        static bool DemosShipScreens()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            return gui && !g_looking && (gui->shipScreens.bOpen || (gui->starMap && gui->starMap->bOpen));
+        }
+
+        // The demo's ship jumping away (its jump's animation, FTL's hull alone flying off): OPTIONS' skip_jumps goes on
+        // to the next beacon's arrival.
+        static bool DemosJump()
+        {
+            ShipManager *ship = G_->GetShipManager(0);
+            return ship && !g_looking && ship->jumpAnimation.running;
+        }
+
+        // OPTIONS' skips: the demo, playing, has come to a stretch of a kind switched on (not one the viewer paused in
+        // or sought into): on past it, as SKIP goes, with the log panel's lines of it. The store and event boxes to where
+        // they close, a pause to where the game goes on, an idle stretch to just before the next input (the moment it
+        // ends shows); the ship's screens, which have no markers, played on until the demo closes them (SeekAfterTick).
+        static uint32_t NextDecision(uint32_t now, uint32_t end);
+
+        // A fast forward at a speed (OPTIONS' ff_speed) begun: the demo plays at it until `until` (or until the demo's
+        // ship's screens close, or until its ship's jump is over), then at the viewer's speed again.
+        static void StartFastForward(uint32_t until, const char *what, bool ahead, bool screens, bool jump = false)
+        {
+            g_ffUntil = until;
+            g_ffScreens = screens;
+            g_ffJump = jump;
+            g_jumpOver = 0;
+            g_autoSkipWhat = what;
+            g_autoSkipAhead = ahead;
+            ApplyRate();
+            Log("Player: fast forward at %gx through the %s from tick %u to tick %u%s (OPTIONS)", g_ffSpeed, what, Input::RunTick(),
+                until, ahead ? ", just before a decision" : screens ? ", or until the demo closes them" : jump ? ", or until the ship has jumped" : "");
+        }
+
+        static void AutoSkip()
+        {
+            const uint32_t now = Input::RunTick();
+            if (g_ffUntil != Input::NO_ACTION)
+            {
+                // (A fast forward at a speed under way: on to its tick, or to where the demo closes its ship's screens.)
+                // (The jump's: over once its animation has stayed over, past the tick between away and in.)
+                const bool jumped = g_ffJump && (DemosJump() ? (g_jumpOver = 0, false) : ++g_jumpOver >= JUMP_OVER);
+                if (g_paused || g_leaving || g_rewound || g_looking || g_clipAsking || g_seek != Seek::None) StopFastForward("stopped");
+                else if (now >= g_ffUntil) StopFastForward(g_autoSkipAhead ? "just before a decision" : "its end");
+                else if (g_ffScreens && !DemosShipScreens()) StopFastForward("the ship's screens or map closed");
+                else if (jumped) StopFastForward("the ship has jumped");
+                else return;
+            }
+            if (g_paused || g_leaving || g_rewound || g_looking || g_clipAsking || g_seek != Seek::None) return;
+            const bool screens = DemosShipScreens();
+            if (!screens) g_screensKept = false;
+            // (The ship's jump: in line until its animation is over (SeekAfterTick), or at the fast forward's speed. Its
+            // end isn't marked: the beacon's marker comes as it begins.)
+            const bool jumping = DemosJump();
+            if (!jumping) g_jumpKept = false;
+            if (g_skipJumps && jumping && !g_jumpKept && now + 1 < LastTick())
+            {
+                if (g_ffSpeed > 0.0)
+                {
+                    StartFastForward(LastTick(), "jump", false, false, true);
+                    return;
+                }
+                Log("Player: skipping the jump from tick %u, until the ship has jumped (OPTIONS)", now);
+                g_skipInLine = true;
+                SeekTo(LastTick());
+                g_autoSkip = g_seek == Seek::Running;
+                g_skipJump = g_autoSkip;
+                g_jumpOver = 0;
+                g_autoSkipWhat = "jump";
+                g_autoSkipAhead = false;
+                g_skipFrom = now;
+                g_skipTo = g_seekTarget;
+                return;
+            }
+            const uint32_t lead = DecisionLead();
+            // (Event boxes, the store and the ship's screens are fast forwarded: on to just before each of the player's
+            // decisions in them, a choice, a purchase, a sale, an upgrade, which then plays, and past the rest after the
+            // last; at once (a seek) or at a speed (ff_speed). Pauses and idle stretches are skipped whole.)
+            const struct
+            {
+                bool on;
+                const std::vector<Stretch> *list;
+                const char *what;
+                bool ahead;
+            } kinds[] = {{g_skipScreens, &g_stores, "store", true}, {g_skipEvents, &g_events, "event box", true},
+                         {g_skipPauses, &g_pauses, "pause", false}};
+            for (const auto &kind : kinds)
+            {
+                if (!kind.on) continue;
+                const Stretch *s = StretchAt(*kind.list, now);
+                if (!s || (g_pauseKept != Input::NO_ACTION && s->from <= g_pauseKept && g_pauseKept < s->to)) continue;
+                const uint32_t end = std::min(s->to, LastTick());
+                uint32_t target = end;
+                // ("Everything": the whole of it at the speed, its decisions too.)
+                const uint32_t decision = kind.ahead && !FastForwardAll() ? NextDecision(now, end) : Input::NO_ACTION;
+                if (decision != Input::NO_ACTION) target = decision > lead ? decision - lead : 0;
+                if (target <= now + 1)
+                {
+                    if (decision != Input::NO_ACTION) return;   // (just before the decision: it plays)
+                    continue;
+                }
+                if (kind.ahead && g_ffSpeed > 0.0)
+                {
+                    StartFastForward(target, kind.what, decision != Input::NO_ACTION, false);
+                    return;
+                }
+                Log("Player: skipping the %s from tick %u to tick %u%s (OPTIONS)", kind.what, now, target,
+                    decision != Input::NO_ACTION ? ", just before a decision" : "");
+                SeekTo(target);
+                g_autoSkip = g_seek == Seek::Running;
+                g_autoSkipWhat = kind.what;
+                g_autoSkipAhead = decision != Input::NO_ACTION;
+                g_skipFrom = now;
+                g_skipTo = g_seekTarget;
+                return;
+            }
+            // (The demo's own pause menu, which the viewer never sees (HideDemosMenu): idle time, skipped with the idle
+            // stretches, in line until the demo closes it (SeekAfterTick).)
+            const bool menu = DemosMenu(G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr);
+            if (!menu) g_menuKept = false;
+            if (g_skipIdle && menu && !g_menuKept && now + 1 < LastTick())
+            {
+                Log("Player: skipping the demo's pause menu from tick %u, until the demo closes it (OPTIONS)", now);
+                g_skipInLine = true;
+                SeekTo(LastTick());
+                g_autoSkip = g_seek == Seek::Running;
+                g_skipMenu = g_autoSkip;
+                g_autoSkipWhat = "demo's pause menu";
+                g_autoSkipAhead = false;
+                g_skipFrom = now;
+                g_skipTo = g_seekTarget;
+                return;
+            }
+            // (An idle stretch: to just before the next input, or the next hit on a ship (IdleAt). Where the hits
+            // aren't known that far, a seek in line, which stops at the first one on its way: SeekAfterTick.)
+            Stretch idle = {0, 0};
+            uint32_t idleLead = 0;
+            bool known = true;
+            if (g_skipIdle && IdleAt(now, idle, idleLead, known) &&
+                !(g_pauseKept != Input::NO_ACTION && idle.from <= g_pauseKept && g_pauseKept < idle.to))
+            {
+                const uint32_t end = std::min(idle.to, LastTick());
+                const uint32_t target = end > idleLead ? end - idleLead : 0;
+                if (target > now + 1)
+                {
+                    Log("Player: skipping the idle stretch from tick %u to tick %u%s (OPTIONS)", now, target,
+                        !known ? ", or to a hit on a ship on the way" : idleLead == HIT_LEAD ? ", just before a hit on a ship" : "");
+                    g_skipToHit = !known;
+                    SeekTo(target);
+                    g_autoSkip = g_seek == Seek::Running;
+                    g_autoSkipWhat = "idle stretch";
+                    g_autoSkipAhead = false;
+                    g_skipFrom = now;
+                    g_skipTo = g_seekTarget;
+                    return;
+                }
+            }
+            if (g_skipScreens && screens && !g_screensKept && now + 1 < LastTick())
+            {
+                // (Until the demo closes them (SeekAfterTick), or to just before a decision in them first; "Everything":
+                // all of it at the speed, until they close.)
+                const uint32_t decision = FastForwardAll() ? Input::NO_ACTION : NextDecision(now, LastTick());
+                const uint32_t target = decision != Input::NO_ACTION ? (decision > lead ? decision - lead : 0) : LastTick();
+                if (target <= now + 1) return;
+                if (g_ffSpeed > 0.0)
+                {
+                    StartFastForward(target, "ship's screens or map", decision != Input::NO_ACTION, true);
+                    return;
+                }
+                Log("Player: skipping the ship's screens or map from tick %u, until the demo closes them%s (OPTIONS)", now,
+                    decision != Input::NO_ACTION ? " or to just before a decision" : "");
+                g_skipInLine = true;   // (a route through a keyframe or a checkpoint could pass where they close)
+                SeekTo(target);
+                g_autoSkip = g_seek == Seek::Running;
+                g_skipShut = g_autoSkip;
+                g_autoSkipWhat = "ship's screens or map";
+                g_autoSkipAhead = decision != Input::NO_ACTION;
+                g_skipFrom = now;
+                g_skipTo = g_seekTarget;
+            }
+        }
+
+        // The first of the demo's decisions after `now`, up to `end` (NO_ACTION: none).
+        static uint32_t NextDecision(uint32_t now, uint32_t end)
+        {
+            auto at = std::upper_bound(g_decisions.begin(), g_decisions.end(), now);
+            return at != g_decisions.end() && *at <= end ? *at : Input::NO_ACTION;
+        }
+
         // Out of step: the playback's state no longer matches the recording's (Input's state hashes). First the way
         // there is taken again, by itself, from a save of the demo:
         // - after a seek went to one of the demo's checkpoints, that load didn't give what the recording had (SeekTo's
@@ -2694,6 +4053,7 @@ namespace Rewind
         {
             if (g_playOnOutOfStep || g_seek == Seek::ToRun) return false;
             uint32_t at = Input::RunTick(), target = g_seek == Seek::Running ? g_seekTarget : at;
+            HitsBackTo(at > 120 ? at - 120 : 0);   // (a state hash every 2 s: the play before that was the run's)
             if (g_preparing)
             {
                 // The prepared pass: it stops here, and its keyframes go (the last of them may be past where the state
@@ -2734,6 +4094,43 @@ namespace Rewind
             SeekTo(target);
             g_paused = paused;   // (as it was: playing on once it is there)
             return true;
+        }
+
+        // Out of step in a demo that doesn't say which ships its player had unlocked, close after a place where FTL
+        // asks the profile, and Input now takes the player to have had other ships (Input::OtherUnlocks): there again
+        // from the demo's save before, which is loaded with those ships. The prepared pass goes on from its keyframe
+        // before that place (UNLOCK_BACK before here: Input's window), the table of ships put as Input has it now
+        // (PutBack: Input::ShipsAgain); the keyframes after it go, they hold the game as it was played with the others.
+        static const uint32_t UNLOCK_BACK = 601;
+
+        static void AgainFromSave()
+        {
+            const uint32_t at = Input::RunTick();
+            if (g_preparing && g_prepareResume == Input::NO_ACTION && at > g_runStart)
+            {
+                g_prepareResume = at > g_runStart + UNLOCK_BACK ? at - UNLOCK_BACK : g_runStart;
+                Log("Player: out of step at tick %u during the prepared pass, with other ships unlocked: it goes on from its keyframe "
+                    "at or before tick %u", at, g_prepareResume);
+                Input::ClearDesync();
+                return;
+            }
+            const bool paused = g_paused, preparing = g_preparing;
+            const uint32_t target = preparing ? g_runStart : g_seek == Seek::Running ? g_seekTarget : at;
+            if (preparing)
+            {
+                g_preparing = g_prepareBack = g_prepared = false;
+                g_preparedTo = 0;
+                g_seek = Seek::None;   // (a seek of its own from here)
+            }
+            Log("Player: out of step at tick %u%s: there again from the demo's save before, with other ships unlocked", at,
+                preparing ? " during the prepared pass, which begins anew" : "");
+            Input::ClearDesync();
+            Memory::DropKeyframes();
+            g_routeLoad = 0;
+            g_forceBack = true;
+            g_prepareAgain = preparing;
+            SeekTo(target);
+            g_paused = paused;
         }
 
         // Where a watch's out-of-step report goes: Rewind's reports folder, a folder named by when it was written.
@@ -2782,17 +4179,60 @@ namespace Rewind
                 // (What the player is about to post, before they post it.)
                 std::fprintf(f, "\nWhat this folder holds, should you want to look before you send it:\n"
                                 "- this file;\n"
-                                "- the demo that was watched, whole: the run, its player's name, comment and notes, and the\n"
-                                "  progress (unlocked ships, achievements, scores) the run was played with. If it is someone\n"
-                                "  else's demo, it is theirs;\n"
+                                "- the demo that was watched, whole: the run, its player's name, comment and notes. If it is\n"
+                                "  someone else's demo, it is theirs;\n"
                                 "- rewind_log.txt, this game's log since it started: what FTL: Rewind did, the names of your\n"
                                 "  profiles and of the demos you opened, names, comments and notes you typed, and the run\n"
                                 "  codes you entered (a tournament code's personal part is left out). Folders are written as\n"
-                                "  <rewind>, <game> and <home>, without your user name.\n"
-                                "No passwords, no Steam account, nothing from outside FTL: Rewind's folder and the game's.\n");
+                                "  <rewind>, <game> and <home>, without your user name.\n");
                 std::fclose(f);
             }
             Log("Player: an out-of-step report is in %s", folder.c_str());
+        }
+
+        // A report folder for a demo that VERIFY (the demo browser's) didn't verify, with the option for it on
+        // (OPTIONS, "verify_report"): as an out-of-step watch writes one, with the check's own report. Its folder, or
+        // none.
+        std::string WriteVerifyReport(const std::string &demoPath, const std::string &jsonPath, const std::string &summary)
+        {
+            const std::string folder = ReportFolder((int64_t)std::time(nullptr));
+            if (!Files::MakeFolder(folder))
+            {
+                Log("Player: no report of the check: %s can't be made (%lu)", folder.c_str(), Files::LastError());
+                return std::string();
+            }
+            const std::string demo = demoPath.substr(demoPath.find_last_of("/\\") + 1);
+            const std::string json = jsonPath.substr(jsonPath.find_last_of("/\\") + 1);
+            const bool demoCopied = Files::CopyNew(demoPath, folder + demo);
+            const bool jsonCopied = Files::CopyNew(jsonPath, folder + json);
+            const bool logCopied = Files::CopyNew("rewind_log.txt", folder + "rewind_log.txt");   // (the game folder's: Log)
+            if (FILE *f = std::fopen((folder + "report.txt").c_str(), "w"))
+            {
+                std::fprintf(f, "FTL: Rewind checked a demo (VERIFY in the demo browser), and it is not verified.\n\n");
+                std::fprintf(f, "rewind: %s (build %s)\n", VERSION, BUILD);
+#ifdef _WIN32
+                const char *const platform = "Windows";
+#else
+                const char *const platform = "Linux";
+#endif
+                std::fprintf(f, "game: FTL %s (%s)\n", REWIND_FTL_VERSION, platform);
+                std::fprintf(f, "demo: %s%s\n", demo.c_str(), demoCopied ? "" : " (not copied)");
+                std::fprintf(f, "found: %s\n", summary.c_str());
+                std::fprintf(f, "the check's report: %s\n", jsonCopied ? json.c_str() : "not copied");
+                std::fprintf(f, "log: %s\n", logCopied ? "rewind_log.txt (up to here)" : "not copied");
+                std::fprintf(f, "\nWhat this folder holds, should you want to look before you send it:\n"
+                                "- this file;\n"
+                                "- the demo that was checked, whole: the run, its player's name, comment and notes. If it is\n"
+                                "  someone else's demo, it is theirs;\n"
+                                "- the check's report, with everything it found and where;\n"
+                                "- rewind_log.txt, this game's log since it started: what FTL: Rewind did, the names of your\n"
+                                "  profiles and of the demos you opened, names, comments and notes you typed, and the run\n"
+                                "  codes you entered (a tournament code's personal part is left out). Folders are written as\n"
+                                "  <rewind>, <game> and <home>, without your user name.\n");
+                std::fclose(f);
+            }
+            Log("Player: a report of the check is in %s", folder.c_str());
+            return folder;
         }
 
         // Out of step and not put right by going there again (SeekAgain): the playback goes on, with a line where the
@@ -2804,14 +4244,17 @@ namespace Rewind
         {
             if (g_verifying)
             {
-                // (Verifying: where it went out of step is the finding. No retry from a save: that would hide it.)
+                // (Verifying: where it went out of step is the finding. No retry from a save: that would hide it. The
+                // replay goes on for what else there is to find: the demo's next save, loaded in the game's own
+                // save's place, puts it back in step, BackInStep, and the hashes are checked again.)
                 g_outOfStepAt = Input::RunTick();
                 g_playOnOutOfStep = true;
-                if (!g_verifyOver)
-                {
-                    Verify::Problem(g_outOfStepAt, "out_of_step", "the game's state differs from the recording's state hash");
-                    Verify::Ended(false);
-                }
+                if (!g_verifyOver) Verify::OutOfStep(g_outOfStepAt);
+                return;
+            }
+            if (g_seek != Seek::ToRun && Input::OtherUnlocks(Input::RunTick()))
+            {
+                AgainFromSave();
                 return;
             }
             if (SeekAgain()) return;
@@ -2830,6 +4273,7 @@ namespace Rewind
             if (!g_watching || !g_playOnOutOfStep) return;
             g_playOnOutOfStep = false;
             Input::ClearDesync();
+            if (g_verifying) Verify::InStepAgain(Input::RunTick());
             Log("Player: a save of the demo is loaded at tick %u: back in step, checked again from here", Input::RunTick());
             if (g_seek == Seek::None) AddLogged("Back in step", GL_Color(1.f, 0.84f, 0.3f, 1.f));
         }
@@ -2848,6 +4292,7 @@ namespace Rewind
                 Log("Player: a note at tick %u: \"%s\"", tick, g_noteShown.c_str());
             }
             StopAtEnd(false);
+            AutoSkip();
         }
 
         // At the demo's last tick: stopped there, paused (played to it, or `sought` to it, maybe paused already).
@@ -2885,9 +4330,32 @@ namespace Rewind
         void KeyUp(int key)
         {
             if (key == 305 || key == 306) g_ctrl = false;
+            if (key == g_heldKey) g_heldKey = 0;
         }
 
-        void LostFocus() { g_ctrl = false; }   // (its key-up won't come)
+        void LostFocus() { g_ctrl = false, g_heldKey = 0; }   // (their key-up won't come)
+
+        // Left or Right held down (Key): its step again and again until it is let go, HELD_DELAY ms after it went down,
+        // then every HELD_EVERY ms once the step before has landed (each one shown). Not with Ctrl (beacons), nor once
+        // anything but the demo's play takes the keys. Each frame, before its ticks.
+        static const double HELD_DELAY = 400.0, HELD_EVERY = 60.0;
+        void HeldKeys()
+        {
+            if (g_heldKey == 0) return;
+            if (!g_watching || g_leaving || g_rewound || g_verifying || g_ctrl || WatchOptionsOpen() || g_watchMenu || g_preparing ||
+                Windows::IsOpen())
+            {
+                g_heldKey = 0;
+                return;
+            }
+            const double now = RealMs();
+            if (g_seek != Seek::None || now - g_heldSince < HELD_DELAY || now - g_heldLast < HELD_EVERY) return;
+            const int direction = g_heldKey == 275 ? 1 : -1;
+            const uint32_t at = Input::RunTick();
+            if ((direction > 0 && at >= LastTick()) || (direction < 0 && at <= g_runStart)) return;   // (the end, the start: held on, nothing)
+            g_heldLast = now;
+            Second(direction);
+        }
 
         bool Key(int key)
         {
@@ -2909,7 +4377,7 @@ namespace Rewind
             if (WatchOptionsOpen()) return false;   // (the web player's OPTIONS take the keys: LookKey)
             if (g_ctrl && (key == 275 || key == 276))
             {
-                Second(key == 275 ? 1 : -1);
+                Beacon(key == 275 ? 1 : -1);   // (with Ctrl: a beacon on or back; alone a second, below)
                 return true;
             }
             switch (key)
@@ -2927,9 +4395,8 @@ namespace Rewind
                 }
                 // (A screen the look opened: Escape closes it, as in FTL: LookKey.)
                 if (g_looking && LookKey(27)) return false;
-                // (The web player's page is the demo's, nothing to leave to: FTL's pause menu, for its options.)
-                if (Web::ViewOnly()) AskScreen(true);
-                else AskLeave();
+                // (The menu, as its button opens it: while the ship jumps, at the jump's end.)
+                AskScreen(true);
                 return true;
             case 13: case 271: StartRewind(); return true;                    // Enter (and the keypad's): REWIND
             case ' ': TogglePause(); return true;
@@ -2941,13 +4408,21 @@ namespace Rewind
                 Tick::Step();
                 g_lookWanted = true;   // (the next look's keyframe, after the step)
                 return true;
-            case 276: Beacon(-1); return true;                           // Left
-            case 275: Beacon(1); return true;                            // Right
+            case 276: case 275:                                          // Left, Right: a step back or on
+                // (Held down: on and on, HeldKeys. A key-down repeated by the system while held: HeldKeys' step.)
+                if (g_heldKey == key) return true;
+                g_heldKey = key;
+                g_heldSince = g_heldLast = RealMs();
+                Second(key == 275 ? 1 : -1);
+                return true;
             case 278: SeekTo(g_runStart); return true;                   // Home
             case 's': Skip(); return true;
             case 'h': ToggleRetract(); return true;
+            case 'b': ToggleBarHidden(); return true;
             case 'f': SetFullSensors(!g_fullSensors); return true;
             case 'm': SetFullMap(!g_fullMap); return true;
+            case 'o': SetRoomOxygen(!g_roomOxygen); return true;
+            case 't': SetRunTimer(!g_runTimer); return true;
             case 'c': Clip(); return true;
             default: return false;
             }
@@ -3038,6 +4513,7 @@ namespace Rewind
                 // (A fragment's watch begins where its player took over: the demo's input before that, unseen too.)
                 if ((G_->GetCApp()->menu.bOpen || Input::RunTick() < Input::PlaybackStartsAt()) && !Input::PlaybackEnded()) return;
                 g_runStart = Input::RunTick();
+                if (g_hits.to < g_runStart) g_hits.to = g_runStart;   // (the hits noted from here on: NoteHits)
                 g_seek = Seek::None;
                 Tick::SetFast(false);
                 Tick::SetHeadless(false);
@@ -3093,6 +4569,34 @@ namespace Rewind
                 g_seekFrom = Input::RunTick();
             }
             if (g_backPending || g_prepareBack) return;   // (back to a keyframe first; after the prepared pass, at the start)
+            if (g_skipShut && g_seek == Seek::Running && !DemosShipScreens())
+            {
+                g_seekTarget = g_skipTo = Input::RunTick();   // (OPTIONS' skip of the ship's screens: they closed here)
+                g_skipShut = false;
+            }
+            if (g_skipMenu && g_seek == Seek::Running && !DemosMenu(G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr))
+            {
+                g_seekTarget = g_skipTo = Input::RunTick();   // (OPTIONS' skip of the demo's pause menu: it closed here)
+                g_skipMenu = false;
+            }
+            if (g_skipJump && g_seek == Seek::Running)
+            {
+                // (OPTIONS' skip of the ship's jump: over here. FTL plays its animation twice, the ship flying away and
+                // then in at the new beacon, a tick apart: one skip over both, which ends when it has stayed over.)
+                if (DemosJump()) g_jumpOver = 0;
+                else if (++g_jumpOver >= JUMP_OVER)
+                {
+                    g_seekTarget = g_skipTo = Input::RunTick();
+                    g_skipJump = false;
+                }
+            }
+            if (g_skipToHit && g_seek == Seek::Running && g_hitNow)
+            {
+                // (OPTIONS' skip of an idle stretch, in line: a ship was hit here, which ends it.)
+                Log("Player: a hit on a ship at tick %u ends the idle stretch's skip", Input::RunTick());
+                g_seekTarget = g_skipTo = Input::RunTick();
+                g_skipToHit = false;
+            }
             if (Input::RunTick() < g_seekTarget && !Input::PlaybackEnded()) return;
             if (g_verifying)
             {
@@ -3104,13 +4608,35 @@ namespace Rewind
                 EndPrepare(false);
                 return;
             }
+            if (g_prepareAgain)
+            {
+                // (Back at the run's start after AgainFromSave: the prepared pass from there, as when the demo opened.)
+                g_prepareAgain = false;
+                g_seek = Seek::None;
+                BeginPrepare();
+                return;
+            }
             g_seek = Seek::None;
             g_lookWanted = g_paused;   // (arrived paused: a look's keyframe ready)
+            // (A seek of the viewer's that lands in a pause, a store, an event box, an idle stretch or the ship's
+            // screens: OPTIONS skip it as the demo plays on, unless it lands paused, the viewer
+            // looking at it: then that one is shown, as where they pause.)
+            const bool optionsSkip = g_autoSkip;
+            if (!g_autoSkip)
+            {
+                const bool looking = g_paused;
+                g_pauseKept = looking ? Input::RunTick() : Input::NO_ACTION;
+                g_screensKept = looking && DemosShipScreens();
+                g_jumpKept = looking && DemosJump();
+                g_menuKept = looking && DemosMenu(G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr);
+            }
+            g_autoSkip = g_skipShut = g_skipMenu = g_skipJump = g_skipToHit = false;
             NotesFrom(Input::RunTick());
             // (After SKIP, the log panel's lines from where it began, shown now: what was bought and sold in the store,
-            // the choice taken in the event's box. After any other seek, none of what came before.)
+            // the choice taken in the event's box. After any other seek, none of what came before. After an OPTIONS skip,
+            // the lines before it stay too: the input log's keys and clicks, the pause's Space, noted on the way.)
             bool skipped = g_skipTo != Input::NO_ACTION && g_seekTarget == g_skipTo && g_skipFrom <= Input::RunTick();
-            RunLogFrom(skipped ? g_skipFrom : Input::RunTick());
+            RunLogFrom(skipped ? g_skipFrom : Input::RunTick(), skipped && optionsSkip);
             if (skipped)
             {
                 std::string shown;
@@ -3121,6 +4647,8 @@ namespace Rewind
                     NoteRunLog(line);
                     if (g_loggedCount != before) shown += (shown.empty() ? "" : "; ") + g_logged.back().text;
                 }
+                // (In the order of their ticks: the input log's lines came on the way, the log's now.)
+                std::stable_sort(g_logged.begin(), g_logged.end(), [](const Logged &a, const Logged &b) { return a.tick < b.tick; });
                 Log("Player: skipped to tick %u; the log panel: %s", Input::RunTick(), shown.empty() ? "nothing new" : shown.c_str());
             }
             g_skipFrom = g_skipTo = Input::NO_ACTION;
@@ -3155,6 +4683,31 @@ namespace Rewind
             uint32_t clipFrom;
             bool clipAsking;     // (KEEP THE CLIP open: PutBack)
             ViewerOptions viewer;   // (put over the game's settings again: ApplyViewerOptions)
+            bool skipPauses, autoSkip;
+            uint32_t pauseKept;
+            bool prepareAgain;
+            bool skipIdle, skipEvents, skipScreens, skipShut, screensKept, barHidden, pauseFrame;
+            const char *autoSkipWhat;
+            bool autoSkipAhead, inputLog, runLogShown, clickMarks;
+            bool watchMenuResume;
+            Input::Unlocks unlocks;   // (what the playback has learned of its demo's unlocked ships: Input's)
+            double ffSpeed;
+            uint32_t ffLead, ffUntil;
+            bool ffScreens, ffWhole;
+            Hits hits;           // (the hits the play has gone through: a restore goes back over them)
+            bool skipToHit;
+            uint32_t prepareFurthest;
+            bool travelBars, roomOxygen;
+            bool skipMenu, menuKept;
+            bool skipJumps, jumpKept, skipJump;
+            bool ffAll, ffJump;
+            int jumpOver;
+            Arrivals arrivals;   // (the arrivals the play has gone through)
+            bool runTimer;
+            uint32_t stepTicks;
+            int heldKey;         // (Left or Right still held: it steps on after the restore)
+            double heldSince, heldLast;
+            uint32_t settingsChanges;   // (the profile's settings changed since the keyframe: read again, Profiles)
         };
 
         static Keep Kept()
@@ -3165,7 +4718,13 @@ namespace Rewind
                         g_pointerY, g_seek, g_seekTarget, g_seekFrom, g_runStart, g_afterRun, g_outOfStepAt, g_lookTick,
                         g_badCheckpoint, g_routeLoad, g_routePending, g_skipFrom, g_skipTo, g_jumpTo, g_seekStarted, g_slidSince, g_noteSince, g_noteFor,
                         g_prepare, g_preparing, g_prepared, g_prepareBack, g_prepareNext, g_prepareEvery, g_preparedTo, g_reported,
-                        g_clipping, g_clipFrom, g_clipAsking, g_viewer};
+                        g_clipping, g_clipFrom, g_clipAsking, g_viewer, g_skipPauses, g_autoSkip, g_pauseKept, g_prepareAgain,
+                        g_skipIdle, g_skipEvents, g_skipScreens, g_skipShut, g_screensKept, g_barHidden, g_pauseFrame, g_autoSkipWhat,
+                        g_autoSkipAhead, g_inputLog, g_runLogShown, g_clickMarks, g_watchMenuResume, Input::KeptUnlocks(),
+                        g_ffSpeed, g_ffLead, g_ffUntil, g_ffScreens, g_ffWhole, g_hits, g_skipToHit, g_prepareFurthest,
+                        g_travelBars, g_roomOxygen, g_skipMenu, g_menuKept, g_skipJumps, g_jumpKept, g_skipJump,
+                        g_ffAll, g_ffJump, g_jumpOver, g_arrivals, g_runTimer, g_stepTicks, g_heldKey, g_heldSince, g_heldLast,
+                        Profiles::SettingsChanges()};
         }
 
         static void ApplyViewerOptions();
@@ -3188,6 +4747,9 @@ namespace Rewind
             g_routePending = k.routePending;
             g_skipFrom = k.skipFrom;
             g_skipTo = k.skipTo;
+            g_skipPauses = k.skipPauses;
+            g_autoSkip = k.autoSkip;
+            g_pauseKept = k.pauseKept;
             g_noteFor = k.noteFor;
             g_playOnOutOfStep = k.playOnOutOfStep;
             g_retracted = k.retracted;
@@ -3236,6 +4798,47 @@ namespace Rewind
             g_backPending = false;
             g_viewer = k.viewer;
             ApplyViewerOptions();
+            g_prepareAgain = k.prepareAgain;
+            g_skipIdle = k.skipIdle;
+            g_skipEvents = k.skipEvents;
+            g_skipScreens = k.skipScreens;
+            g_skipShut = k.skipShut;
+            g_screensKept = k.screensKept;
+            g_barHidden = k.barHidden;
+            g_pauseFrame = k.pauseFrame;
+            g_autoSkipWhat = k.autoSkipWhat;
+            g_autoSkipAhead = k.autoSkipAhead;
+            g_inputLog = k.inputLog;
+            g_runLogShown = k.runLogShown;
+            g_clickMarks = k.clickMarks;
+            g_travelBars = k.travelBars;
+            g_roomOxygen = k.roomOxygen;
+            g_skipMenu = k.skipMenu;
+            g_menuKept = k.menuKept;
+            g_skipJumps = k.skipJumps;
+            g_jumpKept = k.jumpKept;
+            g_skipJump = k.skipJump;
+            g_watchMenuResume = k.watchMenuResume;
+            Input::PutBackUnlocks(k.unlocks);
+            Input::ShipsAgain();   // (the table of ships as Input has it now: other ships, learned after the keyframe)
+            g_ffSpeed = k.ffSpeed;
+            g_ffLead = k.ffLead;
+            g_ffUntil = k.ffUntil;
+            g_ffScreens = k.ffScreens;
+            g_ffWhole = k.ffWhole;
+            g_ffAll = k.ffAll;
+            g_ffJump = k.ffJump;
+            g_jumpOver = k.jumpOver;
+            g_arrivals = k.arrivals;
+            g_hits = k.hits;
+            g_skipToHit = k.skipToHit;
+            g_prepareFurthest = k.prepareFurthest;
+            g_runTimer = k.runTimer;
+            g_stepTicks = k.stepTicks;
+            g_heldKey = k.heldKey;
+            g_heldSince = k.heldSince;
+            g_heldLast = k.heldLast;
+            Profiles::SettingsAfterRestore(k.settingsChanges);   // (what the watching OPTIONS changed in a look, as the file has it)
         }
 
         static void PrepareReturn()
@@ -3322,6 +4925,7 @@ namespace Rewind
             g_lookWanted = false;   // (this one serves the look: none taken once the look has changed the game)
             g_looking = true;
             g_lookTick = tick;
+            CloseDemosMenu();
             g_lookWindows = OpenWindows();
             Input::ReleaseHeldButtons();
             Log("Player: looking around at tick %u, paused (%s)", tick, what);
@@ -3329,21 +4933,68 @@ namespace Rewind
             return true;
         }
 
-        // The pause menu (its button, true) or the ship's screens (SHIP), asked for: the demo paused first; the frame's
-        // end opens them in a look (OpenWatchMenu, OpenShipScreens).
+        static bool ShipJumping()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            return gui && gui->shipComplete && gui->shipComplete->shipManager && gui->shipComplete->shipManager->bJumping;
+        }
+
+        // While the ship jumps, FTL draws none of its windows (CommandGui::RenderStatic: it stops at the jump before its
+        // first open one). Those the viewer opened in a look, paused (the star map, the ship's screens, the menu, its
+        // options), drawn here after it, as FTL draws one otherwise: the first open in its order, the mouse's armed
+        // state reset first. Its clicks reach it: CommandGui::LButtonDown gives them to an open window before its own
+        // check of the jump.
+        void RenderJumpWindow(CommandGui *gui)
+        {
+            if (!g_watching || !g_looking || g_rewound || !gui || !ShipJumping()) return;
+            for (FocusWindow *window : gui->focusWindows)
+            {
+                if (!window || !window->bOpen || DemosWindow(gui, window)) continue;   // (the demo's: unseen, as FTL has it)
+                G_->GetMouseControl()->ResetArmed();
+                if (window == (FocusWindow *)gui->starMap) gui->starMap->OnRender();
+                else if (window == (FocusWindow *)&gui->shipScreens) gui->shipScreens.OnRender();
+                else if (window == (FocusWindow *)&gui->menuBox) gui->menuBox.OnRender();
+                else if (window == (FocusWindow *)&gui->optionsBox) gui->optionsBox.OnRender();
+                else continue;
+                return;
+            }
+        }
+
+        // ... and the pointer's hover on it, for its clicks: FTL's loop stops at the jump before CommandGui::MouseMove
+        // (CommandGui::OnLoop returns while the ship jumps), so no button of a window knew the pointer was on it
+        // (the map's CANCEL, the ship screens' tabs), and a click on one did nothing. After each of a look's loops
+        // (Tick's LookLoop), as FTL's would.
+        void LookHover()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!g_watching || !g_looking || g_rewound || !gui || !ShipJumping()) return;
+            for (FocusWindow *window : gui->focusWindows)
+            {
+                if (!window || !window->bOpen || DemosWindow(gui, window)) continue;
+                const Point p = G_->GetMouseControl()->position;
+                gui->MouseMove(p.x, p.y);
+                return;
+            }
+        }
+
+        // The pause menu (its button, Escape: true) or the ship's screens (SHIP), asked for: the demo paused first; the
+        // frame's end opens them in a look (OpenWatchMenu, OpenShipScreens). While the ship jumps too: FTL draws no
+        // window then, Rewind draws the viewer's (RenderJumpWindow). The map shows the beacon the jump goes to from the
+        // tick the player clicked JUMP: StarMap::currentLoc changes there, the time line's beacon marker with it.
         static void AskScreen(bool menu)
         {
             if (g_rewound || g_verifying || g_leaving) return;
-            // (Not while the ship jumps: FTL draws none of its windows then, they would be open unseen.)
-            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
-            if (gui && gui->shipComplete && gui->shipComplete->shipManager && gui->shipComplete->shipManager->bJumping)
-            {
-                Log("Player: not %s while the ship jumps, tick %u", menu ? "the pause menu" : "the ship's screens", Input::RunTick());
-                return;
-            }
             if (menu) g_watchMenuResume = !g_paused;
             if (!g_paused) TogglePause();
             (menu ? g_watchMenuWanted : g_shipScreensWanted) = true;
+        }
+
+        // JUMP asked for the star map: the demo paused first; the frame's end opens it in a look (OpenViewerMap).
+        static void AskMap()
+        {
+            if (g_rewound || g_verifying || g_leaving) return;
+            if (!g_paused) TogglePause();
+            g_mapWanted = true;
         }
 
         // FTL's box for the pause menu, for its first two buttons alone: FTL draws it from optionsUI/escape_main.png (162 x
@@ -3351,7 +5002,7 @@ namespace Rewind
         // (MenuScreen::OnRender: x 0-81, 81-82 stretched, 82-162; CSurface::AddTexVertices takes x, y, w, h, u1, u2, v1,
         // v2). Here its rows down to the second slot's end (0-97) and its bottom edge after the last slot (282-295), in
         // the same columns. Another picture (a mod's): FTL's box left as it is.
-        static void TwoButtonMenuBox(MenuScreen &menu)
+        static void TwoButtonMenuBox(MenuScreen &menu, int slots = 2)
         {
             GL_Texture *picture = menu.mainImage;
             if (!picture || picture->width_ != 162 || picture->height_ != 295)
@@ -3360,7 +5011,8 @@ namespace Rewind
                 return;
             }
             const float W = 162.f, H_ = 295.f, x = (float)menu.position.x, middle = std::max(0.f, (float)menu.menuWidth - 161.f);
-            const float rows[2][2] = {{0.f, 97.f}, {282.f, 295.f}};
+            // (Its slots are 37 rows apart: a third ends at 134.)
+            const float rows[2][2] = {{0.f, 97.f + 37.f * (float)std::max(0, slots - 2)}, {282.f, 295.f}};
             std::vector<GL_TexVertex> vertices;
             float y = (float)menu.position.y;
             for (const auto &row : rows)
@@ -3382,7 +5034,8 @@ namespace Rewind
         static void OpenWatchMenu()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
-            if (!gui || !g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || gui->menuBox.bOpen) return;
+            // (Over the demo's own menu too, unseen: closed in the look, BeginLookHere.)
+            if (!gui || !g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || (gui->menuBox.bOpen && !DemosMenu(gui))) return;
             if (!BeginLookHere("the pause menu")) return;
             MenuScreen &menu = gui->menuBox;
             // (The demo's windows closed first, in the look: FTL draws only the first open one of its windows (the
@@ -3402,10 +5055,10 @@ namespace Rewind
                 else if (menu.commands[i] == 5) mainMenu = menu.buttons[i];
                 else if (menu.commands[i] == 3) options = menu.buttons[i];
             }
-            // (Open keeps the menu's lists of buttons: opened again in the same look, after the web player's OPTIONS
-            // closed, they are the two this made, the second already OPTIONS.)
-            TextButton *second = mainMenu ? mainMenu : web ? options : nullptr;
-            if (!resume || !second || (web && !options))
+            // (Open keeps the menu's lists of buttons: opened again in the same look, after an OPTIONS window closed,
+            // they are the three this made, found again by their commands.)
+            TextButton *second = mainMenu;
+            if (!resume || !second || (web && (!options || options == second)))
             {
                 // (The web player's: no way out of the demo, so not FTL's menu as it is.)
                 Log("Player: the pause menu has no %s (%u buttons): %s", web ? "Continue, Main Menu or Options" : "Main Menu or Continue",
@@ -3417,30 +5070,60 @@ namespace Rewind
             // (In the case FTL's own labels have: its Continue's.)
             std::string text = resume->label.GetText();
             bool upper = std::none_of(text.begin(), text.end(), [](char c) { return c >= 'a' && c <= 'z'; });
-            menu.buttons = std::vector<TextButton *>{resume, second};
-            menu.commands = std::vector<int>{4, web ? 3 : 5};
+            // (A third, OPTIONS, between them: FTL's Options button in the second slot, its command 3 Rewind's options
+            // for watching, Browser::OpenWatchOptions. In the web player, where there is no main menu to go to, MAIN
+            // MENU's button in the third slot is SOUND AND KEYS: FTL's own options, OpenWatchOptions, its command
+            // still 5.)
+            const bool third = options && options != second;
+            menu.buttons = third ? std::vector<TextButton *>{resume, options, second} : std::vector<TextButton *>{resume, second};
+            menu.commands = third ? std::vector<int>{4, 3, 5} : std::vector<int>{4, 5};
             resume->label.data = upper ? "CONTINUE WATCHING" : "Continue Watching";
             resume->label.isLiteral = true;
-            if (web && second != options) second->label = options->label;
-            menu.OnLanguageChange();
-            TwoButtonMenuBox(menu);
             if (web)
             {
-                // (Nor the ship's achievements, which aren't the viewer's: MenuScreen::OnRender draws their box, its
-                // label and each of them whatever there is, from what Open and OnLanguageChange made, undone with the
-                // look.)
-                menu.shipAchievements.clear();
-                menu.selectedAch = -1;
-                if (menu.achBoxPrimitive) CSurface::GL_DestroyPrimitive(menu.achBoxPrimitive);
-                menu.achBoxPrimitive = nullptr;
-                menu.achLabel.clear();
+                second->label.data = upper ? "SOUND AND KEYS" : "Sound and Keys";
+                second->label.isLiteral = true;
             }
+            const Point first = resume->position, slot2 = second->position;
+            menu.OnLanguageChange();
+            if (third)
+            {
+                // (Slots as Open laid them out, CONTINUE WATCHING's and MAIN MENU's first two (51 rows apart, a gap
+                // between them in the picture): OPTIONS in the second, MAIN MENU in the third.)
+                const int pitch = slot2.y - first.y;
+                auto place = [](TextButton *button, Point to)
+                {
+                    const Point was = button->position;
+                    const Globals::Rect box = button->hitbox;
+                    button->SetLocation(to);
+                    // (Its hitbox with it, if SetLocation left it.)
+                    if (button->hitbox.x == box.x && button->hitbox.y == box.y)
+                    {
+                        button->hitbox.x += to.x - was.x;
+                        button->hitbox.y += to.y - was.y;
+                    }
+                };
+                const Point base = resume->position;   // (as OnLanguageChange left it)
+                place(options, Point(base.x, base.y + pitch));
+                place(second, Point(base.x, base.y + pitch + 37));   // (the picture's slots after its second: 37 rows apart)
+            }
+            TwoButtonMenuBox(menu, third ? 3 : 2);
+            // (Nor the ship's achievements: the watching profile's, not the demo's player's (a demo holds nothing of
+            // their profile). MenuScreen::OnRender draws their box, its label and each of them whatever there is, from
+            // what Open and OnLanguageChange made, undone with the look.)
+            menu.shipAchievements.clear();
+            menu.selectedAch = -1;
+            if (menu.achBoxPrimitive) CSurface::GL_DestroyPrimitive(menu.achBoxPrimitive);
+            menu.achBoxPrimitive = nullptr;
+            menu.achLabel.clear();
             g_watchMenu = true;
-            Log("Player: the pause menu opened while watching, tick %u (Continue Watching, %s)", Input::RunTick(), web ? "Options" : "Main Menu");
+            Log("Player: the pause menu opened while watching, tick %u (Continue Watching, %s)", Input::RunTick(),
+                third ? (web ? "Options, Sound and Keys" : "Options, Main Menu") : web ? "Sound and Keys" : "Main Menu");
         }
 
-        // A click while that menu is open: on MAIN MENU or CONTINUE WATCHING (CloseWatchMenu), on OPTIONS
-        // (OpenWatchOptions); anywhere else, nothing.
+        // A click while that menu is open: on MAIN MENU or CONTINUE WATCHING (CloseWatchMenu), on OPTIONS (Rewind's,
+        // Browser::OpenWatchOptions), in the web player on SOUND AND KEYS (FTL's, OpenWatchOptions); anywhere else,
+        // nothing.
         static void OpenWatchOptions();
         static bool WatchMenuClick(int x, int y)
         {
@@ -3450,15 +5133,20 @@ namespace Rewind
             for (size_t i = 0; i < menu.buttons.size() && i < menu.commands.size(); ++i)
             {
                 if (!menu.buttons[i] || !HudButtonAt(menu.buttons[i]->hitbox, x, y)) continue;
-                if (menu.commands[i] == 5) CloseWatchMenu(true);
+                if (menu.commands[i] == 5 && Web::ViewOnly()) OpenWatchOptions();
+                else if (menu.commands[i] == 5) CloseWatchMenu(true);
                 else if (menu.commands[i] == 4) CloseWatchMenu(false);
-                else if (menu.commands[i] == 3) OpenWatchOptions();
+                else if (menu.commands[i] == 3)
+                {
+                    Browser::OpenWatchOptions();   // (over the menu, which stays open under it)
+                    Log("Player: OPTIONS opened from the pause menu while watching, tick %u", Input::RunTick());
+                }
                 return true;
             }
             return false;
         }
 
-        // ---- The web player's OPTIONS
+        // ---- The web player's SOUND AND KEYS
         // FTL's options screen, opened as FTL's pause menu opens it (OptionsScreen::Open, not the main menu's: no
         // profile to wipe), in the menu's look. The game takes the viewer's input there (LookClick, LookKey): the
         // sound's and the music's volume, the hotkeys (their page whole), the close button; the other options are
@@ -3563,13 +5251,91 @@ namespace Rewind
             else EndLook();
         }
 
+        // Room for a screen of the viewer's (`wanted`, the star map or the ship's screens): not while the demo has its
+        // own ship's screens or star map open, nor its menu, options or game over screen; the viewer's own other one
+        // closes first (one of theirs at a time). An event's box or the store of the demo's is set aside instead, once
+        // the look has begun (SetAside), and comes back when the viewer's screen is closed.
+        static bool ViewerScreenRoom(CommandGui *gui, FocusWindow *wanted, const char *what)
+        {
+            if (g_preview >= 0)
+            {
+                AddLogged(std::string("Close the sector's preview first, then ") + what, GL_Color(1.f, 0.84f, 0.3f, 1.f));
+                return false;
+            }
+            for (FocusWindow *window : gui->focusWindows)
+            {
+                if (!window || !window->bOpen || window == wanted || SetAsideable(gui, window)) continue;
+                const bool screens = window == (FocusWindow *)&gui->shipScreens, map = window == (FocusWindow *)gui->starMap;
+                if (g_looking && (screens || map) && !DemosWindow(gui, window)) continue;   // (the viewer's own: closed first)
+                const std::string whose = screens ? "its ship's screens" : map ? "its star map" : "a window";
+                AddLogged(std::string("Not ") + what + ": the demo has " + whose + " open here", GL_Color(1.f, 0.84f, 0.3f, 1.f));
+                Log("Player: not %s at tick %u: the demo has %s open", what, Input::RunTick(), whose.c_str());
+                return false;
+            }
+            return true;
+        }
+
+        // In the look: the demo's event box or store out of the way of the viewer's screen (closed, as far as drawing
+        // and input go: FocusWindow::bOpen), kept to come back (BringBackSetAside).
+        static void SetAside(CommandGui *gui)
+        {
+            for (FocusWindow *window : gui->focusWindows)
+            {
+                if (!window || !window->bOpen || !SetAsideable(gui, window) || g_setAsideCount >= 8) continue;
+                window->bOpen = false;
+                g_setAside[g_setAsideCount++] = window;
+                Log("Player: a window of the demo's set aside for the viewer's, tick %u", Input::RunTick());
+            }
+        }
+
+        // Each paused frame: the viewer's screens closed, the demo's windows set aside are open again (the look goes on,
+        // as before they were opened).
+        static void BringBackSetAside()
+        {
+            if (g_setAsideCount == 0) return;
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (!gui || !g_looking || g_lookUndo)
+            {
+                if (!g_looking && !g_lookUndo) g_setAsideCount = 0;
+                return;
+            }
+            if (gui->shipScreens.bOpen || (gui->starMap && gui->starMap->bOpen)) return;
+            for (int i = 0; i < g_setAsideCount; ++i) g_setAside[i]->bOpen = true;
+            Log("Player: the demo's %d window(s) set aside are back, tick %u", g_setAsideCount, Input::RunTick());
+            g_setAsideCount = 0;
+        }
+
+        // The viewer's other screen closed (in the look already): the star map or the ship's screens.
+        static void CloseViewerScreens(CommandGui *gui, FocusWindow *keep)
+        {
+            if (gui->shipScreens.bOpen && keep != (FocusWindow *)&gui->shipScreens) gui->shipScreens.Close();
+            if (gui->starMap && gui->starMap->bOpen && keep != (FocusWindow *)gui->starMap) gui->starMap->Close();
+        }
+
+        // JUMP while watching: the star map opened in a look, as FTL opens it, its FTL drive charged or not: its
+        // beacons can't be jumped to (LookClick), and the look's end undoes it.
+        static void OpenViewerMap()
+        {
+            CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            StarMap *map = gui ? gui->starMap : nullptr;
+            if (!map || !g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || map->bOpen) return;
+            if (!ViewerScreenRoom(gui, (FocusWindow *)map, "the star map") || !BeginLookHere("the star map")) return;
+            CloseViewerScreens(gui, (FocusWindow *)map);
+            SetAside(gui);
+            g_sectorView = false;
+            map->Open();
+            Log("Player: the star map opened while watching, tick %u%s", Input::RunTick(), gui->ftlButton.ready ? "" : " (the demo's FTL drive wasn't charged)");
+        }
+
         // SHIP while FTL has it off (or the demo plays): the ship's screens opened as SHIP opens them
         // (CommandGui::LButtonDown: shipScreens' TabbedWindow::Open), in a look: to look at, nothing bought (LookClick).
         static void OpenShipScreens()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui || !g_watching || g_leaving || g_rewound || !g_paused || g_seek != Seek::None || gui->shipScreens.bOpen) return;
-            if (!BeginLookHere("the ship's screens")) return;
+            if (!ViewerScreenRoom(gui, (FocusWindow *)&gui->shipScreens, "the ship's screens") || !BeginLookHere("the ship's screens")) return;
+            CloseViewerScreens(gui, (FocusWindow *)&gui->shipScreens);
+            SetAside(gui);
             gui->shipScreens.Open();
             Log("Player: the ship's screens opened while watching, tick %u%s", Input::RunTick(),
                 gui->upgradeButton.bActive ? "" : " (the demo's SHIP was off)");
@@ -3632,6 +5398,16 @@ namespace Rewind
             int home = (int)(std::find(map->sectors.begin(), map->sectors.end(), map->currentSector) - map->sectors.begin());
             if (what >= 0 && what != home)
             {
+                // (The demo's own sector map, as it is before the preview moves the ship: SwapPreviewHome.)
+                g_homeSectorCount = std::min((int)map->sectors.size(), HOME_SECTORS);
+                g_homeSector = map->currentSector;
+                g_homeWorldLevel = map->worldLevel;
+                for (int i = 0; i < g_homeSectorCount; ++i)
+                {
+                    Sector *sector = map->sectors[i];
+                    g_homeVisited[i] = sector && sector->visited;
+                    g_homeReachable[i] = sector && sector->reachable;
+                }
                 if (!Seeds::PreviewSector(map, what))
                 {
                     Log("Player: no preview of %s: no map was made", SectorLabel(map, what).c_str());
@@ -3666,13 +5442,20 @@ namespace Rewind
 
         // A fragment's META from the demo watched: its ship, ship's name, difficulty, Advanced Edition and seed, and its
         // file's name; the demo's own start and seed (its META start and seed: fragment_of_start, fragment_of_seed), which
-        // name it exactly where its file's name may have changed (a site matches a fragment with its demo by them); then
-        // the player's name, the title (META name) and the comment given.
+        // name it exactly where its file's name may have changed (a site matches a fragment with its demo by them); the
+        // run's time where its watch begins (the demo's tick `at`: fragment_time); then the player's name, the title (META
+        // name) and the comment given.
+        // A fragment taken in a fragment, where that one is still its demo's own play (a clip: all of it; a REWIND
+        // fragment: up to its branch), is that demo's fragment: its fragment_of, start and seed, the run's time counted
+        // from that demo's, and `offset` that demo's tick where the watched one begins (for fragment_from: Input's
+        // WriteFragment, WriteClip). Beyond a REWIND fragment's branch the play is that fragment's player's: of it.
         static std::vector<std::pair<std::string, std::string>> FragmentMeta(const std::string &player, const std::string &title,
-                                                                             const std::string &comment)
+                                                                             const std::string &comment, uint32_t at, uint32_t &offset)
         {
+            offset = 0;
             std::vector<std::pair<std::string, std::string>> meta;
             std::string ofStart, ofSeed;
+            std::map<std::string, std::string> watched;   // (the watched demo's META)
             std::vector<Demo::Chunk> start;
             std::string error;
             if (Demo::ReadStart(g_demoPath, start, error))
@@ -3688,12 +5471,28 @@ namespace Rewind
                             meta.push_back(p);
                         else if (p.first == "start") ofStart = p.second;
                         else if (p.first == "seed") ofSeed = p.second;
+                        watched[p.first] = p.second;
                     }
                 }
             }
-            meta.emplace_back("fragment_of", g_demoPath.substr(g_demoPath.find_last_of("/\\") + 1));
+            std::string of = g_demoPath.substr(g_demoPath.find_last_of("/\\") + 1);
+            uint32_t time = RunTime(at);
+            const bool clip = watched["clip"] == "1";
+            const std::string branch = watched["fragment_branch"], from = watched["fragment_from"];
+            if (watched["result"] == "fragment" && !watched["fragment_of"].empty() && !from.empty() &&
+                (clip || (!branch.empty() && at <= std::strtoul(branch.c_str(), nullptr, 10))))
+            {
+                of = watched["fragment_of"];
+                ofStart = watched["fragment_of_start"];
+                ofSeed = watched["fragment_of_seed"];
+                offset = (uint32_t)std::strtoul(from.c_str(), nullptr, 10);
+                time += (uint32_t)std::strtoul(watched["fragment_time"].c_str(), nullptr, 10);
+                Log("Player: a fragment of a %s: of its demo %s, from that demo's tick %u", clip ? "clip" : "fragment", of.c_str(), offset);
+            }
+            meta.emplace_back("fragment_of", of);
             if (!ofStart.empty()) meta.emplace_back("fragment_of_start", ofStart);
             if (!ofSeed.empty()) meta.emplace_back("fragment_of_seed", ofSeed);
+            meta.emplace_back("fragment_time", std::to_string(time));
             if (!player.empty()) meta.emplace_back("player", player);
             if (!title.empty()) meta.emplace_back("name", title);
             if (!comment.empty()) meta.emplace_back("comment", comment);
@@ -3717,13 +5516,13 @@ namespace Rewind
         // as the play left them, for the browser.
         static void KeepFragment(const std::string &player, const std::string &title, const std::string &comment)
         {
-            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(player, title, comment);
-            meta.emplace_back("fragment_time", std::to_string(RunTime(g_rewindTick)));
+            uint32_t offset;
+            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(player, title, comment, g_rewindTick, offset);
             WorldManager *world = G_->GetWorld();
             CommandGui *gui = world ? world->commandGui : nullptr;
             if (gui && gui->starMap) meta.emplace_back("sector", std::to_string(gui->starMap->worldLevel + 1));
             meta.emplace_back("score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
-            Input::WriteFragment(FragmentJournal("fragment"), meta);
+            Input::WriteFragment(FragmentJournal("fragment"), meta, offset);
         }
 
         // The clip kept: a fragment (META clip 1) of the demo's ticks `from` to `to`, its watch beginning at `from`
@@ -3731,8 +5530,8 @@ namespace Rewind
         // paused at the clip's end (in step); the sector only, from the time line, where it isn't.
         static void KeepClip(uint32_t from, uint32_t to, const std::string &player, const std::string &title, const std::string &comment)
         {
-            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(player, title, comment);
-            meta.emplace_back("fragment_time", std::to_string(RunTime(from)));
+            uint32_t offset;
+            std::vector<std::pair<std::string, std::string>> meta = FragmentMeta(player, title, comment, from, offset);
             meta.emplace_back("clip", "1");
             WorldManager *world = G_->GetWorld();
             CommandGui *gui = world ? world->commandGui : nullptr;
@@ -3742,8 +5541,8 @@ namespace Rewind
                 meta.emplace_back("score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
             }
             else if (SectorAt(to) > 0) meta.emplace_back("sector", std::to_string(SectorAt(to)));
-            bool written = Input::WriteClip(FragmentJournal("clip"), meta, from, to, g_notes);
-            AddLogged(written ? "CLIP: the clip is kept: in DEMOS, under FRAGMENTS" : "CLIP: the clip couldn't be written (the log says why)", ClipText());
+            bool written = Input::WriteClip(FragmentJournal("clip"), meta, from, to, g_notes, offset);
+            AddLogged(written ? "CLIP: the clip is kept: in DEMOS, under CLIPS" : "CLIP: the clip couldn't be written (the log says why)", ClipText());
         }
 
         // Back to the branch: its keyframe, the demo there paused (Input's own state as it was then: not taken over).
@@ -3774,7 +5573,15 @@ namespace Rewind
 
         bool BeforeTick()
         {
-            if (!g_watching || g_verifying) return true;   // (verifying: no keyframe, no look)
+            if (!g_watching) return true;
+            if (g_verifying)
+            {
+                // (Verifying: no keyframe, no look; but an export's poll, which saves the run and goes back at once.)
+#ifdef REWIND_HINDSIGHT
+                if (!g_verifyOver && !g_leaving && g_seek != Seek::Leaving) Export::BeforeTick();
+#endif
+                return true;
+            }
             if (g_lookUndo)
             {
                 UndoLook();
@@ -3803,6 +5610,39 @@ namespace Rewind
                 Log("Player: no keyframe to go back to; the demo starts over");
                 g_seek = Seek::Leaving;
                 Input::SkipRest();
+                return true;
+            }
+            if (g_prepareResume != Input::NO_ACTION)
+            {
+                // (The prepared pass on from a keyframe of its own, with other ships unlocked: AgainFromSave.)
+                const uint32_t to = g_prepareResume, from = Input::RunTick();
+                g_prepareResume = Input::NO_ACTION;
+                Keep player = Kept();
+                Tick::Keep tick = Tick::Kept();
+                Sound::Keep sound = Sound::Kept();   // (BASS plays on: Sound::PutBack)
+                const bool back = Memory::GoTo(to);
+                Sound::PutBack(sound);
+                PutBack(player);
+                Tick::PutBack(tick);
+                if (back && g_preparing && Input::RunTick() >= g_runStart)
+                {
+                    Memory::DropAhead();
+                    HitsBackTo(Input::RunTick());
+                    g_prepareNext = Input::RunTick() + std::max<uint32_t>(g_prepareEvery, 1);
+                    Log("Player: the prepared pass goes on from its keyframe at tick %u (it was at %u); %s", Input::RunTick(), from,
+                        Memory::KeyframeSummary().c_str());
+                    return true;
+                }
+                // (No keyframe after all: from the run's start, through the demo's save, as a seek without them.)
+                Log("Player: no keyframe of the prepared pass to go on from; it begins anew from the run's start");
+                g_preparing = g_prepareBack = g_prepared = false;
+                g_preparedTo = 0;
+                g_seek = Seek::None;
+                Memory::DropKeyframes();
+                g_routeLoad = 0;
+                g_forceBack = true;
+                g_prepareAgain = true;
+                SeekTo(g_runStart);
                 return true;
             }
             uint32_t tick = Input::RunTick();
@@ -3853,6 +5693,12 @@ namespace Rewind
                 if (gui && gui->gameOverScreen.bOpen && !g_asking) AskReturn();   // (the play's end: back to the demo)
                 return;
             }
+            if (!g_looking)
+            {
+                NoteHits();   // (the demo's own play only: a look's is undone)
+                NoteArrival();
+            }
+            if (g_preparing && Input::RunTick() > g_prepareFurthest) g_prepareFurthest = Input::RunTick();
             if (Input::Desynced() && !g_playOnOutOfStep) OutOfStep();
             if (g_askLeaveWanted && !g_looking && !g_lookUndo && g_seek == Seek::None) AskLeave();   // (PutBack's)
             if (g_seek != Seek::None)
@@ -3884,26 +5730,36 @@ namespace Rewind
     }
 }
 
-// Looking around a paused demo, FTL's cursor is the watching player's: drawn plain, as the demo's player had nothing
-// armed (the demo's hacking or weapon aim would turn the watcher's pointer into theirs). Only while it is drawn; the
-// demo's state stays as it is.
+// Paused by the viewer (looking around or not yet), FTL's cursor is the watching player's: at their pointer, drawn
+// plain, as the demo's player had nothing armed (the demo's hacking or weapon aim would turn the watcher's pointer
+// into theirs). Only while it is drawn; the demo's state stays as it is.
 struct PlainCursor
 {
     MouseControl *mouse = nullptr;
     int aiming = 0, teleporting = 0, mindControlling = 0, hacking = 0;
     bool selling = false;
+    Point position, lastPosition;
 
     explicit PlainCursor(MouseControl *m)
     {
-        if (!Rewind::Player::Looking()) return;
+        int x, y;
+        const bool viewers = Rewind::Player::ViewerCursor(x, y);
+        if (!viewers && !Rewind::Player::Looking()) return;
         mouse = m;
         aiming = m->aiming_required;
         teleporting = m->iTeleporting;
         mindControlling = m->iMindControlling;
         hacking = m->iHacking;
         selling = m->bSellingStuff;
+        position = m->position;
+        lastPosition = m->lastPosition;
         m->aiming_required = m->iTeleporting = m->iMindControlling = m->iHacking = 0;
         m->bSellingStuff = false;
+        if (viewers)
+        {
+            m->position.x = m->lastPosition.x = x;
+            m->position.y = m->lastPosition.y = y;
+        }
     }
 
     ~PlainCursor()
@@ -3914,6 +5770,8 @@ struct PlainCursor
         mouse->iMindControlling = mindControlling;
         mouse->iHacking = hacking;
         mouse->bSellingStuff = selling;
+        mouse->position = position;
+        mouse->lastPosition = lastPosition;
     }
 };
 
@@ -3926,9 +5784,7 @@ HOOK_METHOD_PRIORITY(MouseControl, OnRender, -9000, () -> void)
     if (Rewind::Windows::IsOpen()) Rewind::Windows::RenderPointer(validPointer);
     else
     {
-
-        Rewind::Player::RenderTimer();
-        Rewind::Cycle::Render();
+        Rewind::Cycle::Render(Rewind::Player::RenderTimer());
         // (FTL's cursor, the recorded mouse: not over a seek's box; looking around, not while the pointer is on Rewind's
         // controls, where the watching player's dot is theirs.)
         if (!Rewind::Player::SeekScreen() && !Rewind::Player::HideGameCursor())
@@ -4016,11 +5872,54 @@ HOOK_METHOD_PRIORITY(CommandGui, RenderStatic, -9000, () -> void)
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CommandGui::RenderStatic -> Begin (RewindPlayer.cpp)\n")
     if (!Rewind::Player::SeekScreen())
     {
-        FullSensorsRooms rooms;
-        super();
+        {
+            FullSensorsRooms rooms;
+            // (The demo's own pause menu: never shown, nor FTL's PAUSED for it.)
+            const bool hidden = Rewind::Player::HideDemosMenu(this, true);
+            super();
+            if (hidden) Rewind::Player::HideDemosMenu(this, false);
+        }
+        Rewind::Player::RenderJumpWindow(this);   // (the viewer's window while the ship jumps: FTL draws none then)
         return;
     }
     Rewind::Player::RenderSeekScreen();
+}
+
+// FTL's warning of a critical hull (ShipStatus' hullMessage, a WarningWithLines: a red line from the hull's box, its
+// "WARNING!" above the line's flat end, "HULL CRITICAL" under it, all from the warning's place) lies across REWIND:
+// while REWIND is shown, the whole warning lower by HULL_DROP, the line's first point (20,22 from the place, 1.6.9's
+// ShipStatus::OnInit) joined to where it began by a piece of the same red line. Drawn as WarningMessage::OnRender
+// would (nothing once done or not running; flashing: 0.9 in the flash's first half, else 0.4).
+static const int HULL_DROP = 22;
+
+HOOK_METHOD_PRIORITY(WarningMessage, OnRender, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> WarningMessage::OnRender -> Begin (RewindPlayer.cpp)\n")
+    CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+    if (!gui || this != (WarningMessage *)gui->shipStatus.hullMessage || !Rewind::Player::RewindButtonShown() || tracker.done ||
+        !tracker.running)
+    {
+        super();
+        return;
+    }
+    const float alpha = !flash ? 1.f : flashTracker.Progress(-1.f) <= 0.5f ? 0.9f : 0.4f;
+    const Point was = position;
+    position.y += HULL_DROP;
+    super();
+    position = was;
+    const float x = (float)was.x + 20.f, y = (float)was.y + 22.f;
+    CSurface::GL_DrawLine(x, y, x, y + (float)HULL_DROP + 1.f, 2.f, GL_Color(227 / 255.f, 75 / 255.f, 63 / 255.f, alpha));
+    CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+}
+
+// The last of FTL's controls drawn dimmed while a window is open (CommandGui::RenderStatic: the weapons' front layer,
+// then it takes the dimming off for ShipStatus, the hull and scrap kept bright): the log panel with them, so that a
+// window opened over it covers it, and it is dimmed with them. (Called from RenderStatic alone, false then true.)
+HOOK_METHOD_PRIORITY(CombatControl, OnRenderInterface, -9000, (bool front) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CombatControl::OnRenderInterface -> Begin (RewindPlayer.cpp)\n")
+    super(front);
+    if (front) Rewind::Player::RenderLogUnder();
 }
 
 HOOK_METHOD_PRIORITY(CombatControl, RenderTarget, -9000, () -> void)
@@ -4076,6 +5975,19 @@ HOOK_METHOD_PRIORITY(ShipManager, DoSensorsProvide, -9000, (int vision) -> bool)
     LOG_HOOK("HOOK_METHOD_PRIORITY -> ShipManager::DoSensorsProvide -> Begin (RewindPlayer.cpp)\n")
     if (iShipId == 0 && Rewind::Player::FullSensors() && Rewind::Tick::InRender()) return true;
     return super(vision);
+}
+
+// Full sensors, for the enemy crew's tooltips (GitHub issue #3): FTL gives none for a crew member in a room the
+// player's sensors don't see (ShipManager::GetTooltip skips a room that CheckVision blacked out in the tick), though
+// full sensors draw them. While the watching player looks around (paused: the tooltips under their pointer), the
+// rooms are as full sensors draw them for this question too, and as they were after (FullSensorsRooms): the tooltip
+// is FTL's own (name, health). Not while the demo plays: its own pointer's tooltips stay as its player had them.
+HOOK_METHOD_PRIORITY(CombatControl, GetCrewTooltip, -9000, (int x, int y) -> std::string)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CombatControl::GetCrewTooltip -> Begin (RewindPlayer.cpp)\n")
+    if (!Rewind::Player::Looking()) return super(x, y);
+    FullSensorsRooms rooms;   // (nothing unless full sensors are on)
+    return super(x, y);
 }
 
 // While a demo is watched, its controls run across the screen under the enemy window, which ends just above them.
@@ -4155,8 +6067,12 @@ HOOK_METHOD_PRIORITY(StarMap, OnRender, -9000, () -> void)
     {
         boxes = sectorHitBoxes;
         bChoosingNewSector = true;
+        Rewind::Player::SwapPreviewHome(this);   // (a preview shown: the ship where the demo is, for the drawing)
     }
+    // (Full information on the beacon map: every line between beacons, paler, before FTL's first: DrawConnection's hook.)
+    Rewind::Player::PaleLinks(full && !sectors && !bChoosingNewSector);
     super();
+    Rewind::Player::PaleLinks(false);
     if (full)
     {
         bMapRevealed = revealed;
@@ -4172,7 +6088,68 @@ HOOK_METHOD_PRIORITY(StarMap, OnRender, -9000, () -> void)
         sectorMapOffset = offset;
     }
     if (full && !sectors && !bChoosingNewSector) Rewind::Player::RenderHazards(this);
-    Rewind::Player::RenderMapButtons(this);
+    Rewind::Player::RenderMapButtons(this);   // (a sector's name under the pointer: as the demo has the map)
+    if (sectors) Rewind::Player::SwapPreviewHome(this);   // (the preview's again)
+}
+
+// Full information on the sector map: FTL's names of the next sectors ("1. Engi Homeworlds") left out, as every
+// sector's kind is written under it already (Player::RenderMapButtons).
+HOOK_METHOD_PRIORITY(StarMap, RenderSectorName, -9000, (Sector *sector, GL_Color color) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> StarMap::RenderSectorName -> Begin (RewindPlayer.cpp)\n")
+    if (Rewind::Player::FullMap()) return;
+    super(sector, color);
+}
+
+// Full information on the beacon map: before FTL's first line this frame (those from the beacon the ship is at, or
+// from the one under the pointer), every other line between two beacons: the whole map's ways, the ones the ship can
+// take now standing out. Solid lines of Rewind's own, light blue-grey on a dark rim: FTL's dashed one is thin and
+// takes no alpha, lost in a nebula's haze, and its own are dashed, green from the ship's beacon. Drawn only.
+HOOK_METHOD_PRIORITY(StarMap, DrawConnection, -9000, (const Pointf &pos1, const Pointf &pos2, const GL_Color &color) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> StarMap::DrawConnection -> Begin (RewindPlayer.cpp)\n")
+    if (Rewind::Player::PaleLinksDue())
+    {
+        const GL_Color rim(0.f, 0.f, 0.f, 0.6f), link(0.66f, 0.76f, 0.9f, 0.9f);
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            for (Location *from : locations)
+            {
+                if (!from || from == currentLoc) continue;
+                for (Location *to : from->connectedLocations)
+                {
+                    if (!to || to == currentLoc) continue;
+                    // (Each line once: from the one first in the list, or from this one if the other doesn't list it.)
+                    const bool both = std::find(to->connectedLocations.begin(), to->connectedLocations.end(), from) != to->connectedLocations.end();
+                    if (both && std::find(locations.begin(), locations.end(), to) < std::find(locations.begin(), locations.end(), from)) continue;
+                    CSurface::GL_DrawLine(from->loc.x, from->loc.y, to->loc.x, to->loc.y, pass ? 1.5f : 4.f, pass ? link : rim);
+                }
+            }
+        }
+        CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+    }
+    super(pos1, pos2, color);
+}
+
+// FTL's shake of its controls (hits on the ship, a seek's landing among them): kept for Rewind's outlines over them.
+HOOK_METHOD_PRIORITY(CommandGui, UpdateShake, -9000, () -> Pointf)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CommandGui::UpdateShake -> Begin (RewindPlayer.cpp)\n")
+    Pointf shake = super();
+    Rewind::Player::HudShake(shake.x, shake.y);
+    return shake;
+}
+
+// A look (the watched demo paused): no autosave. FTL asks for one as its ship's screens leave their upgrades or a store
+// closes (Upgrades::Close, Store::Close: an event WorldManager::PauseLoop polls), and a save lands a jump under way at
+// once (WorldManager::SaveGame: CheckForNewLocation(true), CommandGui::ForceJumpComplete). FTL keeps those screens shut
+// during a jump; a look opens them, and the crew tab would land the ship at the next beacon, its event open. The look
+// is undone anyway, the save with it.
+HOOK_METHOD_PRIORITY(WorldManager, PrepareAutoSave, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::PrepareAutoSave -> Begin (RewindPlayer.cpp)\n")
+    if (Rewind::Player::Looking()) return;
+    super();
 }
 
 // Full information: a beacon's line under the pointer says all FTL knows of it (its danger, as on a map revealed).

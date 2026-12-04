@@ -1,0 +1,75 @@
+"@150410":
+__thiscall int WeaponControl::NumArmamentSlots(WeaponControl *this); // 00550430 DWARF original prototype
+"@150420":
+__thiscall void WeaponControl::RenderWarnings(WeaponControl *this);
+"@150480":
+__thiscall ArmamentBox *WeaponControl::CreateArmamentBox(WeaponControl *this, Point loc); // 005504a0 DWARF original prototype
+"@1504d0":
+__thiscall void WeaponControl::SwapArmaments(WeaponControl *this, unsigned int a, unsigned int b); // 005504f0 DWARF original prototype
+"@1505a0":
+__thiscall void WeaponControl::SetOpen(WeaponControl *this, bool open); // 005505c0 DWARF original prototype
+"@1505f0":
+__thiscall TextString WeaponControl::HolderLabel(WeaponControl *this);
+"@150630":
+__thiscall SDLKey WeaponControl::ArmamentHotkey(WeaponControl *this, unsigned int i);
+"@150bc0":
+__thiscall void WeaponControl::OnLanguageChange(WeaponControl *this);
+"@1510c0":
+__thiscall void WeaponControl::DeselectArmament(WeaponControl *this, unsigned int i); // 005510e0 DWARF original prototype
+"@1511d0":
+__thiscall void WeaponControl::SelectArmament(WeaponControl *this, unsigned int armamentSlot);
+"@151a70":
+__thiscall void WeaponControl::SelectArmament1(WeaponControl *this, unsigned int i); // 00551a90 DWARF original prototype
+"@151ad0":
+__thiscall void WeaponControl::constructor(WeaponControl *this);
+"@152cf0":
+__thiscall void WeaponControl::ArmWeapon(WeaponControl *this, int index); // 00552d10 DWARF original prototype
+"@152d80":
+__thiscall void WeaponControl::CheckWeapons(WeaponControl *this); // 00552da0 DWARF original prototype
+"@152e40":
+static cleanup __cdecl void WeaponControl::RenderBeamAiming(Pointf one, Pointf two, bool bAutoFire);
+"@153160":
+__thiscall void WeaponControl::RenderAiming(WeaponControl *this);
+"@153430":
+__thiscall void WeaponControl::RenderSelfAiming(WeaponControl *this);
+"@153620":
+__thiscall void WeaponControl::SetAutofiring(WeaponControl *this, bool on, bool simple);
+"@1538b0":
+__thiscall void WeaponControl::SetCurrentTarget(WeaponControl *this, Targetable *target); // 005538d0 DWARF original prototype
+"@153930":
+__thiscall void WeaponControl::Fire(WeaponControl *this, std::vector<Pointf>& points, int target, bool autoFire);
+// (not in this build) ".55":  // non-unique sig
+// __thiscall void WeaponControl::destructor(WeaponControl *this); // 00553ac0 DWARF original prototype
+// (not in this build) ".55":  // non-unique sig
+// __thiscall void WeaponControl::destructor1(WeaponControl *this); // 00553c30 DWARF original prototype
+"@153d80":
+__thiscall void WeaponControl::OnLoop(WeaponControl *this);
+"@154b20":
+__thiscall void WeaponControl::OnLoop1(WeaponControl *this); // 00554b40 DWARF original prototype
+"@154b60":
+__thiscall void WeaponControl::OnLanguageChange1(WeaponControl *this); // 00554b80 DWARF original prototype
+"@154b90":
+__thiscall void WeaponControl::OnRender(WeaponControl *this, bool unk);
+"@154cf0":
+__thiscall void WeaponControl::Restart(WeaponControl *this); // 00554d10 DWARF original prototype
+"@154dc0":
+__thiscall bool WeaponControl::LButton(WeaponControl *this, int x, int y, bool holdingShift);
+"@154e50":
+__thiscall void WeaponControl::RButton(WeaponControl *this, int mX, int mY, bool shift); // 00554e70 DWARF original prototype
+"@154ed0":
+__thiscall void WeaponControl::MouseMove(WeaponControl *this, int x, int y);
+"@154f80":
+__thiscall bool WeaponControl::OnTouch(WeaponControl *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00554fa0 DWARF original prototype
+"@155020":
+__thiscall bool WeaponControl::KeyDown(WeaponControl *this, SDLKey key);
+"@155130":
+__thiscall void WeaponControl::LinkShip(WeaponControl *this, ShipManager *ship);
+
+
+
+struct WeaponControl
+{{
+	void RenderAimingNew(bool player);
+	void RenderAimingWeapon(ProjectileFactory *weapon, bool player, int i);
+	inline GL_Primitive *GetAimingPrimitive(ProjectileFactory *weapon, int i);
+}};

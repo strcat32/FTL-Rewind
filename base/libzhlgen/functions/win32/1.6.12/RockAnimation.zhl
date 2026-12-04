@@ -1,0 +1,36 @@
+// (not in this build) "!b0e9????????908db426000000008dbc2700000000":  // unique sig
+// noHook void RockAnimation::__DO_NOT_HOOK_46d13f(); // 0046d13f
+"@6d220":
+__thiscall bool RockAnimation::FireShot(RockAnimation *this); // 0046d140 DWARF original prototype
+"@6dc10":
+__thiscall std::string RockAnimation::GetDeathSound(RockAnimation *this);
+"@75fc0":
+__thiscall std::string RockAnimation::GetShootingSound(RockAnimation *this);
+"@760b0":
+__thiscall void RockAnimation::UpdateFiring(RockAnimation *this); // 00475fd0 DWARF original prototype
+"@7bc60":
+__thiscall void RockAnimation::constructor(RockAnimation *this, const std::string& subRace, int iShipId, Pointf position, bool enemy);
+"@32cb40":
+__thiscall int RockAnimation::GetFiringFrame(RockAnimation *this); // 0072a910 DWARF original prototype
+"@32cb50":
+__thiscall void RockAnimation::destructor(RockAnimation *this); // 0072a920 DWARF original prototype
+"@32cb80":
+__thiscall void RockAnimation::destructor1(RockAnimation *this); // 0072a950 DWARF original prototype
+
+// (not in this build) "5f5d8d67f85fc20400908d742600e8????????89c1e9????????8d7426000f1040080f114308":
+// noHook void RockAnimation::__DO_NOT_HOOK();
+// (not in this build) ".5f5d8d67f85fc20400908d742600e8????????89c1e9????????8d7426000f1040080f114308":
+// noHook void RockAnimation::__DO_NOT_HOOK2();
+// (not in this build) "578d41088d7c240883e4f0ff77fc5589e5575389cb83ec108901":
+// noHook void RockAnimation::__DO_NOT_HOOK3();
+// (not in this build) ".578d41088d7c240883e4f0ff77fc5589e5575389cb83ec108901":
+// noHook void RockAnimation::__DO_NOT_HOOK4();
+
+
+struct RockAnimation depends (Pointf)
+{{
+    RockAnimation(const std::string& subRace, int shipId, Pointf position, bool enemy) : CrewAnimation(shipId, subRace, position, enemy)
+	{
+		this->constructor(subRace, shipId, position, enemy);
+	}
+}};

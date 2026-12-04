@@ -19,7 +19,7 @@
     {
         char text[1400];
         snprintf(text, sizeof(text), "FTL: Rewind can't run this FTLGame.exe. It runs Steam's FTL 1.6.14 and 1.6.22, "
-                 "and FTL 1.6.9 (as Hyperspace's downgrade makes it).\n\n(%s)", message);
+                 "GOG's FTL 1.6.13, Epic's FTL 1.6.12, and FTL 1.6.9 (as Hyperspace's downgrade makes it).\n\n(%s)", message);
         MessageBoxA(NULL, text, "FTL: Rewind", MB_OK | MB_ICONERROR);
     }
 #else

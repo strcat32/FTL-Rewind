@@ -1,0 +1,47 @@
+"@2085b0":
+__thiscall void OxygenSystem::constructor(OxygenSystem *this, int numRooms, int roomId, int shipId, int startingPower);
+"@2087b0":
+__thiscall void OxygenSystem::RemoveRoom(OxygenSystem *this); // 00607010 DWARF original prototype
+"@2087c0":
+__thiscall float OxygenSystem::GetOxygenLevel(OxygenSystem *this, int roomId); // 00607020 DWARF original prototype
+"@208800":
+__thiscall void OxygenSystem::ModifyRoomOxygen(OxygenSystem *this, int roomId, float value);
+"@208820":
+__thiscall void OxygenSystem::SetRoomOxygen(OxygenSystem *this, int roomId, float amount); // 00607080 DWARF original prototype
+"@208840":
+__thiscall void OxygenSystem::ComputeAirLoss(OxygenSystem *this, int roomId, float base_loss, bool silent);
+"@2089b0":
+__thiscall void OxygenSystem::UpdateBreach(OxygenSystem *this, int roomId, int count, bool silent);
+"@208a10":
+__thiscall void OxygenSystem::UpdateAirlock(OxygenSystem *this, int roomId, int count);
+"@208af0":
+__thiscall void OxygenSystem::EmptyOxygen(OxygenSystem *this, int roomId);
+"@208b10":
+noHook void OxygenSystem::__STRUCT_OVERRIDE_ANCHOR_14();
+//".578d7c240883e4f0ff77fc5589e557565389ce83ec4c8b81c8":  // unique sig
+// __thiscall void OxygenSystem::RedistributeOxygen(OxygenSystem *this); // 00607370 DWARF original prototype
+"@208d10":
+__thiscall bool OxygenSystem::Functioning(OxygenSystem *this); // 00607570 DWARF original prototype
+"@208d20":
+__thiscall float OxygenSystem::GetRefillSpeed(OxygenSystem *this);
+"@208e10":
+__thiscall void OxygenSystem::OnLoop(OxygenSystem *this);
+"@209150":
+__thiscall void OxygenSystem::Restart(OxygenSystem *this); // 006079b0 DWARF original prototype
+"@2091b0":
+__thiscall void OxygenSystem::OnRender(OxygenSystem *this); // 00607a10 DWARF original prototype
+"@329550":
+__thiscall void OxygenSystem::destructor(OxygenSystem *this); // 00727160 DWARF original prototype
+"@329590":
+__thiscall void OxygenSystem::destructor1(OxygenSystem *this); // 007271a0 DWARF original prototype
+
+
+struct OxygenSystem
+{{
+	OxygenSystem(int numRooms, int roomId, int shipId, int startingPower)
+	{
+		this->constructor(numRooms, roomId, shipId, startingPower);
+	}
+
+    void RedistributeOxygen();
+}};

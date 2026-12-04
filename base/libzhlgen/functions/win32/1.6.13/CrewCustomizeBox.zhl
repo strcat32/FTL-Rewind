@@ -1,0 +1,30 @@
+"@13fe60":
+__thiscall void CrewCustomizeBox::CheckContents(CrewCustomizeBox *this); // 0052aed0
+"@142db0":
+__thiscall void CrewCustomizeBox::MouseClick(CrewCustomizeBox *this);
+"@143350":
+__thiscall bool CrewCustomizeBox::ContainsPoint(CrewCustomizeBox *this, int x, int y); // 0052dc40 DWARF original prototype
+"@144170":
+__thiscall void CrewCustomizeBox::constructor(CrewCustomizeBox *this, Point location, ShipManager *shipManager, int slot); // 0052ea60
+"@144e50":
+__thiscall void CrewCustomizeBox::MouseMove(CrewCustomizeBox *this, int mX, int mY); // 0052f750 DWARF original prototype
+"@1453a0":
+__thiscall void CrewCustomizeBox::OnTouch(CrewCustomizeBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 0052f980 DWARF original prototype
+"@1458c0":
+__thiscall void CrewCustomizeBox::destructor(CrewCustomizeBox *this); // 005301d0 DWARF original prototype
+"@1459f0":
+__thiscall void CrewCustomizeBox::destructor1(CrewCustomizeBox *this); // 00530300 DWARF original prototype
+"@145b30":
+__thiscall void CrewCustomizeBox::OnRender(CrewCustomizeBox *this, bool dragging); // 00530440 DWARF original prototype
+"@146470":
+__thiscall void CrewCustomizeBox::SetCustomizeMode(CrewCustomizeBox *this, Point location);
+
+
+
+struct CrewCustomizeBox
+{{
+	CrewCustomizeBox(Point location, ShipManager *shipManager, int slot)
+    {
+        this->constructor(location, shipManager, slot);
+    }
+}};

@@ -1,0 +1,47 @@
+"@1d6480":
+__thiscall void WarningMessage::RenderWithAlpha(WarningMessage *this, float alpha);
+"@1d7320":
+__thiscall void WarningMessage::constructor(WarningMessage *this);
+"@1d74b0":
+__thiscall void WarningMessage::InitImage(WarningMessage *this, const std::string& imageName, Point position, float time, bool flash);
+"@1d7560":
+__thiscall void WarningMessage::InitText(WarningMessage *this, const TextString& text, Point position, float time, GL_Color textColor, bool centerText, bool flash);
+"@1d7620":
+__thiscall void WarningMessage::OnLoop(WarningMessage *this);
+"@1d7680":
+__thiscall void WarningMessage::OnRender(WarningMessage *this);
+"@1d7710":
+__thiscall void WarningMessage::SetImage(WarningMessage *this, const std::string& imageName);
+"@1d77d0":
+__thiscall void WarningMessage::SetText(WarningMessage *this, const TextString& text);
+"@1d7880":
+__thiscall void WarningMessage::SetText(WarningMessage *this, const TextString& text, GL_Color textColor);
+"@1d7980":
+__thiscall void WarningMessage::SetPosition(WarningMessage *this, Point position);
+"@1d79c0":
+__thiscall void WarningMessage::SetLoop(WarningMessage *this, bool loop);
+"@1d7a00":
+__thiscall void WarningMessage::SetSound(WarningMessage *this, const std::string& sound);
+"@1d7a30":
+__thiscall void WarningMessage::SetWarningLine(WarningMessage *this, bool enable); // 005b43b0 DWARF original prototype
+"@1d7a40":
+__thiscall void WarningMessage::Start(WarningMessage *this);
+"@3624d0":
+__thiscall void WarningMessage::destructor(WarningMessage *this); // 0072c5f0 DWARF original prototype
+"@362560":
+__thiscall void WarningMessage::destructor1(WarningMessage *this); // 0072c680 DWARF original prototype
+
+
+
+struct WarningMessage
+{{
+	WarningMessage()
+	{
+		this->constructor();
+	}
+
+	inline void Stop()
+	{
+		tracker.Stop(false);
+	}
+}};

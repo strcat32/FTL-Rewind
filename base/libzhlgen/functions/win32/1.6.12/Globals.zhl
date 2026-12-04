@@ -1,0 +1,45 @@
+"@1a9f30":
+static cleanup __cdecl Point Globals::LineCollide(Point p1, Point p2, Point p3, Point p4); // 005a8790
+"@1a9ff0":
+static cleanup __cdecl bool Globals::PointOnRect(Point p1, Globals::Rect *rect); // 005a8850
+"@1aa050":
+static cleanup __cdecl Pointf Globals::GetNextPoint(Pointf current, float mag_speed, Pointf dest);
+"@1aa200":
+static cleanup __cdecl float Globals::AngleDifference(float angle1, float angle2); // 005a8a60
+"@1aa260":
+static cleanup __cdecl int Globals::GetDirection(const std::string &dir); // 005a8ac0
+"@1aa2f0":
+static __cdecl int Globals::GetNextSpaceId();
+"@1aa310":
+static cleanup __cdecl int Globals::StringToItem(const std::string &name); // 005a8b70
+"@1aa390":
+static cleanup __cdecl float Globals::AimAhead(Pointf delta, Pointf vr, float muzzleV);
+"@1aa480":
+static cleanup __cdecl Pointf Globals::GetNextPoint(Pointf current, float mag_speed, float heading);
+"@1aa970":
+static cleanup __cdecl float Globals::GetVectorAngle(Point p); // 005a91d0
+"@1aaa40":
+static cleanup __cdecl float Globals::GetVectorAngle(float dx, float dy); // 005a92a0
+"@1aabc0":
+static cleanup __cdecl bool Globals::PointOnSegment(Point p, Point p1, Point p2); // 005a9420
+"@1ab130":
+static cleanup __cdecl Point *Globals::LineRectCollide(Point *__return_storage_ptr__, Globals::Rect *rect, Point p1, Point p2); // 005a9990
+
+
+"@4cd860":
+TextLibrary* Global_Globals_Library;
+
+"@42a014":
+int* Globals_GetNextSpaceId_id;
+
+"@4cd840":
+bool* Globals_RNG;
+
+"@4cd6d8":
+FILE* ftl_log_logfile;
+
+struct Globals::Rect
+{{
+    Rect() {}
+    Rect(int _x, int _y, int _w, int _h) : x(_x), y(_y), w(_w), h(_h) {}
+}};

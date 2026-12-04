@@ -1,0 +1,66 @@
+"@58c80":
+__thiscall void Drone::SetDestroyed(Drone *this, bool dead, bool rebuildRequired); // 00458ba0 DWARF original prototype
+"@58cb0":
+__thiscall void Drone::SetHacked(Drone *this, int val); // 00458bd0 DWARF original prototype
+"@58cc0":
+__thiscall void Drone::SetDeployed(Drone *this, bool newDeployed); // 00458be0 DWARF original prototype
+"@58cd0":
+__thiscall void Drone::SaveState(Drone *this, int fd); // 00458bf0 DWARF original prototype
+"@58d00":
+__thiscall void Drone::LoadState(Drone *this, int fd); // 00458c20 DWARF original prototype
+"@58d30":
+__thiscall void Drone::BlowUp(Drone *this, bool silent); // 00458c50 DWARF original prototype
+"@58d90":
+__thiscall void Drone::OnLoop(Drone *this); // 00458cb0 DWARF original prototype
+"@58f60":
+__thiscall void Drone::UpdateRebuilding(Drone *this); // 00458e80 DWARF original prototype
+"@58fb0":
+__thiscall bool Drone::Rebuilding(Drone *this); // 00458ed0 DWARF original prototype
+"@58fc0":
+__thiscall float Drone::GetRebuildProgress(Drone *this); // 00458ee0 DWARF original prototype
+"@3353f0":
+__thiscall bool Drone::GetPowered(Drone *this); // 00733170 DWARF original prototype
+"@335400":
+__thiscall bool Drone::GetStunned(Drone *this); // 00733180 DWARF original prototype
+"@335410":
+__thiscall void Drone::RenderIcon(Drone *this); // 00733190 DWARF original prototype
+"@335440":
+__thiscall void Drone::SetPowered(Drone *this, bool powered); // 007331c0 DWARF original prototype
+"@335450":
+__thiscall bool Drone::GetDeployed(Drone *this); // 007331d0 DWARF original prototype
+"@335460":
+__thiscall Slot Drone::GetDroneSlot(Drone *this); // 007331e0 DWARF original prototype
+"@3354b0":
+__thiscall bool Drone::RecallOnJump(Drone *this); // 00733230 DWARF original prototype
+"@3354c0":
+__thiscall bool Drone::CanBeDeployed(Drone *this); // 00733240 DWARF original prototype
+"@3354d0":
+__thiscall bool Drone::CanBeRecovered(Drone *this); // 00733250 DWARF original prototype
+"@3354e0":
+__thiscall int Drone::GetDroneHealth(Drone *this); // 00733260 DWARF original prototype
+"@3354f0":
+__thiscall void Drone::SetCurrentShip(Drone *this, int iShipId); // 00733270 DWARF original prototype
+"@335500":
+__thiscall int Drone::GetRequiredPower(Drone *this); // 00733280 DWARF original prototype
+"@335510":
+__thiscall Point Drone::GetWorldLocation(Drone *this); // 00733290 DWARF original prototype
+"@335550":
+__thiscall void Drone::SetWorldLocation(Drone *this, Point p); // 007332d0 DWARF original prototype
+"@335560":
+__thiscall void Drone::SetInstantPowered(Drone *this); // 007332e0 DWARF original prototype
+"@335590":
+__thiscall void Drone::OnInit(Drone *this); // 00733310 DWARF original prototype
+"@3355a0":
+__thiscall std::string Drone::GetName(Drone *this); // 00733320 DWARF original prototype
+"@335690":
+__thiscall void Drone::SetSlot(Drone *this, int slotId, int roomId); // 00733410 DWARF original prototype
+"@3356a0":
+__thiscall void Drone::OnDestoy(Drone *this); // 00733420 DWARF original prototype
+"@3356b0":
+__thiscall bool Drone::Destroyed(Drone *this); // 00733430 DWARF original prototype
+"@3356c0":
+__thiscall bool Drone::NeedsRoom(Drone *this); // 00733440 DWARF original prototype
+"@3356d0":
+__thiscall void Drone::destructor(Drone *this); // 00733450 DWARF original prototype
+"@3356f0":
+__thiscall void Drone::destructor1(Drone *this); // 00733470 DWARF original prototype

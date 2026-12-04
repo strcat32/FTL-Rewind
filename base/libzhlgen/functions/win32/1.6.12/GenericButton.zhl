@@ -1,0 +1,34 @@
+"@173ca0":
+__thiscall void GenericButton::destructor(GenericButton *this); // 00573760 DWARF original prototype
+"@173cb0":
+__thiscall void GenericButton::SetHitBox(GenericButton *this, const Globals::Rect *box); // 00573770 DWARF original prototype
+"@173cd0":
+__thiscall void GenericButton::Reset(GenericButton *this); // 00573790 DWARF original prototype
+"@173cf0":
+virtual __thiscall void GenericButton::SetLocation(GenericButton *this, Point pos);
+"@173d40":
+virtual __thiscall void GenericButton::SetActive(GenericButton *this, bool active);
+"@173d60":
+__thiscall void GenericButton::destructor1(GenericButton *this); // 00573820 DWARF original prototype
+"@173d80":
+__thiscall void GenericButton::OnLoop(GenericButton *this); // 00573840 DWARF original prototype
+"@173d90":
+virtual __thiscall void GenericButton::MouseMove(GenericButton *this, int x, int y, bool silent);
+"@173e40":
+__thiscall bool GenericButton::OnTouch(GenericButton *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 00573900 DWARF original prototype
+"@174930":
+__thiscall void GenericButton::constructor(GenericButton *this); // 005743f0 DWARF original prototype
+"@32b250":
+virtual __thiscall void GenericButton::OnRightClick(GenericButton *this);
+"@32b260":
+virtual __thiscall void GenericButton::ResetPrimitives(GenericButton *this);
+"@32b270":
+virtual __thiscall void GenericButton::OnClick(GenericButton *this);
+"@32b280":
+__thiscall void GenericButton::OnRender(GenericButton *this); // 00728e90 DWARF original prototype
+
+
+struct GenericButton
+{{
+    inline bool Hovering() {return bActive && bHover;}
+}};

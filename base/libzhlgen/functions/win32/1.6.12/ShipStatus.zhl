@@ -1,0 +1,34 @@
+"@1393d0":
+cleanup void ShipStatus::RenderShields(ShipStatus *this<ecx>, bool renderText);
+"@139760":
+__thiscall void ShipStatus::constructor(ShipStatus *this); // 005397d0 DWARF original prototype
+"@139b10":
+__thiscall void ShipStatus::OnCleanup(ShipStatus *this); // 00539b80 DWARF original prototype
+"@139ef0":
+__thiscall void ShipStatus::destructor(ShipStatus *this); // 00539f60 DWARF original prototype
+"@139f20":
+__thiscall void ShipStatus::LinkShip(ShipStatus *this, ShipManager *ship); // 00539f90 DWARF original prototype
+"@13a350":
+__thiscall void ShipStatus::LinkCombat(ShipStatus *this, CombatControl *combat); // 0053a3c0 DWARF original prototype
+"@13a360":
+__thiscall void ShipStatus::OnLoop(ShipStatus *this);
+"@13aae0":
+__thiscall void ShipStatus::RenderEvadeOxygen(ShipStatus *this, bool renderText);
+"@13bc10":
+__thiscall void ShipStatus::RenderShields1(ShipStatus *this, bool renderText); // 0053bc80 DWARF original prototype
+"@13bc30":
+__thiscall void ShipStatus::RenderHealth(ShipStatus *this, bool renderText);
+// Excluded unresolved signature: ".31c0c3908db6000000008dbf0000000031c0c3908db6000000008dbf0000000057":  // unique sig
+// Excluded unresolved prototype: static cleanup __cdecl undefined ShipStatus::OnLButtonUp(); // 0053c3e0
+"@13c380":
+__thiscall bool ShipStatus::OnRButtonUp(ShipStatus *this); // 0053c3f0 DWARF original prototype
+"@13c390":
+__thiscall void ShipStatus::OnMouseMove(ShipStatus *this, int mX, int mY); // 0053c400 DWARF original prototype
+"@13c520":
+__thiscall void ShipStatus::OnTouch(ShipStatus *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 0053c590 DWARF original prototype
+"@13c530":
+__thiscall void ShipStatus::OnInit(ShipStatus *this, Point location, float size);
+"@13f140":
+__thiscall void ShipStatus::RenderResources(ShipStatus* this, bool renderText);
+"@140b30":
+__thiscall void ShipStatus::OnRender(ShipStatus *this);

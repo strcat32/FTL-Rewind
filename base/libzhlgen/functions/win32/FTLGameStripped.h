@@ -1496,7 +1496,7 @@ struct OptionsScreen
   ControlsScreen controls;
   TextButton closeButton;
   TextButton wipeProfileButton;
-#ifndef FTL_1_6_9
+#if !defined(FTL_1_6_9) && !defined(FTL_1_6_12)
   bool showSyncAchievements;
   TextButton syncAchievementsButton;
 #endif
@@ -1580,7 +1580,7 @@ struct MainMenu
   bool bChangedLogin;
   std__vector_12CrewMemberZ1 testCrew;
   bool bChangedScreen;
-#ifndef FTL_1_6_9
+#if !defined(FTL_1_6_9) && !defined(FTL_1_6_12)
   bool bSyncScreen;
 #endif
   std__string error;
@@ -5980,7 +5980,7 @@ struct SettingValues
   int dialogKeys;
   bool logging;
   bool bShowChangelog;
-#ifndef FTL_1_6_9
+#if !defined(FTL_1_6_9) && !defined(FTL_1_6_12)
   bool bShowSyncAchievements;
 #endif
   int loadingSaveVersion;

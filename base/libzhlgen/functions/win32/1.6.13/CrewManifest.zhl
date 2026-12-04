@@ -1,0 +1,45 @@
+"@e9de0":
+__thiscall void CrewManifest::SetPosition(CrewManifest *this, Point p); // 004da5d0 DWARF original prototype
+"@e9ee0":
+__thiscall bool CrewManifest::LockWindow(CrewManifest *this); // 004da6d0 DWARF original prototype
+"@e9f20":
+__thiscall void CrewManifest::constructor(CrewManifest *this);
+"@ea470":
+__thiscall void CrewManifest::ClearCrew(CrewManifest *this); // 004dac50 DWARF original prototype
+"@ea4f0":
+__thiscall void CrewManifest::OnKeyDown(CrewManifest *this, SDLKey key);
+"@ea570":
+__thiscall void CrewManifest::OnKeyUp(CrewManifest *this, SDLKey key);
+"@ea5f0":
+__thiscall void CrewManifest::OnTextInput(CrewManifest *this, SDLKey key);
+"@ea670":
+__thiscall void CrewManifest::OnTextEvent(CrewManifest *this, CEvent::TextEvent event);
+"@ea6f0":
+__thiscall void CrewManifest::Update(CrewManifest *this);
+"@ea820":
+__thiscall void CrewManifest::destructor(CrewManifest *this); // 004daff0 DWARF original prototype
+"@ea920":
+__thiscall void CrewManifest::destructor1(CrewManifest *this); // 004db0f0 DWARF original prototype
+"@eaa30":
+__thiscall void CrewManifest::OnInit(CrewManifest *this, ShipManager *ship);
+"@eabe0":
+__thiscall void CrewManifest::Close(CrewManifest *this);
+"@eac50":
+__thiscall void CrewManifest::Open(CrewManifest *this);
+"@eac90":
+__thiscall void CrewManifest::MouseClick(CrewManifest *this, int mX, int mY);
+"@ead60":
+__thiscall void CrewManifest::OnTouch(CrewManifest *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004db540 DWARF original prototype
+"@eaf70":
+__thiscall void CrewManifest::OnRender(CrewManifest *this);
+"@eb4b0":
+__thiscall void CrewManifest::MouseMove(CrewManifest *this, int mX, int mY);
+"@35a6e0":
+__thiscall bool CrewManifest::PriorityPopup(CrewManifest *this); // 00725980 DWARF original prototype
+
+
+
+struct CrewManifest
+{{
+	void _HS_MouseUp(int mX, int mY);
+}};

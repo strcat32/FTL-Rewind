@@ -1,0 +1,56 @@
+"@e8000":
+__thiscall void ChoiceBox::Close(ChoiceBox *this); // 004e82a0 DWARF original prototype
+"@e8010":
+__thiscall void ChoiceBox::MouseMove(ChoiceBox *this, int x, int y);
+"@e80e0":
+__thiscall void ChoiceBox::OnTouch(ChoiceBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004e8380 DWARF original prototype
+"@e82e0":
+__thiscall void ChoiceBox::MouseClick(ChoiceBox *this, int mX, int mY);
+"@e8340":
+__thiscall bool ChoiceBox::KeyDown(ChoiceBox *this, SDLKey sym);
+"@e83b0":
+__thiscall void ChoiceBox::SetOpen(ChoiceBox *this, bool open); // 004e8650 DWARF original prototype
+"@e8400":
+__thiscall void ChoiceBox::destructor(ChoiceBox *this); // 004e86a0 DWARF original prototype
+"@e8860":
+__thiscall void ChoiceBox::destructor1(ChoiceBox *this); // 004e8b00 DWARF original prototype
+"@e8940":
+__thiscall void ChoiceBox::OnInit(ChoiceBox *this); // 004e8be0 DWARF original prototype
+"@e8950":
+__thiscall int ChoiceBox::GetChoice(ChoiceBox *this); // 004e8bf0 DWARF original prototype
+"@e8970":
+__thiscall int ChoiceBox::GetPotentialChoice(ChoiceBox *this); // 004e8c10 DWARF original prototype
+"@e8980":
+__thiscall void ChoiceBox::IncreaseFont(ChoiceBox *this); // 004e8c20 DWARF original prototype
+"@e8a10":
+__thiscall void ChoiceBox::DecreaseFont(ChoiceBox *this); // 004e8c40 DWARF original prototype
+"@e8ad0":
+__thiscall int ChoiceBox::RenderResource(ChoiceBox *this, const std::string &name, int val, int x, int y); // 004e8c60 DWARF original prototype
+"@e9120":
+__thiscall void ChoiceBox::UpdateMainText(ChoiceBox *this, const std::string &text); // 004e92b0 DWARF original prototype
+"@e9150":
+__thiscall ResourceBoxDesc ChoiceBox::RenderResources(ChoiceBox *this, ResourceEvent *resources, int x, int y, bool choice, ResourceBoxDesc desc); // 004e92e0 DWARF original prototype
+"@eb960":
+__thiscall ResourceBoxDesc ChoiceBox::MeasureResources(ChoiceBox *this, ResourceEvent *resources, bool choice); // 004ebaf0 DWARF original prototype
+"@ebc50":
+__thiscall ResourceBoxDesc ChoiceBox::PrintResourceBox(ChoiceBox *this, ResourceEvent *resources, int x, int y, GL_Color border, bool choice);
+"@ec300":
+__thiscall void ChoiceBox::OnRender(ChoiceBox *this);
+"@edb50":
+__thiscall void ChoiceBox::SetEventReward(ChoiceBox *this, ResourceEvent *resource); // 004edce0 DWARF original prototype
+"@ede20":
+__thiscall void ChoiceBox::SetChoices(ChoiceBox *this, const std::string &mainText, std::vector<ChoiceText> *newChoices, std::vector<ChoiceText> *choicesSecond); // 004edfb0 DWARF original prototype
+
+struct ChoiceBox
+{{
+    std::vector<ChoiceText*> GetChoices()
+    {
+        std::vector<ChoiceText*> ret = std::vector<ChoiceText*>();
+        for (int i=0; i < (int)this->choices.size(); ++i)
+        {
+            ret.push_back(&this->choices[i]);
+        }
+
+        return ret;
+    }
+}};

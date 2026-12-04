@@ -1,0 +1,89 @@
+"@17ba0":
+__thiscall void SpaceManager::constructor(SpaceManager *this);
+"@180b0":
+__thiscall int SpaceManager::GetScreenShake(SpaceManager *this);
+"@180c0":
+__thiscall void SpaceManager::SaveSpace(SpaceManager *this, int fileHelper);
+"@18230":
+__thiscall ImageDesc SpaceManager::SwitchBeacon(SpaceManager *this);
+"@18280":
+__thiscall ImageDesc SpaceManager::SwitchPlanet(SpaceManager *this, const std::string& name);
+"@186f0":
+__thiscall void SpaceManager::UpdatePlanetImage(SpaceManager *this);
+"@187c0":
+__thiscall void SpaceManager::SwitchImages(SpaceManager *this, ImageDesc planet, ImageDesc unk1, ImageDesc unk2);
+"@188d0":
+__thiscall ImageDesc SpaceManager::SwitchBackground(SpaceManager *this, const std::string& name);
+"@18a40":
+__thiscall void SpaceManager::StartAsteroids(SpaceManager *this, int shieldCount, bool unk);
+"@18ae0":
+__thiscall void SpaceManager::SetFireLevel(SpaceManager *this, bool state);
+"@18ca0":
+__thiscall void SpaceManager::SetPlanetaryDefense(SpaceManager *this, bool state, int target);
+"@18f70":
+__thiscall void SpaceManager::SetPulsarLevel(SpaceManager *this, bool pulsarLevel);
+"@191c0":
+__thiscall bool SpaceManager::DangerousEnvironment(SpaceManager *this);
+"@19200":
+__thiscall void SpaceManager::MouseMove(SpaceManager *this, int x, int y, int unk);
+"@192c0":
+__thiscall SpaceDrone* SpaceManager::GetSelectedDrone(SpaceManager *this, int x, int y, int unk);
+"@193a0":
+__thiscall float SpaceManager::GetFlashOpacity(SpaceManager *this);
+"@19440":
+__thiscall GL_Color SpaceManager::GetColorTint(SpaceManager *this);
+"@194c0":
+__thiscall void SpaceManager::OnRenderBackground(SpaceManager *this);
+"@19ca0":
+__thiscall void SpaceManager::OnRenderFleet(SpaceManager *this);
+"@19e30":
+__thiscall void SpaceManager::OnRenderForeground(SpaceManager *this);
+"@1a560":
+__thiscall void SpaceManager::SetDangerZone(SpaceManager *this, int fleetType);
+"@1a770":
+__thiscall void SpaceManager::OnRenderAsteroids(SpaceManager *this, int fieldLayers, float unk2);
+"@1a8b0":
+__thiscall void SpaceManager::OnRenderProjectiles(SpaceManager *this, int iShipId, int layerCommand);
+"@1ac40":
+__thiscall void SpaceManager::OnInit(SpaceManager *this);
+"@1bb00":
+__thiscall void SpaceManager::Restart(SpaceManager *this);
+"@1bbc0":
+__thiscall void SpaceManager::ClearEnvironment(SpaceManager *this);
+"@1bbf0":
+__thiscall void SpaceManager::Clear(SpaceManager *this);
+"@1bce0":
+__thiscall void SpaceManager::ClearProjectiles(SpaceManager *this);
+"@1bd60":
+__thiscall void SpaceManager::UpdateProjectile(SpaceManager *this, Projectile *proj);
+"@1bee0":
+__thiscall void SpaceManager::TransferProjectile(SpaceManager *this, Projectile *proj);
+"@1d3b0":
+__thiscall void SpaceManager::AddShip(SpaceManager *this, ShipManager *ship);
+"@1ab00":
+__thiscall void SpaceManager::AddProjectile(SpaceManager *this, Projectile *proj);
+"@1d070":
+__thiscall void SpaceManager::LoadSpace(SpaceManager *this, int fileHelper);
+"@1d5e0":
+__thiscall void SpaceManager::UpdatePDS(SpaceManager *this);
+"@1e1e0":
+__thiscall void SpaceManager::OnLoopNebulas(SpaceManager *this);
+"@1f3c0":
+__thiscall void SpaceManager::OnLoop(SpaceManager *this);
+"@1fd00":
+__thiscall void SpaceManager::SetNebula(SpaceManager *this, bool state);
+"@20220":
+__thiscall void SpaceManager::SetStorm(SpaceManager *this, bool state);
+
+
+
+struct SpaceManager
+{{
+	LaserBlast* CreateLaserBlast(WeaponBlueprint *weapon, Pointf position, int space, int ownerId, Pointf target, int targetSpace, float heading);
+	Asteroid* CreateAsteroid(Pointf position, int space, int ownerId, Pointf target, int targetSpace, float heading);
+	Missile* CreateMissile(WeaponBlueprint *weapon, Pointf position, int space, int ownerId, Pointf target, int targetSpace, float heading);
+	BombProjectile* CreateBomb(WeaponBlueprint *weapon, int ownerId, Pointf target, int targetSpace);
+	BeamWeapon* CreateBeam(WeaponBlueprint *weapon, Pointf position, int space, int ownerId, Pointf target1, Pointf target2, int targetSpace, int length, float heading);
+	LaserBlast* CreateBurstProjectile(WeaponBlueprint *weapon, const std::string &image, bool fake, Pointf position, int space, int ownerId, Pointf target, int targetSpace, float heading);
+	PDSFire* CreatePDSFire(WeaponBlueprint *weapon, Point position, Pointf target, int targetSpace, bool smoke);
+}};

@@ -1,0 +1,42 @@
+"@201ea0":
+__thiscall void ShipAI::constructor(ShipAI *this, bool player);
+"@202040":
+__thiscall void ShipAI::SetStalemate(ShipAI *this, bool stalemate);
+"@202070":
+__thiscall bool ShipAI::GetStalemate(ShipAI *this); // 006008d0 DWARF original prototype
+"@2020b0":
+__thiscall void ShipAI::Save(ShipAI *this, int fd); // 00600910 DWARF original prototype
+"@202190":
+__thiscall void ShipAI::Load(ShipAI *this, int fd); // 006009f0 DWARF original prototype
+"@202260":
+__thiscall void ShipAI::OnInit(ShipAI *this, ShipManager *shipManager, int boardingAI); // 00600ac0 DWARF original prototype
+"@202310":
+__thiscall void ShipAI::SetEscapeTimer(ShipAI *this, float val); // 00600b70 DWARF original prototype
+"@202340":
+__thiscall bool ShipAI::RequiredEvac(ShipAI *this); // 00600ba0 DWARF original prototype
+"@202410":
+__thiscall void ShipAI::SetSurrenderThreshold(ShipAI *this, int amount); // 00600c70 DWARF original prototype
+"@202430":
+__thiscall void ShipAI::SetEscapeThreshold(ShipAI *this, int amount); // 00600c90 DWARF original prototype
+"@202450":
+__thiscall bool ShipAI::Surrender(ShipAI *this); // 00600cb0 DWARF original prototype
+"@202490":
+__thiscall bool ShipAI::Escape(ShipAI *this); // 00600cf0 DWARF original prototype
+"@2024e0":
+__thiscall bool ShipAI::Escaped(ShipAI *this); // 00600d40 DWARF original prototype
+"@202540":
+__thiscall bool ShipAI::Destroyed(ShipAI *this); // 00600da0 DWARF original prototype
+"@202590":
+__thiscall void ShipAI::SetEvacRequest(ShipAI *this, int val);
+"@202610":
+__thiscall void ShipAI::SetEnemyShip(ShipAI *this, ShipManager *ship); // 00600e70 DWARF original prototype
+"@202640":
+__thiscall std::pair<int, int> ShipAI::GetTeleportCommand(ShipAI *this);
+"@2027d0":
+__thiscall void ShipAI::RestartStalemate(ShipAI *this); // 00601030 DWARF original prototype
+"@202800":
+__thiscall void ShipAI::CancelEscape(ShipAI *this); // 00601060 DWARF original prototype
+"@202820":
+__thiscall void ShipAI::CheckPowerLevels(ShipAI *this, bool hostile); // 00601080 DWARF original prototype
+"@202a80":
+__thiscall void ShipAI::OnLoop(ShipAI *this, bool hostile);

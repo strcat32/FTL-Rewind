@@ -151,6 +151,15 @@ namespace Rewind
         static int g_lastLoaded = -1;                // a playback being verified: the last save it loaded
         static bool g_timerAtStart = false;           // a playback's demo began with its run's time (META timer_start 0)
         static int g_loadIndex = 0;                  // and its save
+        // The profile's unlocked ships (below, before BeforeLoad), which a run must not play by: FTL's line for an
+        // unlock, to take off the event's text again; a playback's table, and what it has learned of a demo of
+        // before 0.69.
+        static const int SHIPS = 12, LAYOUTS = 3;
+        static bool g_unlockLine = false;            // FTL is adding an unlock's line to the event's text (UnlockAsked)
+        static int64_t g_playersShips = -1;          // the watching player's own table, for when the playback stops
+        static Unlocks g_unlocks;
+        static bool g_boxOpen = false;               // the event box as the last tick left it (an unlock's place: its opening)
+        static const void *g_boxEvent = nullptr;
 
         Mode GetMode() { return g_mode; }
         bool WorldFromPlayback() { return g_worldFromPlayback; }
@@ -472,28 +481,6 @@ namespace Rewind
         static const char *const EXECUTABLE = "FTL.amd64", *const PLATFORM = "linux-amd64";
 #endif
 
-        // The game's data (ftl.dat beside the executable): "vanilla" when its size is one of FTL 1.6's own (1.6.9, 1.6.13
-        // and 1.6.14 share one, 1.6.22 has another), else "modded" (a mod manager patched it: its demos play only with
-        // the same data). The installer checks the whole file; this is the check at every start.
-        static std::string DataKind()
-        {
-            static char kind[16];
-            if (kind[0]) return kind;
-            std::string path = Files::GameExecutable();
-            size_t slash = path.find_last_of("/\\");
-            path = slash == std::string::npos ? std::string("ftl.dat") : path.substr(0, slash + 1) + "ftl.dat";
-            long size = -1;
-            if (FILE *f = std::fopen(path.c_str(), "rb"))
-            {
-                if (std::fseek(f, 0, SEEK_END) == 0) size = std::ftell(f);
-                std::fclose(f);
-            }
-            const bool vanilla = size == 280573482L || size == 280413674L;
-            std::snprintf(kind, sizeof(kind), "%s", vanilla ? "vanilla" : "modded");
-            if (!vanilla) Log("Input: %s has %ld bytes, no vanilla FTL 1.6 data's size: demos say \"modded data\"", path.c_str(), size);
-            return kind;
-        }
-
         std::vector<std::pair<std::string, std::string>> Head()
         {
             return {{"format", "1"},
@@ -503,7 +490,7 @@ namespace Rewind
                     {"rules", RULES},   // (checked: what a demo needs of the game)
                     {"platform", PLATFORM},   // (for the record)
                     {"tick_rate", std::to_string(Tick::RATE)},
-                    {"data", DataKind()}};   // (checked, with the rules)
+                    {"data", Data::Kind()}};   // (checked, with the rules: RewindData.cpp)
         }
 
         std::string Rules(const std::vector<std::pair<std::string, std::string>> &head)
@@ -515,10 +502,26 @@ namespace Rewind
                 else if (p.first == "game") game = p.second;
                 else if (p.first == "data") data = p.second;
             }
-            // (Modded data plays by other rules: such a demo plays only where the data is modded too.)
-            if (!rules.empty()) return data.empty() || data == "vanilla" ? rules : rules + " with modded data";
+            // (Modded rules, data/'s files: such a demo plays only where they are the same, HEAD's data a fingerprint of
+            // them. Before 0.69 it said "modded", for any change: SameRules.)
+            if (!rules.empty())
+            {
+                if (data.empty() || data == "vanilla") return rules;
+                return data == "modded" ? rules + " with modded data" : rules + " with data " + data;
+            }
             // (A demo without its rules in HEAD is one of FTL 1.6.9's.)
             return game.compare(0, 8, "FTL 1.6.") == 0 ? RULES : game;
+        }
+
+        bool SameRules(const std::vector<std::pair<std::string, std::string>> &theirs, const std::vector<std::pair<std::string, std::string>> &ours)
+        {
+            const std::string a = Rules(theirs), b = Rules(ours);
+            if (a == b) return true;
+            // (A demo of before 0.69 on modded data said only "modded": it plays on any modded data, as it did then.)
+            const std::string old = " with modded data", now = " with data content-";
+            if (a.size() <= old.size() || a.compare(a.size() - old.size(), old.size(), old) != 0) return false;
+            const size_t base = a.size() - old.size();
+            return b.size() > base + now.size() && b.compare(0, base, a, 0, base) == 0 && b.compare(base, now.size(), now) == 0;
         }
 
         // A version as a decimal number ("0.6", "0.61", "0.7", "1.0"): Rewind's versions count up as decimals, so 0.61
@@ -656,6 +659,8 @@ namespace Rewind
             if (g_mode == Mode::Off && kind == KEY_DOWN && Player::MenuKey(*args.begin())) return false;   // (F9: a demo)
             if (kind == KEY_DOWN && Cycle::PauseKey(*args.begin())) return false;   // (a no-pause cycle run, pausing off)
             if (kind == KEY_DOWN && Notes::Key(*args.begin())) return false;   // (a demo note: its box opens)
+            // (The pause menu's HIDE/SHOW TIMER: the player's, not the run's.)
+            if ((kind == L_DOWN || kind == L_UP) && Player::TimerSwitch(kind == L_DOWN, args.begin()[0], args.begin()[1])) return false;
             ++g_handled;
             if (Tick::Fixed()) Tick::EnforceFpu();   // input changes the game too: same floating point state as ticks
             Record(kind, args);
@@ -942,6 +947,8 @@ namespace Rewind
         // A seek backwards re-simulates from the demo's start: the events from the first again, its ticks counted from
         // now. The game is at the main menu again, as when the playback began; what carries over between runs is put
         // back at the demo's seed.
+        static void ApplyShips(bool load, bool restored = false);
+
         void RestartPlayback()
         {
             if (g_mode != Mode::Play) return;
@@ -952,8 +959,12 @@ namespace Rewind
             g_frozen = false;
             g_syncNext = 0;
             g_shift = g_ctrl = false;
+            // (A verify's run from the start again, OtherUnlocks: its loads and its count of hashes begin anew.)
+            g_lastLoaded = -1;
+            g_syncChecked = 0;
             Index::Reset();
             if (g_timerAtStart) Index::StartTimer();
+            ApplyShips(false);
         }
 
         void SkipRest()
@@ -967,10 +978,13 @@ namespace Rewind
             g_frozen = false;
         }
 
+        static void PutShipsBack();
+
         void StopPlayback()
         {
             if (g_mode != Mode::Play) return;
             Player::RestoreProfile();   // (while the playback's sandbox still holds)
+            PutShipsBack();
             std::remove(PlaybackSaveFile().c_str());   // the playback's own continue file, if its run saved
             RestoreOptions();
             g_mode = Mode::Off;
@@ -1312,8 +1326,9 @@ namespace Rewind
         }
 
         // The continue file of a playback: its saves (the run's autosaves, Save and Quit) go there and its Continue
-        // loads from there, so the player's own save stays as it was (FileHelper::getSaveFile's hook).
-        std::string PlaybackSaveFile() { return FileHelper::getUserFolder() + "rewind_playback.sav"; }
+        // loads from there, so the player's own save stays as it was (FileHelper::getSaveFile's hook). In the active
+        // profile's folder of Rewind's: FTL's own profile's game folder is FTL's, which gets none of Rewind's files.
+        std::string PlaybackSaveFile() { return Profiles::Folder(Profiles::ActiveId()) + "rewind_playback.sav"; }
 
         // Continue, in WorldManager::LoadGame's hook: the run goes on from the save as at a seed, with what carries over
         // between runs put back and the generators seeded (LoadGame itself runs the ships for a moment and draws
@@ -1321,6 +1336,258 @@ namespace Rewind
         // from its LOAD.
         static bool g_reloading = false;   // a playback between a checkpoint's LEAVE and its load (Reloading)
 
+        // ---- The profile's unlocked ships
+        //
+        // A run must play the same whatever its player's profile holds: a demo has nothing of the profile, and is
+        // watched with anyone's. FTL asks the profile in two places of a run. Arriving at a beacon of sector 5 with a
+        // Kestrel unlocks the Engi cruiser, and an event with <unlockShip> unlocks its ship, unless the profile has
+        // that ship already; where it does unlock one (ScoreKeeper::UnlockShip, which shows FTL's notice of it), a
+        // line saying so goes under the event's text (WorldManager::CreateLocation, UpdateLocation). The box is laid
+        // out for its text, and the state hash holds it: with the line, a run would play by its player's profile.
+        //
+        // So the line goes again before the box is made (BeforeChoiceBox, from WorldManager::CreateChoiceBox's hook,
+        // after UnlockAsked from UnlockShip's): the ship is unlocked and FTL's notice shows, the event reads as it
+        // does for a player who has the ship. A playback has every ship unlocked while it plays (ApplyShips), so FTL
+        // never comes to that line there; the watching player's own table is back when it stops (StopPlayback).
+        //
+        // A demo of before 0.69 has the line where its player didn't have the ship. A place where FTL may have asked
+        // is noted as a playback passes it: an event box that opens in sector 5 of a Kestrel's run, or for an event
+        // that unlocks a ship. Where the playback then differs from the recording close after such a place, the ship
+        // is taken as locked when the run began, until the run unlocks it (the line stays in a playback: FTL's own
+        // way), and whoever plays the demo goes there again from a save (OtherUnlocks: the player's seek, the
+        // verify's run). If that doesn't get it past that tick, the ship is as before, and the difference is one as
+        // any other.
+        static int64_t ShipsNow()
+        {
+            const auto &table = G_->GetScoreKeeper()->unlocked;
+            int64_t ships = 0;
+            for (size_t s = 0; s < table.size() && s < (size_t)SHIPS; ++s)
+            {
+                for (size_t l = 0; l < table[s].size() && l < (size_t)LAYOUTS; ++l)
+                {
+                    if (table[s][l]) ships |= (int64_t)1 << (s * LAYOUTS + l);
+                }
+            }
+            return ships;
+        }
+
+        static void SetShip(int ship, int layout, bool unlocked)
+        {
+            auto &table = G_->GetScoreKeeper()->unlocked;
+            if (ship < (int)table.size() && layout < (int)table[ship].size()) table[ship][layout] = unlocked;
+        }
+
+        static const char *ShipName(int ship)
+        {
+            static const char *const NAMES[SHIPS] = {"Kestrel", "Stealth", "Mantis", "Engi", "Federation", "Slug", "Rock",
+                                                     "Zoltan", "Crystal", "Lanius", "slot 11", "slot 12"};
+            return ship >= 0 && ship < SHIPS ? NAMES[ship] : "?";
+        }
+
+        static std::string ShipsText(int64_t ships)
+        {
+            std::string out;
+            for (int s = 0; s < SHIPS; ++s)
+            {
+                std::string layouts;
+                for (int l = 0; l < LAYOUTS; ++l)
+                {
+                    if (ships >> (s * LAYOUTS + l) & 1) layouts += "ABC"[l];
+                }
+                if (!layouts.empty()) out += (out.empty() ? "" : ", ") + std::string(ShipName(s)) + " " + layouts;
+            }
+            return out.empty() ? "none" : out;
+        }
+
+        static void ResetUnlocks()
+        {
+            g_unlocks = Unlocks{};
+            for (uint32_t &tick : g_unlocks.unlockedAt) tick = NO_ACTION;
+            g_boxOpen = false;
+            g_boxEvent = nullptr;
+        }
+
+        // A demo's playback over: the table as the watching player's game had it before (as their profile's file has
+        // it, read again just before: but that leaves alone what a file never sets, the table's unused slots for one).
+        static void PutShipsBack()
+        {
+            if (g_playersShips < 0) return;
+            for (int s = 0; s < SHIPS; ++s)
+            {
+                for (int l = 0; l < LAYOUTS; ++l) SetShip(s, l, (g_playersShips >> (s * LAYOUTS + l) & 1) != 0);
+            }
+            g_playersShips = -1;
+        }
+
+        Unlocks KeptUnlocks() { return g_unlocks; }
+        void PutBackUnlocks(const Unlocks &unlocks) { g_unlocks = unlocks; }
+
+        void ShipsAgain()
+        {
+            WorldManager *world = G_->GetWorld();
+            if (g_mode != Mode::Play || !world || !world->bStartedGame) return;
+            ApplyShips(false, true);
+        }
+
+        // A playback's start and each of its loads: every ship's layout A unlocked, whatever the watching player has,
+        // but those a demo of before 0.69 is taken to have had locked and its run hasn't unlocked before then. (At the
+        // start too: a demo that begins in the main menu, as the tests' do, starts its run with no load.)
+        static void ApplyShips(bool load, bool restored)
+        {
+            if (!g_demoPlayed || g_takenOver) return;
+            const int64_t before = ShipsNow();
+            // (FTL's ten ships: the table's two unused slots stay as they are, which a profile read from its file
+            // leaves alone too.)
+            const uint32_t tick = RunTick();
+            for (int s = 0; s < 10; ++s) SetShip(s, 0, !(g_unlocks.locked >> s & 1) || g_unlocks.unlockedAt[s] < tick);
+            const int64_t now = ShipsNow();
+            if (now != before && restored)
+                Log("Input: after the restore at tick %u the ships unlocked are: %s (the keyframe had %s)", tick, ShipsText(now).c_str(), ShipsText(before).c_str());
+            else if (now != before && load)
+                Log("Input: save %d is loaded with the ships unlocked: %s (the game had %s)", g_loadIndex, ShipsText(now).c_str(), ShipsText(before).c_str());
+            else if (now != before)
+                Log("Input: the playback begins with the ships unlocked: %s (the game had %s)", ShipsText(now).c_str(), ShipsText(before).c_str());
+        }
+
+        // ScoreKeeper::UnlockShip's hook, as FTL calls it for a ship's first layout during a run: one of the two places
+        // is about to add its line to the event's text. (Whether or not the ship is unlocked then: a run with a typed
+        // seed unlocks none, and FTL adds the line all the same.)
+        void UnlockAsked(int ship, int layout)
+        {
+            WorldManager *world = G_->GetWorld();
+            CApp *app = G_->GetCApp();
+            if (layout != 0 || ship < 0 || !world || !world->bStartedGame || !app || app->menu.bOpen) return;
+            g_unlockLine = true;
+        }
+
+        // WorldManager::CreateChoiceBox's hook, before the box is made from the event's text: the line FTL has just
+        // added for an unlock is taken off again (" \n\n" and the event's own unlock text, or the Engi cruiser's).
+        void BeforeChoiceBox(LocationEvent *event)
+        {
+            if (!g_unlockLine) return;
+            g_unlockLine = false;
+            // (A playback plays as its recording did: with every ship unlocked FTL adds no line, and where one is
+            // taken as locked, a demo of before 0.69, the recording had the line.)
+            if (!event || (g_mode == Mode::Play && !g_takenOver)) return;
+            std::string text = event->text.GetText();
+            std::vector<std::string> lines;
+            if (event->unlockShip >= 0) lines.push_back(event->unlockShipText.GetText());
+            lines.push_back(G_->GetTextLibrary()->GetText("circle_ship"));
+            int removed = 0;
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                for (const std::string &line : lines)
+                {
+                    const std::string suffix = " \n\n" + line;
+                    if (line.empty() || text.size() < suffix.size() || text.compare(text.size() - suffix.size(), suffix.size(), suffix) != 0) continue;
+                    text.erase(text.size() - suffix.size());
+                    ++removed;
+                }
+            }
+            if (!removed)
+            {
+                Log("Input: a ship was unlocked at tick %u, but its line is NOT under the event's text: left as it is", RunTick());
+                return;
+            }
+            event->text.data = text;
+            event->text.isLiteral = true;
+            Log("Input: a ship is unlocked at tick %u: its line taken off the event's text (%d), which reads as for a player who has the ship",
+                RunTick(), removed);
+        }
+
+        // ScoreKeeper::UnlockShip's hook, where it is about to unlock a layout: in a playback, where its run unlocks a
+        // ship that was taken as locked (the loads after it have the ship).
+        void NoteUnlock(int ship, int layout)
+        {
+            if (g_mode != Mode::Play || g_takenOver || !g_demoPlayed || layout != 0 || ship < 0 || ship >= SHIPS) return;
+            WorldManager *world = G_->GetWorld();
+            // (Not the profile read from its file, nor a ship it has.)
+            if (!world || !world->bStartedGame || (ShipsNow() >> (ship * LAYOUTS) & 1)) return;
+            if (RunTick() >= g_unlocks.unlockedAt[ship]) return;
+            g_unlocks.unlockedAt[ship] = RunTick();
+            Log("Input: the run unlocks the %s at tick %u", ShipName(ship), RunTick());
+        }
+
+        static void NoteSite(int ship)
+        {
+            Unlocks &u = g_unlocks;
+            if (ship < 0 || ship >= SHIPS || (u.tried >> ship & 1)) return;
+            const uint32_t tick = RunTick();
+            for (int i = 0; i < u.siteCount; ++i)
+            {
+                if (u.sites[i].tick == tick && u.sites[i].ship == ship) return;   // (passed again, after a seek back)
+            }
+            if (u.siteCount == Unlocks::SITES)
+            {
+                for (int i = 1; i < Unlocks::SITES; ++i) u.sites[i - 1] = u.sites[i];
+                --u.siteCount;
+            }
+            u.sites[u.siteCount].tick = tick;
+            u.sites[u.siteCount].ship = ship;
+            ++u.siteCount;
+        }
+
+        // After a tick of such a demo's playback: an event box that opened in it is a place where FTL may have asked
+        // the profile (the conditions of CreateLocation and UpdateLocation, but for the profile's answer).
+        static void NoteUnlockSites()
+        {
+            if (!g_demoPlayed) return;
+            WorldManager *world = G_->GetWorld();
+            CommandGui *gui = world && world->bStartedGame ? world->commandGui : nullptr;
+            const bool open = gui && gui->choiceBox.bOpen;
+            const void *event = open ? (const void *)world->lastLocationEvent : nullptr;
+            const bool opened = open && (!g_boxOpen || event != g_boxEvent);
+            g_boxOpen = open;
+            g_boxEvent = event;
+            if (!opened) return;
+            for (LocationEvent *e : {world->lastLocationEvent, world->baseLocationEvent})
+            {
+                if (e && e->unlockShip >= 0) NoteSite(e->unlockShip);
+            }
+            ShipManager *ship = world->playerShip ? world->playerShip->shipManager : nullptr;
+            if (gui->starMap && gui->starMap->worldLevel == 4 && ship &&
+                ship->myBlueprint.blueprintName.find("PLAYER_SHIP_HARD") != std::string::npos)
+                NoteSite(3);   // (the Engi cruiser)
+        }
+
+        bool OtherUnlocks(uint32_t tick)
+        {
+            if (g_mode != Mode::Play || g_takenOver || !g_demoPlayed) return false;
+            Unlocks &u = g_unlocks;
+            bool changed = false;
+            if (u.trial >= 0)
+            {
+                if (tick > u.trialTick)
+                    Log("Input: with the %s locked at the run's start the playback got past tick %u: it stays so", ShipName(u.trial), u.trialTick);
+                else
+                {
+                    Log("Input: with the %s locked at the run's start the playback differs at tick %u all the same: unlocked again",
+                        ShipName(u.trial), tick);
+                    u.locked &= ~(1u << u.trial);
+                    changed = true;
+                }
+                u.trial = -1;
+            }
+            // (The newest place first, not long before: a state hash every two seconds, a click a moment after the box
+            // opened, the box's log entry as it closes.)
+            const uint32_t WINDOW = 600;
+            for (int i = u.siteCount; i-- > 0;)
+            {
+                const int ship = u.sites[i].ship;
+                if (u.sites[i].tick > tick || u.sites[i].tick + WINDOW < tick || (u.tried >> ship & 1)) continue;
+                u.tried |= 1u << ship;
+                u.locked |= 1u << ship;
+                u.unlockedAt[ship] = NO_ACTION;
+                u.trial = ship;
+                u.trialTick = tick;
+                Log("Input: the playback differs at tick %u, after a place (tick %u) where the run unlocks the %s if its player "
+                    "didn't have it: the demo doesn't say, so that is tried", tick, u.sites[i].tick, ShipName(ship));
+                return true;
+            }
+            return changed;
+        }
+
+        std::string TrialShip() { return g_unlocks.trial >= 0 ? std::string(ShipName(g_unlocks.trial)) : std::string(); }
 
         void BeforeLoad(const std::string &file)
         {
@@ -1329,6 +1596,7 @@ namespace Rewind
             // (A checkpoint's load is no new session: no mark on the time line. A playback's: after a checkpoint's LEAVE.)
             if (g_mode == Mode::Play) Index::NoteSession(g_loadIndex, !g_reloading);
             else if (g_mode != Mode::Off) Index::NoteSession(g_saveCount, !Recorder::CheckpointLoad());
+            if (g_mode == Mode::Play) ApplyShips(true);
             if (g_mode == Mode::Record)
             {
                 std::string save;
@@ -1433,8 +1701,8 @@ namespace Rewind
         // `target`: the file it was written to (named for its META), `error` why not.
         static bool WritePart(const std::string &path, const PairList &meta, size_t load, size_t end, const std::vector<Event> &more,
                               uint32_t syncTo, const std::vector<std::pair<uint32_t, uint64_t>> &moreSync, uint32_t last,
-                              uint32_t branch, const std::vector<std::pair<uint32_t, std::string>> &notes, std::string &target,
-                              std::string &error)
+                              uint32_t branch, const std::vector<std::pair<uint32_t, std::string>> &notes, uint32_t offset,
+                              std::string &target, std::string &error)
         {
             target = path;
             if (load >= g_events.size() || g_events[load].kind != LOAD)
@@ -1576,7 +1844,7 @@ namespace Rewind
                 return false;
             }
             PairList pairs = meta;
-            pairs.emplace_back("fragment_from", std::to_string(base));
+            pairs.emplace_back("fragment_from", std::to_string(offset + base));
             pairs.emplace_back("fragment_branch", std::to_string(branch - base));
             pairs.emplace_back("timer_start", "0");
             if (!ownNotes.empty())
@@ -1600,7 +1868,7 @@ namespace Rewind
             return written;
         }
 
-        bool WriteFragment(const std::string &path, const PairList &meta)
+        bool WriteFragment(const std::string &path, const PairList &meta, uint32_t offset)
         {
             if (!TakenOver()) return false;
             // The demo's last load before the branch: where the fragment begins.
@@ -1611,7 +1879,7 @@ namespace Rewind
             }
             std::string target, error;
             bool written = WritePart(path, meta, load, g_branchEvent, g_taken, g_branchTick, g_takenSync, RunTick(), g_branchTick,
-                                     g_takenNotes, target, error);
+                                     g_takenNotes, offset, target, error);
             Log("Input: the fragment (ticks %u to %u of the demo, %u of them played) %s %s%s",
                 load < g_events.size() ? g_events[load].tick : 0, RunTick(), RunTick() - g_branchTick, written ? "written to" : "NOT written to",
                 target.c_str(), written ? "" : (" (" + error + ")").c_str());
@@ -1619,7 +1887,7 @@ namespace Rewind
         }
 
         bool WriteClip(const std::string &path, const PairList &meta, uint32_t from, uint32_t to,
-                       const std::vector<std::pair<uint32_t, std::string>> &notes)
+                       const std::vector<std::pair<uint32_t, std::string>> &notes, uint32_t offset)
         {
             if (g_mode != Mode::Play || g_takenOver || to <= from) return false;
             // The demo's last load at or before the clip's start: where the fragment begins. Its input: the demo's events
@@ -1636,7 +1904,7 @@ namespace Rewind
                 if (note.first >= from && note.first <= to) inClip.push_back(note);
             }
             std::string target, error;
-            bool written = WritePart(path, meta, load, end, {}, to, {}, to, from, inClip, target, error);
+            bool written = WritePart(path, meta, load, end, {}, to, {}, to, from, inClip, offset, target, error);
             Log("Input: the clip (ticks %u to %u of the demo, from its tick %u) %s %s%s", from, to,
                 load < g_events.size() ? g_events[load].tick : 0, written ? "written to" : "NOT written to", target.c_str(),
                 written ? "" : (" (" + error + ")").c_str());
@@ -1705,9 +1973,16 @@ namespace Rewind
                 // that save, or the demo's run isn't the one played: an edited save loads what the game never had.)
                 // The game's own save is what's loaded then, not the demo's: the run goes on from what the game
                 // had, and the state hashes after it say whether the demo's run went on from the same.
-                std::string own;
-                bool saved = Demo::ReadFile(PlaybackSaveFile(), own) && !own.empty();
-                useOwn = Verify::CheckSave(index, own, saved, index < (int)g_saves.size() ? g_saves[index] : std::string());
+                // (Out of step, a finding already: the game's own save is of a run that differs. The demo's is loaded,
+                // which puts the replay back in step, and the check goes on from there for what else it finds.)
+                if (g_desynced)
+                    Log("Verify: save %d is loaded as the demo has it: the replay is out of step, and is the recording's again from here", index);
+                else
+                {
+                    std::string own;
+                    bool saved = Demo::ReadFile(PlaybackSaveFile(), own) && !own.empty();
+                    useOwn = Verify::CheckSave(index, own, saved, index < (int)g_saves.size() ? g_saves[index] : std::string());
+                }
             }
             const char *problem = index < 0 || index >= (int)g_saves.size() || g_saves[index].empty() ? "the demo doesn't hold that save"
                                   : !app->menu.bOpen                        ? "the main menu isn't open"
@@ -1731,7 +2006,7 @@ namespace Rewind
         {
             CApp *app = G_->GetCApp();
             if (app->menu.bOpen || !app->world || !app->world->commandGui) return;
-            if (checkpoint && Verify::Active())
+            if (checkpoint && Verify::Active() && !g_desynced)   // (out of step, the game isn't where the recording was)
             {
                 // (Checked: a checkpoint is the recorder's, taken where FTL's save holds the run as it is (Recorder's
                 // StepCheckpoint: no fight, no box, not paused, not jumping). Anywhere else the load after it is a
@@ -1746,6 +2021,8 @@ namespace Rewind
                 if (!calm) Verify::Problem(RunTick(), "checkpoint", "a checkpoint where the recorder takes none (a fight, a box, a pause or a jump)");
             }
             app->world->commandGui->menuBox.command = 5;
+            // (A check's replay that is out of step may have its game over screen up, which takes the command then.)
+            if (Verify::Active() && g_desynced) app->world->commandGui->gameOverScreen.command = 5;
             if (checkpoint) g_reloading = true;   // (to the LOAD that follows: not drawn, silent)
             else Log("Input: the game was closed at tick %u; the playback goes to the main menu", RunTick());
         }
@@ -1884,6 +2161,7 @@ namespace Rewind
             g_syncChecked = 0;
             g_desynced = false;
             g_saves.clear();
+            ResetUnlocks();
             g_timerAtStart = false;
             g_startsAt = 0;
             g_lastLoaded = -1;
@@ -1933,6 +2211,7 @@ namespace Rewind
             g_events.swap(events);
             g_next = 0;
             LogWindowTranslation();
+            g_playersShips = g_demoPlayed ? ShipsNow() : -1;
             g_mode = Mode::Play;
             g_worldFromPlayback = true;
             g_heldButtons = 0;
@@ -1947,6 +2226,7 @@ namespace Rewind
             g_taken.clear();
             g_takenSync.clear();
             g_shift = g_ctrl = false;
+            ApplyShips(false);
             Log("Input: playing %s, %u events to tick %u%s%s", path.c_str(), (unsigned)g_events.size(),
                 g_events.empty() ? 0u : g_events.back().tick,
                 g_sync.empty() ? "" : (", " + std::to_string(g_sync.size()) + " state hashes to check").c_str(),
@@ -1958,6 +2238,7 @@ namespace Rewind
         // JOURNAL_EVERY; a playback checks the demo's hashes and reports the first that differs (the desync report).
         void AfterTick()
         {
+            g_unlockLine = false;   // (an unlock no event's box followed: the test console's)
             if (g_mode == Mode::Record && g_demo)
             {
                 // (Not once the game is closing: a playback goes to the main menu there instead. Nor while the run is
@@ -1988,11 +2269,18 @@ namespace Rewind
             {
                 // (Not once the rest of the input is left out: a seek leaves the run over a few ticks without it, and
                 // a state hash due then is no longer the recording's. The playback starts again after.)
+                NoteUnlockSites();
                 while (g_syncNext < g_sync.size() && g_sync[g_syncNext].first < RunTick()) ++g_syncNext;
                 if (g_syncNext < g_sync.size() && g_sync[g_syncNext].first == RunTick())
                 {
                     uint64_t now = Hash::Now();
                     ++g_syncChecked;
+                    if (now == g_sync[g_syncNext].second && g_unlocks.trial >= 0 && RunTick() >= g_unlocks.trialTick)
+                    {
+                        Log("Input: with the %s locked at the run's start the playback is the recording's at tick %u: it stays so",
+                            ShipName(g_unlocks.trial), RunTick());
+                        g_unlocks.trial = -1;
+                    }
                     if (now != g_sync[g_syncNext].second && !g_desynced)
                     {
                         g_desynced = true;
@@ -2121,6 +2409,7 @@ namespace Rewind
             case M_DOWN: return "Middle click at " + std::to_string(a[0]) + "," + std::to_string(a[1]);
             case WHEEL: return a[0] ? "Wheel up" : "Wheel down";
             case SCROLL: return a[0] < 0 ? "Wheel up" : "Wheel down";
+            case FOCUS_PAUSE: return a[0] ? "Paused: the game's window lost focus" : std::string();
             default: return std::string();
             }
         }
@@ -2545,6 +2834,17 @@ HOOK_METHOD_PRIORITY(ScoreKeeper, Save, -9000, (bool newHighScore) -> void)
     super(newHighScore);
 }
 
+// An event's box is made from its text: FTL's line for a ship unlocked just before is taken off it first (Input,
+// "The profile's unlocked ships"), so the box is the same for every profile.
+// (CreateChoiceBox1 in the lists is FTL's WorldManager::CreateChoiceBox, which CreateLocation and UpdateLocation call;
+// the lists' CreateChoiceBox is the part GCC split off it.)
+HOOK_METHOD_PRIORITY(WorldManager, CreateChoiceBox1, -9000, (LocationEvent *event) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::CreateChoiceBox1 -> Begin (RewindInput.cpp)\n")
+    Rewind::Input::BeforeChoiceBox(event);
+    super(event);
+}
+
 // Continue (CApp::OnLoop, the main menu's choice 9, is LoadGame's only caller): the recorder resumes the run's demo,
 // then the load is seeded and recorded, or played.
 HOOK_METHOD_PRIORITY(WorldManager, LoadGame, -9000, (const std::string &fileName) -> void)
@@ -2558,11 +2858,19 @@ HOOK_METHOD_PRIORITY(WorldManager, LoadGame, -9000, (const std::string &fileName
 }
 
 // A playback's run saves, loads and deletes its own continue file, never the player's (WorldManager::SaveGame,
-// Continue and FileHelper::deleteAllSaveFiles all ask this for the file).
+// Continue and FileHelper::deleteAllSaveFiles all ask this for the file). An export's poll saves to a file of its own
+// (RewindHindsight.cpp): the playback's file stays the game's own save, which a check compares.
 HOOK_STATIC_PRIORITY(FileHelper, getSaveFile, -9000, () -> std::string)
 {
     LOG_HOOK("HOOK_STATIC_PRIORITY -> FileHelper::getSaveFile -> Begin (RewindInput.cpp)\n")
-    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play) return Rewind::Input::PlaybackSaveFile();
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play)
+    {
+#ifdef REWIND_HINDSIGHT
+        std::string exported;
+        if (Rewind::Export::SaveFile(exported)) return exported;
+#endif
+        return Rewind::Input::PlaybackSaveFile();
+    }
     return super();
 }
 

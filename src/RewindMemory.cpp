@@ -995,6 +995,16 @@ namespace Rewind
         static const GameRange PLATFORM_CODE = {0x250f30, 0x36c360};
         static const GameRange GAME_GLOBALS[] = {{0x490fe0, 0x490ff8}, {0x491570, 0x491578}, {0x492e80, 0x492ee0},
                                                  {0x492efc, 0x492f00}, {0x533020, 0x5353b8}, {0x5353c0, 0x53aba0}};
+#elif defined(FTL_1_6_12)
+        // (Epic's FTLGame.exe: 1.6.9's code, nearly, without symbols: tools/exe-map.py --via 1.6.9's)
+        static const GameRange PLATFORM_CODE = {0x2227d0, 0x320f80};
+        static const GameRange GAME_GLOBALS[] = {{0x42a004, 0x42a01c}, {0x42a580, 0x42a588}, {0x42be80, 0x42bee0},
+                                                 {0x42befc, 0x42bf00}, {0x4c7020, 0x4c93b8}, {0x4c93c0, 0x4cec40}};
+#elif defined(FTL_1_6_13) && defined(_WIN32)
+        // (GOG's FTLGame.exe: 1.6.14's code, 16 bytes earlier, and its variables where 1.6.14 has them)
+        static const GameRange PLATFORM_CODE = {0x2487a0, 0x351bd0};
+        static const GameRange GAME_GLOBALS[] = {{0x473fe0, 0x473ff8}, {0x474570, 0x474578}, {0x475e80, 0x475ee0},
+                                                 {0x475efc, 0x475f00}, {0x513020, 0x5153b8}, {0x5153c0, 0x51ac80}};
 #elif defined(FTL_1_6_13)
         // (FTL.amd64: SDL, SIL, zlib, the Steam wrapper; the variables of FTL's own compile units, by its DWARF.)
         static const GameRange PLATFORM_CODE = {0x655190, 0x70fa70};
@@ -2436,6 +2446,26 @@ namespace Rewind
             Lock lock;
             ReleaseAll();
             M->keyframesStopped = false;
+        }
+
+        // Going back to the position needs only the shadow (GoTo): the keyframes before it, and its own records (the way
+        // back to the one before it), are of no use to a play that only ever comes back to where it is. They go; the
+        // position's keyframe stays, as the first (the export's poll, RewindHindsight.cpp: a keyframe, FTL's save, back).
+        void KeepOnlyPosition()
+        {
+            if (!M || !Keyframes() || !M->keyCount) return;
+            Lock lock;
+            DropAheadNow("only the position's kept");
+            for (int i = 0; i < M->keyAt; ++i) Release(M->keys[i]);
+            Keyframe kept = M->keys[M->keyAt];
+            M->keyBytes -= KeyframeBytes(kept);
+            FreeBlocks(kept.first);
+            kept.first = kept.last = nullptr;
+            kept.blocks = kept.count = 0;
+            kept.bytes = 0;
+            M->keys[0] = kept;
+            M->keyCount = 1;
+            M->keyAt = 0;
         }
 
         std::string KeyframeSummary()

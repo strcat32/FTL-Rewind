@@ -77,9 +77,12 @@ Keys in format 1:
     it. A demo without it counts as "FTL 1.6" if its `game` begins "FTL 1.6.", and as that `game` otherwise);
   - `platform` (for the record: "windows-x86" or "linux-amd64");
   - `tick_rate` (60);
-  - `data` (`vanilla` or `modded`: whether the game's `ftl.dat` was FTL 1.6's own, by its size. Checked with
-    `rules`: modded data plays by other rules, so such a demo plays, and its run continues, only where the data is
-    modded too. A demo without it counts as `vanilla`).
+  - `data` (the game rules in `ftl.dat`: `vanilla` when they are FTL 1.6's own, else `content-` and the first 16
+    hex digits of their fingerprint, the SHA-256 of `data/`'s files but the translations and `text_misc.xml`
+    (`tools/data-files.py` defines it). Images, sound, music and fonts don't count: a mod of those plays FTL's own
+    demos. Checked with `rules`: such a demo plays, and its run continues, only where the fingerprint is the same.
+    A demo without it counts as `vanilla`; before 0.69 it said `vanilla` or `modded` (any change, by the file's
+    size), and a `modded` demo plays on any modded rules).
 - `META`:
   - `start` and `end` (ISO 8601, UTC);
   - `seed` (the first session's: the seed of Rewind's generators);
@@ -188,6 +191,15 @@ where the run's time begins: `timer_start` is 0): with `MOD`, `OPT`, the `HK` ev
 tick 0. The recorder saved the run there and loaded it again in place, as FTL's Main Menu command and Continue do it;
 a playback loads the same save at the main menu, as a Continue does. Neither the hangar nor the player's profile is in
 the demo. A playback applies the options and hotkeys while it plays and puts the player's own back afterwards.
+
+A run plays the same whatever its player's profile holds (unlocked ships, achievements, scores), so a demo plays the
+same for everyone. FTL itself asks the profile in two places of a run: a Kestrel arriving at a beacon of sector 5
+unlocks the Engi cruiser, and an event with `<unlockShip>` unlocks its ship, unless the profile has it, and where it
+unlocks one it adds a line saying so to the event's text. Since 0.69 FTL: Rewind takes that line off again before the
+event's box is made (the ship is unlocked, and FTL's notice shows), and a playback has every ship unlocked while it
+plays and earns no achievements. A demo of before 0.69 has the line where its player didn't have the ship: where its
+playback differs from the recording close after such a place, it is played again from a save with that ship locked
+until the run unlocks it.
 
 Checkpoints: at most every two minutes of the demo, at a moment FTL saved the run itself (a beacon
 reached, an event's end) and once the game is calm (no window, message or enemy, not paused, not jumping), the
@@ -400,6 +412,12 @@ hashes are the demo's to its end, and its `LOGS` the demo's notes in it. Its `ME
 `fragment`), with `clip` `1`, `fragment_branch` the clip's start (where its watch begins) and `fragment_time` the run's
 time there; `sector` is the one at its end, and `score` the game's there when the watcher's game was in step with
 the demo.
+
+A fragment taken while watching a fragment (since 0.69: REWIND or CLIP in a clip's playback, or at a REWIND
+fragment's branch) is still its demo's play there, and names that demo: the watched fragment's `fragment_of`,
+`fragment_of_start` and `fragment_of_seed`, its `fragment_from` plus the new one's own (that demo's tick), and the run's
+time in that demo. Beyond a REWIND fragment's branch the play is that fragment's player's: a fragment taken there
+names the fragment watched (its file, start and seed), with ticks and times of its own.
 
 ## Versions
 

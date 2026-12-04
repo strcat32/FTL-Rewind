@@ -1,0 +1,14 @@
+"@6d820":
+__thiscall Damage EnergyAlien::GetRoomDamage(EnergyAlien *this);
+"@75c30":
+__thiscall void EnergyAlien::OnLoop(EnergyAlien *this);
+"@7cfe0":
+__thiscall void EnergyAlien::constructor(EnergyAlien *this, CrewBlueprint *blueprint, int shipId, bool intruder); // 0047cf00 DWARF original prototype
+"@326070":
+__thiscall int EnergyAlien::GetMaxHealth(EnergyAlien *this); // 00723c80 DWARF original prototype
+"@326080":
+__thiscall bool EnergyAlien::ProvidesPower(EnergyAlien *this); // 00723c90 DWARF original prototype
+"@326090":
+__thiscall void EnergyAlien::destructor(EnergyAlien *this); // 00723ca0 DWARF original prototype
+"@3260c0":
+__thiscall void EnergyAlien::destructor1(EnergyAlien *this); // 00723cd0 DWARF original prototype

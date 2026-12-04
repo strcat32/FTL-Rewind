@@ -1,0 +1,38 @@
+"@20390":
+__thiscall bool SuperShieldDrone::HasTarget(SuperShieldDrone *this); // 0041da80 DWARF original prototype
+"@203a0":
+__thiscall Projectile *SuperShieldDrone::GetNextProjectile(SuperShieldDrone *this); // 0041da90 DWARF original prototype
+"@203b0":
+__thiscall void SuperShieldDrone::SetWeaponTarget(SuperShieldDrone *this, Targetable *target); // 0041daa0 DWARF original prototype
+"@20640":
+__thiscall void SuperShieldDrone::SaveState(SuperShieldDrone *this, int fd); // 0041de60 DWARF original prototype
+"@20970":
+__thiscall void SuperShieldDrone::LoadState(SuperShieldDrone *this, int fd); // 0041e1a0 DWARF original prototype
+"@217d0":
+__thiscall float SuperShieldDrone::GetWeaponCooldown(SuperShieldDrone *this);
+"@221f0":
+__thiscall void SuperShieldDrone::RenderDrone(SuperShieldDrone *this); // 0041f140 DWARF original prototype
+"@23380":
+__thiscall std::string SuperShieldDrone::GetTooltip(SuperShieldDrone *this); // 00421760 DWARF original prototype
+"@20fb0":
+__thiscall void SuperShieldDrone::SetMovementTarget(SuperShieldDrone *this, Targetable *target); // 004218f0 DWARF original prototype
+"@28300":
+__thiscall void SuperShieldDrone::OnLoop(SuperShieldDrone *this);
+"@2ac30":
+__thiscall void SuperShieldDrone::constructor(SuperShieldDrone *this, int iShipId, int selfId, DroneBlueprint *blueprint);
+"@29260":
+__thiscall void SuperShieldDrone::SetShieldSystem(SuperShieldDrone *this, Shields *shieldSystem); // 004288a0 DWARF original prototype
+"@3655f0":
+__thiscall void SuperShieldDrone::destructor(SuperShieldDrone *this); // 0072f5d0 DWARF original prototype
+"@365af0":
+__thiscall void SuperShieldDrone::destructor1(SuperShieldDrone *this); // 0072f9d0 DWARF original prototype
+
+
+
+struct SuperShieldDrone
+{{
+	SuperShieldDrone(int iShipId, int selfId, DroneBlueprint *blueprint)
+	{
+		this->constructor(iShipId, selfId, blueprint);
+	}
+}};

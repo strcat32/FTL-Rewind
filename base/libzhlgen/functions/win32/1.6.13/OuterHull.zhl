@@ -1,0 +1,15 @@
+"@23a110":
+__thiscall void OuterHull::SetDamage(OuterHull *this, float diff); // 00613f10 DWARF original prototype
+"@23e210":
+__thiscall void OuterHull::constructor(OuterHull *this, int shipId); // 00617e90 DWARF original prototype
+"@23f210":
+__thiscall void OuterHull::OnRender(OuterHull *this); // 006189c0 DWARF original prototype
+"@23f480":
+__thiscall void OuterHull::OnLoop(OuterHull *this); //00618c40
+"@376c00":
+__thiscall void OuterHull::destructor(OuterHull *this); // 0073eb80 DWARF original prototype
+"@376e80":
+__thiscall void OuterHull::destructor1(OuterHull *this); // 0073ed70 DWARF original prototype
+
+"@50d6a4":
+void** VTable_OuterHull; //Within OuterHull constructor at 00617e90

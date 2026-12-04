@@ -1,0 +1,79 @@
+"@ca420":
+__thiscall void SystemBox::CancelTouch(SystemBox *this); // 004ca2d0 DWARF original prototype
+"@cb4c0":
+__thiscall void SystemBox::CloseTapBox(SystemBox *this); // 004ca700 DWARF original prototype
+"@ca990":
+__thiscall void SystemBox::OnRender(SystemBox *this, bool ignoreStatus);
+"@cb5c0":
+__thiscall void SystemBox::destructor(SystemBox* this);
+"@cb700":
+__thiscall void SystemBox::destructor1(SystemBox *this); // 004cb470 DWARF original prototype
+"@cbf90":
+__thiscall void SystemBox::MouseRightClick(SystemBox *this, bool force);
+"@cc150":
+__thiscall bool SystemBox::MouseClick1(SystemBox *this, bool force); // 004cbec0 DWARF original prototype
+"@cc280":
+__thiscall bool SystemBox::MouseClick(SystemBox *this, bool shift);
+"@cc6f0":
+__thiscall void SystemBox::constructor(SystemBox *this, Point pos, ShipSystem *sys, bool playerUI);
+"@cd6b0":
+__thiscall void SystemBox::StartDraggingPower(SystemBox *this, int y); // 004cd420 DWARF original prototype
+"@cd700":
+__thiscall void SystemBox::AdjustPowerTo(SystemBox *this, int newPower); // 004cd470 DWARF original prototype
+"@cd870":
+__thiscall void SystemBox::OnTouch(SystemBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004cd5e0 DWARF original prototype
+"@cdfa0":
+__thiscall void SystemBox::ForceTapped(SystemBox *this, bool lock); // 004cdd10 DWARF original prototype
+"@cdfc0":
+__thiscall SDLKey SystemBox::GetHotkey(SystemBox *this, bool power); // 004cdd30 DWARF original prototype
+"@ce1e0":
+__thiscall void SystemBox::KeyDown(SystemBox *this, SDLKey key, bool shift);
+"@ce850":
+__thiscall void SystemBox::ForceMouseClick(SystemBox *this, bool leftClick); // 004ce5c0 DWARF original prototype
+"@ce980":
+__thiscall Globals::Rect SystemBox::GetExtendedHitBox(SystemBox *this); // 004ce6f0 DWARF original prototype
+"@ce9a0":
+__thiscall int SystemBox::GetPowerLevelAtPoint(SystemBox *this, Point p); // 004ce710 DWARF original prototype
+"@cea30":
+__thiscall void SystemBox::RenderHoverTooltip(SystemBox *this, Point position); // 004ce7a0 DWARF original prototype
+"@ceb10":
+__thiscall void SystemBox::RenderHitBox(SystemBox *this); // 004ce880 DWARF original prototype
+"@ceba0":
+__thiscall int SystemBox::TapBoxSystemHeight(SystemBox *this, int bar_h, int bar_gap, bool returnManningOffset); // 004ce910 DWARF original prototype
+"@cedf0":
+__thiscall void SystemBox::RenderTapBox(SystemBox *this); // 004ceb60 DWARF original prototype
+"@cee00":
+__thiscall bool SystemBox::IsPointInTapBox(SystemBox *this, Point p); // 004ceb70 DWARF original prototype
+"@d0a00":
+__thiscall std::string SystemBox::GenerateTooltip(SystemBox *this); // 004d0710 DWARF original prototype
+"@d3790":
+__thiscall void SystemBox::MouseMove(SystemBox *this, int x, int y);
+"@d3b00":
+__thiscall void SystemBox::OnLoop(SystemBox *this); // 004d3ea0 DWARF original prototype
+"@342620":
+__thiscall bool SystemBox::GetMouseHover(SystemBox *this); // 007403a0 DWARF original prototype
+"@342630":
+__thiscall void SystemBox::CloseTouchTooltip(SystemBox *this, bool immediate); // 007403b0 DWARF original prototype
+"@342670":
+__thiscall int SystemBox::GetHeightModifier(SystemBox *this); // 007403f0 DWARF original prototype
+"@ca590":
+__thiscall void SystemBox::RenderUnderTapBox(SystemBox *this); // 00740400 DWARF original prototype
+"@342680":
+__thiscall bool SystemBox::IsTouchTooltipOpen(SystemBox *this); // 00740410 DWARF original prototype
+"@3426a0":
+__thiscall int SystemBox::GetCooldownBarHeight(SystemBox *this); // 00740430 DWARF original prototype
+"@3426b0":
+__thiscall bool SystemBox::IsTouchTooltipActive(SystemBox *this); // 00740440 DWARF original prototype
+"@3426e0":
+__thiscall bool SystemBox::HasButton(SystemBox *this); // 00740470 DWARF original prototype
+
+
+struct SystemBox
+{{
+	SystemBox() { }
+
+	SystemBox(Point pos, ShipSystem *sys, bool playerUI)
+	{
+		this->constructor(pos, sys, playerUI);
+	}
+}};

@@ -13,7 +13,10 @@
 //
 // The key is one of FTL's controls (Options > Controls: "Write a demo note"), added to FTL's hotkeys
 // (Settings::ResetHotkeys), on the controls' second page, where FTL places it: last in the second column. By default
-// it is F11.
+// it is F11 (else F10 or F12: one FTL's own controls don't have). The player's own controls are never changed: where
+// one of them has the note's key (their settings.ini, as FTL reads it), the note's key is unbound instead
+// (Settings::LoadSettings), and Options > Controls binds it to another; nor does the note take a key another control
+// has meanwhile (Key).
 namespace Rewind
 {
     namespace Notes
@@ -84,11 +87,42 @@ namespace Rewind
             }
         };
 
+        // Another of FTL's controls with the key: the player's, which keeps it.
+        static const HotkeyDesc *OtherWith(int key)
+        {
+            for (const auto &page : G_->GetSettings()->hotkeys)
+            {
+                for (const HotkeyDesc &hotkey : page)
+                {
+                    if (hotkey.key == key && hotkey.name != HOTKEY) return &hotkey;
+                }
+            }
+            return nullptr;
+        }
+
+        // After FTL has read the player's settings: the note's key unbound if one of their controls has it.
+        void Unclash()
+        {
+            for (auto &page : G_->GetSettings()->hotkeys)
+            {
+                for (HotkeyDesc &hotkey : page)
+                {
+                    if (hotkey.name != HOTKEY || hotkey.key <= 0) continue;
+                    const HotkeyDesc *other = OtherWith(hotkey.key);
+                    if (!other) return;
+                    Log("Notes: the demo note key %d is the player's \"%s\" too: the note's key is unbound (Options > Controls binds another)",
+                        hotkey.key, other->name.c_str());
+                    hotkey.key = 0;
+                    return;
+                }
+            }
+        }
+
         bool Key(int key)
         {
             if ((Input::GetMode() != Input::Mode::Record && !Input::TakenOver()) || Windows::IsOpen()) return false;
             int bound = (int)Settings::GetHotkey(HOTKEY);
-            if (bound <= 0 || key != bound) return false;
+            if (bound <= 0 || key != bound || OtherWith(bound)) return false;
             CApp *app = G_->GetCApp();
             CommandGui *gui = app->gui;
             // A run going on, and none of FTL's own text fields in use (the console, a crew member's name).
@@ -141,4 +175,12 @@ HOOK_STATIC_PRIORITY(Settings, ResetHotkeys, -9000, () -> void)
     // On the second page (doors, teleporter, hacking, weapons).
     settings->hotkeys[1].push_back(note);
     Rewind::Log("Notes: the demo note key is %d (%s)", note.key, found ? "as set" : "by default");
+}
+
+// The player's settings read (their controls among them): Rewind's key gives way to theirs.
+HOOK_STATIC_PRIORITY(Settings, LoadSettings, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::LoadSettings -> Begin (RewindNotes.cpp)\n")
+    super();
+    Rewind::Notes::Unclash();
 }

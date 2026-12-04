@@ -1,0 +1,95 @@
+"@19fbd0":
+__thiscall void ResourceControl::constructor(ResourceControl *this);
+"@19fd40":
+__thiscall bool ResourceControl::ShipGlow(ResourceControl *this); // 0059ef70 DWARF original prototype
+"@19fd50":
+__thiscall void ResourceControl::RenderImage(ResourceControl *this, GL_Texture* tex, int x, int y, int rotation, GL_Color color, float opacity, bool mirror);
+"@19fe40":
+__thiscall GL_Primitive* ResourceControl::CreateImagePrimitive(ResourceControl *this, GL_Texture *tex, int unk1, int unk2, int unk3, GL_Color color, float alpha, bool mirror);
+"@19ff40":
+__thiscall void ResourceControl::OnInit(ResourceControl *this, int imageSwappingMode);
+"@19ffc0":
+__thiscall void ResourceControl::SetRenderParams(ResourceControl *this, int width, int height, int x, int y); // 0059f1f0 DWARF original prototype
+"@1a0000":
+__thiscall void ResourceControl::SetRenderParams(ResourceControl *this, int width, int height, int x, int y, GL_FrameBuffer *fb, int fbX, int fbY, int fbW, int fbH); // 0059f230 DWARF original prototype
+"@1a0070":
+__thiscall void ResourceControl::OnCleanup(ResourceControl *this); // 0059f2a0 DWARF original prototype
+"@1a00e0":
+__thiscall char* ResourceControl::LoadFile(ResourceControl *this, const std::string& fileName);
+"@1a01f0":
+__thiscall char* ResourceControl::LoadFromResourceFile(ResourceControl *this, const std::string &fileName, std::size_t &fileSize, const std::string *unused_resourceFile);
+"@1a02d0":
+forceDetour __thiscall void ResourceControl::OnLanguageChange(ResourceControl *this);
+"@1a02e0":
+__thiscall void ResourceControl::destructor(ResourceControl *this); // 0059f510 DWARF original prototype
+"@1a06b0":
+__thiscall void ResourceControl::UnloadImage(ResourceControl *this, const std::string &name); // 0059f8e0 DWARF original prototype
+"@1a08c0":
+__thiscall void ResourceControl::ParseAtlas(ResourceControl* this, char* buffer, int size, const std::string& physName);
+"@1a13f0":
+__thiscall ImageDesc ResourceControl::GetImageData(ResourceControl *this, GL_Texture *tex);
+"@1a14e0":
+__thiscall GL_Texture *ResourceControl::LoadImage(ResourceControl *this, const std::string &path); // 005a0710 DWARF original prototype
+"@1a1650":
+__thiscall void ResourceControl::BindAtlases(ResourceControl *this);
+"@1a1b00":
+__thiscall void ResourceControl::EnsureImageLoaded(ResourceControl *this, const std::string &filename); // 005a0d30 DWARF original prototype
+"@1a1b60":
+__thiscall bool ResourceControl::BindImage(ResourceControl *this, const std::string& name, int image);
+"@1a1c80":
+__thiscall void ResourceControl::ClearDynamicImages(ResourceControl *this); // 005a0eb0 DWARF original prototype
+"@1a1dc0":
+__thiscall GL_Texture *ResourceControl::LoadImageFromResourceFile(ResourceControl *this, const std::string &name, const std::string &pathPrefix); // 005a0ff0 DWARF original prototype
+"@1a1f40":
+__thiscall bool ResourceControl::ImageExists(ResourceControl *this, const std::string& name);
+"@1a2040":
+__thiscall GL_Texture* ResourceControl::GetImageId(ResourceControl *this, const std::string& dir);
+"@1a24e0":
+__thiscall GL_Texture *ResourceControl::GetShipImageId(ResourceControl *this, const std::string &name); // 005a1710 DWARF original prototype
+"@1a27b0":
+__thiscall void ResourceControl::RenderImageString(ResourceControl *this, const std::string& tex, int x, int y, int rotation, GL_Color color, float opacity, bool mirror);
+"@1a28d0":
+__thiscall GL_Primitive* ResourceControl::CreateImagePrimitiveString(ResourceControl *this, const std::string& tex, int x, int y, int rotation, GL_Color color, float alpha, bool mirror);
+"@1a2a00":
+__thiscall void ResourceControl::RenderLoadingBar(ResourceControl *this, float initialProgress, float finalProgress);
+"@1a2ee0":
+__thiscall void ResourceControl::RenderLoadingBarFrame(ResourceControl *this, float initialProgress, float finalProgress);
+"@1a31b0":
+__thiscall void ResourceControl::LoadShipsFinish(ResourceControl *this); // 005a2410 DWARF original prototype
+"@1a3b70":
+__thiscall freetype::font_data *ResourceControl::GetChineseFont(ResourceControl *this, int size); // 005a25a0 DWARF original prototype
+"@1a40e0":
+__thiscall void ResourceControl::PreloadFont1(ResourceControl *this, void *buffer, int size, const std::string &font); // 005a2b10 DWARF original prototype
+"@1a5130":
+__thiscall void ResourceControl::PreloadFont(ResourceControl *this, void *buffer, int size, const std::string& font);
+"@1a5200":
+__thiscall freetype::font_data &ResourceControl::GetFontData(ResourceControl *this, int size, bool ignoreLanguage);
+"@1a53c0":
+__thiscall void ResourceControl::LoadShipList(ResourceControl *this, std::vector<std::string> *imagesToLoad, bool displayLoadingBar); // 005a3c50 DWARF original prototype
+"@1a5a80":
+__thiscall void ResourceControl::LoadPlayerShips(ResourceControl *this); // 005a4310 DWARF original prototype
+"@1a5d10":
+__thiscall void ResourceControl::LoadText(ResourceControl *this); // 005a45a0 DWARF original prototype
+"@1a6150":
+__thiscall bool ResourceControl::PreloadResources(ResourceControl *this, bool unk);
+"@1a8500":
+__thiscall void ResourceControl::LoadEnemyShips(ResourceControl *this, const std::string &playerShip); // 005a6d90 DWARF original prototype
+"@1a9250":
+__thiscall void ResourceControl::LoadShipsStart(ResourceControl *this, std::vector<std::string> *shipImages, bool clear); // 005a7ae0 DWARF original prototype
+
+
+
+"@4cd700":
+ResourceControl* Global_ResourceControl_GlobalResources;
+
+
+struct ResourceControl depends (freetype)
+{{
+	enum ImageSwappingMode
+	{
+	  SWAP_NONE = 0x0,
+	  SWAP_SHIP_SETS = 0x1,
+	  SWAP_DYNAMIC_SHIPS = 0x2,
+	};
+
+}};

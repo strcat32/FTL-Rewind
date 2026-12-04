@@ -265,9 +265,18 @@ namespace Rewind
         bool Idle() { return g_idle; }
         uint32_t IdleFor() { return g_idle && Input::RunTick() > g_quietSince ? Input::RunTick() - g_quietSince : 0; }
 
+        // FTL's pause menu (Escape) open, or the options opened from it: what the player does there isn't the run's
+        // play, and its time is idle time (a demo never shows the menu: Player's DemosMenu).
+        static bool InMenu()
+        {
+            CApp *app = G_->GetCApp();
+            CommandGui *gui = app ? app->gui : nullptr;
+            return gui && (gui->menuBox.bOpen || gui->optionsBox.bOpen);
+        }
+
         void NoteInput()
         {
-            if (Recording()) g_quietSince = Input::RunTick();   // (before the tick it belongs to)
+            if (Recording() && !InMenu()) g_quietSince = Input::RunTick();   // (before the tick it belongs to)
         }
 
         // Idle stretches (IDLE_TICKS): no input of the player's, and the game's state (without its

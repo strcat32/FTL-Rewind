@@ -1,0 +1,20 @@
+"@ef8b0":
+__thiscall void SpaceStatus::constructor(SpaceStatus *this); // 004ef9c0 DWARF original prototype
+"@ef950":
+__thiscall void SpaceStatus::destructor(SpaceStatus *this); // 004efa60 DWARF original prototype
+"@ef9a0":
+__thiscall void SpaceStatus::OnInit(SpaceStatus *this, SpaceManager *space, Point pos);
+"@f0570":
+__thiscall void SpaceStatus::SetPosition(SpaceStatus *this, Point p); // 004f0680 DWARF original prototype
+"@f05c0":
+__thiscall void SpaceStatus::RenderWarningText(SpaceStatus *this, int effect, int textOffset);
+"@f0a90":
+__thiscall void SpaceStatus::SetIncomingFire(SpaceStatus *this, bool val); // 004f0ba0 DWARF original prototype
+"@f0ae0":
+__thiscall void SpaceStatus::OnLoop(SpaceStatus *this);
+"@f10b0":
+__thiscall void SpaceStatus::MouseMove(SpaceStatus *this, int mX, int mY);
+"@f1340":
+__thiscall void SpaceStatus::OnRender(SpaceStatus *this);
+"@f14a0":
+__thiscall void SpaceStatus::OnTouch(SpaceStatus *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004f15b0 DWARF original prototype

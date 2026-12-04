@@ -1,0 +1,18 @@
+"@9d90":
+__thiscall void AsteroidGenerator::constructor(AsteroidGenerator *this);
+"@9f40":
+__thiscall float AsteroidGenerator::Initialize(AsteroidGenerator *this, int numberOfShips, int shieldCount, bool defense);
+"@a160":
+__thiscall void AsteroidGenerator::SetNumShips(AsteroidGenerator *this, int ships);
+"@a170":
+__thiscall Projectile* AsteroidGenerator::GetNextAsteroid(AsteroidGenerator *this);
+"@adb0":
+__thiscall void AsteroidGenerator::OnLoop(AsteroidGenerator *this);
+"@b1e0":
+__thiscall void AsteroidGenerator::GetNextState(AsteroidGenerator *this);
+"@b260":
+__thiscall void AsteroidGenerator::UpdateState(AsteroidGenerator *this);
+"@b330":
+__thiscall bool AsteroidGenerator::SaveAsteroids(AsteroidGenerator *this, void* file);
+"@b3b0":
+__thiscall void AsteroidGenerator::LoadAsteroids(AsteroidGenerator *this, void* file);

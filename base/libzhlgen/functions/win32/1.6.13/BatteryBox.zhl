@@ -1,0 +1,32 @@
+"@b80b0":
+__thiscall int BatteryBox::GetCooldownLevel(BatteryBox *this); // 004acaa0 DWARF original prototype
+"@b8240":
+__thiscall float BatteryBox::GetCooldownFraction(BatteryBox *this); // 004acc20 DWARF original prototype
+"@b86d0":
+__thiscall void BatteryBox::constructor(BatteryBox *this, Point pos, BatterySystem* sys);
+"@bb860":
+__thiscall void BatteryBox::OnRender(BatteryBox *this, bool ignoreStatus); // 004afde0 DWARF original prototype
+"@bbc00":
+__thiscall void BatteryBox::MouseMove(BatteryBox *this, int mX, int mY); // 004b0190 DWARF original prototype
+"@bc1b0":
+__thiscall bool BatteryBox::MouseClick(BatteryBox *this, bool force); // 004b2190 DWARF original prototype
+"@bc260":
+__thiscall void BatteryBox::KeyDown(BatteryBox *this, SDLKey key_sym, bool shift); // 004b2240 DWARF original prototype
+"@bde60":
+__thiscall void BatteryBox::OnTouch(BatteryBox *this, TouchAction action, int id, int x, int y, int initialX, int initialY); // 004b2370 DWARF original prototype
+"@353cd0":
+__thiscall bool BatteryBox::HasButton(BatteryBox *this); // 0071f7f0 DWARF original prototype
+"@353ce0":
+__thiscall void BatteryBox::destructor(BatteryBox *this); // 0071f800 DWARF original prototype
+"@353d20":
+__thiscall void BatteryBox::destructor1(BatteryBox *this); // 0071f840 DWARF original prototype
+
+
+
+struct BatteryBox
+{{
+	BatteryBox(Point pos, BatterySystem* sys)
+	{
+		this->constructor(pos, sys);
+	}
+}};

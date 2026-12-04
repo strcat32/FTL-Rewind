@@ -1,0 +1,545 @@
+"@9b100":
+__thiscall bool ShipManager::IsCloaked(ShipManager *this);
+"@9ac00":
+__thiscall void ShipManager::DamageTarget(ShipManager *this, Pointf location, Damage damage); // 0048fb90 DWARF original prototype
+"@9ad00":
+__thiscall bool ShipManager::DamageShield(ShipManager *this, Pointf location, Damage damage, bool forceHit); // 0048fc90 DWARF original prototype
+"@9adb0":
+__thiscall void ShipManager::SetTempVision(ShipManager *this, Pointf location); // 0048fd50 DWARF original prototype
+"@9ae20":
+__thiscall ShieldPower ShipManager::GetShieldPower(ShipManager *this);
+"@9fc80":
+__thiscall int ShipManager::IsSystemHacked2(ShipManager *this, int systemId);
+"@9cc10":
+__thiscall void ShipManager::CloneHealing(ShipManager *this);
+"@9af80":
+__thiscall Pointf ShipManager::GetSuperShield(ShipManager *this); // 004900d0 DWARF original prototype
+"@9b450":
+__thiscall Pointf ShipManager::GetRandomTargettingPoint(ShipManager *this, bool valuable); // 00490250 DWARF original prototype
+"@9b550":
+__thiscall void ShipManager::ModifyBP(ShipManager *this, int value); // 00490350 DWARF original prototype
+"@9b570":
+__thiscall bool ShipManager::ContainsMindControlledEnemy(ShipManager *this); // 00490370 DWARF original prototype
+"@9b5b0":
+__thiscall void ShipManager::SetSafe(ShipManager *this); // 004903c0 DWARF original prototype
+"@9b620":
+__thiscall int ShipManager::GetBP(ShipManager *this); // 00490430 DWARF original prototype
+"@9b630":
+__thiscall void ShipManager::SaveCrewPositions(ShipManager *this);
+"@9b6d0":
+__thiscall void ShipManager::UpgradeAll(ShipManager *this); // 004904f0 DWARF original prototype
+"@9b770":
+__thiscall bool ShipManager::CanFitSystem(ShipManager *this, int systemId);
+"@9b840":
+cleanup bool ShipManager::CanFitSubsystem(ShipManager *this<ecx>);
+"@9b8c0":
+__thiscall void ShipManager::HackingIonPulse(ShipManager *this, ShipSystem *_sil__DO_NOT_USE_system); // 00490700 DWARF original prototype
+"@9b8d0":
+__thiscall void ShipManager::HackingStunPulse(ShipManager *this, int roomId, float length); // 00490710 DWARF original prototype
+"@9b930":
+__thiscall int ShipManager::CountBoarders(ShipManager *this, int iRoomId); // 00490770 DWARF original prototype
+"@9ba00":
+__thiscall int ShipManager::DamageHull(ShipManager *this, int dmg, bool force);
+"@9ba70":
+__thiscall void ShipManager::ModifyScrapCount(ShipManager *this, int scrap, bool income);
+"@9bbd0":
+__thiscall bool ShipManager::CanCloak(ShipManager *this); // 004909f0 DWARF original prototype
+"@9bbf0":
+__thiscall void ShipManager::SetCloaked(ShipManager *this, bool val); // 00490a20 DWARF original prototype
+"@9bc30":
+__thiscall int ShipManager::CountTeleportingCrew(ShipManager *this, int roomId, bool intruders); // 00490a60 DWARF original prototype
+"@9bd00":
+__thiscall CrewMember* ShipManager::GetCrewmember(ShipManager *this, int slot, bool present);
+"@9bda0":
+__thiscall void ShipManager::RemoveCrewmember(ShipManager *this, CrewMember *crew);
+"@9be40":
+__thiscall CrewMember* ShipManager::FindCrew(ShipManager *this, const CrewBlueprint *bp);
+"@9bf90":
+__thiscall void ShipManager::ResetScrapLevel(ShipManager *this);
+"@9bfd0":
+__thiscall int ShipManager::GetSystemCount(ShipManager *this); // 00490e60 DWARF original prototype
+"@9c040":
+__thiscall int ShipManager::GetSubSystemCount(ShipManager *this); // 00490ee0 DWARF original prototype
+"@9c0b0":
+__thiscall int ShipManager::CountPlayerCrew(ShipManager *this);
+"@9c180":
+__thiscall int ShipManager::CountCrew(ShipManager *this, bool boarders);
+"@9c260":
+__thiscall int ShipManager::CountCrewShipId(ShipManager *this, int roomId, int shipId);
+"@9c360":
+__thiscall bool ShipManager::DeadCrew(ShipManager *this); // 004911e0 DWARF original prototype
+"@9c430":
+__thiscall bool ShipManager::IsCrewOverFull(ShipManager *this);
+"@9c480":
+__thiscall bool ShipManager::IsCrewFull(ShipManager *this);
+"@9c4e0":
+__thiscall bool ShipManager::CheckCloakAchievement(ShipManager *this); // 00491370 DWARF original prototype
+"@9c4f0":
+__thiscall void ShipManager::ChargeAllWeapons(ShipManager *this); // 00491380 DWARF original prototype
+"@9c510":
+__thiscall void ShipManager::CheckBatteryPower(ShipManager *this); // 004913a0 DWARF original prototype
+"@9c690":
+__thiscall void ShipManager::PauseLoop(ShipManager *this); // 00491510 DWARF original prototype
+"@9fce0":
+__thiscall bool ShipManager::DoSensorsProvide(ShipManager *this, int vision);
+"@a05f0":
+__thiscall void ShipManager::CheckVision(ShipManager *this);
+"@9c6b0":
+__thiscall void ShipManager::SetBoostFTL(ShipManager *this, bool val); // 00491880 DWARF original prototype
+"@9c6d0":
+__thiscall void ShipManager::UpdateReactor(ShipManager *this); // 004918a0 DWARF original prototype
+"@9c770":
+noHook void ShipManager::__STRUCT_OVERRIDE_ANCHOR_28();
+//".578d7c240883e4f0ff77fc5589e55756538d5dd08d75":  // unique sig
+// __thiscall bool ShipManager::ResistDamage(ShipManager *this, const std::string &augment); // 00491940 DWARF original prototype
+"@9c880":
+__thiscall bool ShipManager::GetShowHacking(ShipManager *this); // 00491a50 DWARF original prototype
+"@9c890":
+__thiscall void ShipManager::SetShowHacking(ShipManager *this, bool val); // 00491a60 DWARF original prototype
+"@9c8a0":
+__thiscall int ShipManager::GetLastDamage(ShipManager *this); // 00491a70 DWARF original prototype
+"@9c8c0":
+__thiscall void ShipManager::SetDestroyed(ShipManager *this);
+"@9c940":
+__thiscall void ShipManager::Blowup(ShipManager *this); // 00491b10 DWARF original prototype
+"@9c9c0":
+__thiscall void ShipManager::JumpLeave(ShipManager *this);
+"@9cb30":
+__thiscall void ShipManager::DrainSuperShields(ShipManager *this); // 00491ca0 DWARF original prototype
+"@9cb50":
+__thiscall void ShipManager::PowerSuperShields(ShipManager *this); // 00491cc0 DWARF original prototype
+"@9cb70":
+__thiscall void ShipManager::SystemJump(ShipManager *this); // 00491ce0 DWARF original prototype
+"@9cc10":
+__thiscall void ShipManager::CloneHealing1(ShipManager *this); // 00491d50 DWARF original prototype
+"@9fdf0":
+__thiscall bool ShipManager::ShipFlying(ShipManager *this); // 00491d70 DWARF original prototype
+"@9fe80":
+__thiscall bool ShipManager::JumpCharging(ShipManager *this); // 00491e10 DWARF original prototype
+"@9fe90":
+__thiscall int ShipManager::GetDodgeFactor(ShipManager *this);
+"@a0080":
+__thiscall int ShipManager::GetNetDodgeFactor(ShipManager *this);
+"@a00d0":
+__thiscall bool ShipManager::GetDodged(ShipManager *this);
+"@9ccd0":
+__thiscall void ShipManager::ManipulateAllDoors(ShipManager *this, bool open); // 004922f0 DWARF original prototype
+"@9cd60":
+__thiscall void ShipManager::ManipulateDoors(ShipManager *this, int roomId, bool open); // 00492380 DWARF original prototype
+"@9cdf0":
+__thiscall bool ShipManager::ContainsPoint(ShipManager *this, int x, int y); // 00492410 DWARF original prototype
+"@9cea0":
+__thiscall void ShipManager::CalculateDamage(ShipManager *this, float x, float y, Damage damage); // 004924c0 DWARF original prototype
+"@9ceb0":
+__thiscall void ShipManager::AccelerateJumpTrack(ShipManager *this); // 004924d0 DWARF original prototype
+"@9ced0":
+__thiscall bool ShipManager::ValidTargetPosition(ShipManager *this, Pointf location); // 004924f0 DWARF original prototype
+"@9cf30":
+noHook void ShipManager::__STRUCT_OVERRIDE_ANCHOR_29();
+//".5781c1940000008d7c240883e4f0ff77fc5589e55753":  // unique sig
+// __thiscall void ShipManager::LockdownRoom(ShipManager *this, int roomId, Pointf position); // 00492550 DWARF original prototype
+"@9cf80":
+__thiscall bool ShipManager::DamageCrew(ShipManager *this, CrewMember *crew, Damage dmg);
+"@9d0a0":
+__thiscall CollisionResponse ShipManager::CollisionHull(ShipManager *this, Pointf point, Damage damage); // 004926c0 DWARF original prototype
+"@9d100":
+__thiscall void ShipManager::AssignRoom(ShipManager *this, CrewMember *crew, int roomId); // 00492720 DWARF original prototype
+"@9d130":
+__thiscall void ShipManager::SaveSuperDrones(ShipManager *this, int fd); // 00492750 DWARF original prototype
+"@a6a90":
+__thiscall void ShipManager::PrepareSuperBarrage(ShipManager *this);
+"@9d270":
+noHook void ShipManager::__STRUCT_OVERRIDE_ANCHOR_30();
+//".8b51648b416829d0c1f80285c00f":  // unique sig
+// __thiscall void ShipManager::DestroyBoardingDrones(ShipManager *this); // 00492cc0 DWARF original prototype
+"@9d300":
+__thiscall void ShipManager::Wait(ShipManager *this);
+"@9d490":
+__thiscall void ShipManager::JumpArrive(ShipManager *this);
+"@9d680":
+__thiscall bool ShipManager::IntrudersArrived(ShipManager *this); // 004930b0 DWARF original prototype
+"@9d710":
+__thiscall void ShipManager::InstantPowerShields(ShipManager *this);
+"@9d780":
+__thiscall Repairable *ShipManager::CheckForRepair(ShipManager *this, Point to, Point from); // 004931c0 DWARF original prototype
+"@9d9f0":
+__thiscall void ShipManager::ModelViewUpdate(ShipManager *this, Pointf position, float heading); // 00493420 DWARF original prototype
+"@9db20":
+__thiscall bool ShipManager::CanReceiveTeleport(ShipManager *this); // 00493550 DWARF original prototype
+"@9db40":
+__thiscall void ShipManager::OnCleanup(ShipManager *this); // 00493570 DWARF original prototype
+"@9dce0":
+noHook void ShipManager::__STRUCT_OVERRIDE_ANCHOR_31();
+//".578d7c240883e4f0ff77fc5589e557565389ce83ec1c80":  // unique sig
+// __thiscall Pointf ShipManager::GetRandomRoomCenter(ShipManager *this); // 004936e0 DWARF original prototype
+"@9dd50":
+noHook void ShipManager::__STRUCT_OVERRIDE_ANCHOR_32();
+//".5781c1940000008d7c240883e4f0ff77fc5589e55783ec14":  // unique sig
+// __thiscall Pointf ShipManager::GetRoomCenter(ShipManager *this, int roomId); // 00493750 DWARF original prototype
+"@9dd80":
+__thiscall int ShipManager::GetRandomCrewLocation(ShipManager *this); // 00493780 DWARF original prototype
+"@9de60":
+__thiscall int ShipManager::GetRandomSabotage(ShipManager *this); // 00493870 DWARF original prototype
+"@9df70":
+__thiscall void ShipManager::CheckSpreadDamage(ShipManager *this);
+"@9e140":
+__thiscall std::vector<CrewMember*> ShipManager::GetCrewList(ShipManager *this); // 00493b80 DWARF original prototype
+"@9e1d0":
+__thiscall std::vector<ShipSystem*> ShipManager::GetSystemList(ShipManager *this); // 00493c10 DWARF original prototype
+"@9e260":
+noHook void ShipManager::__STRUCT_OVERRIDE_ANCHOR_33();
+//".5589e583e4f083ec108b4104890424e8????????89":  // unique sig
+// __thiscall std::pair<int, int> ShipManager::GetAvailablePower(ShipManager *this); // 00493ca0 DWARF original prototype
+"@9e280":
+__thiscall int ShipManager::GetSystemPower(ShipManager *this, int systemId);
+"@9e2b0":
+__thiscall void ShipManager::ClearStatusAll(ShipManager *this);
+"@9e310":
+__thiscall void ShipManager::ClearStatusSystem(ShipManager *this, int system);
+"@9e370":
+__thiscall void ShipManager::SetSystemPowerLimit(ShipManager *this, int systemId, int limit);
+"@9e3f0":
+__thiscall void ShipManager::SetSystemPowerLoss(ShipManager *this, int systemId, int powerLoss);
+"@9e470":
+__thiscall void ShipManager::SetSystemDividePower(ShipManager *this, int systemId, int amount);
+"@9e4f0":
+__thiscall int ShipManager::GetSystemAvailablePower(ShipManager *this, int systemId);
+"@9e540":
+__thiscall int ShipManager::GetOverPowered(ShipManager *this); // 00493f60 DWARF original prototype
+"@9e560":
+__thiscall int ShipManager::GetSystemDamage(ShipManager *this, int systemId);
+"@9e590":
+__thiscall std::pair<int, int> ShipManager::GetSystemPowerLevel(ShipManager *this, int systemId); // 00493fc0 DWARF original prototype
+"@9e5c0":
+__thiscall int ShipManager::GetSystemHealth(ShipManager *this, int systemId);
+"@9e5f0":
+__thiscall bool ShipManager::IncreaseSystemPower(ShipManager *this, int systemId);
+"@9e640":
+__thiscall bool ShipManager::ForceIncreaseSystemPower(ShipManager *this, int systemId);
+"@9e690":
+__thiscall bool ShipManager::ForceDecreaseSystemPower(ShipManager *this, int sys);
+"@9e6e0":
+__thiscall ShipSystem *ShipManager::GetSystemInRoom(ShipManager *this, int roomId);
+"@9e760":
+__thiscall int ShipManager::GetSystemRoom(ShipManager *this, int sysId);
+"@9e7c0":
+__thiscall ShipSystem* ShipManager::GetSystem(ShipManager *this, int systemId);
+"@9e7f0":
+__thiscall bool ShipManager::DoorsFunction(ShipManager *this);
+"@9e860":
+__thiscall bool ShipManager::SystemLocked(ShipManager *this, int systemId);
+"@9e890":
+__thiscall bool ShipManager::SystemFunctions(ShipManager *this, int systemId);
+"@9e8c0":
+__thiscall bool ShipManager::HasSystem(ShipManager *this, int systemId);
+"@9e8e0":
+__thiscall int ShipManager::SystemRoom(ShipManager *this, int systemId);
+"@9e920":
+__thiscall int ShipManager::GetSystemPowerMax(ShipManager *this, int systemId);
+"@9e940":
+__thiscall int ShipManager::CanUpgrade(ShipManager *this, int systemId, int amount);
+"@9e9c0":
+__thiscall void ShipManager::UpgradeSystem(ShipManager *this, int id, int amount);
+"@9ea60":
+__thiscall std::pair<float, float> ShipManager::GetAvailableFuel(ShipManager *this); // 004944b0 DWARF original prototype
+"@9ea80":
+__thiscall bool ShipManager::CommandCrewMoveRoom(ShipManager *this, CrewMember *crew, int roomId);
+"@9eac0":
+__thiscall CrewMember* ShipManager::GetSelectedCrewPoint(ShipManager *this, int x, int y, bool intruder);
+"@9ec50":
+__thiscall std::string ShipManager::GetTooltip(ShipManager *this, int x, int y);
+"@9ef50":
+__thiscall void ShipManager::ClearCrewSelection(ShipManager *this); // 004949f0 DWARF original prototype
+"@9ef80":
+__thiscall Repairable *ShipManager::GetSelectedRepair(ShipManager *this, int mX, int mY); // 00494a20 DWARF original prototype
+"@9f010":
+__thiscall bool ShipManager::PowerWeapon(ShipManager *this, ProjectileFactory *weapon, bool userDriven, bool force); // 00494ab0 DWARF original prototype
+"@9f080":
+__thiscall bool ShipManager::DePowerWeapon(ShipManager *this, ProjectileFactory *weapon, bool userDriven); // 00494b20 DWARF original prototype
+"@9f0f0":
+__thiscall int ShipManager::GetItemCount(ShipManager *this, int type); // 00494b90 DWARF original prototype
+"@9f170":
+__thiscall void ShipManager::AddItem(ShipManager *this, ItemBlueprint *item); // 00494c20 DWARF original prototype
+"@9f2a0":
+__thiscall int ShipManager::GetDroneCount(ShipManager *this);
+"@9f2c0":
+__thiscall void ShipManager::ModifyDroneCount(ShipManager *this, int drones);
+"@9f330":
+__thiscall int ShipManager::GetWeaponValue(ShipManager *this, int slot); // 00494df0 DWARF original prototype
+"@9f370":
+__thiscall int ShipManager::GetDroneValue(ShipManager *this, int slot); // 00494e30 DWARF original prototype
+"@9f3b0":
+__thiscall int ShipManager::GetWeaponTotal(ShipManager *this); // 00494e70 DWARF original prototype
+"@9f3e0":
+__thiscall int ShipManager::GetDroneTotal(ShipManager *this); // 00494ea0 DWARF original prototype
+"@9f410":
+__thiscall void ShipManager::RemoveRoom(ShipManager *this); // 00494ed0 DWARF original prototype
+"@9f420":
+__thiscall int ShipManager::GetOxygenPercentage(ShipManager *this);
+"@9f470":
+__thiscall float ShipManager::GetOxygenLevel(ShipManager *this, int roomId);
+"@9f4c0":
+__thiscall std::vector<float> ShipManager::GetOxygenLevels(ShipManager *this);
+"@9f590":
+__thiscall void ShipManager::RemapSystemKeys(ShipManager *this); // 00495060 DWARF original prototype
+"@9f6a0":
+__thiscall int ShipManager::RemoveWeapon(ShipManager *this, int slot); // 00495150 DWARF original prototype
+"@9f700":
+__thiscall int ShipManager::RemoveDrone(ShipManager *this, int slot); // 004951a0 DWARF original prototype
+"@9f760":
+__thiscall int ShipManager::AddWeapon(ShipManager *this, const WeaponBlueprint* bp, int slot);
+"@9f7b0":
+__thiscall SpaceDrone *ShipManager::GetNewDroneArrivals(ShipManager *this); // 00495240 DWARF original prototype
+"@9f810":
+__thiscall WeaponSystem *ShipManager::GetWeaponSystem(ShipManager *this); // 004952c0 DWARF original prototype
+"@9f9d0":
+__thiscall Projectile *ShipManager::GetNextShot(ShipManager *this); // 004952d0 DWARF original prototype
+"@9fa70":
+__thiscall void ShipManager::ModifyMissileCount(ShipManager *this, int missiles);
+"@9fae0":
+__thiscall int ShipManager::GetMissileCount(ShipManager *this);
+"@9fb00":
+__thiscall std::vector<Drone*> ShipManager::GetDroneList(ShipManager *this);
+"@9fbd0":
+__thiscall std::vector<SpaceDrone*> ShipManager::GetSpaceDrones(ShipManager *this); // 004954e0 DWARF original prototype
+"@9fc80":
+__thiscall int ShipManager::IsSystemHacked(ShipManager *this, int systemId);
+"@a0870":
+__thiscall DroneSystem *ShipManager::GetDroneSystem(ShipManager *this); // 004955d0 DWARF original prototype
+"@a0880":
+__thiscall void ShipManager::ShutdownAllPower(ShipManager *this); // 004955e0 DWARF original prototype
+"@a08f0":
+__thiscall bool ShipManager::DePowerDrone(ShipManager *this, Drone *drone, bool userDriven); // 00495660 DWARF original prototype
+"@a0960":
+__thiscall void ShipManager::SetPlayerCrewScale(ShipManager *this, float scale); // 004956d0 DWARF original prototype
+"@a5df0":
+__thiscall void ShipManager::CheckCrystalAugment(ShipManager *this, Pointf pos);
+"@a09f0":
+__thiscall void ShipManager::constructor(ShipManager *this, int shipId);
+"@a13d0":
+__thiscall void ShipManager::SetShowWeaponCharge(ShipManager *this, bool val); // 00496590 DWARF original prototype
+"@a1500":
+__thiscall std::vector<ProjectileFactory*> ShipManager::GetWeaponList(ShipManager *this);
+"@a1570":
+__thiscall void ShipManager::RemoveItem(ShipManager *this, const std::string& name);
+"@a1830":
+__thiscall void ShipManager::ExportBattleState(ShipManager *this, int file);
+"@a1a70":
+__thiscall void ShipManager::StartSubExplosion(ShipManager *this); // 00496c90 DWARF original prototype
+"@a1ef0":
+__thiscall void ShipManager::StartFire(ShipManager *this, int roomId);
+"@aa630":
+__thiscall std::vector<Repairable*> ShipManager::GetFires(ShipManager *this, int roomId); // 004970c0 DWARF original prototype
+"@a1f30":
+__thiscall int ShipManager::GetFireCount(ShipManager *this, int roomId);
+"@a1f60":
+__thiscall int ShipManager::GetFireCount(ShipManager *this); // 00497130 DWARF original prototype
+"@a23c0":
+__thiscall void ShipManager::RemoveCrewmember(ShipManager *this, int slot); // 00497190 DWARF original prototype
+"@a75b0":
+__thiscall std::vector<std::string> ShipManager::GetEquipmentList(ShipManager *this); // 004972c0 DWARF original prototype
+"@a7870":
+__thiscall bool ShipManager::RestoreCrewPositions(ShipManager *this);
+"@a5850":
+__thiscall void ShipManager::LoadSuperDrones(ShipManager *this, int fd); // 00497860 DWARF original prototype
+"@a5b00":
+__thiscall void ShipManager::PrepareSuperDrones(ShipManager *this);
+"@a7040":
+__thiscall void ShipManager::UpdateEnvironment(ShipManager *this);
+"@a3000":
+__thiscall CrewBlueprint ShipManager::SelectRandomCrew(ShipManager *this, int seed, const std::string& racePref);
+"@a32b0":
+__thiscall CollisionResponse ShipManager::CollisionShield(ShipManager *this, Pointf start, Pointf finish, Damage damage, bool raytrace);
+"@a36b0":
+__thiscall void ShipManager::PulsarDamage(ShipManager *this);
+"@a4ab0":
+__thiscall void ShipManager::DamageSystem(ShipManager *this, int systemId, Damage damage);
+"@a4e80":
+__thiscall void ShipManager::SunDamage(ShipManager *this); // 004995a0 DWARF original prototype
+"@a5250":
+__thiscall CollisionResponse ShipManager::CollisionMoving(ShipManager *this, Pointf start, Pointf finish, Damage damage, bool raytrace);
+"@a6100":
+__thiscall bool ShipManager::DamageArea(ShipManager *this, Pointf location, Damage dmg, bool forceHit);
+"@9f820":
+__thiscall std::vector<ProjectileFactory*> ShipManager::GetArtilleryWeapons(ShipManager *this); // 0049a8c0 DWARF original prototype
+"@a1fc0":
+__thiscall void ShipManager::RenderWeapons(ShipManager *this);
+"@a3c00":
+__thiscall void ShipManager::OnRender(ShipManager *this, bool showInterior, bool doorControlMode);
+"@a6e80":
+__thiscall void ShipManager::RenderChargeBars(ShipManager *this);
+"@a7b40":
+__thiscall std::vector<Pointf> ShipManager::GetAllTargettingPoints(ShipManager *this); // 0049bc50 DWARF original prototype
+"@a7cc0":
+__thiscall CrewDrone *ShipManager::CreateCrewDrone(ShipManager *this, const DroneBlueprint *bp);
+"@a2df0":
+__thiscall std::vector<CrewMember*> ShipManager::TeleportCrew(ShipManager *this, int roomId, bool intruders);
+"@a2f00":
+__thiscall std::vector<CrewMember*> ShipManager::GetLeavingCrew(ShipManager *this, bool intruders);
+"@a2980":
+__thiscall std::vector<CrewMember*> ShipManager::GetSelectedCrew(ShipManager *this, int x, int y, int w, int h, bool intruders); // 0049c050 DWARF original prototype
+"@a2aa0":
+__thiscall void ShipManager::AddCrewMember(ShipManager *this, CrewMember *crew, int roomId);
+"@a2b30":
+__thiscall void ShipManager::SetTarget(ShipManager *this, ShipManager *target); // 0049c230 DWARF original prototype
+"@a24a0":
+__thiscall CrewMember *ShipManager::AddCrewMemberFromBlueprint(ShipManager *this, CrewBlueprint* bp, int slot, bool init, int roomId, bool intruder);
+"@a8370":
+__thiscall int ShipManager::AddSystem(ShipManager *this, int systemId);
+"@a96f0":
+__thiscall int ShipManager::CreateSystems(ShipManager *this);
+"@a9ab0":
+__thiscall void ShipManager::CheckDlcEnabled(ShipManager *this);
+"@a9920":
+__thiscall int ShipManager::GetMaxSystemLevel(ShipManager *this, int sysId); // 0049e2d0 DWARF original prototype
+"@a9d40":
+__thiscall bool ShipManager::DamageBeam(ShipManager *this, Pointf location1, Pointf location2, Damage dmg);
+"@aa670":
+__thiscall void ShipManager::UpdateCrewmembers(ShipManager *this); //0049ee10
+"@ab990":
+__thiscall void ShipManager::KillEveryone(ShipManager *this, bool noClone); //004a0210
+"@aba00":
+__thiscall bool ShipManager::PowerDrone(ShipManager *this, Drone *drone, int roomId, bool userDriven, bool force); //004a0280
+"@abab0":
+__thiscall void ShipManager::ImportBattleState(ShipManager *this, int file);
+"@abd40":
+__thiscall void ShipManager::OnLoop(ShipManager* this);
+"@ada30":
+__thiscall void ShipManager::OnLoop1(ShipManager *this); // 004a2830 DWARF original prototype
+"@adaa0":
+__thiscall ShipBlueprint ShipManager::SaveToBlueprint(ShipManager *this, bool overwrite);
+"@ae0b0":
+__thiscall void ShipManager::KillRandomCrew(ShipManager *this); // 004a33d0 DWARF original prototype
+"@ae170":
+__thiscall void ShipManager::KillSpecificCrew(ShipManager *this, const std::string &name); // 004a3490 DWARF original prototype
+"@ae280":
+__thiscall void ShipManager::KillCrew(ShipManager *this, CrewBlueprint *blueprint); // 004a35a0 DWARF original prototype
+"@ae2f0":
+__thiscall void ShipManager::AddInitialCrew(ShipManager *this, std::vector<CrewBlueprint>& blueprints);
+"@aea60":
+__thiscall CrewMember *ShipManager::AddCrewMemberFromString(ShipManager *this, const std::string& name, const std::string& race, bool intruder, int roomId, bool init, bool male);
+"@af230":
+__thiscall void ShipManager::ExportShip(ShipManager *this, int file);
+"@b04a0":
+__thiscall void ShipManager::destructor(ShipManager *this);
+"@b0ae0":
+__thiscall void ShipManager::destructor2(ShipManager *this);
+"@b0b60":
+__thiscall SpaceDrone *ShipManager::CreateSpaceDrone(ShipManager *this, const DroneBlueprint *bp);
+"@b0fc0":
+__thiscall Drone *ShipManager::CreateDrone(ShipManager *this, DroneBlueprint *drone);
+"@b1020":
+__thiscall Drone* ShipManager::AddDrone(ShipManager *this, const DroneBlueprint *bp, int slot);
+"@b10b0":
+__thiscall void ShipManager::AddEquipmentFromList(ShipManager *this, std::vector<std::string> *equipmentList);
+"@b12c0":
+__thiscall void ShipManager::CreateArmory(ShipManager *this);
+"@b1760":
+__thiscall void ShipManager::Restart(ShipManager *this);
+"@b1bf0":
+__thiscall int ShipManager::OnInit(ShipManager *this, ShipBlueprint *bp, int shipLevel);
+"@b22f0":
+__thiscall void ShipManager::ImportShip(ShipManager *this, int file);
+"@358930":
+__thiscall bool ShipManager::GetIsDying(ShipManager *this); // 00724210 DWARF original prototype
+"@358940":
+__thiscall int ShipManager::GetOwnerId(ShipManager *this); // 00724220 DWARF original prototype
+"@358950":
+__thiscall int ShipManager::GetSpaceId(ShipManager *this); // 00724230 DWARF original prototype
+"@358960":
+__thiscall bool ShipManager::GetIsJumping(ShipManager *this); // 00724240 DWARF original prototype
+"@358970":
+__thiscall Globals::Ellipse ShipManager::GetShieldShape(ShipManager *this); // 00724250 DWARF original prototype
+"@3589b0":
+__thiscall Globals::Rect ShipManager::GetShape(ShipManager *this); // 00724290 DWARF original prototype
+"@3589e0":
+__thiscall int ShipManager::GetSelfId(ShipManager *this); // 007242d0 DWARF original prototype
+
+struct ShipManager depends (PowerManager, ShieldPower)
+{{
+	ShipManager(int shipId)
+	{
+		this->constructor(shipId);
+	}
+
+	Pointf GetRandomRoomCenter()
+	{
+		auto rng = rand();
+		auto graph = ShipGraph::GetShipInfo(this->iShipId);
+		auto rooms = graph->rooms.size();
+		return this->ship.GetRoomCenter(rng % rooms);
+	}
+
+	Pointf GetRoomCenter(int roomId)
+	{
+		return ship.GetRoomCenter(roomId);
+	}
+
+	~ShipManager()
+	{
+		this->destructor2();
+	}
+
+	std::pair<int, int> GetAvailablePower()
+	{
+		PowerManager *powerMan = PowerManager::GetPowerManager(iShipId);
+
+		return std::pair<int, int>(powerMan->currentPower.second, powerMan->currentPower.second - powerMan->currentPower.first);
+	}
+
+	inline int GetSelectedRoom(int x, int y, bool bIncludeWalls)
+	{
+		return this->ship.GetSelectedRoomId(x, y, bIncludeWalls);
+	}
+
+	inline void LockdownRoom(int roomId, Pointf position)
+	{
+		return this->ship.LockdownRoom(roomId, position);
+	}
+
+	void DestroyBoardingDrones()
+	{
+		for (CrewMember* crew : this->vCrewList)
+		{
+			if (crew->GetIntruder() && crew->IsDrone() && this->iShipId == 0)
+			{
+				crew->DirectModifyHealth(-1000.f);
+			}
+		}
+	}
+
+	bool ResistDamage(const std::string& augment) // Called in DamageArea & DamageBeam
+	{
+		if (this->HasAugmentation(augment) != 0)
+		{
+			/*
+			Begin: inline int randNumber(int min, int max)
+			Begin: inline int Get(RandomNumberGenerator * this)
+			if (Globals::RNG.useSysRand == false) {
+			iVar4 = random32();
+			}
+			else {
+			iVar4 = rand();
+			}
+			*/
+			int random = rand();
+			return random % 100 + 1 <= static_cast<float>(this->GetAugmentationValue(augment) * 100);
+		}
+		return false;
+	}
+
+	bool SetDummyOxygen(bool useDummyOxygen);
+	void StartDummyOxygen();
+	bool StopDummyOxygen();
+
+	void InstallDummyOxygen();
+	void RemoveDummyOxygen();
+	bool DummyOxygenInstalled();
+
+	void RemoveSystem(int systemId);
+
+	int SystemWillReplace(int systemId);
+
+	bool CanFitCrew(const std::string& crewName);
+	bool CanFitSubsystem(int systemId);
+}};

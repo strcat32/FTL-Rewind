@@ -1,0 +1,81 @@
+"@77c30":
+__thiscall int CrewAnimation::GetFiringFrame(CrewAnimation *this);
+"@77c80":
+__thiscall void CrewAnimation::UpdateFiring(CrewAnimation *this); // 0046c570 DWARF original prototype
+"@77da0":
+__thiscall void CrewAnimation::Restart(CrewAnimation *this); // 0046c670 DWARF original prototype
+"@77e30":
+__thiscall void CrewAnimation::OnRenderProps(CrewAnimation *this);
+"@77f20":
+__thiscall void CrewAnimation::OnRender(CrewAnimation *this, float scale, int selectedState, bool outlineOnly);
+"@78b90":
+__thiscall bool CrewAnimation::FireShot(CrewAnimation *this);
+"@79a30":
+__thiscall void CrewAnimation::SaveState(CrewAnimation *this, int fd); // 0046df30 DWARF original prototype
+"@79aa0":
+__thiscall void CrewAnimation::LoadState(CrewAnimation *this, int fd); // 0046dfa0 DWARF original prototype
+"@7dd80":
+__thiscall void CrewAnimation::StartTeleport(CrewAnimation *this); // 00472e40 DWARF original prototype
+"@7ddf0":
+__thiscall void CrewAnimation::StartTeleportArrive(CrewAnimation *this); // 00472eb0 DWARF original prototype
+"@7de80":
+__thiscall bool CrewAnimation::TeleportArrived(CrewAnimation *this); // 00472f40 DWARF original prototype
+"@7df00":
+__thiscall bool CrewAnimation::Dead(CrewAnimation *this); // 00472fc0 DWARF original prototype
+"@7df60":
+__thiscall void CrewAnimation::RenderIcon(CrewAnimation *this, bool border);
+"@7e440":
+__thiscall void CrewAnimation::RenderTarget(CrewAnimation *this); // 00473510 DWARF original prototype
+"@7e4a0":
+__thiscall float CrewAnimation::GetDamageDone(CrewAnimation *this); // 00473570 DWARF original prototype
+"@7e4d0":
+__thiscall void CrewAnimation::SetPosition(CrewAnimation *this, int x, int y); // 004735a0 DWARF original prototype
+"@82420":
+__thiscall void CrewAnimation::OnUpdate(CrewAnimation *this, Pointf position, bool moving, bool fighting, bool repairing, bool dying, bool onFire);
+"@7e530":
+__thiscall void CrewAnimation::SetDirection(CrewAnimation *this, int dir); // 00473c30 DWARF original prototype
+"@7e550":
+__thiscall void CrewAnimation::SetDirection(CrewAnimation *this, Pointf newPosition, Pointf goal); // 00473c50 DWARF original prototype
+"@7f280":
+__thiscall std::string CrewAnimation::GetDeathSound(CrewAnimation *this);
+"@7f3e0":
+__thiscall std::string CrewAnimation::GetShootingSound(CrewAnimation *this);
+"@80dc0":
+__thiscall void CrewAnimation::SetupStrips(CrewAnimation *this);
+"@81b20":
+__thiscall void CrewAnimation::SetMale(CrewAnimation *this, bool male); // 00477f50 DWARF original prototype
+"@81b80":
+__thiscall void CrewAnimation::SetLayers(CrewAnimation *this, std::vector<GL_Color> *layers); // 00477fb0 DWARF original prototype
+"@83d70":
+__thiscall void CrewAnimation::OnInit(CrewAnimation *this, const std::string& name, Pointf position, bool enemy);
+"@853b0":
+__thiscall void CrewAnimation::constructor(CrewAnimation *this, int shipId, const std::string& race, Pointf unk, bool hostile);
+"@81de0":
+__thiscall void CrewAnimation::UpdateShooting(CrewAnimation *this); // 0047d030 DWARF original prototype
+"@82400":
+__thiscall void CrewAnimation::UpdateShooting1(CrewAnimation *this); // 0047d340 DWARF original prototype
+"@881c0":
+__thiscall void CrewAnimation::OnUpdateEffects(CrewAnimation *this);
+"@35c4c0":
+__thiscall bool CrewAnimation::CustomDeath(CrewAnimation *this); // 00727800 DWARF original prototype
+"@35c4d0":
+__thiscall void CrewAnimation::destructor1(CrewAnimation *this); // 00727810 DWARF original prototype
+"@35c7c0":
+__thiscall void CrewAnimation::destructor(CrewAnimation *this);
+
+
+
+struct CrewAnimation
+{{
+	CrewAnimation()
+	{
+	}
+
+	CrewAnimation(int _shipId, const std::string& _race, Pointf _unk, char _hostile)
+	{
+		this->constructor(_shipId, _race, _unk, _hostile);
+	}
+
+	bool _HS_CustomDeath();
+
+}};

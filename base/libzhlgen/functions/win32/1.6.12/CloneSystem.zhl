@@ -1,0 +1,33 @@
+"@21f5a0":
+__thiscall void CloneSystem::OnRenderFloor(CloneSystem *this);
+"@21f810":
+__thiscall void CloneSystem::constructor(CloneSystem *this, int type, int roomId, int shipId, int starting_power); // 0061e070 DWARF original prototype
+"@21faa0":
+static cleanup __cdecl int CloneSystem::GetCloneTime(int level);
+"@21fab0":
+static cleanup __cdecl int CloneSystem::GetJumpHealth(int level);
+"@21fac0":
+__thiscall void CloneSystem::Save(CloneSystem *this, int fd); // 0061e320 DWARF original prototype
+"@21fb20":
+__thiscall void CloneSystem::Load(CloneSystem *this, int fd); // 0061e380 DWARF original prototype
+"@21fb80":
+__thiscall float CloneSystem::GetDeathProgress(CloneSystem *this);
+"@21fbc0":
+__thiscall void CloneSystem::SetTimeToClone(CloneSystem *this, float val); // 0061e420 DWARF original prototype
+"@21fbe0":
+__thiscall float CloneSystem::GetProgress(CloneSystem *this);
+"@21fc20":
+__thiscall float CloneSystem::GetTimeToClone(CloneSystem *this); // 0061e480 DWARF original prototype
+"@21fc40":
+__thiscall CrewMember* CloneSystem::CloneReady(CloneSystem *this);
+"@21fc70":
+__thiscall void CloneSystem::RenderCloneIcon(CloneSystem *this, int index); // 0061e4d0 DWARF original prototype
+"@21fd00":
+__thiscall void CloneSystem::destructor(CloneSystem *this); // 0061e560 DWARF original prototype
+"@21fdc0":
+__thiscall void CloneSystem::destructor1(CloneSystem *this); // 0061e620 DWARF original prototype
+"@21fe80":
+__thiscall void CloneSystem::OnLoop(CloneSystem *this);
+
+// (not in this build) "578d????0883e4f0ff????5589e557565389ce83ec3c8b????8b??8b????":
+// noHook void CloneSystem::__DO_NOT_HOOK();

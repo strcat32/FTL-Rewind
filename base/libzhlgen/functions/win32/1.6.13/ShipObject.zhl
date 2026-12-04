@@ -1,0 +1,41 @@
+"@69110":
+__thiscall int ShipObject::GetAugmentationCount(ShipObject *this);
+"@69260":
+__thiscall void ShipObject::ClearShipInfo(ShipObject *this);
+"@695f0":
+__thiscall std::vector<std::string> ShipObject::GetAugmentationList(ShipObject *this);
+"@6d350":
+__thiscall int ShipObject::HasEquipment(ShipObject *this, const std::string& equip);
+"@69c10":
+__thiscall void ShipObject::SetEquipmentLevel(ShipObject *this, const std::string &blueName, int level); // 0045ff50 DWARF original prototype
+"@6a150":
+__thiscall int ShipObject::HasAugmentation(ShipObject *this, const std::string& augment);
+"@6aef0":
+__thiscall float ShipObject::GetAugmentationValue(ShipObject *this, const std::string& augment);
+"@6a5f0":
+__thiscall void ShipObject::AddEquipment(ShipObject *this, const std::string &blueName); // 00461150 DWARF original prototype
+"@6ca90":
+__thiscall void ShipObject::RemoveEquipment(ShipObject* this, const std::string& blueName, bool completely);
+"@6ade0":
+__thiscall bool ShipObject::AddAugmentation(ShipObject *this, const std::string& augment);
+"@6d900":
+__thiscall void ShipObject::RemoveAugmentation(ShipObject *this, const std::string& augment);
+"@6c510":
+__thiscall void ShipObject::AddAugmentation(ShipObject *this, const std::string &augId, int slot); // 004633b0 DWARF original prototype
+// (not in this build) ".5589e583e4f083ec10890c24e8????????c9c390909090909090909090909090f3c390909090909090909090909090905589e55389cb83e4f083ec10c7":  // unique sig
+// __thiscall void ShipObject::destructor(ShipObject *this); // 00722130 DWARF original prototype
+// (not in this build) ".f3c390909090909090909090909090905589e55389cb83e4f083ec10c7":  // unique sig
+// __thiscall void ShipObject::destructor1(ShipObject *this); // 00722150 DWARF original prototype
+
+// (not in this build) "89b5a4feffffe9????????c70424????????e8????????89c60fb68590feffff89f1894424088b8594feffff894424048b858cfeffff890424":
+// noHook void ShipObject::__DO_NOT_HOOK();
+
+"@514f80":
+ShipInfo** Global_ShipObject_ShipInfoList;
+
+struct ShipObject
+{{
+	int HasItem(const std::string& equip);
+	int HasCargo(const std::string& equip);
+	void CheckCargo(const std::string& equip, int& ret);
+}};

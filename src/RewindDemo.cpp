@@ -43,17 +43,10 @@ namespace Rewind
             return ~crc;
         }
 
-        // ---- SHA-256 (FIPS 180-4)
-        class Sha256
-        {
-            uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-            uint8_t block[64];
-            size_t used = 0;
-            uint64_t bits = 0;
+        // ---- SHA-256 (FIPS 180-4; the class is in Rewind.h: RewindData.cpp hashes the game's data with it too)
+        static uint32_t Rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 
-            static uint32_t Rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
-
-            void Compress()
+            void Sha256::Compress()
             {
                 static const uint32_t K[64] = {
                     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -100,14 +93,18 @@ namespace Rewind
                 h[7] += hh;
             }
 
-        public:
-            void Add(const void *data, size_t size)
+            void Sha256::Add(const void *data, size_t size)
             {
                 const uint8_t *p = (const uint8_t *)data;
                 bits += (uint64_t)size * 8;
-                while (size--)
+                while (size)
                 {
-                    block[used++] = *p++;
+                    // (Whole blocks copied at once: the game's data, megabytes, hashes at every start.)
+                    size_t n = 64 - used < size ? 64 - used : size;
+                    std::memcpy(block + used, p, n);
+                    used += n;
+                    p += n;
+                    size -= n;
                     if (used == 64)
                     {
                         Compress();
@@ -116,7 +113,7 @@ namespace Rewind
                 }
             }
 
-            std::string Digest()
+            std::string Sha256::Digest()
             {
                 uint64_t total = bits;
                 uint8_t one = 0x80, zero = 0;
@@ -132,7 +129,6 @@ namespace Rewind
                 }
                 return out;
             }
-        };
 
         // ---- Encodings
 

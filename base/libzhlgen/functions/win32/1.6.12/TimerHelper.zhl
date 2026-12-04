@@ -1,0 +1,23 @@
+"@1aac90":
+__thiscall void TimerHelper::Start(TimerHelper *this, int goal);
+"@1aad30":
+__thiscall bool TimerHelper::Running(TimerHelper *this);
+"@1aad40":
+__thiscall void TimerHelper::ResetMinMax(TimerHelper *this, int min, int max);
+"@1aad50":
+__thiscall void TimerHelper::SetMaxTime(TimerHelper *this, float max);
+"@1aad80":
+__thiscall void TimerHelper::Stop(TimerHelper *this);
+"@1aad90":
+__thiscall void TimerHelper::Update(TimerHelper *this);
+"@1aade0":
+__thiscall bool TimerHelper::Done(TimerHelper *this);
+
+
+
+struct TimerHelper
+{{
+	TimerHelper(bool isLoop=false) : loop(isLoop) { }
+	
+	void Start(float goal); // float overload
+}};

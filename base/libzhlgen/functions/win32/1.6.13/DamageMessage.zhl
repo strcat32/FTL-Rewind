@@ -1,0 +1,32 @@
+"@1bc7d0":
+__thiscall void DamageMessage::destructor(DamageMessage *this); // 0059cc50 DWARF original prototype
+"@1bc820":
+__thiscall void DamageMessage::OnRender(DamageMessage *this); // 0059cca0 DWARF original prototype
+"@1bc920":
+__thiscall void DamageMessage::OnLoop(DamageMessage *this); // 0059cda0 DWARF original prototype
+"@1bde60":
+__thiscall void DamageMessage::constructor(DamageMessage *this, float length, Pointf pos, DamageMessage::MessageType type);
+"@1bc960":
+__thiscall void DamageMessage::constructor(DamageMessage *this, float length, int amount, Pointf pos, bool unk);
+
+
+
+struct DamageMessage
+{{
+
+	enum MessageType
+	{
+	  MISS = 0x0,
+	  RESIST = 0x1,
+	};
+
+	DamageMessage(float length, Pointf pos, MessageType type)
+	{
+		constructor(length, pos, type);
+	}
+
+	DamageMessage(float length, int amount, Pointf pos, bool unk)
+	{
+		constructor(length, amount, pos, unk);
+	}
+}};
