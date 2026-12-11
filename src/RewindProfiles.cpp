@@ -581,6 +581,7 @@ namespace Rewind
             bool runSaved = false;       // a run waiting for Continue
             bool ftls = false;           // FTL's own profile
             bool playable = true;        // (FTL's own profile: offered now, FtlFolder)
+            std::string gameFile;        // its own game file's name ("": the game's own ftl.dat)
         };
 
         static bool Exists(const std::string &path) { return Files::Exists(path); }
@@ -634,6 +635,7 @@ namespace Rewind
                 info.playable = !info.ftls || !g_ftlFolder.empty();
                 info.lastPlay = LastPlay(p.id);
                 info.runSaved = info.playable && Exists(GameFolder(p.id) + "continue.sav");
+                info.gameFile = Data::IsName(SettingOf(p, "gamefile")) ? SettingOf(p, "gamefile") : std::string();
                 if (info.active) info.ships = active;
                 else if (info.lastPlay != "never")
                 {
@@ -647,10 +649,12 @@ namespace Rewind
             return list;
         }
 
-        std::string Create(const std::string &name)
+        std::string Create(const std::string &name, const std::string &gameFile)
         {
             // (Empty: its folder can't be made, and there is no such profile.)
-            Profile p{FolderName(name, std::string()), name, {}};
+            // (Its own game file: the one given, its key ("*": the game's own ftl.dat), else the one in use.)
+            const std::string file = !gameFile.empty() ? gameFile : Data::InUse().empty() ? std::string("*") : Data::InUse();
+            Profile p{FolderName(name, std::string()), name, {{"gamefile", file}}};
             if (!MakeFolder(Folder(p.id)))
             {
                 Log("Profiles: \"%s\" NOT made: its folder \"%s\" can't be made (%lu)", name.c_str(), p.id.c_str(), Files::LastError());
@@ -660,6 +664,14 @@ namespace Rewind
             Write();
             Log("Profiles: \"%s\" made, in \"%s\"", name.c_str(), p.id.c_str());
             return p.id;
+        }
+
+        // The active profile played: a run ended (games played, a score) or one saved for Continue. A new profile isn't:
+        // it has nothing of any rules yet, so the game file it plays changes without a question.
+        static bool ActivePlayed()
+        {
+            const ScoreKeeper *s = G_->GetScoreKeeper();
+            return s->gamesPlayed > 0 || !s->topScores.empty() || Exists(GameFolder(g_active) + "continue.sav");
         }
 
         // The profile's id afterwards (its folder's name).
@@ -783,6 +795,13 @@ namespace Rewind
         {
             if (!g_restart) return;
             if (!Files::StartGameAgain()) Log("Profiles: the game can't be started again (%lu)", Files::LastError());
+        }
+
+        void StartAgain(const std::string &why)
+        {
+            Log("Profiles: %s: the game starts again", why.c_str());
+            g_restart = true;
+            G_->GetCApp()->Running = false;
         }
 
         // ---- Export for vanilla FTL
@@ -909,6 +928,25 @@ namespace Rewind
             Windows::List list;
             Windows::Button create, rename, duplicate, remove, folder, import, exporting, close, change;
             std::string message;
+            // The GAME FILES tab: the packages the game can play (RewindData.cpp).
+            // The MODS tab: the mods of the mods folder, and a game file made of them (RewindMods.cpp).
+#ifdef REWIND_MODS
+            enum { TAB_PROFILES, TAB_FILES, TAB_MODS, TABS };
+            std::vector<Mods::Info> mods;
+            Windows::List modList;
+            Windows::Button modSwitch, modUp, modDown, build, modsFolder;
+            int building = 0;            // frames until the game file is made (the note says so first)
+            std::string setName;         // the game file of the mods that are on ("": none on, the game's own ftl.dat)
+            std::string usedLine;        // what the game plays now, in a line
+#else
+            enum { TAB_PROFILES, TAB_FILES, TABS };
+#endif
+            int tab = TAB_PROFILES;
+            Style::Box tabs[TABS];
+            std::vector<Data::FileInfo> files;
+            Windows::List fileList;
+            Windows::Button load, makeDefault, filesFolder;
+            std::string madeOf, madeOfFile;   // the picked game file's mods, in a line (worked out when the pick changes)
 
             Manager()
             {
@@ -932,7 +970,540 @@ namespace Rewind
                 close.label = "CLOSE";
                 change.name = "switch";
                 change.label = "SWITCH";
+                fileList.name = "gamefile";
+                fileList.rowHeight = 30.f;
+                load.name = "load";
+                load.label = "LOAD";
+                makeDefault.name = "default";
+                makeDefault.label = "SET DEFAULT";
+                filesFolder.name = "gamefolder";
+                filesFolder.label = "OPEN FOLDER";
+#ifdef REWIND_MODS
+                modList.name = "mod";
+                modList.rowHeight = 30.f;
+                modSwitch.name = "modswitch";
+                modUp.name = "modup";
+                modUp.label = "UP";
+                modDown.name = "moddown";
+                modDown.label = "DOWN";
+                build.name = "build";
+                build.label = "APPLY";
+                modsFolder.name = "modsfolder";
+                modsFolder.label = "OPEN FOLDER";
+#endif
                 Refresh(g_active);
+            }
+
+            Windows::List &ShownList()
+            {
+#ifdef REWIND_MODS
+                if (tab == TAB_MODS) return modList;
+#endif
+                return tab == TAB_FILES ? fileList : list;
+            }
+
+            const Data::FileInfo *PickedFile() const { return fileList.picked >= 0 && fileList.picked < (int)files.size() ? &files[fileList.picked] : nullptr; }
+            static std::string Shown(const Data::FileInfo &file) { return file.own ? "ftl.dat (the game's own)" : file.name; }
+            static std::string Key(const Data::FileInfo &file) { return file.own ? "*" : file.name; }   // (a custom file may be named ftl.dat too)
+
+            void RefreshFiles(const std::string &pick)
+            {
+                files = Data::List();
+                fileList.count = (int)files.size();
+                fileList.picked = -1;
+                std::string all;
+                for (size_t i = 0; i < files.size(); ++i)
+                {
+                    const Data::FileInfo &f = files[i];
+                    if (Key(f) == pick) fileList.picked = (int)i;
+                    all += std::string(all.empty() ? "" : "; ") + (f.own ? "the game's own ftl.dat" : f.name) + (f.inUse ? " in use" : "") + (f.isDefault ? " default" : "") + ", " + f.kind +
+                           ", rules " + (f.fingerprint.empty() ? std::string("-") : f.fingerprint.substr(0, 8)) + ", " + std::to_string(f.files) + " files";
+                }
+                fileList.Show(fileList.picked);
+                Log("GameFiles: %s", all.c_str());
+            }
+
+            // A file of other rules than the active profile's own game file has (one that isn't there: others).
+            bool OtherRules(const Data::FileInfo &file) const
+            {
+                const std::string theirs = Data::Linked().empty() ? std::string("*") : Data::Linked();
+                for (const Data::FileInfo &f : files)
+                {
+                    if (Key(f) == theirs) return f.fingerprint != file.fingerprint;
+                }
+                return true;
+            }
+
+            void OpenTab(int which)
+            {
+                if (which == tab) return;
+                tab = which;
+                message.clear();
+                if (tab == TAB_FILES) RefreshFiles(Data::InUse().empty() ? "*" : Data::InUse());
+#ifdef REWIND_MODS
+                if (tab == TAB_MODS) RefreshMods(std::string());
+                Log("Profiles: the %s tab", tab == TAB_MODS ? "MODS" : tab == TAB_FILES ? "GAME FILES" : "PROFILES");
+#else
+                Log("Profiles: the %s tab", tab == TAB_FILES ? "GAME FILES" : "PROFILES");
+#endif
+            }
+
+#ifdef REWIND_MODS
+            const Mods::Info *PickedMod() const { return modList.picked >= 0 && modList.picked < (int)mods.size() ? &mods[modList.picked] : nullptr; }
+
+            void RefreshMods(const std::string &pick)
+            {
+                mods = Mods::List();
+                modList.count = (int)mods.size();
+                modList.picked = -1;
+                std::string all;
+                for (size_t i = 0; i < mods.size(); ++i)
+                {
+                    const Mods::Info &m = mods[i];
+                    if (m.file == pick) modList.picked = (int)i;
+                    all += std::string(all.empty() ? "" : "; ") + m.file + (m.on ? " on" : " off") + ", " + m.kind + ", " + std::to_string(m.files) + " files" +
+                           (m.title.empty() ? "" : ", \"" + m.title + "\"") + (m.version.empty() ? "" : " " + m.version) + (m.author.empty() ? "" : " by " + m.author);
+                }
+                modList.Show(modList.picked);
+                Log("Mods: %s", all.empty() ? "none in the folder" : all.c_str());
+                // (The set that is on, by its game file's name, and what the game plays now.)
+                setName = Mods::SetName(ModsSet());
+                const std::string inUse = Data::InUse(), of = inUse.empty() ? std::string() : Mods::Of(inUse, Data::InUseChecksum());
+                usedLine = inUse.empty() ? std::string("IN USE: the game's own ftl.dat, no mods.")
+                                         : "IN USE: " + (of.empty() ? inUse + " (a game file not made of the mods here)" : of);
+                Log("Mods: the set that is on: %s; %s", setName.empty() ? "none" : setName.c_str(), usedLine.c_str());
+            }
+
+            std::vector<Mods::Info> ModsSet() const
+            {
+                std::vector<Mods::Info> set;
+                for (const Mods::Info &m : mods)
+                {
+                    if (m.on) set.push_back(m);
+                }
+                return set;
+            }
+
+            // (The mods that are on are what the game plays, and what every start plays.)
+            bool SetInUse() const { return setName == Data::InUse() && Data::Default() == setName; }
+
+            // The list as it stands written (mods.ini), the pick kept.
+            void SaveMods(const std::string &pick)
+            {
+                if (!Mods::Save(mods)) message = "mods.ini couldn't be written (see the log).";
+                const std::string said = message;
+                RefreshMods(pick);
+                message = said;
+            }
+
+            int ModsOn() const
+            {
+                int on = 0;
+                for (const Mods::Info &m : mods) on += m.on ? 1 : 0;
+                return on;
+            }
+
+            void RenderMods(float x, float y, float w, float h)
+            {
+                const float lx = x + 30.f, lw = w - 60.f, ly = y + 64.f;
+                const GL_Color soft(0.7f, 0.73f, 0.77f, 1.f), white(1.f, 1.f, 1.f, 1.f), gold(1.f, 0.88f, 0.55f, 1.f), red(1.f, 0.55f, 0.47f, 1.f);
+                const float cols[6] = {12.f, 58.f, 380.f, 470.f, 630.f, 806.f};
+                const char *heads[6] = {"ON", "MOD", "VERSION", "AUTHOR", "KIND", "SIZE"};
+                for (int c = 0; c < 6; ++c)
+                {
+                    CSurface::GL_SetColor(soft);
+                    freetype::easy_print(10, lx + cols[c], ly - 20.f, heads[c]);
+                }
+                int place = 0;
+                std::vector<int> places(mods.size(), 0);
+                for (size_t i = 0; i < mods.size(); ++i) places[i] = mods[i].on ? ++place : 0;
+                modList.Render(lx, ly, lw, 30.f * 9 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
+                    const Mods::Info &m = mods[index];
+                    // (Those that are on, numbered in the order they are applied.)
+                    CSurface::GL_SetColor(m.on ? gold : soft);
+                    freetype::easy_print(10, lx + cols[0], ry + 9.f, m.on ? std::to_string(places[index]) : std::string("-"));
+                    CSurface::GL_SetColor(m.on ? gold : white);
+                    freetype::easy_print(12, lx + cols[1], ry + 8.f, Style::Fit(12, m.title.empty() ? m.file : m.title, cols[2] - cols[1] - 10.f));
+                    CSurface::GL_SetColor(white);
+                    freetype::easy_print(10, lx + cols[2], ry + 9.f, Style::Fit(10, m.version, cols[3] - cols[2] - 10.f));
+                    freetype::easy_print(10, lx + cols[3], ry + 9.f, Style::Fit(10, m.author, cols[4] - cols[3] - 10.f));
+                    CSurface::GL_SetColor(m.unfit.empty() ? white : red);
+                    freetype::easy_print(10, lx + cols[4], ry + 9.f, Style::Fit(10, m.kind, cols[5] - cols[4] - 10.f));
+                    CSurface::GL_SetColor(white);
+                    const unsigned long long kb = (unsigned long long)((m.size + 1023) >> 10);
+                    freetype::easy_print(10, lx + cols[5], ry + 9.f, kb < 10240 ? std::to_string(kb) + " KB" : std::to_string((kb + 512) >> 10) + " MB");
+                    (void)rx;
+                    (void)rw;
+                    (void)rh;
+                });
+                const Mods::Info *picked = PickedMod();
+                const int on = ModsOn();
+                float by = y + h - 112.f;
+                modSwitch.label = picked && picked->on ? "SWITCH OFF" : "SWITCH ON";
+                modSwitch.enabled = picked && picked->unfit.empty() && !building;
+                modUp.enabled = picked && modList.picked > 0 && !building;
+                modDown.enabled = picked && modList.picked + 1 < (int)mods.size() && !building;
+                build.enabled = !building && !SetInUse();
+                CSurface::GL_SetColor(gold);
+                freetype::easy_print(10, lx, by - 48.f, Style::Fit(10, usedLine, lw));
+                // (Switched on here and played are two things until APPLY: said in red while they differ.)
+                if (setName != Data::InUse())
+                {
+                    CSurface::GL_SetColor(red);
+                    freetype::easy_print(10, lx, by - 30.f,
+                                         Style::Fit(10, std::string("NOT APPLIED YET: the game doesn't play the mods switched on here. APPLY plays them."), lw));
+                }
+                modSwitch.Render(lx, by, 140.f, 34.f);
+                modUp.Render(lx + 152.f, by, 70.f, 34.f);
+                modDown.Render(lx + 234.f, by, 90.f, 34.f);
+                build.Render(lx + 336.f, by, 120.f, 34.f);
+                modsFolder.Render(lx + 468.f, by, 150.f, 34.f);
+                float bottom = y + h - 60.f;
+                std::string note = !message.empty() ? message
+                                 : mods.empty() ? "Mods are .ftl or .zip files: put yours into the folder, and open this tab again."
+                                 : !picked && SetInUse() ? (on ? "These mods are in use. A click on a mod picks it."
+                                                               : "A click on a mod picks it. SWITCH ON those you want, then APPLY.")
+                                 : !picked && !on ? "APPLY: the game starts again without mods."
+                                 : !picked ? "APPLY: the game starts again with the " + std::to_string(on) + (on == 1 ? " mod that is on." : " mods that are on, applied in their order.")
+                                 : !picked->unfit.empty() ? "It can't be applied: " + picked->unfit + "."
+                                 : picked->on ? picked->file + ": on. Mods are applied from the top down: a later one goes over an earlier one."
+                                              : picked->file + ": off. " + std::to_string(picked->files) + (picked->files == 1 ? " file" : " files") + " of the game's would be written or changed.";
+                CSurface::GL_SetColor(soft);
+                freetype::easy_print(10, lx, bottom + 12.f, Style::Fit(10, note, w - 60.f - 150.f));
+                close.Render(x + w - 30.f - 130.f, bottom, 130.f, 34.f);
+                CSurface::GL_SetColor(white);
+                // (The note is drawn once before the work begins: it takes a second or two.)
+                if (building && --building == 0) FinishApply();
+            }
+
+            // APPLY: the game file of the mods that are on, found or made (none on: the game's own ftl.dat), is every
+            // start's from now on, and the game starts again with it. Where its rules are others than the profile's
+            // game file has, the profile is asked for first, as LOAD asks.
+            void FinishApply()
+            {
+                const std::vector<Mods::Info> set = ModsSet();
+                std::string name, error;
+                std::vector<std::string> warnings;
+                bool made = false;
+                message.clear();
+                if (!Mods::Apply(set, name, made, error, warnings))
+                {
+                    if (!error.empty()) error[0] = (char)std::toupper((unsigned char)error[0]);
+                    Windows::ShowNotice("APPLY MODS", "The game file wasn't made, and nothing was changed.\n\n" + error + ".", {"OK"});
+                    return;
+                }
+                RefreshFiles(name.empty() ? std::string("*") : name);
+                const Data::FileInfo *file = fileList.picked >= 0 && fileList.picked < (int)files.size() ? &files[fileList.picked] : nullptr;
+                if (!file || !file->unfit.empty())
+                {
+                    Windows::ShowNotice("APPLY MODS", "The game can't start with these mods' game file" + (file ? ": " + file->unfit : std::string()) +
+                                                          ". Nothing was changed.", {"OK"});
+                    return;
+                }
+                const std::string key = Key(*file);
+                const std::string what = set.empty() ? std::string("no mods (the game's own ftl.dat)")
+                                                     : std::to_string(set.size()) + (set.size() == 1 ? " mod (" : " mods (") + name + (made ? ", made now" : ", made before") +
+                                                           (warnings.empty() ? "" : ", " + std::to_string(warnings.size()) + " warnings") + ")";
+                auto go = [this, name, key, what](bool link) {
+                    if (!Data::SetDefault(name))
+                    {
+                        message = "gamefiles.ini couldn't be written (see the log).";
+                        return;
+                    }
+                    if (link)
+                    {
+                        SetSetting("gamefile", key);
+                        Log("GameFiles: the profile plays %s from now on", name.empty() ? "the game's own ftl.dat" : name.c_str());
+                    }
+                    if (Data::InUse() == name)
+                    {
+                        RefreshMods(std::string());
+                        message = "The game plays these already: every start does from now on.";
+                        return;
+                    }
+                    StartAgain(what + " applied");
+                    Close();
+                };
+                if (!OtherRules(*file)) return go(false);
+                Profile *profile = Find(g_active);
+                const std::string who = profile ? profile->name : std::string(), theirs = Data::Linked();
+                if (!ActivePlayed())
+                {
+                    Log("GameFiles: \"%s\" wasn't played yet: no question", who.c_str());
+                    return go(true);
+                }
+                const std::string mods = set.empty() ? std::string("without mods") : std::string("with these mods");
+                Windows::ShowNotice("APPLY MODS",
+                                    "\"" + who + "\" was played with " + (theirs.empty() ? std::string("ftl.dat (the game's own)") : theirs) +
+                                        " so far: its unlocked ships, scores and saved run are of those rules, and " +
+                                        (set.empty() ? "the game's own ftl.dat has" : "these mods give") + " others.\n\n" +
+                                        "NEW PROFILE: a new profile plays " + mods + ", and \"" + who + "\" stays as it is.\n" +
+                                        "THIS PROFILE: \"" + who + "\" plays " + mods + " from now on" +
+                                        (profile && IsFtls(*profile) ? " (it is FTL's own profile: vanilla FTL plays it too)" : "") + ".\n" +
+                                        "CANCEL: nothing changes.",
+                                    {"CANCEL", "THIS PROFILE", "NEW PROFILE"}, [this, go, name, key, mods](int choice) {
+                                        if (choice == 1) return go(true);
+                                        if (choice == 2) return NewWith(name, key, mods);
+                                        NothingApplied();
+                                    });
+            }
+
+            // CANCEL: the list as the game plays now, so that it shows no mods that aren't played: those of the game
+            // file in use on, in their order, the others off. (A game file not made here, or of mods gone: as it is.)
+            void NothingApplied()
+            {
+                const std::string inUse = Data::InUse();
+                std::vector<Mods::Info> set;
+                if (inUse.empty() || Mods::Named(Mods::Of(inUse, Data::InUseChecksum(), true), set))
+                {
+                    // (Where the list has them in their order already, only switched; else they go to the top.)
+                    size_t next = 0;
+                    for (const Mods::Info &m : mods)
+                    {
+                        if (next < set.size() && m.file == set[next].file) ++next;
+                    }
+                    if (next == set.size())
+                    {
+                        for (Mods::Info &m : mods)
+                        {
+                            bool in = false;
+                            for (const Mods::Info &s : set) in = in || s.file == m.file;
+                            m.on = in;
+                        }
+                        set.clear();
+                    }
+                    std::vector<Mods::Info> back;
+                    for (const Mods::Info &s : set)
+                    {
+                        for (const Mods::Info &m : mods)
+                        {
+                            if (m.file != s.file) continue;
+                            back.push_back(m);
+                            back.back().on = true;
+                        }
+                    }
+                    for (const Mods::Info &m : mods)
+                    {
+                        bool in = false;
+                        for (const Mods::Info &s : set) in = in || s.file == m.file;
+                        if (in) continue;
+                        back.push_back(m);
+                        back.back().on = false;
+                    }
+                    if (!set.empty()) mods = back;
+                    Log("Mods: nothing applied: the list back to the mods in use (%d on)", ModsOn());
+                    SaveMods(std::string());
+                }
+                message = "Nothing was applied: the list shows the mods the game plays.";
+            }
+
+            // NEW PROFILE: a new profile of the mods' game file (the default too), and the game starts again with it.
+            void NewWith(const std::string &name, const std::string &key, const std::string &mods)
+            {
+                Windows::ShowPrompt("NEW PROFILE", "Its name (it plays " + mods + "):", "Profile " + std::to_string(profiles.size() + 1), 32,
+                                    [this, name, key](const std::string &value) {
+                                        if (value.empty()) return NothingApplied();
+                                        if (!Data::SetDefault(name))
+                                        {
+                                            message = "gamefiles.ini couldn't be written (see the log).";
+                                            return;
+                                        }
+                                        const std::string made = Create(value, key);
+                                        if (made.empty())
+                                        {
+                                            message = "The profile couldn't be made (see the log).";
+                                            return;
+                                        }
+                                        Log("GameFiles: the new profile \"%s\" plays %s", value.c_str(), name.empty() ? "the game's own ftl.dat" : name.c_str());
+                                        Refresh(made);
+                                        Switch(made);
+                                        Close();
+                                    });
+            }
+
+            void ClickMods(int x, int y)
+            {
+                if (building) return;
+                const float lx = (1280.f - 940.f) / 2.f + 30.f;
+                const int row = modList.Click(x, y);
+                const Mods::Info *picked = PickedMod();
+                const std::string file = picked ? picked->file : std::string();
+                // (A click on a row's number switches the mod, as the button does.)
+                const bool toggled = row >= 0 && (float)x < lx + 58.f && picked && picked->unfit.empty();
+                if (row >= 0 && !toggled) return;
+                if (toggled || (picked && modSwitch.Hit(x, y)))
+                {
+                    mods[modList.picked].on = !mods[modList.picked].on;
+                    SaveMods(file);
+                }
+                else if (picked && (modUp.Hit(x, y) || modDown.Hit(x, y)))
+                {
+                    const int other = modList.picked + (modUp.Hit(x, y) ? -1 : 1);
+                    if (other < 0 || other >= (int)mods.size()) return;
+                    std::swap(mods[modList.picked], mods[other]);
+                    SaveMods(file);
+                }
+                else if (close.Hit(x, y)) Close();
+                else if (modsFolder.Hit(x, y))
+                {
+                    MakeFolder(Mods::Folder());
+                    OpenPath(Mods::Folder());
+                }
+                else if (build.Hit(x, y))
+                {
+                    // (The work two frames on: the note says so first, it takes a second or two.)
+                    const int on = ModsOn();
+                    building = 2;
+                    message = on ? "The game file of the " + std::to_string(on) + (on == 1 ? " mod ..." : " mods ...") : std::string("Without mods ...");
+                }
+            }
+#endif
+
+            // The game started again (as a profile switch starts it): with the game file gamefiles.ini says now.
+            void StartAgain(const std::string &what)
+            {
+                Log("GameFiles: %s: the game starts again", what.c_str());
+                g_restart = true;
+                G_->GetCApp()->Running = false;
+            }
+
+            void RenderFiles(float x, float y, float w, float h)
+            {
+                const float lx = x + 30.f, lw = w - 60.f, ly = y + 64.f;
+                const GL_Color soft(0.7f, 0.73f, 0.77f, 1.f), white(1.f, 1.f, 1.f, 1.f), gold(1.f, 0.88f, 0.55f, 1.f), red(1.f, 0.55f, 0.47f, 1.f);
+                // (A checksum a frame: the list is there at once, its checksums come in.)
+                for (Data::FileInfo &f : files)
+                {
+                    if (!f.checksum.empty() || !f.read) continue;
+                    Data::Checksum(f);
+                    break;
+                }
+                const float cols[7] = {12.f, 236.f, 340.f, 524.f, 598.f, 682.f, 744.f};
+                const char *heads[7] = {"GAME FILE", "STATE", "KIND", "RULES", "CHECKSUM", "SIZE", "CHANGED"};
+                for (int c = 0; c < 7; ++c)
+                {
+                    CSurface::GL_SetColor(soft);
+                    freetype::easy_print(10, lx + cols[c], ly - 20.f, heads[c]);
+                }
+                fileList.Render(lx, ly, lw, 30.f * 9 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
+                    const Data::FileInfo &f = files[index];
+                    CSurface::GL_SetColor(f.inUse ? gold : white);
+                    freetype::easy_print(12, lx + cols[0], ry + 8.f, Style::Fit(12, Shown(f), cols[1] - cols[0] - 6.f));
+                    CSurface::GL_SetColor(white);
+                    freetype::easy_print(10, lx + cols[1], ry + 9.f, f.inUse && f.isDefault ? "in use, default" : f.inUse ? "in use" : f.isDefault ? "default" : "");
+                    CSurface::GL_SetColor(f.unfit.empty() ? white : red);
+                    freetype::easy_print(10, lx + cols[2], ry + 9.f, Style::Fit(10, f.kind, cols[3] - cols[2] - 10.f));
+                    CSurface::GL_SetColor(white);
+                    freetype::easy_print(10, lx + cols[3], ry + 9.f, f.fingerprint.empty() ? std::string("-") : f.fingerprint.substr(0, 8));
+                    freetype::easy_print(10, lx + cols[4], ry + 9.f, !f.read ? std::string("-") : f.checksum.empty() ? std::string("...") : f.checksum.substr(0, 8));
+                    freetype::easy_print(10, lx + cols[5], ry + 9.f, std::to_string((unsigned long long)((f.size + (1u << 19)) >> 20)) + " MB");
+                    freetype::easy_print(10, lx + cols[6], ry + 9.f, Files::When(f.written));
+                    (void)rx;
+                    (void)rw;
+                    (void)rh;
+                });
+                const Data::FileInfo *picked = PickedFile();
+                float by = y + h - 112.f;
+#ifdef REWIND_MODS
+                // A game file made in the MODS tab: its mods, in a line under the list.
+                const std::string of = picked && !picked->own ? picked->name + " " + picked->checksum : std::string();
+                if (of != madeOfFile)
+                {
+                    madeOfFile = of;
+                    madeOf = picked && !picked->own ? Mods::Of(picked->name, picked->checksum) : std::string();
+                }
+                if (!madeOf.empty())
+                {
+                    CSurface::GL_SetColor(soft);
+                    freetype::easy_print(10, lx, ly + 30.f * 9 + 20.f, Style::Fit(10, "Made here of the game's own ftl.dat and: " + madeOf, lw));
+                }
+#endif
+                load.enabled = picked && picked->unfit.empty() && !picked->inUse;
+                makeDefault.enabled = picked && picked->unfit.empty() && !picked->isDefault;
+                load.Render(lx, by, 110.f, 34.f);
+                makeDefault.Render(lx + 122.f, by, 150.f, 34.f);
+                filesFolder.Render(lx + 284.f, by, 150.f, 34.f);
+                float bottom = y + h - 60.f;
+                std::string note = !message.empty() ? message
+                                 : !picked ? "A game file is a complete ftl.dat, FTL's own or modded: put yours (<name>.dat) into the folder."
+                                 : !picked->unfit.empty() ? "It can't be played: " + picked->unfit + "."
+                                 : picked->inUse && picked->isDefault ? "The game plays this file now, and at every start."
+                                 : picked->inUse && Key(*picked) == (Data::Linked().empty() ? std::string("*") : Data::Linked()) ? "The game plays this file now: it is this profile's game file."
+                                 : picked->inUse ? "The game plays this file now. The next start plays the default again."
+                                 : picked->isDefault ? "The default: every start plays it. LOAD starts the game again with it now."
+                                                     : "LOAD starts the game again with it, for this once. SET DEFAULT: every start plays it.";
+                CSurface::GL_SetColor(soft);
+                freetype::easy_print(10, lx, bottom + 12.f, Style::Fit(10, note, w - 60.f - 150.f));
+                close.Render(x + w - 30.f - 130.f, bottom, 130.f, 34.f);
+                CSurface::GL_SetColor(white);
+            }
+
+            void ClickFiles(int x, int y)
+            {
+                if (fileList.Click(x, y) >= 0) return;
+                const Data::FileInfo *picked = PickedFile();
+                const std::string name = picked && !picked->own ? picked->name : std::string();   // ("": the game's own)
+                const std::string shown = picked ? Shown(*picked) : std::string(), row = picked ? Key(*picked) : std::string();
+                if (close.Hit(x, y)) Close();
+                else if (filesFolder.Hit(x, y))
+                {
+                    MakeFolder(Data::Folder());
+                    OpenPath(Data::Folder());
+                }
+                else if (load.Hit(x, y) && OtherRules(*picked))
+                {
+                    Profile *profile = Find(g_active);
+                    const std::string who = profile ? profile->name : std::string(), theirs = Data::Linked();
+                    const std::string key = Key(*picked);
+                    const std::string why = !ActivePlayed() ? "\"" + who + "\" wasn't played yet. "
+                                            : "\"" + who + "\" was played with " + (theirs.empty() ? std::string("ftl.dat (the game's own)") : theirs) +
+                                                  " so far, and " + shown + " has other rules: the profile's unlocked ships, scores and saved run "
+                                                  "are of the first. " +
+                                                  (profile && IsFtls(*profile) ? "It is FTL's own profile, vanilla FTL's files: a copy (PROFILES: DUPLICATE) keeps them apart. " : "");
+                    Windows::ShowNotice("LOAD GAME FILE",
+                                        why + "LINK: the profile plays " + shown + " from now on. ONCE: this start alone. The game starts again.",
+                                        {"CANCEL", "ONCE", "LINK"}, [this, name, shown, key, who](int choice) {
+                                            if (choice != 1 && choice != 2) return;
+                                            if (!Data::StartOnceWith(name))
+                                            {
+                                                message = "gamefiles.ini couldn't be written (see the log).";
+                                                return;
+                                            }
+                                            if (choice == 2)
+                                            {
+                                                SetSetting("gamefile", key);
+                                                Log("GameFiles: \"%s\" plays %s from now on", who.c_str(), shown.c_str());
+                                            }
+                                            StartAgain(shown + (choice == 2 ? " loaded, the profile's game file now" : " loaded for one start, other rules than the profile's"));
+                                            Close();
+                                        });
+                }
+                else if (load.Hit(x, y))
+                {
+                    std::string standard = Data::Default();
+                    Windows::ShowNotice("LOAD GAME FILE",
+                                        "The game starts again with " + shown + ", for this once: the start after it plays the default again (" +
+                                            (standard.empty() ? std::string("ftl.dat, the game's own") : standard) + ").",
+                                        {"RESTART", "CANCEL"}, [this, name, shown](int choice) {
+                                            if (choice != 0) return;
+                                            if (!Data::StartOnceWith(name))
+                                            {
+                                                message = "gamefiles.ini couldn't be written (see the log).";
+                                                return;
+                                            }
+                                            StartAgain(shown + " loaded for one start");
+                                            Close();
+                                        });
+                }
+                else if (makeDefault.Hit(x, y))
+                {
+                    if (!Data::SetDefault(name)) message = "gamefiles.ini couldn't be written (see the log).";
+                    else if (OtherRules(*picked)) message = "The default from now on, but not for this profile: its own game file has other rules (LOAD links it).";
+                    else message = "Every start plays " + shown + " from now on." + (picked->inUse ? "" : " LOAD starts the game again with it now.");
+                    const std::string said = message;
+                    RefreshFiles(row);
+                    message = said;
+                }
             }
 
             std::string Name() const override { return "profiles"; }
@@ -953,7 +1524,7 @@ namespace Rewind
                 for (const Info &i : profiles)
                 {
                     all += std::string(all.empty() ? "" : "; ") + "\"" + i.name + "\"" + (i.active ? " active" : "") + ", " + i.lastPlay + ", " +
-                           std::to_string(i.ships) + " ships" + (i.runSaved ? ", a run saved" : "");
+                           std::to_string(i.ships) + " ships" + (i.runSaved ? ", a run saved" : "") + (i.gameFile.empty() ? "" : ", plays " + i.gameFile);
                 }
                 Log("Profiles: %s", all.c_str());
             }
@@ -962,11 +1533,36 @@ namespace Rewind
             {
                 const float w = 940.f, h = 520.f, x = (1280.f - w) / 2.f, y = 110.f;
                 const float lx = x + 30.f, lw = w - 60.f, ly = y + 64.f;
-                Style::Dialog(x, y, w, h, "PROFILES");
+                Style::Dialog(x, y, w, h, "");
+                // The tabs, the open one over the others (as the demo browser's).
+#ifdef REWIND_MODS
+                static const char *const TITLES[TABS] = {"PROFILES", "GAME FILES", "MODS"};
+                static const char *const NAMES[TABS] = {"profiles", "gamefiles", "mods"};
+#else
+                static const char *const TITLES[TABS] = {"PROFILES", "GAME FILES"};
+                static const char *const NAMES[TABS] = {"profiles", "gamefiles"};
+#endif
+                float tx = x;
+                for (int t = 0; t < TABS; ++t)
+                {
+                    float next = tx;
+                    tabs[t] = Style::Tab(tx, y, TITLES[t], t == 0, t == tab, t != tab && Windows::Hover(tabs[t]), next);
+                    Windows::Place(std::string("tab:") + NAMES[t], tabs[t]);
+                    tx = next;
+                }
+                if (tab != TABS - 1)
+                {
+                    float next = 0.f;
+                    Style::Tab(tabs[tab].x + 7.f, y, TITLES[tab], tab == 0, true, false, next);
+                }
+                if (tab == TAB_FILES) return RenderFiles(x, y, w, h);
+#ifdef REWIND_MODS
+                if (tab == TAB_MODS) return RenderMods(x, y, w, h);
+#endif
                 const GL_Color soft(0.7f, 0.73f, 0.77f, 1.f), white(1.f, 1.f, 1.f, 1.f), gold(1.f, 0.88f, 0.55f, 1.f);
-                const float cols[4] = {12.f, 380.f, 560.f, 700.f};
-                const char *heads[4] = {"PROFILE", "LAST PLAYED", "SHIPS UNLOCKED", "RUN IN PROGRESS"};
-                for (int c = 0; c < 4; ++c)
+                const float cols[5] = {12.f, 310.f, 440.f, 566.f, 700.f};
+                const char *heads[5] = {"PROFILE", "LAST PLAYED", "SHIPS UNLOCKED", "RUN IN PROGRESS", "GAME FILE"};
+                for (int c = 0; c < 5; ++c)
                 {
                     CSurface::GL_SetColor(soft);
                     freetype::easy_print(10, lx + cols[c], ly - 20.f, heads[c]);
@@ -981,6 +1577,7 @@ namespace Rewind
                     freetype::easy_print(10, lx + cols[1], ry + 9.f, i.lastPlay);
                     freetype::easy_print(10, lx + cols[2], ry + 9.f, i.ships < 0 ? std::string("-") : std::to_string(i.ships));
                     freetype::easy_print(10, lx + cols[3], ry + 9.f, i.runSaved ? "yes" : "");
+                    freetype::easy_print(10, lx + cols[4], ry + 9.f, Style::Fit(10, i.gameFile.empty() ? std::string("ftl.dat (the game's own)") : i.gameFile, lw - cols[4] - 12.f));
                     (void)rx;
                     (void)rw;
                     (void)rh;
@@ -1017,12 +1614,22 @@ namespace Rewind
             void Click(int x, int y) override
             {
                 message.clear();
+                for (int t = 0; t < TABS; ++t)
+                {
+                    if (tabs[t].Contains(x, y)) return OpenTab(t);
+                }
+                if (tab == TAB_FILES) return ClickFiles(x, y);
+#ifdef REWIND_MODS
+                if (tab == TAB_MODS) return ClickMods(x, y);
+#endif
                 if (list.Click(x, y) >= 0) return;
                 const Info *picked = Picked();
                 std::string id = picked ? picked->id : std::string(), name = picked ? picked->name : std::string();
                 if (create.Hit(x, y))
                 {
-                    Windows::ShowPrompt("NEW PROFILE", "Its name:", "Profile " + std::to_string(profiles.size() + 1), 32,
+                    // (It plays the game file in use: one with other mods is made by the MODS tab's APPLY.)
+                    const std::string plays = Data::InUse().empty() ? std::string("the game's own ftl.dat") : Data::InUse();
+                    Windows::ShowPrompt("NEW PROFILE", "Its name (it plays " + plays + ", the game file in use):", "Profile " + std::to_string(profiles.size() + 1), 32,
                                         [this](const std::string &value) {
                                             if (value.empty()) return;
                                             const std::string made = Create(value);
@@ -1085,7 +1692,7 @@ namespace Rewind
                                         "The progress of \"" + name + "\" (unlocked ships, achievements, scores and statistics) is in " + shown +
                                             "ae_prof.sav, as vanilla FTL writes it. A run in progress isn't in it. To play it in vanilla FTL: close FTL; copy FTL's own ae_prof.sav aside first "
                                             "(" + ftlFolder + "); then copy the export over it. That replaces the progress "
-                                            "there. Rewind never writes FTL's folder.",
+                                            "there. The export changes nothing in FTL's folder.",
                                         {"OPEN FOLDER", "OK"}, [folder](int choice) {
                                             if (choice == 0) OpenPath(folder);
                                         });
@@ -1102,12 +1709,12 @@ namespace Rewind
                 }
             }
 
-            void Wheel(int steps) override { list.Wheel(steps); }
+            void Wheel(int steps) override { ShownList().Wheel(steps); }
 
             void Key(int key) override
             {
                 if (key == 27) Close();
-                else list.Key(key);
+                else ShownList().Key(key);
             }
         };
 

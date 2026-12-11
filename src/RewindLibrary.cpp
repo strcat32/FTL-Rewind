@@ -95,6 +95,21 @@ namespace Rewind
             if (s.error.empty() && (s.head.empty() || s.meta.empty())) s.error = "it has no summary (HEAD and META)";
         }
 
+        // A demo of this game and a version that plays, recorded with other game data's rules: a game file that has
+        // them plays it (the browser's WATCH looks for one).
+        static bool OtherData(const PairList &head)
+        {
+            PairList ours = Input::Head();
+            if (Input::SameRules(head, ours)) return false;
+            std::string rewind;
+            for (const auto &p : head)
+            {
+                if (p.first == "rewind") rewind = p.second;
+            }
+            auto base = [](const std::string &rules) { return rules.substr(0, rules.find(" with ")); };
+            return base(Input::Rules(head)) == base(Input::Rules(ours)) && Input::PlaysVersion(rewind);
+        }
+
         // Why a demo can't be watched here ("" when it can): it can't be read, its run goes on, or another build made it.
         static std::string Problem(const Summary &s)
         {
@@ -241,6 +256,7 @@ namespace Rewind
                 if (demo) continue;
                 s.path = folder + s.file;
                 s.problem = Problem(s);
+                s.otherData = s.error.empty() && !s.waiting && OtherData(s.head);
                 shown.push_back(s);
             }
             if (read > 0 || list.size() != cached.size()) SaveCache(folder, list);

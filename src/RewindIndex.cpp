@@ -30,7 +30,7 @@ namespace Rewind
         // first beacon): the time in the hangar doesn't count. It stops when the flagship starts breaking apart.
         // (DIED, DISMISSED, CLONED: the crew's, since 0.55. Before, a crew member gone was LOST whatever took it, and
         // one back from the clone bay, or from boarding the enemy's ship, GAINED.)
-        enum Log { CHOICE, BOUGHT, SOLD, GAINED, LOST, UPGRADED, NOTE, DIED, DISMISSED, CLONED, LOG_COUNT };
+        enum Log { CHOICE, BOUGHT, SOLD, GAINED, LOST, UPGRADED, NOTE, DIED, DISMISSED, CLONED, SPEED, LOG_COUNT };
 
         struct Entry
         {
@@ -775,6 +775,22 @@ namespace Rewind
 
         std::string TakeMarkers() { return Encode(g_markers, g_markersTaken, false); }
 
+        std::string EncodeMarks(const std::vector<Mark> &marks)
+        {
+            std::vector<Entry> entries;
+            for (const Mark &m : marks) entries.push_back(Entry{m.tick, m.kind, m.value, std::string()});
+            size_t taken = 0;
+            return Encode(entries, taken, false);
+        }
+
+        std::string EncodeLog(const std::vector<LogLine> &lines)
+        {
+            std::vector<Entry> entries;
+            for (const LogLine &l : lines) entries.push_back(Entry{l.tick, l.kind, l.value, l.text});
+            size_t taken = 0;
+            return Encode(entries, taken, true);
+        }
+
         void Replayed(std::vector<Mark> &marks, std::vector<LogLine> &log)
         {
             marks.clear();
@@ -835,6 +851,26 @@ namespace Rewind
                 if (c == '\n' || c == '\r') c = ' ';
             }
             Input::SetMeta("notes", notes.empty() ? line : notes + "\n" + line);
+            // (Each note's moment, a line each as the texts: a page that shows the notes links to them. 0.70 on.)
+            std::string ticks = Input::GetMeta("note_ticks");
+            Input::SetMeta("note_ticks", notes.empty() ? std::to_string(opened) : ticks + "\n" + std::to_string(opened));
+        }
+
+        // The speed keys used (Speed, as they go on): a line in the log, and the summary says so. Not the factor, nor
+        // where it ended: the demo is its ticks, at any speed. REWIND's play: the fragment's line (the playback's
+        // log goes on through it), its summary's by Input.
+        void AddSpeed()
+        {
+            if (Recording())
+            {
+                Note(SPEED, 0, "");
+                Input::SetMeta("speedhack", "1");
+            }
+            else if (Input::TakenOver())
+            {
+                Note(SPEED, 0, "");
+                Input::NoteTakenSpeed();
+            }
         }
 
         std::vector<LogLine> ReadLog(const std::string &demo)
@@ -1069,7 +1105,7 @@ namespace Rewind
                 return n;
             };
 
-            static const char *const KINDS[LOG_COUNT] = {"", "bought", "sold", "gained", "lost", "", "", "died", "dismissed", "cloned"};
+            static const char *const KINDS[LOG_COUNT] = {"", "bought", "sold", "gained", "lost", "", "", "died", "dismissed", "cloned", ""};
             int choices = 0, crewGained = 0, crewLost = 0;
             std::map<std::string, int> upgrades;
             std::map<uint32_t, int> spentAt, soldAt;   // (things bought in one tick share its scrap: counted once)

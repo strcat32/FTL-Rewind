@@ -603,17 +603,22 @@ namespace MologieDetours
 				}
 
 #if defined(MOLOGIE_DETOURS_HDE_64)
-				if((hs.flags & F_MODRM) && hs.modrm == 0x0d && (hs.flags & F_DISP32)) // x86_64 RIP relative DISP32 addressing, might not even need to check the F_DISP32 flag
+				// (FTL: Rewind: any register, not rcx/ecx/xmm1 alone (mod 00, rm 101, whatever reg). FTL 1.6.13 for Linux has
+				// SoundControl::SetMusicVolume begin with "mulss xmm0, [rip+...]", ModRM 0x05: copied as it was, it read
+				// from an address far from the stub and the game ended there.)
+				if((hs.flags & F_MODRM) && (hs.modrm & 0xc7) == 0x05 && (hs.flags & F_DISP32)) // x86_64 RIP relative DISP32 addressing, might not even need to check the F_DISP32 flag
 				{
                     // Should match various operands like MOVAPS, MOV, JMP, CALL, MOVSS, MOVQ?MOVD, MOVHPD, etc... as long as their ModRM states they are using DISP32 & RIP relative addressing then we can adjust it.
                     // Note that this differes from the JMP & CALL RIP relative addressing that uses an IMM32 as those reflect the target address while these reflect the target memory to then read an address from.
                     // I am blindly assuming that the memory is always at the end of the operation's bytes because as far as I can tell in the Intel manuals that's true. (unless there was also an immediate value... and I haven't found any that would have both disp & imm values)
-                    if((hs.flags & F_IMM8) || (hs.flags & F_IMM32) || (hs.flags & F_IMM64))
-                    {
-                        throw DetourRelocationException("Target function has instruction with both RIP relative DISP32 addressing & an immediate value? Cannot handle but unsure if invalid.");
-                    }
+                    // (FTL: Rewind: an immediate comes after the displacement, as in "cmp byte [rip+...], 0".)
+                    uint8_t immediate = 0;
+                    if(hs.flags & F_IMM8) immediate += 1;
+                    if(hs.flags & F_IMM16) immediate += 2;
+                    if(hs.flags & F_IMM32) immediate += 4;
+                    if(hs.flags & F_IMM64) immediate += 8;
                     // Because some operations will have prefixes and some not, and HDE doesn't tell us if a prefix was detected (we'd have to check each type of prefix) we just assume that the length of the operation - 4 (32-bits) is where the memory value should be.
-                    uint8_t offset = hs.len - 0x4;
+                    uint8_t offset = hs.len - 0x4 - immediate;
                     *reinterpret_cast<uint32_t*>(pbCurOp + offset) += delta;
 				}
 

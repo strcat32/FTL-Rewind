@@ -22,7 +22,8 @@
 // and loaded again in place the same way, unseen and silent, and the demo holds that save too (LEAVE 1, then LOAD): a
 // seek goes from the last one before its target instead of from the run's start. Demos go to the profile's "demos"
 // folder. A demo is written as it goes (its journal, "<demo>.part"), so a crash loses little: at the next start such
-// a journal becomes an unfinished demo. (A demo that begins with the hangar carries the profile, and plays so.)
+// a journal becomes the run's partial demo, which Continue goes on with as after the main menu (an unfinished demo if
+// the run's save isn't the one it noted last). (A demo that begins with the hangar carries the profile, and plays so.)
 //
 // A run ends with victory or defeat, or is given up (a new hangar opens over it); its demo is finished then (a given-up
 // run's demo is kept with a name and a comment, or deleted: the player is asked). A run left with its save (the Main
@@ -37,6 +38,7 @@ namespace Rewind
         static bool g_runBegun = false;
         static std::string g_outcome;           // victory or defeat, seen on the game over screen
         static bool g_recovered = false;
+        static void RecoverOnce();
 
         // A new run's way to its demo: begun from the hangar (Run), its first message answered (Briefed), left for the
         // main menu (Leaving: FTL's Main Menu command saves it), loaded again (Loading: Continue), recorded.
@@ -85,6 +87,8 @@ namespace Rewind
         // minutes ago.
         void NoteGameSave()
         {
+            // (The run goes on from this save after a crash: the journal says so.)
+            if (g_active && g_runBegun) Input::NoteGameSave(!G_->GetCApp()->Running);
             // (Not the save of a game closing: Save and Quit, the window closed.)
             if (!g_active || !g_runBegun || g_checkpoint != Checkpoint::None || Input::GetMode() != Input::Mode::Record ||
                 !G_->GetCApp()->Running)
@@ -127,6 +131,32 @@ namespace Rewind
         // What the browser shows, as the run stands now. The score is FTL's own (ScoreKeeper::CalculateScore, which
         // only reads: the ships beaten, beacons explored and scrap collected, by the difficulty). And the run's
         // summary, for the demo server.
+        static std::vector<std::pair<std::string, std::string>> g_described;   // (the last, while no run is on screen)
+
+        std::vector<std::pair<std::string, std::string>> Description()
+        {
+            CApp *app = G_->GetCApp();
+            WorldManager *world = G_->GetWorld();
+            // (In the main menu, or in a load, the world isn't the run's to read: as it was last.)
+            if (app->menu.bOpen || !world || !world->bStartedGame || g_inLoad) return g_described;
+            std::vector<std::pair<std::string, std::string>> out = Index::Summary();
+            SettingValues *settings = G_->GetSettings();
+            out.emplace_back("score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
+            out.emplace_back("demo_ticks", std::to_string(Index::DemoTicks()));
+            out.emplace_back("difficulty", std::to_string(settings->difficulty));
+            out.emplace_back("advanced_edition", settings->bDlcEnabled ? "1" : "0");
+            if (world->playerShip && world->playerShip->shipManager)
+            {
+                ShipManager *ship = world->playerShip->shipManager;
+                out.emplace_back("ship", ship->myBlueprint.blueprintName);
+                out.emplace_back("ship_name", ship->myBlueprint.name.GetText());   // (as the player named it in the hangar)
+            }
+            CommandGui *gui = world->commandGui;
+            if (gui && gui->starMap) out.emplace_back("sector", std::to_string(gui->starMap->worldLevel + 1));
+            g_described = out;
+            return out;
+        }
+
         static void Describe()
         {
             for (const auto &pair : Index::Summary()) Input::SetMeta(pair.first, pair.second);
@@ -212,6 +242,7 @@ namespace Rewind
         void BeforeHangar()
         {
             if (!Enabled() || Input::GetMode() == Input::Mode::Play) return;
+            RecoverOnce();   // (a journal a crash left waits for Continue: given up now)
             std::vector<std::string> givenUp;
             bool going = g_active && g_runBegun && g_outcome.empty() && !Input::RecordingPath().empty();
             End("abandoned");   // a run that was going on is over: a new one starts
@@ -237,6 +268,8 @@ namespace Rewind
                 return;
             }
             if (!Enabled() || Input::GetMode() != Input::Mode::Off) return;
+            RecoverOnce();   // (a journal a crash left may be the run this load goes on with)
+            g_described.clear();   // (another run's, or none)
             if (g_start == Start::Loading)
             {
                 // The run's start, loaded again: its demo begins here, with the run's time.
@@ -275,13 +308,15 @@ namespace Rewind
             if (!resume.empty()) Input::CarryOn(resume);   // (its demo, another version's: finished as "split")
         }
 
-        // The journals a crash left: unfinished demos.
+        // The journals a crash left: the run's demo, which goes on with Continue (as after the main menu), when the
+        // run's save is the one its journal noted last (Input::RecoverJournal); else an unfinished demo.
         static void Recover()
         {
             for (const Files::Entry &e : Files::List(Folder(), "*.dem.part"))
             {
                 if (e.folder || e.name.size() < 9 || e.name.compare(e.name.size() - 9, 9, ".dem.part") != 0) continue;
                 std::string journal = Folder() + e.name;
+                if (!Input::RecoverJournal(journal).empty()) continue;
                 std::string demo = journal.substr(0, journal.size() - 5);
                 // (A finished demo of that name stays: the journal of a game that died just after writing it, or of
                 // another run, becomes <name>_2.dem, _3 and so on.)
@@ -299,6 +334,14 @@ namespace Rewind
                     Log("Recorder: can't recover %s (%s)", journal.c_str(), error.c_str());
                 }
             }
+        }
+
+        // (At the game's first tick, or before, when the player's first click goes to the hangar or Continue.)
+        static void RecoverOnce()
+        {
+            if (g_recovered || !Enabled()) return;
+            g_recovered = true;
+            Recover();
         }
 
         // The way from a new run's start to its demo, a step a tick (see the top).
@@ -502,11 +545,7 @@ namespace Rewind
 
         void AfterTick()
         {
-            if (!g_recovered && Enabled())
-            {
-                g_recovered = true;
-                Recover();
-            }
+            RecoverOnce();
             StepStart();
             StepCheckpoint();
             Player::FollowSound();

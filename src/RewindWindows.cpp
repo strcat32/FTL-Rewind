@@ -34,6 +34,10 @@ namespace Rewind
         static std::vector<std::unique_ptr<Window>> g_closed;    // closed while handling input: deleted when drawing
         static Window *g_drawing = nullptr;                       // the window whose controls are being drawn
         static int g_mouseX = -1, g_mouseY = -1;
+        // (A list's scroll bar held by its thumb: the list, only ever compared, and where in the thumb it was taken.)
+        static const void *g_barHeld = nullptr;
+        static const void *g_held = nullptr;         // (Hold: what a window holds with the left button)
+        static float g_barGrab = 0.f;
         static bool g_quiet = false;                               // a window closed: the rest of this frame's input goes too
         static struct TextInput *g_typing = nullptr;               // FTL's text input, on while a field has the keyboard
         static bool g_typingOn = false;
@@ -187,6 +191,8 @@ namespace Rewind
 
         // ---- The layer
 
+        void Hold(const void *what) { g_held = what; }
+        bool Held(const void *what) { return what && g_held == what; }
         int MouseX() { return g_mouseX; }
         int MouseY() { return g_mouseY; }
         bool Hover(const Style::Box &box) { return box.Contains(g_mouseX, g_mouseY); }
@@ -362,10 +368,12 @@ namespace Rewind
             Settle();
             g_closed.clear();
             g_quiet = false;
-            for (const auto &window : g_windows)
+            // (By index: a window may open another while it is drawn, which moves the list.)
+            for (size_t i = 0; i < g_windows.size(); ++i)
             {
+                Window *window = g_windows[i].get();
                 window->placed.clear();
-                g_drawing = window.get();
+                g_drawing = window;
                 window->Render();
             }
             g_drawing = nullptr;
@@ -386,6 +394,8 @@ namespace Rewind
         {
             Window *top = Top();
             if (!right && !down) g_dragging = nullptr;
+            if (!right && !down) g_barHeld = nullptr;
+            if (!right && !down) g_held = nullptr;
             if (!top) return g_quiet;
             if (down && !right)
             {
@@ -959,8 +969,15 @@ namespace Rewind
                 bar = Style::Box(x + w - 16.f, y + 4.f, 12.f, h - 8.f);
                 CSurface::GL_DrawRect(bar.x, bar.y, bar.w, bar.h, GL_Color(1.f, 1.f, 1.f, 0.08f));
                 float thumb = std::max(20.f, bar.h * visible / (float)count);
+                // (Held by its thumb: the list follows the mouse; the rows drawn above are a frame behind.)
+                if (g_barHeld == this && bar.h > thumb)
+                {
+                    float to = ((float)g_mouseY - g_barGrab - bar.y) / (bar.h - thumb);
+                    first = std::max(0, std::min((int)std::lround(to * (count - visible)), count - visible));
+                }
                 float at = bar.y + (bar.h - thumb) * first / (float)std::max(1, count - visible);
-                Style::CutRect(bar.x + 2.f, at, bar.w - 4.f, thumb, 2.f, Style::ButtonBody(Hover(bar) ? Style::Look::Hover : Style::Look::Idle));
+                Style::CutRect(bar.x + 2.f, at, bar.w - 4.f, thumb, 2.f,
+                               Style::ButtonBody(Hover(bar) || g_barHeld == this ? Style::Look::Hover : Style::Look::Idle));
             }
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
@@ -973,6 +990,11 @@ namespace Rewind
                 float thumb = std::max(20.f, bar.h * Visible() / (float)count);
                 float at = bar.y + (bar.h - thumb) * first / (float)std::max(1, count - Visible());
                 Wheel(y < at ? -Visible() : y > at + thumb ? Visible() : 0);
+                if (y >= at && y <= at + thumb)
+                {
+                    g_barHeld = this;   // (until the button is let go: MouseButton)
+                    g_barGrab = (float)y - at;
+                }
                 return -1;
             }
             if (!box.Contains(x, y)) return -1;

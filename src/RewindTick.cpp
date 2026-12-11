@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #ifdef _WIN32
@@ -14,7 +15,8 @@
 
 // The fixed tick. Vanilla FTL advances its world by each frame's measured time, so the simulation differs with the
 // frame rate. Here every CApp::OnLoop is one tick of exactly 1/60 s (FTL's SpeedFactor 16/60), and ticks are paced to
-// real time: none, one or several per drawn frame. Drawing is kept from changing the game's random numbers.
+// real time: none, one or several per drawn frame. Drawing is kept from changing the game's random numbers, and keeps
+// vanilla's time per frame for what it moves itself (RealStep).
 namespace Rewind
 {
     namespace Tick
@@ -47,12 +49,103 @@ namespace Rewind
         static double g_lastFrameMs = -1.0;
         static double g_accumulated = 0.0;           // real time not yet run as ticks, in [-TICK_MS/2, TICK_MS/2)
         static double g_rate = 1.0;                  // game time per real time (watching a demo: its speed, 0 paused)
+
+        // Text sizes while a seek's ticks run unseen. FTL's logic measures the same few texts tick after tick (the
+        // equipment boxes' places: Equipment::SetPosition, about 9% of a seek's time): a size once measured is
+        // remembered for as long as the game stays fast and unseen, and forgotten after (the fonts and the language can
+        // only change in between). The size depends on nothing but the font, the place, the width and the text; the
+        // table is Rewind's own memory, outside the game's (a restore leaves it alone).
+        struct Measured
+        {
+            bool used = false;
+            uint32_t hash = 0;
+            int font = 0, length = 0;
+            float x = 0.f, y = 0.f;
+            std::string text;
+            Pointf size;
+        };
+        static const uint32_t MEASURED = 1024;       // places (one text each: a newer one takes an older one's)
+        static const size_t MEASURED_TEXT = 512;     // longer texts are measured every time
+        static Measured *g_measured = nullptr;
+        static bool g_measuredAny = false;
+        static uint32_t g_measureAsked = 0, g_measureKnown = 0;
+
+        static void ForgetSizes()
+        {
+            if (!g_measuredAny) return;
+            for (uint32_t i = 0; i < MEASURED; ++i)
+            {
+                g_measured[i].used = false;
+                g_measured[i].text.clear();
+            }
+            g_measuredAny = false;
+            g_measureAsked = g_measureKnown = 0;
+        }
+
+        // While the ticks run fast and unseen. (Any other time forgets them: every drawn frame measures texts, so
+        // none outlives a frame in which the language or a font could change.)
+        bool RememberSizes()
+        {
+            if (g_fast && g_headless && g_fixed > 0) return true;
+            ForgetSizes();
+            return false;
+        }
+
+        void ForgetTextSizes() { ForgetSizes(); }
+
+        // The size remembered for this text (true), or the place to remember it in (false; nullptr: not this one).
+        bool SizeKnown(int font, float x, float y, int length, const std::string &text, Pointf &size, void *&place)
+        {
+            place = nullptr;
+            if (text.size() > MEASURED_TEXT) return false;
+            if (!g_measured) g_measured = new Measured[MEASURED];
+            uint32_t hash = 2166136261u;
+            auto add = [&hash](const void *data, size_t n) {
+                const unsigned char *p = (const unsigned char *)data;
+                for (size_t i = 0; i < n; ++i) hash = (hash ^ p[i]) * 16777619u;
+            };
+            add(&font, sizeof font);
+            add(&x, sizeof x);
+            add(&y, sizeof y);
+            add(&length, sizeof length);
+            add(text.data(), text.size());
+            Measured &m = g_measured[hash % MEASURED];
+            ++g_measureAsked;
+            if (m.used && m.hash == hash && m.font == font && m.length == length && std::memcmp(&m.x, &x, sizeof x) == 0 &&
+                std::memcmp(&m.y, &y, sizeof y) == 0 && m.text == text)
+            {
+                ++g_measureKnown;
+                size = m.size;
+                return true;
+            }
+            m.used = false;
+            m.hash = hash;
+            m.font = font;
+            m.length = length;
+            m.x = x;
+            m.y = y;
+            m.text = text;
+            place = &m;
+            return false;
+        }
+
+        void SizeMeasured(void *place, const Pointf &size)
+        {
+            Measured *m = (Measured *)place;
+            m->size = size;
+            m->used = true;
+            g_measuredAny = true;
+        }
         static bool g_slowed = false;                // the rate lowered during this frame's ticks: the rest not run
         static int g_steps = 0;                      // single ticks asked for while paused
         static int g_frameSteps = 0;                 // of those, this frame's
         static double g_lastRenderEndMs = -1.0;
         static unsigned int g_skippedRenders = 0;
         static double g_lastSeekFrameMs = -1e9;
+        static double g_lastDrawMs = -1.0;           // real time of the last draw (its step: RealStep)
+        static double g_lastLookMs = -1.0;           // of the last paused look's loop
+        static bool g_inLook = false;                // inside a paused look's loop
+        static bool g_hoverSinceDraw = false;        // a hover began in a tick since the last draw (NoteHover)
 
         // The floating point state the game's logic runs with, the same on every computer: FTL's own. Its WinMain sets
         // it through SIL's fpu_configure: rounding to nearest, all exceptions masked, flush-to-zero and
@@ -72,8 +165,9 @@ namespace Rewind
 
         Keep Kept()
         {
-            return Keep{g_fast, g_headless, g_renderIsolation, g_inRender, g_frameCap, g_drawEvery, g_steps, g_frameSteps,
-                        g_lastFrameMs, g_accumulated, g_rate, g_lastRenderEndMs, g_skippedRenders};
+            return Keep{g_fast, g_headless, g_renderIsolation, g_inRender, g_hoverSinceDraw, g_frameCap, g_drawEvery,
+                        g_steps, g_frameSteps, g_lastFrameMs, g_accumulated, g_rate, g_lastRenderEndMs, g_lastDrawMs,
+                        g_lastLookMs, g_skippedRenders};
         }
 
         void PutBack(const Keep &k)
@@ -91,6 +185,9 @@ namespace Rewind
             g_rate = k.rate;
             g_lastRenderEndMs = k.lastRenderEndMs;
             g_skippedRenders = k.skippedRenders;
+            g_hoverSinceDraw = k.hoverSinceDraw;
+            g_lastDrawMs = k.lastDrawMs;
+            g_lastLookMs = k.lastLookMs;
         }
 
         void SetRate(double rate)
@@ -105,11 +202,16 @@ namespace Rewind
         bool InTick() { return g_inTick; }
         bool InRender() { return g_inRender; }
         bool Fast() { return g_fast; }
-        void SetHeadless(bool on) { g_headless = on; }
+        void SetHeadless(bool on)
+        {
+            g_headless = on;
+            if (!on) ForgetSizes();
+        }
 
         void SetFast(bool on)
         {
             g_fast = on;
+            if (!on) ForgetSizes();
             g_lastFrameMs = -1.0;
             g_accumulated = 0.0;
         }
@@ -194,6 +296,45 @@ namespace Rewind
             EnforceFpu();
         }
 
+        // Time for what FTL does once a frame. Vanilla runs its loop and then draws, once each a frame, and its drawing
+        // moves things too, by the frame's step (CFPS::OnLoop: the real time since the frame before): the pulses and
+        // animations (the title's glow, PAUSED, a system's ion and hack marks, the jump button, the main menu's Into
+        // the Breach mech). Here a frame has none, one or several ticks of 1/60 s: with a tick's step a draw would move
+        // them by 1/60 s whatever the frame rate, too fast above 60 frames a second (with the frame limit off, or vsync
+        // on a faster screen), too slow below. So a draw, and a paused look's loop (once a frame, as vanilla's), get
+        // vanilla's step for the real time since the one before: 16 per second, at most 0.5 (FTL 1.6.9's CFPS::OnLoop;
+        // its speedLevel is a debugging speed-up, 0). Fast frames (a seek, a test's) keep the tick's: their draws are
+        // few or counted, and a test's pictures don't depend on the computer's speed. rewind.cfg "draw_step tick" is
+        // the control: the tick's step everywhere, and the hover beep (NoteHover) as it was.
+        static bool DrawStepReal()
+        {
+            static int real = -1;
+            if (real < 0) real = Config("draw_step") == "tick" ? 0 : 1;
+            return real == 1;
+        }
+
+        static float RealStep(double &last)
+        {
+            double now = RealMs();
+            float step = last < 0.0 ? SPEED_FACTOR : (float)((now - last) / 1000.0 * 16.0);
+            last = now;
+            return DrawStepReal() ? std::max(0.f, std::min(0.5f, step)) : SPEED_FACTOR;
+        }
+
+        // CApp::OnLoop's step: a tick's, or a paused look's loop's own.
+        static float LoopStep() { return g_inLook ? RealStep(g_lastLookMs) : SPEED_FACTOR; }
+
+        // FTL's hover beep (MouseControl::OnRender): a draw sounds it when the mouse has come onto a button or a box,
+        // or onto another (newHover; MouseControl::Reset at the start of each CApp::OnLoop clears it). Vanilla draws
+        // once per loop, so once per hover. Here a draw sees whether a hover began in any tick since the draw before:
+        // once at any frame rate, where every draw in the tick would sound it again (at 200 frames a second three or
+        // four at once: louder) and a frame of two ticks could miss it. A watched demo's paused frames run no tick: a
+        // hover of the last tick would sound again at each of their draws.
+        static void NoteHover()
+        {
+            if (G_->GetMouseControl()->newHover) g_hoverSinceDraw = true;
+        }
+
         // A watched demo paused, its player looking around (Player::Look): the game's loop once a frame, paused FTL's
         // way, for what its screens and tooltips do meanwhile (the tooltips' delay, the screens' hover): no tick of
         // the demo's, nothing of its input. The look's keyframe undoes it all before the demo goes on. FTL's pause is
@@ -206,8 +347,11 @@ namespace Rewind
             app->gui->bPaused = true;
             BeginTick();
             g_inTick = true;
+            g_inLook = true;
             tick();
+            g_inLook = false;
             Player::LookHover();   // (while the ship jumps: the loop stopped before the windows' hover)
+            NoteHover();
             g_inTick = false;
             if (app->gui) app->gui->bPaused = paused;
         }
@@ -216,6 +360,7 @@ namespace Rewind
         template <class F> static void RunFrame(F tick)
         {
             Player::HeldKeys();   // (a step on or back while Left or Right is held: a seek, which this frame begins)
+            Speed::Frame();       // (the player's speed keys, while playing)
             double frameStart = RealMs();
             bool fastFrame = g_fast;   // (a fast frame ends by its budget, even if fast mode ends during it)
             int due = fastFrame ? (g_drawEvery > 0 ? g_drawEvery : INT_MAX) : TicksDue(frameStart);
@@ -254,6 +399,7 @@ namespace Rewind
                     tick();
                     RenderLogic::AfterTick();
                     UiLogic::AfterTick();
+                    if (!fastFrame) NoteHover();   // (a seek's ticks: no beep left for the first draw after it)
                 }
                 g_inTick = false;
                 ++g_count;
@@ -305,6 +451,9 @@ namespace Rewind
             // in 30; while a watched demo seeks, ten a second (the seek's box, not the game: Player::SeekScreen).
             if (g_fast && g_headless && g_drawEvery == 0)
             {
+                // (One of the player's own skips while it is quick: nothing is drawn, the window keeps the frame it
+                // had. The game as the skip passes it would flash by: a ship in mid-jump, a box half answered.)
+                if (Player::SkipUnseen()) return;
                 if (Player::SeekScreen())
                 {
                     if (RealMs() - g_lastSeekFrameMs < 100.0) return;
@@ -313,11 +462,22 @@ namespace Rewind
                 else if ((++g_skippedRenders % 30) != 0) return;
             }
             Random::State saved = Random::Get();
+            // (The draw's own step and hover, RealStep and NoteHover; the tick's put back after.)
+            CFPS *fps = G_->GetCFPS();
+            MouseControl *mouse = G_->GetMouseControl();
+            const float tickStep = fps->SpeedFactor;
+            const float drawStep = RealStep(g_lastDrawMs);
+            const bool tickHover = mouse->newHover;
+            if (!g_fast) fps->SpeedFactor = drawStep;
+            if (DrawStepReal()) mouse->newHover = g_hoverSinceDraw;
+            g_hoverSinceDraw = false;
             UiLogic::BeforeDraw();
             g_inRender = true;
             draw();
             g_inRender = false;
             UiLogic::AfterDraw();
+            mouse->newHover = tickHover;
+            fps->SpeedFactor = tickStep;
             if (g_renderIsolation) Random::Set(saved);
             WaitForFrameCap();
         }
@@ -335,12 +495,12 @@ HOOK_METHOD_PRIORITY(CApp, OnLoop, -9000, () -> void)
     Rewind::Tick::RunFrame([this]() { super(); });
 }
 
-// After FTL's own timing: the step is always one tick's.
+// After FTL's own timing: the step is one tick's (a paused look's loop: its own, LoopStep).
 HOOK_METHOD_PRIORITY(CFPS, OnLoop, -9000, () -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CFPS::OnLoop -> Begin (RewindTick.cpp)\n")
     super();
-    if (Rewind::Tick::Fixed()) SpeedFactor = Rewind::Tick::SPEED_FACTOR;
+    if (Rewind::Tick::Fixed()) SpeedFactor = Rewind::Tick::LoopStep();
 }
 
 HOOK_METHOD_PRIORITY(CApp, OnRender, -9000, () -> void)
@@ -352,4 +512,17 @@ HOOK_METHOD_PRIORITY(CApp, OnRender, -9000, () -> void)
         return;
     }
     Rewind::Tick::Render([this]() { super(); });
+}
+
+// A text's size, while a seek's ticks run unseen: the one measured before (Tick's RememberSizes).
+HOOK_STATIC(freetype, easy_measurePrintLines, (int fontSize, float x, float y, int line_length, const std::string &text) -> Pointf)
+{
+    LOG_HOOK("HOOK_STATIC -> freetype::easy_measurePrintLines -> Begin (RewindTick.cpp)\n")
+    if (!Rewind::Tick::RememberSizes()) return super(fontSize, x, y, line_length, text);
+    Pointf size;
+    void *place = nullptr;
+    if (Rewind::Tick::SizeKnown(fontSize, x, y, line_length, text, size, place)) return size;
+    size = super(fontSize, x, y, line_length, text);
+    if (place) Rewind::Tick::SizeMeasured(place, size);
+    return size;
 }

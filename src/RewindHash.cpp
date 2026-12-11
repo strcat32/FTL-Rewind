@@ -24,7 +24,8 @@ namespace Rewind
             uint64_t value = 1469598103934665603ULL;
             FILE *dump = nullptr;           // set: every field is also written out, "<part> <where> <field> = <value>"
             const char *part = "";
-            std::string where;              // which crew member, system, door...
+            const char *what = nullptr;     // which crew member, system, door... (its text only for a dump)
+            int index = 0;
 
             void Bytes(const void *data, size_t size)
             {
@@ -36,11 +37,17 @@ namespace Rewind
                 }
             }
 
-            void At(const char *what, int index) { where = std::string(what) + " " + std::to_string(index); }
+            void At(const char *place, int number)
+            {
+                what = place;
+                index = number;
+            }
+            void Nowhere() { what = nullptr; }
 
             void Line(const char *name, const std::string &text)
             {
-                fprintf(dump, "%s %s %s = %s\n", part, where.empty() ? "-" : where.c_str(), name, text.c_str());
+                const std::string where = what ? std::string(what) + " " + std::to_string(index) : std::string("-");
+                fprintf(dump, "%s %s %s = %s\n", part, where.c_str(), name, text.c_str());
             }
             static std::string Text(int v) { return std::to_string(v); }
             static std::string Text(unsigned v) { return std::to_string(v); }
@@ -75,7 +82,7 @@ namespace Rewind
 
         static void AddShip(Fnv &f, ShipManager *ship)
         {
-            f.where.clear();
+            f.Nowhere();
             if (!ship)
             {
                 f.Add("no ship", -1);
@@ -104,7 +111,7 @@ namespace Rewind
                 FIELD(f, system->iLockCount);
                 FIELD(f, system->iHackEffect);
             }
-            f.where.clear();
+            f.Nowhere();
             if (ship->shieldSystem)
             {
                 FIELD(f, ship->shieldSystem->shields.charger);
@@ -120,7 +127,7 @@ namespace Rewind
                     FIELD(f, level);
                 }
             }
-            f.where.clear();
+            f.Nowhere();
             FIELD(f, ship->fireSpreader.count);
             i = 0;
             for (int fires : ship->fireSpreader.roomCount)
@@ -148,7 +155,7 @@ namespace Rewind
                 f.At("airlock", i++);
                 if (door) FIELD(f, door->bOpen);
             }
-            f.where.clear();
+            f.Nowhere();
         }
 
         static void AddCrew(Fnv &f, ShipManager *ship)
@@ -171,7 +178,7 @@ namespace Rewind
                 FIELD(f, crew->task.taskId);
                 FIELD(f, crew->task.room);
             }
-            f.where.clear();
+            f.Nowhere();
         }
 
         static void AddWeapons(Fnv &f, ShipManager *ship)
@@ -189,7 +196,7 @@ namespace Rewind
                 FIELD(f, (int)weapon->targets.size());
                 for (const Pointf &target : weapon->targets) FIELD(f, target);
             }
-            f.where.clear();
+            f.Nowhere();
         }
 
         static void AddDrones(Fnv &f, ShipManager *ship)
@@ -205,7 +212,7 @@ namespace Rewind
                 FIELD(f, drone->deployed);
                 FIELD(f, drone->bDead);
             }
-            f.where.clear();
+            f.Nowhere();
         }
 
         // The parts' names head the hashes file.

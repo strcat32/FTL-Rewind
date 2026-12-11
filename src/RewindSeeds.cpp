@@ -194,6 +194,12 @@ namespace Rewind
 {
     namespace Seeds
     {
+        bool IsRewinds(const std::string &save)
+        {
+            Trailer t;
+            return ReadTrailer(save, t);
+        }
+
         // A key while the hangar's seed box has the keyboard (Input::Allow's, outside demos): true when the box took
         // it (the clipboard's keys and Ctrl+A). A key that edits is held from now on: it repeats until its release.
         bool Key(int key, bool down)
@@ -470,6 +476,8 @@ HOOK_METHOD(WorldManager, SaveGame, () -> void)
     super();
     // (FTL closed the file; with no run to save, it wrote none.)
     if (g_starMapSaved) AppendTrailer(FileHelper::getSaveFile());
+    // (The player's own save, not a playback's: the rules it was saved under.)
+    if (g_starMapSaved && Rewind::Input::GetMode() != Rewind::Input::Mode::Play) Rewind::Data::RunSaved();
     g_starMapSaved = false;
 }
 

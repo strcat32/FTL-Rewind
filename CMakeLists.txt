@@ -115,6 +115,14 @@ else()
                                SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_DEPRECATED SQLITE_OMIT_SHARED_CACHE)
     target_compile_options(rewind_sqlite PRIVATE -O2 -w)
 endif()
+# REWIND_MODS (all but the web player's build): mods made into a game file (src/RewindMods.cpp, the MODS tab), by the
+# mod engine (src/ModEngine.cpp): no FTL in it, compiled once, outside the copies' namespaces (src/Prelude.h includes
+# its header first, so every copy has ::Rewind::ModEngine).
+if(REWIND_WEB)
+    list(FILTER REWIND_SOURCES EXCLUDE REGEX "/src/RewindMods\\.cpp$")
+else()
+    list(APPEND REWIND_DEFINITIONS REWIND_MODS)
+endif()
 foreach(feature REWIND_WEB REWIND_LAZY_IMAGES REWIND_PAGE_COMPARE)
     if(${feature})
         list(APPEND REWIND_DEFINITIONS ${feature})
@@ -208,11 +216,21 @@ if(NOT REWIND_WEB)
     set(REWIND_HINDSIGHT_OBJECTS "$<TARGET_OBJECTS:rewind_hindsight>")
 endif()
 
+set(REWIND_MODS_OBJECTS)
+if(NOT REWIND_WEB)
+    add_library(rewind_modengine OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/src/ModEngine.cpp")
+    set_target_properties(rewind_modengine PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(rewind_modengine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_options(rewind_modengine PRIVATE -msse -msse2 -mfpmath=sse -std=c++11 -Wall -Wextra)
+    set(REWIND_MODS_OBJECTS "$<TARGET_OBJECTS:rewind_modengine>")
+endif()
+
 add_library(FTLRewind SHARED
     ${REWIND_DEFINITION_OBJECTS}
     $<TARGET_OBJECTS:rewind_Start>
     ${REWIND_CODE_OBJECTS}
     ${REWIND_HINDSIGHT_OBJECTS}
+    ${REWIND_MODS_OBJECTS}
     $<TARGET_OBJECTS:rewind_musl>
     $<TARGET_OBJECTS:rewind_End>
 )

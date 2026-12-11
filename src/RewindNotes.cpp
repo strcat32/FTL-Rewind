@@ -11,18 +11,13 @@
 // player's choice, and recorded as any pause). The note is a LOGS entry (Index::AddNote), its text also in META "notes" for the browser's search.
 // The player of a demo shows each note when its moment comes, and marks it on the time line.
 //
-// The key is one of FTL's controls (Options > Controls: "Write a demo note"), added to FTL's hotkeys
-// (Settings::ResetHotkeys), on the controls' second page, where FTL places it: last in the second column. By default
-// it is F11 (else F10 or F12: one FTL's own controls don't have). The player's own controls are never changed: where
-// one of them has the note's key (their settings.ini, as FTL reads it), the note's key is unbound instead
-// (Settings::LoadSettings), and Options > Controls binds it to another; nor does the note take a key another control
-// has meanwhile (Key).
+// The key is one of Rewind's own controls (RewindControls.cpp: "Playing: write a demo note", on the REWIND page of
+// FTL's Options > Controls), F11 by default. Before 0.70 it was added to FTL's own controls (settings.ini's
+// rewind_note, on FTL's second page): a key set there is taken over once (the hooks below).
 namespace Rewind
 {
     namespace Notes
     {
-        static const char *const HOTKEY = "rewind_note";
-
         void Area(float height, float &x, float &y, float &width)
         {
             // Over the controls of a demo's player (Player::Render's place for them, over the weapons).
@@ -87,42 +82,10 @@ namespace Rewind
             }
         };
 
-        // Another of FTL's controls with the key: the player's, which keeps it.
-        static const HotkeyDesc *OtherWith(int key)
-        {
-            for (const auto &page : G_->GetSettings()->hotkeys)
-            {
-                for (const HotkeyDesc &hotkey : page)
-                {
-                    if (hotkey.key == key && hotkey.name != HOTKEY) return &hotkey;
-                }
-            }
-            return nullptr;
-        }
-
-        // After FTL has read the player's settings: the note's key unbound if one of their controls has it.
-        void Unclash()
-        {
-            for (auto &page : G_->GetSettings()->hotkeys)
-            {
-                for (HotkeyDesc &hotkey : page)
-                {
-                    if (hotkey.name != HOTKEY || hotkey.key <= 0) continue;
-                    const HotkeyDesc *other = OtherWith(hotkey.key);
-                    if (!other) return;
-                    Log("Notes: the demo note key %d is the player's \"%s\" too: the note's key is unbound (Options > Controls binds another)",
-                        hotkey.key, other->name.c_str());
-                    hotkey.key = 0;
-                    return;
-                }
-            }
-        }
-
         bool Key(int key)
         {
             if ((Input::GetMode() != Input::Mode::Record && !Input::TakenOver()) || Windows::IsOpen()) return false;
-            int bound = (int)Settings::GetHotkey(HOTKEY);
-            if (bound <= 0 || key != bound || OtherWith(bound)) return false;
+            if (Controls::Find(Controls::PLAY, key) != Controls::PLAY_NOTE) return false;
             CApp *app = G_->GetCApp();
             CommandGui *gui = app->gui;
             // A run going on, and none of FTL's own text fields in use (the console, a crew member's name).
@@ -136,51 +99,28 @@ namespace Rewind
     }
 }
 
-// FTL's controls get Rewind's key: after FTL's own, its key from the settings file if it has one.
+// Before 0.70 the note's key was one of FTL's controls, kept in FTL's settings.ini (rewind_note). While FTL reads its
+// settings the control is in FTL's list once more, last on the second page as it was, so FTL reads its key; then
+// Rewind takes the key as its own and the control leaves FTL's list (Controls::TakeNoteKey). FTL's next save writes
+// the file without it.
+static bool g_readingSettings = false;
+
 HOOK_STATIC_PRIORITY(Settings, ResetHotkeys, -9000, () -> void)
 {
     LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::ResetHotkeys -> Begin (RewindNotes.cpp)\n")
     super();
-    SettingValues *settings = G_->GetSettings();
+    if (!g_readingSettings) return;
     HotkeyDesc note;
-    note.name = Rewind::Notes::HOTKEY;
+    note.name = "rewind_note";
     note.key = 0;
-    bool found = false;
-    for (auto &page : settings->hotkeys)
-    {
-        for (auto it = page.begin(); it != page.end() && !found; ++it)
-        {
-            if (it->name != note.name) continue;
-            note = *it;
-            page.erase(it);
-            found = true;
-            break;
-        }
-    }
-    if (!found)
-    {
-        // (The first of F11, F10, F12 that no other control has.)
-        for (int candidate : {292, 291, 293})
-        {
-            bool used = false;
-            for (const auto &page : settings->hotkeys)
-            {
-                for (const HotkeyDesc &key : page) used = used || key.key == candidate;
-            }
-            if (used) continue;
-            note.key = candidate;
-            break;
-        }
-    }
-    // On the second page (doors, teleporter, hacking, weapons).
-    settings->hotkeys[1].push_back(note);
-    Rewind::Log("Notes: the demo note key is %d (%s)", note.key, found ? "as set" : "by default");
+    G_->GetSettings()->hotkeys[1].push_back(note);
 }
 
-// The player's settings read (their controls among them): Rewind's key gives way to theirs.
 HOOK_STATIC_PRIORITY(Settings, LoadSettings, -9000, () -> void)
 {
     LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::LoadSettings -> Begin (RewindNotes.cpp)\n")
+    g_readingSettings = true;
     super();
-    Rewind::Notes::Unclash();
+    g_readingSettings = false;
+    Rewind::Controls::TakeNoteKey();
 }

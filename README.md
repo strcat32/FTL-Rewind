@@ -4,8 +4,12 @@
 exactly as it happened. Pause anywhere in a replay and take over with **REWIND** to try a different choice: a "what
 if", just for learning, which never counts toward your saves, scores, achievements or unlocks.
 
+**The guide:** [ftlrewind.link/docs](https://ftlrewind.link/docs/), also here in [docs/usage.md](docs/usage.md).
+
 - **Every run recorded:** automatically, in a small file of your inputs that the game replays exactly. A run you save
-  and continue later stays one demo. F11 writes a note into the demo as you play, shown when it's watched.
+  and continue later stays one demo, after a crash too. F11 writes a note into the demo as you play, shown when it's
+  watched.
+- **Speed keys** while you play: Up and Down run the game at 2x to 32x. The demo is the same at any speed.
 - **A demo browser** (DEMOS in the main menu): date, ship, result, sector, seed, play time, whether the demo holds the
   whole run, your own comments and notes. FROM shows another profile's demos, demos from elsewhere, or all of them:
   put demos you download into the `external` folder (`Documents\My Games\FTL-Rewind\external`, on Linux
@@ -37,10 +41,13 @@ if", just for learning, which never counts toward your saves, scores, achievemen
   The time line marks them.
 - **Profiles** (PROFILES): your FTL profile by default, as vanilla FTL plays it; profiles of FTL: Rewind's own beside
   it, with your progress imported from FTL and exported back.
+- **Mods and game files** (PROFILES, the MODS and GAME FILES tabs): put `.ftl` or `.zip` mods into the `mods` folder,
+  switch them on and APPLY; or play another complete `ftl.dat`. Your FTL's own file is never changed. A demo says
+  which mods it was recorded with and plays where the rules are the same.
+- **Your keys:** FTL: Rewind's keys have a REWIND page of their own in FTL's Options > Controls.
 
 The game plays and looks as vanilla FTL does, vanilla bugs included; a few that would hang or crash a run, or carry
-one run into the next, are fixed. A modded `ftl.dat` works too, if it has all of FTL's files; its demos play where
-the data's rules are the same. FTL: Rewind runs on Steam's FTL (on Windows 1.6.14, 1.6.22 and 1.6.9, what
+one run into the next, are fixed. FTL: Rewind runs on Steam's FTL (on Windows 1.6.14, 1.6.22 and 1.6.9, what
 Hyperspace's downgrade leaves; on Linux 1.6.13), GOG's FTL (1.6.13) and the Epic Games Store's FTL (1.6.12). All of
 them play alike: a demo recorded on one plays on the others.
 
@@ -50,13 +57,12 @@ FTL: Rewind installs into its **own folder**, `FTLRewind` in your FTL folder, fr
 your FTL installation or a Hyperspace or Multiverse setup: those keep working beside it.
 
 1. Download the latest release from [Releases](https://github.com/strcat32/FTL-Rewind/releases) and unpack it.
-2. Windows: run `install_steam.cmd`, `install_gog.cmd` or `install_epic.cmd`, for the store your FTL is from. Linux: run `./install.sh`
-   in a terminal.
+2. Windows: run `install.cmd`. Linux: run `./install.sh` in a terminal.
 
-It finds FTL, copies it, adds FTL: Rewind and a desktop shortcut, and shows the folder. The first start plays your FTL
-profile (ships, achievements, scores, a run in progress) where FTL keeps it, after a backup; a welcome lets you make
-a new profile of FTL: Rewind's instead. [INSTALL.md](installer/INSTALL.md) says how to install by hand, how to build from source, and how to
-uninstall.
+It finds your FTL (Steam's, GOG's or the Epic Games Store's; with several, you choose), copies it, adds FTL: Rewind and
+a desktop shortcut, and shows the folder. The first start plays your FTL profile (ships, achievements, scores, a run in
+progress) where FTL keeps it, after a backup; a welcome lets you make a new profile of FTL: Rewind's instead.
+[INSTALL.md](installer/INSTALL.md) says how to install by hand, how to build from source, and how to uninstall.
 
 ## How it is built
 
@@ -68,25 +74,30 @@ hooks FTL's functions with FTL: Hyperspace's hook runtime (`base/`), compiled on
 
 ## More
 
-- [Using FTL: Rewind](docs/usage.md): recording, the demo browser, watching, REWIND, notes (F11), profiles
+- **[Using FTL: Rewind](docs/usage.md):** the whole guide in one page.
+- **Short pages,** one per topic: [installing](installer/INSTALL.md), [recording](docs/recording.md),
+  [keys](docs/keys.md), [the demo browser](docs/demo-browser.md), [watching](docs/watching.md),
+  [REWIND](docs/rewind.md), [profiles](docs/profiles.md), [game files](docs/gamefiles.md), [mods](docs/mods.md),
+  [cycle and tournament runs](docs/runs.md), [sharing](docs/sharing.md), [verifying](docs/verifying.md),
+  [FTL Hindsight](docs/hindsight.md), [where things are](docs/files.md)
 - [Changelog](CHANGELOG.md)
-- [Installing, in detail](installer/INSTALL.md)
 - [The demo file format](docs/demo-format.md)
 
 ## Special Thanks and Credits
 
-Special thanks to:
+Thanks for bug reports, ideas, enhancement proposals and testing to:
 
-- **\_ralden**, for helping out with Epic and GOG compatibility.
-- **Zeso Dzleasa**, whose ideas the weapon timing bars and the rooms' oxygen numbers are.
+- **\_ralden**
+- **Zeso Dzleasa**
+- **th/thrrb**
 - Every player who sent in a demo, a problem or an idea.
 
 FTL: Rewind stands on [FTL: Hyperspace](https://github.com/FTL-Hyperspace/FTL-Hyperspace): its hook runtime and its
 description of FTL's executable are what lets FTL: Rewind reach into the game at all.
 
-The run statistics in a demo, and those on [ftlrewind.link](https://ftlrewind.link), are heavily inspired by
-[FTL Stats Tracker](https://github.com/ejms116/ftl-stats-tracker) by **ejms116** and
-[FTL Hindsight](https://codeberg.org/jicka/FTL-Hindsight) by **jicka**. The export to FTL Hindsight adapts Hindsight's own
+The run statistics in a demo, and those on [ftlrewind.link](https://ftlrewind.link), are heavily inspired by [FTL Stats
+Tracker](https://github.com/ejms116/ftl-stats-tracker) by **ejms116** and [FTL
+Hindsight](https://codeberg.org/jicka/FTL-Hindsight) by **jicka**. The export to FTL Hindsight adapts Hindsight's own
 save reader and run tracker (AGPL-3.0; see [COPYRIGHT.md](COPYRIGHT.md)).
 
 The weekly tournament's T-Score (tournament score) is adapted from **Crow Revell**'s
@@ -94,9 +105,14 @@ The weekly tournament's T-Score (tournament score) is adapted from **Crow Revell
 
 The weapon timing bars while watching build on **Mike Hopley**'s earlier work.
 
+Mods are applied the way [ftlman](https://github.com/afishhh/ftlman) by **afishhh** applies them, in the mod format
+of [Slipstream Mod Manager](https://github.com/Vhati/Slipstream-Mod-Manager) by **Vhati**: a game file built in
+FTL: Rewind is the file ftlman writes for the same mods. FTL: Rewind's mod engine is written anew to give ftlman's
+results; it holds no code of either.
+
 ## License
 
-[GPL-3.0-or-later](LICENSE). FTL: Rewind is built on [FTL: Hyperspace](https://github.com/FTL-Hyperspace/FTL-Hyperspace)'s
-hook runtime and its description of FTL's executable (`base/`); [COPYRIGHT.md](COPYRIGHT.md) lists the code it
-includes and their licenses. FTL itself is © Subset Games and not part of this project; you need your own copy of the
-game.
+[GPL-3.0-or-later](LICENSE). FTL: Rewind is built on [FTL:
+Hyperspace](https://github.com/FTL-Hyperspace/FTL-Hyperspace)'s hook runtime and its description of FTL's executable
+(`base/`); [COPYRIGHT.md](COPYRIGHT.md) lists the code it includes and their licenses. FTL itself is © Subset Games and
+not part of this project; you need your own copy of the game.

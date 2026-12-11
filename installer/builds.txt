@@ -1,0 +1,14 @@
+# The installers' table (install.cmd, install.sh): FTL's programs FTL: Rewind runs, and the game data FTL ships, each
+# by its file's SHA-256. A line: <sha256> <system> <store> <name>. System "windows" is an FTLGame.exe, "linux" an
+# FTL.amd64, "data" an ftl.dat (its store "-": the file goes with any program).
+32f1459c22d5f268d323c5cc6ede0a8a704bc13b3a20d0c08b6da097a29c2daf windows steam Steam 1.6.9
+76df0aeddada8be9cabefd917964c9603c1bb5d4c08943362a463050996a746a windows steam Steam 1.6.9
+216ab7ec04af5c9c5d09c9c449d409a4cf0501e6c09c8cf252f650d5674d634c windows steam Steam 1.6.14
+b5ffd757f939352308416614f2da033d8589a10771e17ac46109cd5f2c83e385 windows steam Steam 1.6.22 (beta)
+b0dda149c1417905c52b4e87009ce58c9232a7fdcf49389777b95e189b3fb788 windows gog GOG 1.6.13
+6a7187a03fed3ae9d0197f117c329a8e9e974bdd41f84359ca3020308321cc28 windows epic Epic 1.6.12
+23897b7e7b538da7b5858e86aed87bd2a1e567d33d12d956761099628f557d80 linux steam Steam 1.6.13
+d7c4744f91f96303c0342b30c2dcb63843050e0f489426200c683d02fb8abc7d data - Steam 1.6.9 to 1.6.14
+5a4c570d5d21c2cdb5919c8ffb0b067aac188d2ebe330a07f1ff824e267061cc data - Steam 1.6.22
+2f2d7107ced7498af188016fc2944e29572d9065119482803e094fc80b306b1d data - GOG 1.6.13
+d4ae090884d567a7fd148760211b9da85c24a7fe983a9e2ad93b687613fc7830 data - Epic 1.6.12

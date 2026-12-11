@@ -7,9 +7,10 @@
 
 .DESCRIPTION
     Each bundle's root folder, FTLRewind, holds its installer, FTL: Rewind itself, README, INSTALL, CHANGELOG, the
-    usage guide (docs\usage.md), LICENSE, LICENSE-AGPL-3.0 (the code adapted from FTL Hindsight), COPYRIGHT and SOURCE:
-    - Windows (installer\install_steam.cmd, install_gog.cmd, install_epic.cmd; install-common.cmd does the work): dbghelp.dll, one DLL for FTL 1.6.9, 1.6.12 (Epic), 1.6.13 (GOG), 1.6.14 and 1.6.22.
-    - Linux (installer/install.sh, for Steam's Linux FTL 1.6.13): FTLRewind.so and its launch script (FTLRewind, from
+    usage guide (docs\usage.md and its pages), LICENSE, LICENSE-AGPL-3.0 (the code adapted from FTL Hindsight), COPYRIGHT and SOURCE:
+    - Windows (installer\install.cmd, plain batch; builds.txt, the FTL builds it knows): dbghelp.dll, one
+      DLL for FTL 1.6.9, 1.6.12 (Epic), 1.6.13 (GOG), 1.6.14 and 1.6.22.
+    - Linux (installer/install.sh and builds.txt, for Steam's Linux FTL 1.6.13): FTLRewind.so and its launch script (FTLRewind, from
       installer/ftl-rewind.sh). A .tar.gz, which keeps the scripts executable (tools\pack-tar.py).
 
     Run build.cmd -Platform all first. The version is Rewind's (VERSION in src\Rewind.h), the build the repository's
@@ -45,10 +46,14 @@ $common = [ordered]@{
     "INSTALL.md" = Join-Path $Repo "installer\INSTALL.md"
     "README.md" = Join-Path $Repo "README.md"
     "CHANGELOG.md" = Join-Path $Repo "CHANGELOG.md"
-    "docs\usage.md" = Join-Path $Repo "docs\usage.md"
     "LICENSE" = Join-Path $Repo "LICENSE"
     "LICENSE-AGPL-3.0" = Join-Path $Repo "LICENSE-AGPL-3.0"
     "COPYRIGHT.md" = Join-Path $Repo "COPYRIGHT.md"
+}
+# The guide: usage.md lists its pages. (The installers copy every docs\*.md of the bundle.)
+foreach ($page in "usage", "recording", "keys", "demo-browser", "watching", "rewind", "profiles", "gamefiles", "mods", "runs",
+                  "sharing", "verifying", "hindsight", "files") {
+    $common["docs\$page.md"] = Join-Path $Repo "docs\$page.md"
 }
 
 # Releases are packed from the public repository only, which has the release's code and nothing else. A tree whose
@@ -86,6 +91,18 @@ function Stage([string]$folder, $files, [string[]]$sourceText) {
         New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
         Copy-Item -LiteralPath $files[$n] -Destination $to
     }
+    # A bundle keeps INSTALL.md beside README.md; the repository has it in installer\. The links between the
+    # pages follow, so that they lead somewhere in both.
+    $plain = New-Object Text.UTF8Encoding($false)
+    foreach ($fix in @(@("README.md", "](installer/INSTALL.md)", "](INSTALL.md)"),
+                       @("INSTALL.md", "](../docs/", "](docs/"),
+                       @("docs\usage.md", "](../installer/INSTALL.md)", "](../INSTALL.md)"))) {
+        $page = Join-Path $stage $fix[0]
+        if (-not (Test-Path -LiteralPath $page)) { continue }
+        $text = [IO.File]::ReadAllText($page)
+        if (-not $text.Contains($fix[1])) { throw "$($fix[0]) has no link $($fix[1]) to set right for the bundle" }
+        [IO.File]::WriteAllText($page, $text.Replace($fix[1], $fix[2]), $plain)
+    }
     $sourceText + @("",
         "Their source is $name-source.zip, published with this bundle: FTL: Rewind's repository at this build's",
         "commit. Its README.md says how to build it.") |
@@ -101,7 +118,7 @@ function Report([string]$archive, [string]$stage) {
 
 if ($Platform -ne "linux") {
     $files = [ordered]@{}
-    foreach ($f in "install_steam.cmd", "install_gog.cmd", "install_epic.cmd", "install-common.cmd") { $files[$f] = Join-Path $Repo "installer\$f" }
+    foreach ($f in "install.cmd", "builds.txt") { $files[$f] = Join-Path $Repo "installer\$f" }
     foreach ($k in $common.Keys) { $files[$k] = $common[$k] }
     $files["dbghelp.dll"] = Join-Path $build "dbghelp.dll"
     Check-Build $files["dbghelp.dll"]
@@ -118,7 +135,7 @@ if ($Platform -ne "linux") {
 
 if ($Platform -ne "windows") {
     $linux = Join-Path $build "linux"
-    $files = [ordered]@{ "install.sh" = Join-Path $Repo "installer\install.sh" }
+    $files = [ordered]@{ "install.sh" = Join-Path $Repo "installer\install.sh"; "builds.txt" = Join-Path $Repo "installer\builds.txt" }
     foreach ($k in $common.Keys) { $files[$k] = $common[$k] }
     $files["FTLRewind.so"] = Join-Path $linux "FTLRewind.so"
     $files["FTLRewind"] = Join-Path $linux "FTLRewind"

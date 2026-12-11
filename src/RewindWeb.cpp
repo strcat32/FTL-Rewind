@@ -2,6 +2,7 @@
 #include "Rewind.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 // The web player starts the game with "-watch <demo>": the demo opens for watching once the main menu is up (the
@@ -15,6 +16,10 @@ namespace Rewind
         static bool g_parsed = false, g_opened = false;
         static std::string g_demo;
         static int g_menuFrames = 0;
+        static uint32_t g_at = 0;                        // "-at": seconds of the time line to open at (0: the start)
+        static uint32_t g_tick = 0;                      // "-tick": the demo's tick to open at (0: none)
+        static long long g_clock = 0;                    // "-now": the viewer's clock ahead of the web player's own, in seconds
+        static uint32_t g_toldAt = Input::NO_ACTION;     // the time last told to the page, in seconds
 
         // The demo after "-watch" on the command line (Windows' quoting: quotes group), or none.
         static const std::string &Demo()
@@ -38,11 +43,27 @@ namespace Rewind
             for (size_t i = 1; i + 1 < args.size(); ++i)
             {
                 if (args[i] == "-watch") g_demo = args[i + 1];
+                // "-at <seconds>": the time line's time the demo opens at (a link to a moment of it)
+                if (args[i] == "-at") g_at = (uint32_t)std::strtoul(args[i + 1].c_str(), nullptr, 10);
+                // "-tick <tick>": the demo's tick it opens at (a link to a note's moment)
+                if (args[i] == "-tick") g_tick = (uint32_t)std::strtoul(args[i + 1].c_str(), nullptr, 10);
+                // "-now <seconds since 1970>": the viewer's clock (the web player's own starts at a fixed date)
+                if (args[i] == "-now")
+                {
+                    const long long theirs = std::strtoll(args[i + 1].c_str(), nullptr, 10);
+                    if (theirs > 0) g_clock = theirs - (long long)std::time(nullptr);
+                }
             }
             return g_demo;
         }
 
         static bool Watching() { return !Demo().empty(); }
+
+        std::time_t Now()
+        {
+            Demo();
+            return std::time(nullptr) + (std::time_t)g_clock;
+        }
 
         // How far the start is, for the page's own loading bar, which it shows over the game until the demo is open:
         // the browser runs FTL's code slower than a PC does, translating it as it first runs, and FTL draws nothing
@@ -55,9 +76,18 @@ namespace Rewind
             OutputDebugStringA(text.c_str());
         }
 
-        // A demo watched in the page is all the game shows: REWIND and CLIP aren't there, and neither Escape nor FTL's
-        // menu button leads out of it (to the main menu, where the game could be played, or to FTL's pause menu).
+        // A demo watched in the page is all the game shows: CLIP isn't there, and neither Escape nor FTL's menu button
+        // leads out of it (to the main menu, where the game could be played, or to FTL's pause menu). REWIND is there
+        // (since 0.70): the viewer plays on from the demo, and a fragment kept is the page's to save for them.
         bool ViewOnly() { return Watching(); }
+
+        // "rewind-web: fragment <file>": the page reads the file from the game's folder and gives it to the viewer.
+        void FragmentKept(const std::string &file)
+        {
+            if (!Watching() || file.empty()) return;
+            Log("Web: the fragment %s is the page's to save", file.c_str());
+            Tell(("fragment " + file).c_str());
+        }
 
         // "rewind-web: setting <key> <value>" (a key is a word; the value the rest of the line).
         void SettingChanged(const std::string &key, const std::string &value)
@@ -69,16 +99,44 @@ namespace Rewind
         // After each frame: at the main menu, a moment after it opened, the demo opens (once); then, as the run's start
         // loads, how far it has got, and "open" once the demo is there to watch.
         static bool g_told = false;
+        // Once the demo is open: where the time line is, told each time its second changes ("rewind-web: at 9138"),
+        // for the page's link to this moment.
+        static bool g_isOpen = false;
+        static void TellTime()
+        {
+            uint32_t now = Player::LineNow();
+            if (now == Input::NO_ACTION) return;
+            uint32_t seconds = now / Tick::RATE;
+            if (seconds == g_toldAt) return;
+            g_toldAt = seconds;
+            char text[32];
+            snprintf(text, sizeof(text), "at %u", seconds);
+            Tell(text);
+        }
+
         static void AfterFrame()
         {
-            if (!Watching() || g_told) return;
+            if (!Watching()) return;
+            if (g_isOpen) TellTime();
+            if (g_told) return;
             if (g_opened)
             {
                 float at = Player::StartingRun();
                 if (at < 0.f)
                 {
                     g_told = true;
+                    g_isOpen = true;
                     Tell("open");
+                    if (g_tick)
+                    {
+                        Log("Web: the link's moment: tick %u", g_tick);
+                        Player::SeekTo(g_tick);
+                    }
+                    else if (g_at)
+                    {
+                        Log("Web: the link's moment: %u s of the time line", g_at);
+                        Player::SeekToLine(g_at * Tick::RATE);
+                    }
                     return;
                 }
                 char text[32];
@@ -168,6 +226,8 @@ namespace Rewind
     namespace Web
     {
         bool ViewOnly() { return false; }
+        std::time_t Now() { return std::time(nullptr); }
+        void FragmentKept(const std::string &) {}
         void SettingChanged(const std::string &, const std::string &) {}
     }
 }

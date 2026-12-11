@@ -26,6 +26,16 @@
 //
 // A boarding pod: BoarderPodDrone::RenderDrone turns it to its course (aimingAngle, lastAimingAngle). A recording that
 // draws some frames has the angle; a playback without drawing wouldn't. The same follows every tick.
+//
+// The low-end mode (FTL's "dynamic backgrounds" off, settings.ini's lowend) would change a run in two places:
+// - SpaceManager::OnLoop doesn't move a nebula's clouds with it (OnLoopNebulas, which asks the generators): the logic
+//   runs without the option, whatever the player has set. Only the drawing sees it.
+// - SpaceManager::OnRenderBackground draws one still image for a storm, a nebula, an asteroid field, a sun or a pulsar
+//   with it, and forgets the beacon's planet as it does (currentPlanet.tex). The next beacon's planet is picked again
+//   while it is the one before (SwitchPlanet), so the numbers asked for there would depend on the option, and on
+//   whether a frame was drawn at all. Drawing leaves the planet as the ticks had it.
+// A demo of before 0.70 recorded with the option on plays as FTL played it then (Input::LowEnd): the clouds stand
+// still, and the planet is forgotten by the tick, as every drawn frame of the recording did it.
 namespace Rewind
 {
     namespace RenderLogic
@@ -173,6 +183,35 @@ namespace Rewind
             }
         }
 
+        // The still image FTL's low-end mode draws for the beacon's hazard (null: none), as
+        // SpaceManager::OnRenderBackground picks it.
+        static GL_Texture *LowEndImage(SpaceManager *space)
+        {
+            if (space->bStorm) return space->lowendStorm;
+            if (space->bNebula) return space->lowendNebula;
+            if (space->asteroidGenerator.bRunning) return space->lowendAsteroids;
+            if (space->sunLevel) return space->lowendSun;
+            if (space->pulsarLevel) return space->lowendPulsar;
+            return nullptr;
+        }
+
+        // SpaceManager::OnLoop is about to run, without the player's option: what to put back after it.
+        bool BeforeSpaceLoop()
+        {
+            SettingValues *settings = G_->GetSettings();
+            const bool players = settings->lowend;
+            settings->lowend = Input::LowEnd();
+            return players;
+        }
+
+        void AfterSpaceLoop(SpaceManager *space, bool players)
+        {
+            G_->GetSettings()->lowend = players;
+            const bool image = LowEndImage(space) != nullptr;
+            if (image || space->bNebula) Input::NoteLowEndSite();
+            if (image && Input::LowEnd()) space->currentPlanet.tex = nullptr;
+        }
+
         void AfterTick()
         {
             // Only while a run is on: FTL draws the ships only then (the main menu open, CApp::OnRender draws the menu
@@ -210,6 +249,27 @@ HOOK_METHOD_PRIORITY(ShipManager, OnRender, -9000, (bool showInterior, bool door
     std::memcpy(&jumpAnimation, jump, sizeof(AnimationTracker));
     bJumping = jumping;
     Rewind::RenderLogic::RestoreMounts(mounts);
+}
+
+HOOK_METHOD_PRIORITY(SpaceManager, OnLoop, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> SpaceManager::OnLoop -> Begin (RewindRenderLogic.cpp)\n")
+    if (!Rewind::Tick::Fixed())
+    {
+        super();
+        return;
+    }
+    const bool players = Rewind::RenderLogic::BeforeSpaceLoop();
+    super();
+    Rewind::RenderLogic::AfterSpaceLoop(this, players);
+}
+
+HOOK_METHOD_PRIORITY(SpaceManager, OnRenderBackground, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> SpaceManager::OnRenderBackground -> Begin (RewindRenderLogic.cpp)\n")
+    GL_Texture *planet = currentPlanet.tex;
+    super();
+    if (Rewind::Tick::Fixed()) currentPlanet.tex = planet;
 }
 
 HOOK_METHOD_PRIORITY(WeaponAnimation, GetFireLocation, -9000, () -> Point)

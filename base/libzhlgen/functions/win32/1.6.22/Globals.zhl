@@ -32,6 +32,9 @@ TextLibrary* Global_Globals_Library;
 "@490ff0":
 int* Globals_GetNextSpaceId_id;
 
+"@533940":
+int* BeamWeapon_nextSide;
+
 "@539860":
 bool* Globals_RNG;
 

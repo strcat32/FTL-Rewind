@@ -226,7 +226,7 @@ namespace Rewind
     namespace Browser
     {
         enum Column { DATE, PROFILE, TITLE, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
-                      SECTOR, PAUSED, DIFFICULTY, SEED, COLUMNS };
+                      SECTOR, PAUSED, DIFFICULTY, SEED, FILE_NAME, COLUMNS };
         // (As the site has them: a run's demos; fragments, a REWIND's play kept; clips, a stretch of a demo's own play.)
         enum Tab { DEMOS_TAB, FRAGMENTS_TAB, CLIPS_TAB, TABS };
         static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS", "CLIPS"};
@@ -250,7 +250,11 @@ namespace Rewind
             {"RESULT", "result", 72.f, false, false, D},               {"STATUS", "status", 92.f, false, false, D},
             {"SECTOR", "sector", 62.f, true, false, D | F | C},        {"PAUSED", "paused", 64.f, false, false, D},
             {"DIFFICULTY", "difficulty", 72.f, true, true, D | F | C}, {"SEED", "seed", 128.f, true, true, D | F | C},
+            {"FILE", "file", 220.f, false, true, D | F | C},
         };
+        // A column's width as the mouse sets it (the line between two heads, dragged): no narrower, and the comment,
+        // which takes what the others leave, keeps this much.
+        static const float MIN_COLUMN = 30.f, MAX_COLUMN = 600.f, MIN_COMMENT = 40.f;
         static const float BX = 40.f, BY = 70.f, BW = 1200.f, BH = 600.f;
         static const float LX = BX + 30.f, LW = BW - 60.f, LIST_Y = BY + 104.f, ROW_H = 24.f;
         static const int ROWS = 16;
@@ -266,6 +270,20 @@ namespace Rewind
 
         // The text cut to fit a width ("The Kestr..").
         static std::string Fit(const std::string &text, float width) { return Style::Fit(FONT, text, width); }
+
+        // The line left of the buttons under the list, whole: on one line where that holds it, else on as many as
+        // it needs (two or three), around the buttons' middle and not above `top`.
+        static void Note(float x, float middle, float top, float width, const std::string &text, const GL_Color &color)
+        {
+            CSurface::GL_SetColor(color);
+            if (width <= 0.f || (float)freetype::easy_measureWidth(FONT, text) <= width)
+            {
+                freetype::easy_print(FONT, x, middle - 5.f, text);
+                return;
+            }
+            const float height = freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)width, text).y;
+            freetype::easy_printAutoNewlines(FONT, x, std::max(top, std::floor(middle - height / 2.f) - 1.f), (int)width, text);
+        }
 
         static std::string Lower(std::string text)
         {
@@ -403,6 +421,7 @@ namespace Rewind
             r.s = s;
             for (double &key : r.keys) key = -1.0;
             r.cells[PROFILE] = place;
+            r.cells[FILE_NAME] = s.file;
             double start = UtcSeconds(s.Meta("start"));
             r.cells[DATE] = LocalDate(start);
             r.keys[DATE] = start;
@@ -812,6 +831,542 @@ namespace Rewind
             Log("Browser: the clip asks for its player (\"%s\"), a title and a comment", player.c_str());
         }
 
+        // ---- DETAILS: what a demo says of its run, from its own summary (META), as the site's demo page shows it: the
+        // run's facts and counters, the sectors, the ship at the end, what came and went, the game file. What only the
+        // site knows (the uploader, a tournament's line, other runs' means) isn't here.
+        static std::vector<std::string> Parts(const std::string &text, char by)
+        {
+            std::vector<std::string> parts;
+            if (text.empty()) return parts;
+            for (size_t at = 0;;)
+            {
+                const size_t end = text.find(by, at);
+                parts.push_back(text.substr(at, end == std::string::npos ? end : end - at));
+                if (end == std::string::npos) break;
+                at = end + 1;
+            }
+            return parts;
+        }
+
+        static std::string Capital(std::string text)
+        {
+            if (!text.empty()) text[0] = (char)std::toupper((unsigned char)text[0]);
+            return text;
+        }
+
+        // A sector type's name as the game's data has it ("CIVILIAN_SECTOR": "Civilian Sector"): the first name of its
+        // description in data/sector_data.xml, a text's id or the name itself. (The event generator knows the sectors
+        // only during a run.) Read once, into a buffer of its own: lines of type, tab, `i` or `l`, id or name.
+        static char g_sectorNames[16384] = "";
+        static bool g_sectorNamesRead = false;
+        static void ReadSectorNames()
+        {
+            if (g_sectorNamesRead) return;
+            g_sectorNamesRead = true;
+            size_t size = 0;
+            const char *data = G_->GetResources()->LoadFromResourceFile("data/sector_data.xml", size, nullptr);
+            if (!data || size == 0 || size > (1u << 22)) return;
+            const std::string xml(data, size);
+            std::string lines;
+            auto attribute = [&xml](size_t from, size_t to, const char *name) {
+                const std::string key = std::string(" ") + name + "=\"";
+                const size_t at = xml.find(key, from);
+                if (at == std::string::npos || at >= to) return std::string();
+                const size_t end = xml.find('"', at + key.size());
+                return end == std::string::npos || end > to ? std::string() : xml.substr(at + key.size(), end - at - key.size());
+            };
+            for (size_t at = xml.find("<sectorDescription "); at != std::string::npos; at = xml.find("<sectorDescription ", at + 1))
+            {
+                const size_t head = xml.find('>', at), close = xml.find("</sectorDescription>", at);
+                if (head == std::string::npos || close == std::string::npos || head > close) break;
+                const std::string type = attribute(at, head, "name");
+                size_t name = xml.find("<name", head);   // (not <nameList>)
+                while (name != std::string::npos && name < close && xml[name + 5] != ' ' && xml[name + 5] != '>' && xml[name + 5] != '/')
+                    name = xml.find("<name", name + 1);
+                if (type.empty() || name == std::string::npos || name > close) continue;
+                const size_t nameEnd = xml.find('>', name);
+                if (nameEnd == std::string::npos || nameEnd > close) continue;
+                std::string id = attribute(name, nameEnd, "id"), literal;
+                if (id.empty() && xml[nameEnd - 1] != '/')
+                {
+                    const size_t textEnd = xml.find('<', nameEnd);
+                    if (textEnd != std::string::npos && textEnd <= close) literal = xml.substr(nameEnd + 1, textEnd - nameEnd - 1);
+                }
+                if (id.empty() && literal.empty()) continue;
+                const std::string line = type + "\t" + (id.empty() ? "l" + literal : "i" + id) + "\n";
+                if (line.find('\t') != type.size() || line.find('\t', type.size() + 1) != std::string::npos || line.find('\n') != line.size() - 1 ||
+                    lines.size() + line.size() >= sizeof(g_sectorNames))
+                    continue;
+                lines += line;
+            }
+            std::snprintf(g_sectorNames, sizeof(g_sectorNames), "%s", lines.c_str());
+        }
+
+        static std::string SectorTitle(const std::string &type)
+        {
+            ReadSectorNames();
+            // (The type is a demo's text: one that isn't a single word names no sector.)
+            if (type.empty() || type.find_first_of("\t\r\n") != std::string::npos) return type;
+            const std::string key = type + "\t";
+            for (const char *line = g_sectorNames; *line;)
+            {
+                const char *end = std::strchr(line, '\n');
+                if (!end) break;
+                if (std::strncmp(line, key.c_str(), key.size()) == 0 && line + key.size() + 1 <= end)
+                {
+                    const std::string value(line + key.size() + 1, end);
+                    if (line[key.size()] == 'l') return value;
+                    TextLibrary *texts = G_->GetTextLibrary();
+                    const std::string name = texts ? texts->GetText(value, texts->currentLanguage) : std::string();
+                    return name.empty() ? type : name;
+                }
+                line = end + 1;
+            }
+            return type;
+        }
+
+        struct Details : Windows::Window
+        {
+            enum Page { RUN, SECTORS, SHIP_PAGE, ITEMS, PAGES };
+            typedef std::vector<std::pair<std::string, std::string>> Rows;
+            struct Line
+            {
+                std::string sector, kind, type, what, supply;
+                int amount = 0, scrap = 0;
+                int tone = 0;            // 1: it came, -1: it went
+            };
+            static const int SECTOR_COLUMNS = 13;
+            const std::string file;
+            Rows run, demo, counters, ship;
+            std::vector<std::vector<std::string>> sectors;   // a row each, its cells
+            std::string upgrades, dives;
+            std::vector<Line> lines;
+            int page = RUN;
+            Style::Box tabs[PAGES];
+            Windows::List list;
+            Windows::Button close;
+
+            static void Add(Rows &rows, const std::string &label, const std::string &value)
+            {
+                if (!value.empty()) rows.emplace_back(label, value);
+            }
+
+            // Blueprints' names as the game shows them, in a line.
+            static std::string Titles(const std::string &names, const char *type)
+            {
+                std::string all;
+                for (const std::string &name : Parts(names, ',')) all += (all.empty() ? "" : ", ") + Player::ItemTitle(std::string(type) + name);
+                return all;
+            }
+
+            explicit Details(const Row &r) : file(r.s.file)
+            {
+                const Library::Summary &s = r.s;
+                auto meta = [&s](const char *key) { return s.Meta(key); };
+                auto number = [&s](const char *key) { return std::atoi(s.Meta(key).c_str()); };
+                const bool fragment = meta("result") == "fragment", clip = fragment && meta("clip") == "1", summary = meta("summary") == "1";
+
+                // The run.
+                if (fragment)
+                {
+                    Add(run, "Title", r.cells[TITLE]);
+                    Add(run, "From the demo", r.cells[FROM]);
+                    Add(run, clip ? "Clip from" : "Taken over at", r.cells[AT]);
+                }
+                Add(run, "Name", r.cells[PLAYER]);
+                std::string shipText = r.cells[SHIP] == "?" ? std::string() : r.cells[SHIP];
+                if (!meta("ship_name").empty()) shipText += std::string(shipText.empty() ? "" : ", ") + "\"" + meta("ship_name") + "\"";
+                Add(run, "Ship", shipText);
+                Add(run, "Difficulty", r.cells[DIFFICULTY]);
+                Add(run, "Advanced Edition", meta("advanced_edition") == "1" ? "on" : meta("advanced_edition") == "0" ? "off" : "");
+                Add(run, "Result", r.cells[RESULT]);
+                Add(run, "Demo", r.cells[STATUS]);
+                Add(run, "Sector reached", meta("sector"));
+                Add(run, "Score", meta("score"));
+                Add(run, "Play time", r.cells[PLAY_TIME]);
+                Add(run, "Demo length", r.cells[DEMO]);
+                Add(run, "Paused", meta("paused") == "1" ? "yes" + (meta("pauses").empty() ? std::string() : " (" + meta("pauses") + (meta("pauses") == "1" ? " time)" : " times)"))
+                                   : meta("paused") == "0" ? "no" : "");
+                Add(run, "Sessions", meta("sessions"));
+                Add(run, "Seed", r.cells[SEED]);
+                const double from = UtcSeconds(meta("start")), to = UtcSeconds(meta("end"));
+                if (from >= 0.0) Add(run, "Played", LocalDate(from) + (to >= 0.0 ? " to " + LocalDate(to) : std::string()));
+                Add(run, "Speed keys", meta("speedhack") == "1" ? "used" : "");
+                if (meta("result") == "defeat" && summary)
+                {
+                    const std::string death = meta("death");
+                    Add(run, "Lost", death == "hull" ? "the ship was destroyed" : death == "crew" ? "the crew was lost"
+                                     : meta("sector") == "8" ? "the flagship reached the base" : "");
+                }
+                if (number("flagship_phase") > 0) Add(run, "Flagship", "fought to phase " + meta("flagship_phase"));
+                Add(run, meta("cycle_code").size() > 16 ? "Tournament run code" : "Cycle run code", meta("cycle_code"));
+                Add(run, "Comment", r.cells[COMMENT] == "Current run.." ? std::string() : r.cells[COMMENT]);
+
+                // The demo: its file, what made it, the game file it was recorded with.
+                Add(demo, "File", s.file);
+                char size[40];
+                std::snprintf(size, sizeof(size), "%.1f KiB", (double)s.size / 1024.0);
+                Add(demo, "Size", size);
+                Add(demo, "FTL: Rewind", s.Head("rewind") + (s.Head("build").empty() ? std::string() : " (" + s.Head("build") + ")"));
+                Add(demo, "Game", s.Head("game"));
+                Add(demo, "Platform", s.Head("platform"));
+                const std::string data = s.Head("data");
+                Add(demo, "Game file", meta("game_file").empty() ? "the game's own ftl.dat" : meta("game_file"));
+                // (The rules' fingerprint decides where the demo plays and whether the site takes it; a game file of the
+                // same rules, with other pictures or sounds, has another checksum only.)
+                Add(demo, "Rules", data.empty() || data == "vanilla" ? "FTL's own (vanilla)"
+                                   : "modded, fingerprint " + (data.compare(0, 8, "content-") == 0 ? data.substr(8) : data));
+                Add(demo, "File checksum", meta("game_file_sha"));
+                Add(demo, "Mods", meta("game_mods"));
+
+                if (summary)
+                {
+                    static const char *const COUNTERS[][2] = {
+                        {"ships_defeated", "Ships defeated"}, {"beacons_explored", "Beacons explored"}, {"scrap_collected", "Scrap collected"},
+                        {"crew_hired", "Crew hired"},         {"jumps", "Jumps"},                       {"fights", "Fights"},
+                        {"stores", "Stores"},                 {"events", "Events"},                     {"choices", "Choices"},
+                        {"scrap_spent", "Scrap spent"},       {"scrap_sold", "Scrap from sales"},       {"crew_gained", "Crew gained"},
+                        {"crew_lost", "Crew lost"},           {"dives", "Dives"},                       {"kills_hull", "Ships destroyed"},
+                        {"kills_crew", "Crews killed"}};
+                    for (const auto &c : COUNTERS) Add(counters, c[1], meta(c[0]));
+                    static const char *const SUMS[][2] = {{"sector_damage", "Hull lost"}, {"sector_repaired", "Hull repaired"}};
+                    for (const auto &sum : SUMS)
+                    {
+                        const std::vector<std::string> each = Parts(meta(sum[0]), ',');
+                        int total = 0;
+                        for (const std::string &n : each) total += std::atoi(n.c_str());
+                        if (!each.empty()) Add(counters, sum[1], std::to_string(total));
+                    }
+                    if (number("dives") > 0)
+                    {
+                        dives = "Dives into the rebels' beacons: " + meta("dives_won") + " won, " + meta("dives_fled") + " fled, " + meta("dives_lost") + " lost" +
+                                (number("dive_streak") > 1 ? "; at most " + meta("dive_streak") + " in a row" : std::string()) + ".";
+                    }
+                }
+
+                // The sectors: a row each.
+                const std::vector<std::string> at = Parts(meta("sector_ticks"), ',');
+                if (summary && !at.empty())
+                {
+                    auto column = [&s](const char *key) { return Parts(s.Meta(key), ','); };
+                    auto cell = [](const std::vector<std::string> &of, size_t i) { return i < of.size() ? of[i] : std::string(); };
+                    const std::vector<std::string> types = column("sector_types"), scrap = column("sector_scrap"), sold = column("sector_sold"),
+                                                   jumps = column("sector_jumps"), fights = column("sector_fights"), dived = column("sector_dives"),
+                                                   hull = column("sector_hull"), damage = column("sector_damage"), repaired = column("sector_repaired");
+                    std::vector<int> spent(at.size(), 0);
+                    bool anySpent = false;
+                    for (const char *key : {"sector_spent_upgrades", "sector_spent_reactor", "sector_spent_systems", "sector_spent_equipment",
+                                            "sector_spent_crew", "sector_spent_supplies", "sector_spent_repair", "sector_spent_events"})
+                    {
+                        const std::vector<std::string> each = column(key);
+                        anySpent = anySpent || !each.empty();
+                        for (size_t i = 0; i < each.size() && i < spent.size(); ++i) spent[i] += std::atoi(each[i].c_str());
+                    }
+                    // (A demo that begins with a continued session has its sectors from the one it began in.)
+                    const int reached = number("sector"), first = reached >= (int)at.size() ? reached - (int)at.size() + 1 : 1;
+                    const double end = r.keys[PLAY_TIME] >= 0.0 ? r.keys[PLAY_TIME] * Tick::RATE / 1000.0 : -1.0;
+                    for (size_t i = 0; i < at.size(); ++i)
+                    {
+                        const double began = std::atof(at[i].c_str()), ended = i + 1 < at.size() ? std::atof(at[i + 1].c_str()) : end;
+                        sectors.push_back({std::to_string(first + (int)i), cell(types, i).empty() ? std::string() : SectorTitle(cell(types, i)),
+                                           Duration(began * 1000.0 / Tick::RATE), ended >= began ? Duration((ended - began) * 1000.0 / Tick::RATE) : std::string(),
+                                           cell(scrap, i), anySpent ? std::to_string(spent[i]) : std::string(), cell(sold, i), cell(jumps, i),
+                                           cell(fights, i), cell(dived, i), cell(hull, i), cell(damage, i), cell(repaired, i)});
+                    }
+                }
+
+                // The ship at the end, and the highest level each system was upgraded to (the highest first).
+                if (summary && !meta("hull").empty())
+                {
+                    Add(ship, "Hull", meta("hull") + " / " + meta("hull_max"));
+                    Add(ship, "Supplies", meta("scrap") + " scrap, " + meta("fuel") + " fuel, " + meta("missiles") + " missiles, " + meta("drone_parts") + " drone parts");
+                    Add(ship, "Reactor", meta("reactor"));
+                    std::string systems;
+                    for (const std::string &system : Parts(meta("systems"), ','))
+                    {
+                        const size_t is = system.find('=');
+                        systems += (systems.empty() ? "" : ", ") + Capital(Player::ItemTitle("system " + system.substr(0, is))) +
+                                   (is == std::string::npos ? std::string() : " " + system.substr(is + 1));
+                    }
+                    Add(ship, "Systems", systems);
+                    Add(ship, "Weapons", meta("weapons").empty() ? "none" : Titles(meta("weapons"), "weapon "));
+                    Add(ship, "Drones", meta("drones").empty() ? "none" : Titles(meta("drones"), "drone "));
+                    Add(ship, "Augments", meta("augments").empty() ? "none" : Titles(meta("augments"), "augment "));
+                    Add(ship, "Cargo", Titles(meta("cargo"), ""));
+                    std::vector<std::pair<std::string, int>> species;
+                    for (const std::string &member : Parts(meta("crew"), ','))
+                    {
+                        auto found = std::find_if(species.begin(), species.end(), [&member](const std::pair<std::string, int> &p) { return p.first == member; });
+                        if (found == species.end()) species.emplace_back(member, 1);
+                        else ++found->second;
+                    }
+                    std::string crew;
+                    for (const auto &p : species)
+                    {
+                        crew += (crew.empty() ? "" : ", ") + (p.second > 1 ? std::to_string(p.second) + " x " : std::string()) + Player::ItemTitle("crew " + p.first);
+                    }
+                    Add(ship, "Crew", crew.empty() ? "none" : crew);
+                    Add(ship, "Held during the run", Titles(meta("equipment"), ""));
+                }
+                if (summary)
+                {
+                    std::vector<std::pair<std::string, int>> levels;
+                    for (const std::string &u : Parts(meta("upgrades"), ','))
+                    {
+                        const size_t is = u.find('=');
+                        if (is != std::string::npos) levels.emplace_back(u.substr(0, is), std::atoi(u.c_str() + is + 1));
+                    }
+                    std::stable_sort(levels.begin(), levels.end(), [](const std::pair<std::string, int> &a, const std::pair<std::string, int> &b) { return a.second > b.second; });
+                    for (const auto &u : levels)
+                    {
+                        upgrades += (upgrades.empty() ? "" : ", ") + Capital(Player::ItemTitle("system " + u.first)) + " to " + std::to_string(u.second);
+                    }
+                }
+
+                // What came and went: "<sector> <kind> <scrap> <name>" a line; supplies bought one after another added up.
+                for (const std::string &item : Parts(summary ? meta("items") : std::string(), '\n'))
+                {
+                    const size_t a = item.find(' '), b = a == std::string::npos ? a : item.find(' ', a + 1), c = b == std::string::npos ? b : item.find(' ', b + 1);
+                    if (c == std::string::npos) continue;
+                    Line line;
+                    line.sector = item.substr(0, a);
+                    line.kind = item.substr(a + 1, b - a - 1);
+                    line.scrap = std::abs(std::atoi(item.c_str() + b + 1));
+                    const std::string name = item.substr(c + 1);
+                    line.tone = line.kind == "bought" || line.kind == "gained" || line.kind == "cloned" ? 1
+                              : line.kind == "lost" || line.kind == "died" || line.kind == "dismissed" ? -1 : 0;
+                    for (const char *supply : {"fuel ", "missiles ", "drone parts ", "hull "})
+                    {
+                        const size_t n = std::strlen(supply);
+                        if (name.compare(0, n, supply) != 0 || name.find_first_not_of("0123456789", n) != std::string::npos) continue;
+                        line.supply = std::string(supply, n - 1);
+                        line.amount = std::atoi(name.c_str() + n);
+                    }
+                    if (!line.supply.empty())
+                    {
+                        line.type = "Supplies";
+                        if (!lines.empty() && lines.back().supply == line.supply && lines.back().sector == line.sector && lines.back().kind == line.kind)
+                        {
+                            lines.back().amount += line.amount;
+                            lines.back().scrap += line.scrap;
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        static const char *const TYPES[][2] = {{"weapon ", "Weapon"}, {"drone ", "Drone"}, {"augment ", "Augment"},
+                                                               {"item ", "Item"},     {"crew ", "Crew member"}, {"system ", "System"}};
+                        for (const auto &type : TYPES)
+                        {
+                            if (name.compare(0, std::strlen(type[0]), type[0]) == 0) line.type = type[1];
+                        }
+                        line.what = Capital(Player::ItemTitle(name));
+                    }
+                    lines.push_back(line);
+                }
+                for (Line &line : lines)
+                {
+                    if (!line.supply.empty()) line.what = Capital(line.supply) + " " + std::to_string(line.amount);
+                }
+                list.name = "item";
+                list.rowHeight = 20.f;
+                list.count = (int)lines.size();
+                close.name = "close";
+                close.label = "CLOSE";
+                Log("Browser: DETAILS of %s: %d facts of the run, %d of the demo, %d counters, %d sectors, %d of the ship, %d lines of what came and went",
+                    file.c_str(), (int)run.size(), (int)demo.size(), (int)counters.size(), (int)sectors.size(), (int)ship.size(), (int)lines.size());
+                std::string named;
+                for (const std::vector<std::string> &sector : sectors) named += (named.empty() ? "" : ", ") + (sector.size() > 1 ? sector[1] : std::string());
+                if (!sectors.empty()) Log("Browser: DETAILS: its sectors are %s", named.c_str());
+            }
+
+            std::string Name() const override { return "details"; }
+
+            // A text from `y` down, on as many lines as it needs; where the next one goes.
+            static float Wrapped(float x, float y, float width, const std::string &text, const GL_Color &color)
+            {
+                CSurface::GL_SetColor(color);
+                if ((float)freetype::easy_measureWidth(FONT, text) <= width)
+                {
+                    freetype::easy_print(FONT, x, y, text);
+                    return y + 20.f;
+                }
+                const float height = freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)width, text).y;
+                freetype::easy_printAutoNewlines(FONT, x, y, (int)width, text);
+                return y + std::max(20.f, std::ceil(height) + 6.f);
+            }
+
+            static float Pairs(const Rows &rows, float x, float y, float labelW, float valueW, float bottom)
+            {
+                for (const auto &row : rows)
+                {
+                    if (y > bottom) break;
+                    Text(x, y, row.first, Rgb(178, 186, 196));
+                    Text(x + labelW, y, Fit(row.second, valueW), Rgb(255, 255, 255));
+                    y += 21.f;
+                }
+                return y;
+            }
+
+            void Render() override
+            {
+                const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236), white = Rgb(255, 255, 255), gold = Rgb(255, 225, 140),
+                               red = Rgb(255, 140, 120), green = Rgb(140, 255, 130);
+                const float w = 1200.f, h = 612.f, x = std::floor((1280.f - w) / 2.f), y = 54.f, left = x + 30.f, inner = w - 60.f, bottom = y + h - 84.f;
+                static const char *const TITLES[PAGES] = {"THE RUN", "SECTORS", "THE SHIP", "CAME AND WENT"};
+                static const char *const NAMES[PAGES] = {"run", "sectors", "ship", "items"};
+                Style::Dialog(x, y, w, h, "");
+                float tx = x;
+                for (int t = 0; t < PAGES; ++t)
+                {
+                    float next = tx;
+                    tabs[t] = Style::Tab(tx, y, TITLES[t], t == 0, t == page, t != page && Windows::Hover(tabs[t]), next);
+                    Windows::Place(std::string("tab:") + NAMES[t], tabs[t]);
+                    tx = next;
+                }
+                if (page != PAGES - 1)
+                {
+                    float next = 0.f;
+                    Style::Tab(tabs[page].x + 7.f, y, TITLES[page], page == 0, true, false, next);
+                }
+                float row = y + 44.f;
+                const char *const none = "This demo has no summary of its run: an unfinished one, or one of an older FTL: Rewind.";
+                if (page == RUN)
+                {
+                    const float right = left + 580.f;
+                    Style::SectionLabel(left, row, "THE RUN");
+                    Pairs(run, left, row + 32.f, 150.f, 400.f, bottom);
+                    float at = row;
+                    if (!counters.empty())
+                    {
+                        Style::SectionLabel(right, at, "COUNTERS");
+                        at += 32.f;
+                        const int half = ((int)counters.size() + 1) / 2;
+                        for (int i = 0; i < (int)counters.size(); ++i)
+                        {
+                            const float cx = right + (float)(i / half) * 280.f, cy = at + (float)(i % half) * 21.f;
+                            Text(cx, cy, counters[i].first, soft);
+                            Text(cx + 150.f, cy, counters[i].second, white);
+                        }
+                        at += (float)half * 21.f + 2.f;
+                        if (!dives.empty())
+                        {
+                            Text(right, at, Fit(dives, 560.f), light);
+                            at += 21.f;
+                        }
+                        at += 14.f;
+                    }
+                    Style::SectionLabel(right, at, "THE DEMO");
+                    at = Pairs(demo, right, at + 32.f, 110.f, 450.f, bottom);
+                    if (counters.empty()) Wrapped(right, at + 10.f, 560.f, none, soft);
+                }
+                else if (page == SECTORS)
+                {
+                    static const char *const HEADS[SECTOR_COLUMNS] = {"SECTOR", "TYPE", "REACHED AT", "TIME IN IT", "SCRAP", "SPENT", "SOLD", "JUMPS",
+                                                                      "FIGHTS", "DIVES", "HULL", "HULL LOST", "REPAIRED"};
+                    static const float COLS[SECTOR_COLUMNS + 1] = {0.f, 70.f, 280.f, 380.f, 480.f, 545.f, 610.f, 675.f, 745.f, 815.f, 880.f, 940.f, 1040.f, 1140.f};
+                    if (sectors.empty()) Wrapped(left, row, inner, none, soft);
+                    else
+                    {
+                        for (int c = 0; c < SECTOR_COLUMNS; ++c) Text(left + COLS[c], row, HEADS[c], soft);
+                        row += 24.f;
+                        for (const std::vector<std::string> &sector : sectors)
+                        {
+                            if (row > bottom) break;
+                            for (int c = 0; c < SECTOR_COLUMNS && c < (int)sector.size(); ++c)
+                            {
+                                Text(left + COLS[c], row, Fit(sector[c], COLS[c + 1] - COLS[c] - 8.f), c == 1 ? light : white);
+                            }
+                            row += 21.f;
+                        }
+                        Wrapped(left, std::min(row + 12.f, bottom + 20.f), inner,
+                                "Reached at: the play time when the sector began. Scrap: collected in it (stores and sales don't count). Spent: in stores, on "
+                                "upgrades and in events. Hull: when the sector was left.", soft);
+                    }
+                }
+                else if (page == SHIP_PAGE)
+                {
+                    if (ship.empty() && upgrades.empty()) Wrapped(left, row, inner, none, soft);
+                    if (!ship.empty())
+                    {
+                        Style::SectionLabel(left, row, "THE SHIP AT THE END");
+                        row += 32.f;
+                        for (const auto &line : ship)
+                        {
+                            if (row > bottom) break;
+                            Text(left, row, line.first, soft);
+                            row = Wrapped(left + 160.f, row, inner - 160.f, line.second, white) + 1.f;
+                        }
+                        row += 14.f;
+                    }
+                    if (!upgrades.empty() && row <= bottom - 40.f)
+                    {
+                        Style::SectionLabel(left, row, "UPGRADES");
+                        Wrapped(left, row + 32.f, inner, upgrades, white);
+                    }
+                }
+                else
+                {
+                    static const float COLS[] = {12.f, 90.f, 200.f, 330.f, 980.f, 1140.f};
+                    static const char *const HEADS[] = {"SECTOR", "", "TYPE", "WHAT", "SCRAP"};
+                    if (lines.empty()) Wrapped(left, row, inner, Nothing(), soft);
+                    else
+                    {
+                        for (int c = 0; c < 5; ++c) Text(left + COLS[c], row, HEADS[c], soft);
+                        list.Render(left, row + 20.f, inner, 20.f * 22 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
+                            const Line &line = lines[index];
+                            Text(left + COLS[0], ry + 3.f, line.sector, light);
+                            Text(left + COLS[1], ry + 3.f, line.kind, line.tone > 0 ? green : line.tone < 0 ? red : gold);
+                            Text(left + COLS[2], ry + 3.f, line.type, soft);
+                            Text(left + COLS[3], ry + 3.f, Fit(line.what, COLS[4] - COLS[3] - 8.f), white);
+                            if (line.scrap && (line.kind == "bought" || line.kind == "sold")) Text(left + COLS[4], ry + 3.f, std::to_string(line.scrap), white);
+                            (void)rx;
+                            (void)rw;
+                            (void)rh;
+                        });
+                    }
+                }
+                Text(left, y + h - 46.f, Fit(file, inner - 160.f), soft);
+                close.Render(x + w - 30.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                CSurface::GL_SetColor(white);
+            }
+
+            const char *Nothing() const
+            {
+                return counters.empty() ? "This demo has no summary of its run: an unfinished one, or one of an older FTL: Rewind."
+                                        : "Nothing was bought, sold, gained or lost in this run.";
+            }
+
+            void Switch(int to)
+            {
+                if (to == page) return;
+                page = to;
+                static const char *const NAMES[PAGES] = {"the run", "the sectors", "the ship", "what came and went"};
+                Log("Browser: DETAILS: %s", NAMES[page]);
+            }
+
+            void Click(int x, int y) override
+            {
+                for (int t = 0; t < PAGES; ++t)
+                {
+                    if (tabs[t].Contains(x, y)) return Switch(t);
+                }
+                if (close.Hit(x, y)) Close();
+                else if (page == ITEMS) list.Click(x, y);
+            }
+
+            void Wheel(int steps) override
+            {
+                if (page == ITEMS) list.Wheel(steps);
+            }
+
+            void Key(int key) override
+            {
+                if (page == ITEMS && list.Key(key)) return;
+                if (key == 27) Close();
+            }
+        };
+
         // ---- The window
 
         static std::string g_source;   // FROM, as last picked (this game's)
@@ -839,10 +1394,23 @@ namespace Rewind
             Windows::List list;
             Windows::CheckBox checks[COLUMNS];
             Windows::Button in, watch, verify, close, options;
+            Windows::Button details;       // the picked demo's own summary (Details)
+            // Demos of other game files' rules: not listed, unless this is on (the profile's option "demos_other_rules").
+            Windows::CheckBox others;
+            int otherCount = 0;
 #ifdef REWIND_HINDSIGHT
             Windows::Button hindsight;     // the picked demo's run into FTL Hindsight's database (RewindHindsight.cpp)
 #endif
             Style::Box heads[COLUMNS];
+            // The columns' widths: the table's, or the player's own (the profile's setting "demos_columns",
+            // "<name>=<width>,..."). The line at a head's right edge is held and dragged: `edges` are those lines as
+            // drawn, `sizing` the column whose width the drag changes (-1: none), from the mouse's place and the
+            // width as the drag began; the comment's edge changes the column after it.
+            float widths[COLUMNS];
+            Style::Box edges[COLUMNS];
+            int sizing = -1;
+            bool sizingBack = false;       // (the comment's edge: the column right of it grows as the mouse goes left)
+            float sizeFrom = 0.f, sizeStart = 0.f;
             std::string message;
             int tab = DEMOS_TAB;
             std::vector<Row> held[TABS];   // the other tabs' rows (`all` is the open one's; its own here is empty)
@@ -869,6 +1437,10 @@ namespace Rewind
                 in.name = "in";
                 watch.name = "watch";
                 watch.label = "WATCH";
+                others.name = "others";
+                details.name = "details";
+                details.label = "DETAILS";
+                others.on = Setting("demos_other_rules") == "on";
                 verify.name = "verify";
                 verify.label = "VERIFY";
 #ifdef REWIND_HINDSIGHT
@@ -880,6 +1452,24 @@ namespace Rewind
                 options.name = "options";
                 options.label = "OPTIONS";
                 from.name = "from";
+                for (int c = 0; c < COLUMNS; ++c) widths[c] = INFO[c].width;
+                {
+                    const std::string kept = Setting("demos_columns");
+                    for (size_t at = 0; at < kept.size();)
+                    {
+                        size_t end = kept.find(',', at);
+                        if (end == std::string::npos) end = kept.size();
+                        const std::string one = kept.substr(at, end - at);
+                        const size_t eq = one.find('=');
+                        for (int c = 0; eq != std::string::npos && c < COLUMNS; ++c)
+                        {
+                            if (c == COMMENT || one.compare(0, eq, INFO[c].name) != 0) continue;
+                            const double w = std::atof(one.c_str() + eq + 1);
+                            if (w >= MIN_COLUMN && w <= MAX_COLUMN) widths[c] = (float)(int)w;
+                        }
+                        at = end + 1;
+                    }
+                }
                 for (int c = 0; c < COLUMNS; ++c)
                 {
                     checks[c].name = std::string("show:") + INFO[c].name;
@@ -981,8 +1571,11 @@ namespace Rewind
                 {
                     const Row &r = all[i];
                     const std::string haystack = searchIn < 0 ? r.all : Lower(r.cells[searchIn]);
+                    if (r.s.otherData && !others.on) continue;
                     if (needle.empty() || haystack.find(needle) != std::string::npos) shown.push_back((int)i);
                 }
+                otherCount = 0;
+                for (const Row &r : all) otherCount += r.s.otherData ? 1 : 0;
                 const int column = sortColumn;
                 const bool down = descending;
                 std::stable_sort(shown.begin(), shown.end(), [&](int a, int b) {
@@ -1017,13 +1610,21 @@ namespace Rewind
                 float inner = LW - 8.f - 16.f, fixed = 0.f;
                 for (int c = 0; c < COLUMNS; ++c)
                 {
-                    if (c != COMMENT && On(c)) fixed += INFO[c].width;
+                    if (c != COMMENT && On(c)) fixed += widths[c];
                 }
-                float at = 8.f;
+                // (More than the list holds, with the optional columns or widths of the player's: all of them narrower
+                // by the same share, so that none lies outside and the comment keeps its least.)
+                const float room = inner - 8.f - MIN_COMMENT;
+                const float scale = fixed > room && fixed > 0.f ? room / fixed : 1.f;
+                float at = 8.f, used = 0.f;
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    if (c != COMMENT && On(c)) used += std::floor(widths[c] * scale);
+                }
                 for (int c = 0; c < COLUMNS; ++c)
                 {
                     bool on = On(c);
-                    w[c] = !on ? 0.f : c == COMMENT ? std::max(0.f, inner - fixed - 8.f) : INFO[c].width;
+                    w[c] = !on ? 0.f : c == COMMENT ? std::max(0.f, inner - used - 8.f) : std::floor(widths[c] * scale);
                     x[c] = at;
                     at += w[c];
                 }
@@ -1077,7 +1678,42 @@ namespace Rewind
 
                 // The heads: a click sorts by the column (again: the other way round).
                 float colX[COLUMNS], colW[COLUMNS];
+                if (sizing >= 0)
+                {
+                    // (A column's edge held: its width follows the mouse; let go, the widths are kept.)
+                    if (Windows::Held(this))
+                    {
+                        const float moved = ((float)Windows::MouseX() - sizeFrom) * (sizingBack ? -1.f : 1.f);
+                        widths[sizing] = (float)(int)std::max(MIN_COLUMN, std::min(sizeStart + moved, MAX_COLUMN));
+                    }
+                    else
+                    {
+                        std::string kept;
+                        for (int c = 0; c < COLUMNS; ++c)
+                        {
+                            if (c == COMMENT || widths[c] == INFO[c].width) continue;
+                            kept += (kept.empty() ? "" : ",") + std::string(INFO[c].name) + "=" + std::to_string((int)widths[c]);
+                        }
+                        SetSetting("demos_columns", kept);
+                        Log("Browser: column %s is %d wide now (demos_columns \"%s\")", INFO[sizing].name, (int)widths[sizing], kept.c_str());
+                        sizing = -1;
+                    }
+                }
                 Layout(colX, colW);
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    // (The line at a column's right edge, between two heads: brighter under the mouse and while held.)
+                    edges[c] = Style::Box();
+                    if (colW[c] <= 0.f) continue;
+                    int after = c + 1;
+                    while (after < COLUMNS && colW[after] <= 0.f) ++after;
+                    if (c == COMMENT && after >= COLUMNS) continue;   // (nothing right of it to change)
+                    const float ex = LX + colX[c] + colW[c] - 4.f;
+                    edges[c] = Style::Box(ex - 5.f, LIST_Y - 26.f, 10.f, 22.f);
+                    const bool lit = sizing >= 0 ? sizing == (c == COMMENT ? after : c) && sizingBack == (c == COMMENT) : Windows::Hover(edges[c]);
+                    CSurface::GL_DrawRect(ex - 1.f, LIST_Y - 24.f, lit ? 2.f : 1.f, 18.f, lit ? gold : Rgb(178, 186, 196, 0.35f));
+                    Windows::Place(std::string("edge:") + INFO[c].name, edges[c]);
+                }
                 for (int c = 0; c < COLUMNS; ++c)
                 {
                     heads[c] = Style::Box();
@@ -1130,40 +1766,51 @@ namespace Rewind
                                   : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? std::string(ONE[tab]) : things)
                                                                : std::to_string(shown.size()) + " of " + std::to_string(all.size()) + things;
                 Text(LX, sy, Fit(count, LW), light);
+                if (otherCount > 0)
+                {
+                    others.label = "Other game files' rules too (" + std::to_string(otherCount) + ")";
+                    others.Render(LX + LW - Style::CHECK_SIZE - 10.f - (float)freetype::easy_measureWidth(12, others.label), sy - 4.f);
+                }
                 const Row *picked = Picked();
                 float by = BY + BH - 58.f;
                 std::string status = picked ? StatusNote(picked->s) : std::string();
                 std::string note = !message.empty() ? message
+                                 : picked && picked->s.otherData ? picked->s.problem + " WATCH looks for a game file that has its rules."
                                  : picked ? (!picked->s.problem.empty() ? picked->s.problem
+                                             : !OtherLooks(picked->s).empty() ? OtherLooks(picked->s)
                                              : !status.empty()          ? status
                                                                         : "WATCH, a second click on it, or Enter watches it.")
                                  : key == "external" ? "Demos from elsewhere: " + ExternalPath() + " (subfolders too)."
-                                                     : "A click on a row picks it; a click on a column's head sorts by it.";
-#ifdef REWIND_HINDSIGHT
-                // (From the right: WATCH, VERIFY, HINDSIGHT, CLOSE, OPTIONS; the note in what is left.)
-                const float GAP = 12.f, WATCH_W = 140.f, VERIFY_W = 112.f, HINDSIGHT_W = 136.f, CLOSE_W = 112.f, OPTIONS_W = 124.f;
-                const float watchX = BX + BW - 30.f - WATCH_W, verifyX = watchX - GAP - VERIFY_W, hindsightX = verifyX - GAP - HINDSIGHT_W,
-                            closeX = hindsightX - GAP - CLOSE_W, optionsX = closeX - GAP - OPTIONS_W;
-                Text(LX, by + 12.f, Fit(note, optionsX - 38.f - LX), picked && !picked->s.problem.empty() ? red : soft);
-                options.Render(optionsX, by, OPTIONS_W, 34.f);
-                close.Render(closeX, by, CLOSE_W, 34.f);
-                // (HINDSIGHT: a demo's whole run, verified, into FTL Hindsight's database.)
-                hindsight.enabled = picked && picked->s.problem.empty() && tab == DEMOS_TAB;
-                hindsight.Render(hindsightX, by, HINDSIGHT_W, 34.f);
-                verify.enabled = picked && picked->s.problem.empty();
-                verify.Render(verifyX, by, VERIFY_W, 34.f);
-                watch.enabled = picked && picked->s.problem.empty();
-                watch.Render(watchX, by, WATCH_W, 34.f);
-#else
-                Text(LX, by + 12.f, Fit(note, LW - 632.f), picked && !picked->s.problem.empty() ? red : soft);
-                options.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 130.f - 12.f - 138.f, by, 138.f, 34.f);
-                close.Render(BX + BW - 30.f - 160.f - 12.f - 130.f - 12.f - 130.f, by, 130.f, 34.f);
+                                                     : "A click on a row picks it; a click on a column's head sorts by it; drag the line between two heads to resize.";
+                // (From the right: WATCH, VERIFY, HINDSIGHT where the build has it, DETAILS, CLOSE, OPTIONS; the note in
+                // what is left.)
+                float edge = BX + BW - 30.f;
+                auto place = [&edge, by](Windows::Button &button, float w) {
+                    edge -= w;
+                    button.Render(edge, by, w, 34.f);
+                    edge -= 10.f;
+                };
+                watch.enabled = picked && (picked->s.problem.empty() || picked->s.otherData);
                 // (VERIFY: the demo played through unseen and checked against itself: a real, unedited run or not.)
                 verify.enabled = picked && picked->s.problem.empty();
-                verify.Render(BX + BW - 30.f - 160.f - 12.f - 130.f, by, 130.f, 34.f);
-                watch.enabled = picked && picked->s.problem.empty();
-                watch.Render(BX + BW - 30.f - 160.f, by, 160.f, 34.f);
+                details.enabled = picked && picked->s.error.empty() && !picked->s.head.empty();
+#ifdef REWIND_HINDSIGHT
+                place(watch, 124.f);
+                place(verify, 104.f);
+                // (HINDSIGHT: a demo's whole run, verified, into FTL Hindsight's database.)
+                hindsight.enabled = picked && picked->s.problem.empty() && tab == DEMOS_TAB;
+                place(hindsight, 128.f);
+                place(details, 104.f);
+                place(close, 96.f);
+                place(options, 110.f);
+#else
+                place(watch, 150.f);
+                place(verify, 120.f);
+                place(details, 120.f);
+                place(close, 110.f);
+                place(options, 124.f);
 #endif
+                Note(LX, by + 17.f, sy + 20.f, edge - 14.f - LX, note, picked && !picked->s.problem.empty() ? red : soft);
                 if (fromOpen) RenderSources(white, gold, soft);
                 CSurface::GL_SetColor(white);
             }
@@ -1221,9 +1868,114 @@ namespace Rewind
                 Load(("from " + g_source).c_str());
             }
 
+            // A demo recorded with a custom game file of this game's rules but not this game's file: said, no more
+            // (its images, sounds or words may be others).
+            static std::string OtherLooks(const Library::Summary &s)
+            {
+                const std::string file = s.Meta("game_file"), sum = s.Meta("game_file_sha");
+                if (file.empty() || sum.empty() || sum == Data::InUseChecksum()) return std::string();
+                return "Recorded with the game file " + file + ": the same rules, other looks than this game's. WATCH plays it.";
+            }
+
+            // WATCH for a demo of other rules: with a game file here that has them (the game starts again with it,
+            // and again with this one afterwards), or as it is, after a warning.
+            void WatchOther(const Library::Summary &s)
+            {
+                const std::string path = s.path, name = s.file, recorded = s.Meta("game_file");
+                std::string kind = s.Head("data");
+                if (kind.empty()) kind = "vanilla";
+                const std::string file = Data::FileFor(kind, recorded);
+                Log("Browser: %s has other rules (%s%s%s): %s", name.c_str(), kind.c_str(), recorded.empty() ? "" : ", recorded with ", recorded.c_str(),
+                    file.empty() ? "no game file here has them" : ("a game file with them: " + file).c_str());
+                if (!file.empty())
+                {
+                    const std::string shown = file == "*" ? std::string("ftl.dat (the game's own)") : file;
+                    Windows::ShowNotice("WATCH WITH ANOTHER GAME FILE",
+                                        "This demo was recorded with other rules than the game plays now. " + shown +
+                                            " has them: the game starts again with it and offers the demo. When you leave the demo, "
+                                            "the game starts again as it is now.",
+                                        {"RESTART", "CANCEL"}, [this, file, path](int choice) {
+                                            if (choice != 0) return;
+                                            if (!Data::WatchWith(file, path))
+                                            {
+                                                message = "gamefiles.ini couldn't be written (see the log).";
+                                                return;
+                                            }
+                                            Profiles::StartAgain("a demo of other rules is watched with " + file);
+                                            Close();
+                                        });
+                    return;
+                }
+                auto anyway = [this, path, name]() {
+                    Log("Browser: watching %s under other rules than its own", name.c_str());
+                    Close();
+                    if (!Player::Open(path)) Windows::ShowNotice("DEMOS", "The demo didn't start: the log (rewind_log.txt) says why.", {"OK"});
+                };
+                std::string mods = s.Meta("game_mods");
+#ifdef REWIND_MODS
+                // Its mods are in the mods folder (the same files, by their checksums): their game file is made, or
+                // found where it was made before, and the demo watched with it.
+                std::vector<Mods::Info> set;
+                if (Mods::Named(mods, set))
+                {
+                    Log("Browser: the demo's %zu mods are in the mods folder: %s", set.size(), mods.c_str());
+                    Windows::ShowNotice("WATCH WITH ITS MODS",
+                                        "This demo was recorded with mods, and they are in your mods folder: " + mods +
+                                            ". MAKE: their game file is made, the game starts again with it and offers the demo. When you leave "
+                                            "the demo, the game starts again as it is now.",
+                                        {"MAKE", "WATCH ANYWAY", "CANCEL"}, [this, set, path, kind, anyway](int choice) {
+                                            if (choice == 1) return anyway();
+                                            if (choice != 0) return;
+                                            std::string made, error;
+                                            std::vector<std::string> warnings;
+                                            bool isMade = false;
+                                            if (!Mods::Apply(set, made, isMade, error, warnings))
+                                            {
+                                                Windows::ShowNotice("WATCH WITH ITS MODS", "The game file wasn't made: " + error + ".", {"OK"});
+                                                return;
+                                            }
+                                            if (Data::FileFor(kind, made) != made)
+                                            {
+                                                Windows::ShowNotice("WATCH WITH ITS MODS",
+                                                                    "The game file of these mods has other rules than the demo all the same: its game "
+                                                                    "had another ftl.dat, or other mods besides. WATCH plays it anyway, after a warning.",
+                                                                    {"OK"});
+                                                return;
+                                            }
+                                            if (!Data::WatchWith(made, path))
+                                            {
+                                                message = "gamefiles.ini couldn't be written (see the log).";
+                                                return;
+                                            }
+                                            Profiles::StartAgain("a demo is watched with its mods' game file " + made);
+                                            Close();
+                                        });
+                    return;
+                }
+#endif
+                Windows::ShowNotice("OTHER RULES",
+                                    "No game file here has this demo's rules" +
+                                        (recorded.empty() ? std::string() : " (it was recorded with " + recorded + (mods.empty() ? "" : ", made of the mods " + mods) + ")") +
+                                        ". It can be watched all the same, but it goes out of step where the rules differ: what shows "
+                                        "from there on is NOT the run that was played. With its mods in PROFILES, MODS, or the right game file "
+                                        "in GAME FILES, it plays as it was.",
+                                    {"CANCEL", "WATCH ANYWAY"}, [anyway](int choice) {
+                                        if (choice == 1) anyway();
+                                    });
+            }
+
+            // DETAILS: what the picked demo says of its run.
+            void OpenDetails()
+            {
+                const Row *picked = Picked();
+                if (!picked || !picked->s.error.empty() || picked->s.head.empty()) return;
+                Windows::Open(new Details(*picked));
+            }
+
             void Watch()
             {
                 const Row *picked = Picked();
+                if (picked && picked->s.otherData) return WatchOther(picked->s);
                 if (!picked || !picked->s.problem.empty()) return;
                 std::string path = picked->s.path;
                 Log("Browser: watching %s", picked->s.file.c_str());
@@ -1293,6 +2045,26 @@ namespace Rewind
                 }
                 for (int c = 0; c < COLUMNS; ++c)
                 {
+                    // (A column's edge: held, the mouse changes the width. Before the heads, which it lies on.)
+                    if (!edges[c].Contains(x, y)) continue;
+                    float colX[COLUMNS], colW[COLUMNS];
+                    Layout(colX, colW);
+                    int target = c;
+                    if (c == COMMENT)
+                    {
+                        target = c + 1;
+                        while (target < COLUMNS && colW[target] <= 0.f) ++target;
+                        if (target >= COLUMNS) break;
+                    }
+                    sizing = target;
+                    sizingBack = c == COMMENT;
+                    sizeFrom = (float)x;
+                    sizeStart = widths[target];
+                    Windows::Hold(this);
+                    return;
+                }
+                for (int c = 0; c < COLUMNS; ++c)
+                {
                     if (INFO[c].optional && checks[c].box.Contains(x, y))
                     {
                         optional[c] = !optional[c];
@@ -1320,11 +2092,17 @@ namespace Rewind
                     if (row == before) Watch();
                     return;
                 }
-                if (watch.Hit(x, y)) Watch();
+                if (otherCount > 0 && others.Toggle(x, y))
+                {
+                    SetSetting("demos_other_rules", others.on ? "on" : "off");
+                    Update(others.on ? "demos of other rules too" : "demos of other rules out");
+                }
+                else if (watch.Hit(x, y)) Watch();
                 else if (verify.Hit(x, y)) VerifyPicked();
 #ifdef REWIND_HINDSIGHT
                 else if (hindsight.Hit(x, y)) ExportPicked();
 #endif
+                else if (details.Hit(x, y)) OpenDetails();
                 else if (close.Hit(x, y)) Close();
                 else if (options.Hit(x, y)) OpenOptions();
             }
@@ -1666,6 +2444,7 @@ HOOK_METHOD_PRIORITY(MainMenu, OnRender, -9000, () -> void)
     super();
     Rewind::Menu::Render();
     Rewind::Cycle::RenderHangar();
+    Rewind::Data::MenuShown();   // (a demo of other rules was left: back to the game file of before)
 }
 
 // FTL's menu buttons where Rewind's fit among them, each time the menu opens.
@@ -1687,5 +2466,23 @@ HOOK_METHOD_PRIORITY(MainMenu, MouseClick, -9000, (int x, int y) -> void)
     bool kept = Rewind::Windows::IsOpen() || Rewind::Player::Watching();
     if (kept && itbButtonActive && itbButton.bHover) return;
 #endif
+    // Continue with a run saved under other rules than the game plays now: refused (FTL would read ships, weapons
+    // and events by names this data may lack).
+    const auto &onContinue = continueButton.hitbox;
+    const bool continued = continueButton.bHover || (x >= onContinue.x && x < onContinue.x + onContinue.w && y >= onContinue.y && y < onContinue.y + onContinue.h);
+    if (continueButton.bActive && continued && !Rewind::Windows::IsOpen() && !Rewind::Player::Watching() &&
+        Rewind::Input::GetMode() != Rewind::Input::Mode::Play)
+    {
+        const std::string file = Rewind::Data::RunOf(FileHelper::getSaveFile());
+        if (!file.empty())
+        {
+            Rewind::Log("Data: Continue refused: the run was saved with %s, under other rules than the game plays", file.c_str());
+            Rewind::Windows::ShowNotice("CONTINUE",
+                                        "This run was saved with " + file + ", whose rules are others than the game plays now: it "
+                                        "can't be continued here. PROFILES, GAME FILES: LOAD " + file + ", then CONTINUE. A new run replaces it.",
+                                        {"OK"});
+            return;
+        }
+    }
     super(x, y);
 }

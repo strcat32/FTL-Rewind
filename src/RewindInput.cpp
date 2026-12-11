@@ -11,6 +11,7 @@
 #include <ctime>
 #include <fstream>
 #include <initializer_list>
+#include <map>
 #include <sstream>
 #include <vector>
 
@@ -55,8 +56,16 @@ namespace Rewind
             int dialogKeys = 0;
             std::array<std::vector<HotkeyDesc>, 4> hotkeys;
             std::string language;
+            // (What the options screen sets besides, which a demo's clicks there change as they play: no part of how
+            // the run plays, but the watching player's own again once the demo is over.)
+            int sound = 0, music = 0;
+            bool altPause = false, touchAutoPause = false, achPopups = false, frameLimit = false, showPaths = false,
+                 colorblind = false;
         };
         static Options g_players;
+        // REWIND's play: what the player set in FTL's options while playing on is their own (their keys, how they
+        // answer an event, the volumes): kept when the demo is over, and written to their settings then.
+        static bool g_ownChanged = false;
 
         // FTL's language for its texts and their fonts, as its options' language choice sets it (settings.ini's stays
         // the player's): CApp::OnLanguageChange labels the menus, the HUD and the rest anew.
@@ -64,8 +73,9 @@ namespace Rewind
         {
             TextLibrary *library = G_->GetTextLibrary();
             CApp *app = G_->GetCApp();
-            if (!library || !app || language.empty() || library->currentLanguage == language) return;
+            if (!library || !app || library->currentLanguage == language) return;
             Log("Input: the language is now %s (it was %s)", language.c_str(), library->currentLanguage.c_str());
+            Tick::ForgetTextSizes();   // (those remembered through an unseen seek were the other language's font's)
             library->currentLanguage = language;
             app->OnLanguageChange();
         }
@@ -121,6 +131,12 @@ namespace Rewind
         static std::vector<std::pair<uint32_t, uint64_t>> g_sync;
         static size_t g_journaledSync = 0;
         static uint32_t g_journaledAt = 0;
+        // The run's last save (FTL's own, or the one a session loaded), which a crash leaves for Continue, and the note
+        // beside the journal that says so (NoteJournal), so the next start goes on with the demo (RecoverJournal).
+        static std::string g_lastSaveCrc;
+        static bool g_closingSave = false;          // (that save was made as the game closed)
+        static void NoteJournal();
+        static void DropNote();
 
         // REWIND: a playback taken over at the branch tick; the player's input since (TakeOver).
         static bool g_takenOver = false;
@@ -129,6 +145,7 @@ namespace Rewind
         // before it (from the checkpoint the fragment's save is) runs unseen. 0: the run's start.
         static uint32_t g_startsAt = 0;
         static std::vector<std::pair<uint32_t, std::string>> g_takenNotes;   // REWIND's play's notes (F11): the fragment's
+        static bool g_takenSpeed = false;            // REWIND's play used the speed keys: the fragment's META says so
         static size_t g_branchEvent = 0;             // the demo's first event not played
         static std::vector<Event> g_taken;           // the player's, ticks as the demo's
         static std::vector<std::pair<uint32_t, uint64_t>> g_takenSync;
@@ -149,6 +166,8 @@ namespace Rewind
         static uint32_t g_loadSeed = 0;              // a playback's: the seed of the LOAD under way
         static bool g_demoPlayed = false;            // a playback's: of a demo file (not a test's text recording)
         static int g_lastLoaded = -1;                // a playback being verified: the last save it loaded
+        static bool g_keepSave = false;              // a playback after LEAVE 2: its game's own last save, which its Continue loads
+        static std::string g_keptSave;
         static bool g_timerAtStart = false;           // a playback's demo began with its run's time (META timer_start 0)
         static int g_loadIndex = 0;                  // and its save
         // The profile's unlocked ships (below, before BeforeLoad), which a run must not play by: FTL's line for an
@@ -160,6 +179,37 @@ namespace Rewind
         static Unlocks g_unlocks;
         static bool g_boxOpen = false;               // the event box as the last tick left it (an unlock's place: its opening)
         static const void *g_boxEvent = nullptr;
+        // (A playback's demo may have been recorded in FTL's low-end mode as it played before 0.70: one of before
+        // then, or a fragment, whose demo's part may be as old.)
+        static bool g_lowEndMayBe = false;
+        // (A playback's demo was recorded before 0.70, when FTL's own counters (CarryOver::FreshCounters) went on
+        // through a run's Continues in one game: its playback starts them again only where the recording's game was
+        // started again, the Continue after it was closed.)
+        static bool g_countersWentOn = false;
+        static bool g_gameClosed = false;            // a playback: the recording's game was closed (LEAVE, a quit); a new FTL's Continue follows
+        static bool g_directLoad = false;            // a playback: the next load is out of line (a seek's, a retry's: RestartPlaybackAt)
+        // (Such a demo's counters where a load in line found them, by the load's save: a load of it out of line gets
+        // them back. Known: they are the recording's, counted in line from where its game was started.)
+        static std::map<int, std::pair<int, int>> g_countersAt;
+        static bool g_countersKnown = false;
+        static bool g_lowEndChanged = false;         // (OtherUnlocks last took the demo so, or took that back)
+        // FTL's counters at a cut's start. A fragment or a clip begins at a save of its demo, and where that demo is
+        // one of before 0.70 the recording's counters stood there wherever its game had counted them to: the cut
+        // says so (META counters "<beam side> <space id> <until>": at its first load; its loads up to the tick
+        // `until` go on counting as that demo's did, later ones, the player's own after REWIND, start again).
+        // A cut that doesn't say (made before 0.70, or "? ?": its game hadn't come there in line): the playback
+        // begins as a new FTL does, and where it differs after a beam was fired the other three sides are tried
+        // (OtherUnlocks), each from the demo's save again.
+        static uint32_t g_countersUntil = 0;         // (a demo that went on counting: for its loads up to this tick)
+        static bool g_cut = false;                   // the playback's demo is a fragment or a clip
+        static bool g_countersGiven = false;         // ... and says its counters at its first load:
+        static std::pair<int, int> g_countersFirst;
+        static std::map<int, std::pair<int, int>> g_countersSet;   // the counters each load of this playback got (by its save)
+        static int g_guessAt = -1;                   // the load whose beam side was a guess, the game played on from it
+        static bool g_beamFired = false;             // ... and a beam was fired since
+        static int g_lastSide = 0;
+        static bool g_sideChanged = false;           // (OtherUnlocks last took another side there)
+        static std::string g_lastFragment;           // the fragment or clip last written (WritePart)
 
         Mode GetMode() { return g_mode; }
         bool WorldFromPlayback() { return g_worldFromPlayback; }
@@ -187,6 +237,7 @@ namespace Rewind
         }
 
         static void Take(int kind, std::initializer_list<int> args);
+        static void Apply(const Event &event);
         static bool IsInput(int kind);
 
         static void Record(int kind, std::initializer_list<int> args)
@@ -372,7 +423,7 @@ namespace Rewind
 
         static std::string UtcNow()
         {
-            std::time_t now = std::time(nullptr);
+            std::time_t now = Web::Now();   // (the computer's clock; in the web player, the viewer's)
             char text[32];
             std::strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
             return text;
@@ -546,6 +597,11 @@ namespace Rewind
             return end > dot + 1 ? whole + fraction : -1.;
         }
 
+        // (From this version on FTL's low-end mode doesn't change a run: LowEnd.)
+        static const double LOW_END_FIXED = 0.70;
+        // (From this version on FTL's own counters start again with every seed and Continue: CarryOver::FreshCounters.)
+        static const double COUNTERS_FIXED = 0.70;
+
         bool PlaysVersion(const std::string &rewind)
         {
             const double FIRST = 0.6;   // (the first public release: older demos played by other rules)
@@ -580,6 +636,7 @@ namespace Rewind
             std::string log = Index::TakeLog();
             if (!log.empty()) g_journal.Append(Demo::Chunk{"LOGS", log}, true);
             g_journaledAt = RunTick();
+            NoteJournal();
         }
 
         // While one of Rewind's windows is open, it takes the input (RewindWindows.cpp): before the game, the player
@@ -620,6 +677,16 @@ namespace Rewind
             // (A key let go reaches the player even when one of Rewind's windows takes the keys: Ctrl stays down otherwise.)
             if (kind == KEY_UP && g_mode == Mode::Play && g_injectedDepth == 0) Player::KeyUp(*args.begin());
             if (TakenByWindows(kind, args.begin())) return false;
+            // (The REWIND page of FTL's controls: Rewind's own, as its windows are. Never the game's or the run's.)
+            if (kind != FOCUS && kind != BLUR)
+            {
+                const int *a = args.begin();
+                const size_t n = args.size();
+                const Controls::PageEvent event = kind == MOUSE_MOVE ? Controls::PAGE_MOVE : kind == L_DOWN ? Controls::PAGE_LEFT :
+                                                  kind == R_DOWN ? Controls::PAGE_RIGHT : kind == KEY_DOWN ? Controls::PAGE_KEY :
+                                                  Controls::PAGE_OTHER;
+                if (Controls::PageInput(event, n > 0 ? a[0] : 0, n > 1 ? a[1] : 0)) return false;
+            }
             if (g_mode == Mode::Play && g_takenOver && g_injectedDepth == 0)
             {
                 // (Taken over: the player plays; Rewind's keys while doing so first, the rest recorded as a run's is.
@@ -653,10 +720,16 @@ namespace Rewind
             // (The web player's: outside the demo, before it opens, the game takes none of the viewer's input: its main
             // menu is only the way into the demo, never into a game of their own.)
             if (g_mode != Mode::Play && Web::ViewOnly()) return false;
-            if (g_mode != Mode::Play && Recorder::Reloading()) return false;   // (the main menu, for a moment: not the player's)
+            if (g_mode != Mode::Play && Recorder::Reloading())   // (the main menu, for a moment: not the player's)
+            {
+                if (kind == KEY_UP) Speed::Key(*args.begin(), false);   // (a speed key let go: its hold ends all the same)
+                return false;
+            }
             // (The hangar's seed box: its clipboard keys, and the key held down in it.)
             if (g_mode == Mode::Off && (kind == KEY_DOWN || kind == KEY_UP) && Seeds::Key(*args.begin(), kind == KEY_DOWN)) return false;
             if (g_mode == Mode::Off && kind == KEY_DOWN && Player::MenuKey(*args.begin())) return false;   // (F9: a demo)
+            // (The speed keys, while playing: Rewind's, never the run's.)
+            if ((kind == KEY_DOWN || kind == KEY_UP) && Speed::Key(*args.begin(), kind == KEY_DOWN)) return false;
             if (kind == KEY_DOWN && Cycle::PauseKey(*args.begin())) return false;   // (a no-pause cycle run, pausing off)
             if (kind == KEY_DOWN && Notes::Key(*args.begin())) return false;   // (a demo note: its box opens)
             // (The pause menu's HIDE/SHOW TIMER: the player's, not the run's.)
@@ -776,23 +849,13 @@ namespace Rewind
                 app->mouseModifier_x, app->mouseModifier_y, app->modifier_x, app->modifier_y);
         }
 
+        static void SaySettings(bool all);
+
         // What a session's input means, at its start: the modifiers held, the options, the hotkeys.
         static void RecordSettings()
         {
             Add(MODIFIERS, {g_shift ? 1 : 0, g_ctrl ? 1 : 0});
-            SettingValues *settings = G_->GetSettings();
-            // (The texts' language: after REWIND in another's demo, the demo's, which the play goes on in.)
-            const std::string current = CurrentLanguage();
-            int language = -1;
-            for (int i = 0; i < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0])); ++i)
-            {
-                if (current == LANGUAGES[i]) language = i;
-            }
-            Add(OPTIONS, {settings->difficulty, settings->bDlcEnabled ? 1 : 0, settings->dialogKeys, language});
-            for (int list = 0; list < (int)settings->hotkeys.size(); ++list)
-            {
-                for (int i = 0; i < (int)settings->hotkeys[list].size(); ++i) Add(HOTKEY, {list, i, settings->hotkeys[list][i].key});
-            }
+            SaySettings(true);
             Add(CONSOLE, {0});
         }
 
@@ -812,8 +875,22 @@ namespace Rewind
             g_sync.clear();
             g_journaledEvents = g_journaledSync = 0;
             g_journaledAt = 0;
+            g_lastSaveCrc.clear();   // (until the first load)
+            g_closingSave = false;
             g_startUtc = UtcNow();
             g_meta.clear();
+            // (A custom game file: its name and checksum, for the record. None: the game's own ftl.dat. What a demo
+            // needs of the data is HEAD's data, the rules; these tell the files of the same rules apart.)
+            if (!Data::InUse().empty())
+            {
+                g_meta.emplace_back("game_file", Data::InUse());
+                if (!Data::InUseChecksum().empty()) g_meta.emplace_back("game_file_sha", Data::InUseChecksum());
+#ifdef REWIND_MODS
+                // (Made in the MODS tab: the mods it has, each by its file's name and the start of its checksum.)
+                const std::string mods = Mods::Of(Data::InUse(), Data::InUseChecksum(), true);
+                if (!mods.empty()) g_meta.emplace_back("game_mods", mods);
+#endif
+            }
             g_saveCount = 0;
             g_sessions = 1;
             g_seed = 0;
@@ -839,14 +916,62 @@ namespace Rewind
         }
 
         // The player's options back, after a playback.
+        // The watching player's display mode (full screen or a window, FTL's three values of it), as FTL last applied
+        // it (CApp::UpdateFullScreen's hook, below). A demo's input never changes it: FTL's options screen sets it
+        // itself (its list of window modes, the "keep these settings?" countdown), not only through
+        // Settings::ToggleFullScreen, and its next frame would switch the watching player's window.
+        struct WindowMode
+        {
+            int fullscreen = 0, current = 0, last = 0;
+            bool known = false;
+        };
+        static WindowMode g_windowMode;
+
+        static void PutWindowModeBack()
+        {
+            SettingValues *settings = G_->GetSettings();
+            if (!g_windowMode.known || (settings->fullscreen == g_windowMode.fullscreen && settings->currentFullscreen == g_windowMode.current &&
+                                        settings->lastFullscreen == g_windowMode.last))
+                return;
+            Log("Input: the demo's display mode (%d) isn't applied: the window stays as the watching player has it (%d)",
+                settings->fullscreen, g_windowMode.fullscreen);
+            settings->fullscreen = g_windowMode.fullscreen;
+            settings->currentFullscreen = g_windowMode.current;
+            settings->lastFullscreen = g_windowMode.last;
+        }
+
+        void BeforeFullScreen()
+        {
+            if (g_mode == Mode::Play || Verify::CommandLine()) PutWindowModeBack();
+        }
+
+        // (After FTL applied it: the player's own switch, Alt+Enter, which FTL takes from the window, is theirs.)
+        void AfterFullScreen()
+        {
+            SettingValues *settings = G_->GetSettings();
+            g_windowMode.fullscreen = settings->fullscreen;
+            g_windowMode.current = settings->currentFullscreen;
+            g_windowMode.last = settings->lastFullscreen;
+            g_windowMode.known = true;
+        }
+
         static void RestoreOptions()
         {
             if (!g_players.kept) return;
+            PutWindowModeBack();   // (a demo that ends unseen, no frame drawn since its last change)
             SettingValues *settings = G_->GetSettings();
             settings->difficulty = g_players.difficulty;
             settings->bDlcEnabled = g_players.advanced;
             settings->dialogKeys = g_players.dialogKeys;
             settings->hotkeys = g_players.hotkeys;
+            settings->sound = g_players.sound;
+            settings->music = g_players.music;
+            settings->altPause = g_players.altPause;
+            settings->touchAutoPause = g_players.touchAutoPause;
+            settings->achPopups = g_players.achPopups;
+            settings->frameLimit = g_players.frameLimit;
+            settings->showPaths = g_players.showPaths;
+            settings->colorblind = g_players.colorblind;
             SwitchLanguage(g_players.language);
             g_players.kept = false;
         }
@@ -860,7 +985,16 @@ namespace Rewind
             g_players.dialogKeys = settings->dialogKeys;
             g_players.hotkeys = settings->hotkeys;
             g_players.language = CurrentLanguage();
+            g_players.sound = settings->sound;
+            g_players.music = settings->music;
+            g_players.altPause = settings->altPause;
+            g_players.touchAutoPause = settings->touchAutoPause;
+            g_players.achPopups = settings->achPopups;
+            g_players.frameLimit = settings->frameLimit;
+            g_players.showPaths = settings->showPaths;
+            g_players.colorblind = settings->colorblind;
             g_players.kept = true;
+            g_ownChanged = false;
         }
 
         static bool KeysOf(const std::array<std::vector<HotkeyDesc>, 4> &hotkeys, HotkeyKeys &keys)
@@ -876,13 +1010,143 @@ namespace Rewind
         }
 
         // (A list of another length than the keys': left as it is.)
+        // Before 0.70 the demo note's key was one of FTL's controls, the last on their second page (OLD_NOTE): a demo
+        // of then says its key (HK 1 17), and its run's controls page had its button, which a click of the run may
+        // have hit (a key set there took that key from another control, as FTL does). So while such a demo plays,
+        // the control is in FTL's list again, as its recording had it (Apply), and it comes and goes with the keys
+        // put in force: a list of keys with one more than FTL's second page has is such a demo's, one with one
+        // less the watching player's own.
+        static const char *const OLD_NOTE = "rewind_note";
         static void SetKeys(std::array<std::vector<HotkeyDesc>, 4> &hotkeys, const HotkeyKeys &keys)
         {
+            const bool has = !hotkeys[1].empty() && hotkeys[1].back().name == OLD_NOTE;
+            if (has && (int)hotkeys[1].size() == keys.count[1] + 1) hotkeys[1].pop_back();
+            else if (!has && (int)hotkeys[1].size() + 1 == keys.count[1])
+            {
+                HotkeyDesc note;
+                note.name = OLD_NOTE;
+                note.key = 0;
+                hotkeys[1].push_back(note);
+            }
             for (int list = 0; list < HotkeyKeys::LISTS; ++list)
             {
                 if ((int)hotkeys[list].size() != keys.count[list]) continue;
                 for (int i = 0; i < keys.count[list]; ++i) hotkeys[list][i].key = keys.key[list][i];
             }
+        }
+
+        // The options and hotkeys as the recording said them last (OPT, HK). FTL's options screen and its controls
+        // page change them in the middle of a run; the clicks that do so are the recording's and play as they came,
+        // but a playback that doesn't come by them wouldn't know: a seek that loads a checkpoint further on, a
+        // fragment or clip that begins at one. So where the game's differ after a tick, the recording says them
+        // again (SaySettings), and a load takes them as they stand there (RestartPlaybackAt, WritePart).
+        struct Said
+        {
+            bool keys;
+            int options[4];
+            HotkeyKeys hotkeys;
+        };
+        static Said g_said = {};
+
+        static int LanguageNow()
+        {
+            const std::string current = CurrentLanguage();
+            if (current.empty()) return 0;   // (none set: FTL shows its English texts)
+            for (int i = 0; i < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0])); ++i)
+            {
+                if (current == LANGUAGES[i]) return i;
+            }
+            return -1;
+        }
+
+        // (A recording's own event, or the player's after REWIND, kept for the fragment.)
+        static void Say(int kind, std::initializer_list<int> args)
+        {
+            if (g_mode == Mode::Play) Take(kind, args);
+            else Add(kind, args);
+        }
+
+        // `all`: every one of them (a session's start, REWIND's branch); else those that changed since they were said.
+        // (The texts' language: after REWIND in another's demo, the demo's, which the play goes on in.)
+        static void SaySettings(bool all)
+        {
+            SettingValues *settings = G_->GetSettings();
+            const int options[4] = {settings->difficulty, settings->bDlcEnabled ? 1 : 0, settings->dialogKeys, LanguageNow()};
+            if (all || std::memcmp(options, g_said.options, sizeof options) != 0)
+            {
+                Say(OPTIONS, {options[0], options[1], options[2], options[3]});
+                if (!all)
+                {
+                    Log("Input: the options changed, tick %u: difficulty %d, Advanced Edition %d, event choices %d, language %d",
+                        RunTick(), options[0], options[1], options[2], options[3]);
+                }
+            }
+            std::memcpy(g_said.options, options, sizeof options);
+            HotkeyKeys now;
+            const bool known = KeysOf(settings->hotkeys, now);
+            if (!all && !(known && g_said.keys)) return;   // (more hotkeys than HotkeyKeys holds: said at the session's start only)
+            int changed = 0;
+            for (int list = 0; list < (int)settings->hotkeys.size(); ++list)
+            {
+                for (int i = 0; i < (int)settings->hotkeys[list].size(); ++i)
+                {
+                    const int key = settings->hotkeys[list][i].key;
+                    if (!all && i < g_said.hotkeys.count[list] && g_said.hotkeys.key[list][i] == key) continue;
+                    Say(HOTKEY, {list, i, key});
+                    ++changed;
+                    if (!all) Log("Input: the hotkey %s is now key %d, tick %u", settings->hotkeys[list][i].name.c_str(), key, RunTick());
+                }
+            }
+            g_said.keys = known;
+            if (known) g_said.hotkeys = now;
+        }
+
+        // REWIND's play, after each tick: the player's own keys, their way to answer an event and their volumes as
+        // FTL's options have them now, over the ones kept for the playback's end.
+        static void KeepOwn()
+        {
+            if (!g_players.kept) return;
+            SettingValues *settings = G_->GetSettings();
+            HotkeyKeys now, own;
+            bool changed = g_players.dialogKeys != settings->dialogKeys || g_players.sound != settings->sound || g_players.music != settings->music;
+            if (KeysOf(settings->hotkeys, now) && KeysOf(g_players.hotkeys, own) && std::memcmp(&now, &own, sizeof now) != 0)
+            {
+                SetKeys(g_players.hotkeys, now);
+                changed = true;
+            }
+            if (!changed) return;
+            g_players.dialogKeys = settings->dialogKeys;
+            g_players.sound = settings->sound;
+            g_players.music = settings->music;
+            g_ownChanged = true;
+            Log("Input: REWIND's play: the options set there are the player's own (tick %u)", RunTick());
+        }
+
+        Own KeptOwn()
+        {
+            Own own = {};
+            own.changed = g_ownChanged && g_players.kept && KeysOf(g_players.hotkeys, own.keys);
+            own.dialogKeys = g_players.dialogKeys;
+            own.sound = g_players.sound;
+            own.music = g_players.music;
+            return own;
+        }
+
+        void PutBackOwn(const Own &own)
+        {
+            if (!own.changed || !g_players.kept) return;
+            SetKeys(g_players.hotkeys, own.keys);
+            g_players.dialogKeys = own.dialogKeys;
+            g_players.sound = own.sound;
+            g_players.music = own.music;
+            g_ownChanged = true;
+        }
+
+        void SetPlayersVolumes(int sound, int music)
+        {
+            if (!g_players.kept) return;
+            g_players.sound = sound;
+            g_players.music = music;
         }
 
         bool PlayersHotkeys(HotkeyKeys &keys) { return g_players.kept && KeysOf(g_players.hotkeys, keys); }
@@ -934,6 +1198,7 @@ namespace Rewind
             if (g_mode != Mode::Record) return;
             if (g_demo)
             {
+                DropNote();
                 g_journal.Close();
                 std::remove((g_path + ".part").c_str());
             }
@@ -961,7 +1226,10 @@ namespace Rewind
             g_shift = g_ctrl = false;
             // (A verify's run from the start again, OtherUnlocks: its loads and its count of hashes begin anew.)
             g_lastLoaded = -1;
+            g_keepSave = false;
             g_syncChecked = 0;
+            // (And its first load is the playback's first, as when it opened: no closed game before it, none out of line.)
+            g_gameClosed = g_directLoad = false;
             Index::Reset();
             if (g_timerAtStart) Index::StartTimer();
             ApplyShips(false);
@@ -986,9 +1254,18 @@ namespace Rewind
             Player::RestoreProfile();   // (while the playback's sandbox still holds)
             PutShipsBack();
             std::remove(PlaybackSaveFile().c_str());   // the playback's own continue file, if its run saved
+            const bool own = g_ownChanged && g_players.kept;
             RestoreOptions();
             g_mode = Mode::Off;
+            g_ownChanged = false;
             Log("Input: playback stopped at tick %u; the player's options are back", RunTick());
+            if (own)
+            {
+                // (What they set in FTL's options during REWIND's play: FTL saves the options as they close, which a
+                // playback keeps from settings.ini.)
+                Log("Input: the options the player set during REWIND's play are saved as their own");
+                Settings::SaveSettings();
+            }
         }
 
         // META: the run as the recorder saw it last (`meta`, which wins), over what the recording knows itself.
@@ -1018,6 +1295,7 @@ namespace Rewind
             if (g_events.empty() || g_events.back().kind != END) Add(END, {});
             if (g_demo)
             {
+                DropNote();   // (first: a game that dies after the demo is written leaves no journal to go on with)
                 Journal();
                 g_journal.Close();
                 Demo::Chunk meta = MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, g_ended ? "ended" : "stopped", g_meta);
@@ -1144,11 +1422,141 @@ namespace Rewind
             return list.substr(0, tab) == BaseName(demo) && list.substr(tab + 1, end - tab - 1) == FileCrc(demo) && end - tab - 1 == 8;
         }
 
+        // ---- A crash: the run's demo goes on in the next game
+        //
+        // FTL's Continue after a crash loads the run's last save, so the demo can go on as after the main menu: the
+        // journal is a partial demo up to where it was written (its last flush), and its playback goes to the main menu
+        // there (LEAVE 2: the game crashed) and loads the run's last save, which its own game made too (the input up to
+        // that save is in the journal: each save flushes it). The note beside the journal (written again at every
+        // flush) says how far it was written, the save, and META as it stood: META isn't in a journal.
+
+        static std::string NoteFile() { return g_path + ".part.save"; }
+
+        static void NoteJournal()
+        {
+            if (g_mode != Mode::Record || !g_demo || g_lastSaveCrc.empty() || !g_journal.file) return;
+            PairList pairs = {{"journal", std::to_string(g_journal.size)},
+                              {"tick", std::to_string(g_journaledAt)},
+                              {"save", g_lastSaveCrc},
+                              {"closing", g_closingSave ? "1" : "0"},
+                              {"start", g_startUtc},
+                              {"end", UtcNow()},
+                              {"seed", std::to_string(g_seed)},
+                              {"sessions", std::to_string(g_sessions)},
+                              {"saves", std::to_string(g_saveCount)},
+                              {"named", g_name ? "1" : "0"}};
+            PairList meta = g_meta;
+            for (const auto &entry : Recorder::Description())
+            {
+                auto same = [&](const std::pair<std::string, std::string> &p) { return p.first == entry.first; };
+                auto at = std::find_if(meta.begin(), meta.end(), same);
+                if (at != meta.end()) at->second = entry.second;
+                else meta.push_back(entry);
+            }
+            for (const auto &p : meta) pairs.emplace_back("meta." + p.first, p.second);
+            // (Written whole or not at all: a crash while it is written leaves the one before.)
+            const std::string bytes = Demo::Pairs(pairs), path = NoteFile();
+            FILE *f = std::fopen((path + ".tmp").c_str(), "wb");
+            if (!f) return;
+            bool written = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+            if (std::fclose(f) == 0 && written) Files::Replace(path + ".tmp", path);
+        }
+
+        // (Before a demo is written from the journal: a game that dies just after leaves no journal to go on with.)
+        static void DropNote()
+        {
+            g_lastSaveCrc.clear();
+            if (g_demo) std::remove(NoteFile().c_str());
+        }
+
+        void NoteGameSave(bool closing)
+        {
+            if (g_mode != Mode::Record || !g_demo) return;
+            std::string crc = FileCrc(FileHelper::getSaveFile());
+            if (crc.empty()) return;
+            g_lastSaveCrc = crc;
+            g_closingSave = closing;
+            Journal();   // (the input up to the save, and the note)
+        }
+
+        // INPT with one event alone, at a tick.
+        static Demo::Chunk EventChunk(uint32_t tick, int kind, std::initializer_list<int> args)
+        {
+            std::string data;
+            Demo::PutVarint(data, tick);   // the chunk's first event's tick
+            Demo::PutVarint(data, 0);      // its ticks since the one before
+            data += (char)kind;
+            Demo::PutVarint(data, (uint64_t)args.size());
+            for (int arg : args) Demo::PutSigned(data, arg);
+            return Demo::Chunk{"INPT", data};
+        }
+
+        std::string RecoverJournal(const std::string &journal)
+        {
+            const std::string note = journal + ".save", demo = journal.substr(0, journal.size() - std::min<size_t>(5, journal.size()));
+            std::string bytes;
+            PairList pairs, meta;
+            bool read = Files::Exists(note) && Demo::ReadFile(note, bytes) && bytes.size() <= Demo::MAX_SUMMARY && Demo::ParsePairs(bytes, pairs);
+            auto get = [&](const char *key) {
+                for (const auto &p : pairs)
+                {
+                    if (p.first == key) return p.second;
+                }
+                return std::string();
+            };
+            const std::string save = get("save"), now = FileCrc(FileHelper::getSaveFile());
+            const uint64_t size = std::strtoull(get("journal").c_str(), nullptr, 10);
+            uint64_t length = 0;
+            if (FILE *f = std::fopen(journal.c_str(), "rb"))
+            {
+                if (std::fseek(f, 0, SEEK_END) == 0 && std::ftell(f) > 0) length = (uint64_t)std::ftell(f);
+                std::fclose(f);
+            }
+            const char *why = !read ? "no note of the run's last save" : save.empty() || size < 10 ? "its note is no note"
+                            : length < size ? "it is shorter than its note says" : save != now ? "the run's save isn't the one it noted" : nullptr;
+            if (why)
+            {
+                if (read) Log("Input: the journal %s can't go on in the next session: %s", journal.c_str(), why);
+                std::remove(note.c_str());
+                return std::string();
+            }
+            const bool closing = get("closing") == "1";
+            const uint32_t tick = (uint32_t)std::strtoul(get("tick").c_str(), nullptr, 10);
+            // (Closed: as SuspendRecording has it. Crashed: after the journal's last tick, the playback in step to it.)
+            const uint32_t ticks = closing ? tick : tick + 1;
+            for (const auto &p : pairs)
+            {
+                if (p.first.compare(0, 5, "meta.") == 0) meta.emplace_back(p.first.substr(5), p.second);
+            }
+            meta.emplace_back("continue_save", save);
+            meta.emplace_back("continue_owner", Profiles::Owner());
+            meta.emplace_back("saves", get("saves"));
+            Demo::Chunk chunk = MetaChunk(get("start"), get("end"), (uint32_t)std::strtoul(get("seed").c_str(), nullptr, 10), ticks,
+                                          std::atoi(get("sessions").c_str()), "partial", meta);
+            std::string error, target = get("named") == "1" ? Named(demo, chunk) : demo;
+            std::vector<Demo::Chunk> extra = {closing ? EventChunk(ticks, LEAVE, {}) : EventChunk(ticks, LEAVE, {2}), EndChunk(ticks)};
+            bool written = Demo::Finish(journal, target, chunk, error, extra, (size_t)size);
+            if (written)
+            {
+                std::remove(journal.c_str());
+                std::remove(note.c_str());
+                if (target != demo) std::remove(demo.c_str());   // (the partial demo of its sessions before)
+                ListWaiting(target);
+            }
+            if (written)
+                Log("Input: the journal %s is the partial demo %s, to tick %u (the run %s): it waits for Continue (save %s)",
+                    journal.c_str(), target.c_str(), ticks, closing ? "saved as the game closed" : "crashed", save.c_str());
+            else
+                Log("Input: the journal %s is NOT written as a partial demo (%s)", journal.c_str(), error.c_str());
+            return written ? target : std::string();
+        }
+
         // The run was saved and left: the partial demo, from the journal (which goes). Leaving by closing the game is
         // recorded (LEAVE): a playback, which never closes the game, goes to the main menu there.
         bool SuspendRecording(const std::string &saveCrc, bool closing)
         {
             if (g_mode != Mode::Record || !g_demo) return false;
+            DropNote();   // (first: see StopRecording)
             if (closing) Add(LEAVE, {});
             g_lastSave.clear();   // (a session after this one begins with its save whole)
             Journal();
@@ -1236,6 +1644,8 @@ namespace Rewind
             g_ended = false;
             g_origin = Tick::Count() - (w.tick + 1);
             g_journaledAt = RunTick();
+            g_lastSaveCrc.clear();   // (until the session's load: the partial demo waits until then)
+            g_closingSave = false;
             g_startUtc = w.start;
             g_seed = w.seed;
             g_saveCount = w.saves;
@@ -1550,11 +1960,24 @@ namespace Rewind
                 NoteSite(3);   // (the Engi cruiser)
         }
 
+        // (After FreshCounters, at a load whose counters the cut doesn't say: the beam side as the trial has it.)
+        static void GuessSide()
+        {
+            const Unlocks &u = g_unlocks;
+            int side = u.sideLoad == g_loadIndex ? u.side : 0;
+            if (side) CarryOver::SetCounters(side, 0);
+            g_guessAt = g_loadIndex;
+            g_beamFired = false;
+            Log("Input: the cut doesn't say FTL's counters at this Continue (save %d, tick %u): beam side %d%s", g_loadIndex, RunTick(), side,
+                side ? ", on trial" : ", as a new FTL has it");
+        }
+
         bool OtherUnlocks(uint32_t tick)
         {
             if (g_mode != Mode::Play || g_takenOver || !g_demoPlayed) return false;
             Unlocks &u = g_unlocks;
             bool changed = false;
+            g_lowEndChanged = g_sideChanged = false;
             if (u.trial >= 0)
             {
                 if (tick > u.trialTick)
@@ -1567,6 +1990,18 @@ namespace Rewind
                     changed = true;
                 }
                 u.trial = -1;
+            }
+            if (u.lowEndTrial)
+            {
+                u.lowEndTrial = false;
+                if (tick > u.lowEndTick)
+                    Log("Input: as FTL's low-end mode played, the playback got past tick %u: it stays so", u.lowEndTick);
+                else
+                {
+                    Log("Input: as FTL's low-end mode played, the playback differs at tick %u all the same: as before again", tick);
+                    u.lowEnd = false;
+                    changed = g_lowEndChanged = true;
+                }
             }
             // (The newest place first, not long before: a state hash every two seconds, a click a moment after the box
             // opened, the box's log entry as it closes.)
@@ -1584,10 +2019,76 @@ namespace Rewind
                     "didn't have it: the demo doesn't say, so that is tried", tick, u.sites[i].tick, ShipName(ship));
                 return true;
             }
+            // FTL's low-end mode, likewise, once: where the playback differs after a place that mode played otherwise.
+            // (Any such place since the demo's last save was loaded: a load puts the game back as the recording had
+            // it, the generators too.)
+            uint32_t loaded = 0;
+            for (const Event &e : g_events)
+            {
+                if (e.tick > tick) break;
+                if (e.kind == LOAD) loaded = e.tick;
+            }
+            if (g_lowEndMayBe && !u.lowEndTried && u.lowEndSite > loaded && u.lowEndSite - 1 <= tick)
+            {
+                u.lowEndTried = u.lowEnd = u.lowEndTrial = g_lowEndChanged = true;
+                u.lowEndTick = tick;
+                Log("Input: the playback differs at tick %u, after a place (tick %u) that FTL's low-end mode played otherwise before "
+                    "0.70: the demo doesn't say how it was recorded, so that is tried", tick, u.lowEndSite - 1);
+                return true;
+            }
+            // FTL's beam side, likewise: the playback played on from a load where it was a guess, and a beam was fired.
+            // (Each of the four, from that load again: a wrong side may play on past one beam and differ at a later
+            // one, so the side that got furthest stays. With the right one the playback doesn't come here again.)
+            if (g_guessAt >= 0 && g_beamFired)
+            {
+                if (u.sideLoad != g_guessAt)
+                {
+                    u.sideLoad = g_guessAt;
+                    u.side = u.sideTried = u.sideBest = 0;
+                    u.sideBestTick = tick;
+                    u.sideDone = false;
+                }
+                else if (!u.sideDone && tick > u.sideBestTick)
+                {
+                    u.sideBest = u.side;
+                    u.sideBestTick = tick;
+                }
+                if (!u.sideDone && u.sideTried < 3)
+                {
+                    ++u.sideTried;
+                    u.side = (u.side + 1) % 4;
+                    g_sideChanged = true;
+                    g_countersAt.clear();   // (what loads in line found after that guess)
+                    Log("Input: the playback differs at tick %u, after a beam: the cut doesn't say how FTL's beam side stood at its "
+                        "load of save %d (its demo is one of before 0.70), so %d is tried", tick, u.sideLoad, u.side);
+                    return true;
+                }
+                if (!u.sideDone)
+                {
+                    u.sideDone = true;
+                    Log("Input: the playback differs at tick %u with every beam side of FTL's at the load of save %d: %d got furthest (tick %u) "
+                        "and stays", tick, u.sideLoad, u.sideBest, u.sideBestTick);
+                    if (u.side != u.sideBest)
+                    {
+                        u.side = u.sideBest;
+                        g_countersAt.clear();
+                        changed = g_sideChanged = true;
+                    }
+                }
+            }
             return changed;
         }
 
         std::string TrialShip() { return g_unlocks.trial >= 0 ? std::string(ShipName(g_unlocks.trial)) : std::string(); }
+
+        bool LowEnd() { return g_mode == Mode::Play && g_demoPlayed && g_unlocks.lowEnd; }
+        bool LowEndChanged() { return g_lowEndChanged; }
+        bool SideChanged() { return g_sideChanged; }
+
+        void NoteLowEndSite()
+        {
+            if (g_mode == Mode::Play && g_demoPlayed && g_lowEndMayBe && !g_unlocks.lowEndTried) g_unlocks.lowEndSite = RunTick() + 1;
+        }
 
         void BeforeLoad(const std::string &file)
         {
@@ -1621,18 +2122,102 @@ namespace Rewind
                     }
                     else pairs.emplace_back("save", save);
                     g_journal.Append(Demo::Chunk{"INIT", Demo::Pairs(pairs)}, delta.empty());
+                    // The input up to here (the load's LOAD with it) at once, not at the next 600 ticks: a game that
+                    // crashes in the load, or soon after, leaves the demo whole up to it. The save loaded is the
+                    // run's to go on from now (until FTL saves it again).
+                    char crc[16];
+                    std::snprintf(crc, sizeof(crc), "%08x", (unsigned)Demo::Crc32c(save.data(), save.size(), 0));
+                    g_lastSaveCrc = save.empty() ? std::string() : crc;
+                    g_closingSave = false;
+                    Journal();
                 }
                 g_lastSave = save;
                 Log("Input: Continue at tick %u: save %d recorded (%u bytes), seed %u", RunTick(), index, (unsigned)save.size(), seed);
             }
             CarryOver::Restore();
             CarryOver::BeforeLoad();
+            // FTL's own counters with them (CarryOver::FreshCounters). A demo of before 0.70 went on counting through
+            // its Continues in one game: they start again only where its game was started again (a LEAVE, a quit),
+            // which its first save's Continue is taken for too. A load out of line (a seek's, a retry's) finds the
+            // game's counters wherever its play left them: it gets them as a load in line found them there, and from
+            // the start where none has yet (right unless the session's beams before it weren't a multiple of four).
+            const bool wentOn = g_mode == Mode::Play && !g_takenOver && g_demoPlayed && g_countersWentOn && RunTick() <= g_countersUntil;
+            // (A cut that doesn't say how they stood at its start: the beam side there is a guess, GuessSide.)
+            const bool unknownStart = g_cut && !g_countersGiven;
+            if (!wentOn)
+            {
+                CarryOver::FreshCounters(true);
+                g_guessAt = -1;
+            }
+            else
+            {
+                const auto known = g_countersAt.find(g_loadIndex);
+                if (g_gameClosed || g_loadIndex == 0)
+                {
+                    const bool given = !g_gameClosed && g_countersGiven, guess = !g_gameClosed && unknownStart;
+                    CarryOver::FreshCounters(true);
+                    g_guessAt = -1;
+                    if (given) CarryOver::SetCounters(g_countersFirst.first, g_countersFirst.second);
+                    if (guess) GuessSide();
+                    g_countersKnown = true;
+                    if (given)
+                        Log("Input: the cut's first Continue (tick %u): FTL's counters as it says its recording had them (beam side %d, id %d)",
+                            RunTick(), g_countersFirst.first, g_countersFirst.second);
+                    else if (!guess)
+                        Log("Input: the recording's game was started before this Continue (tick %u): FTL's counters start again, as in that game",
+                            RunTick());
+                }
+                else if (g_directLoad)
+                {
+                    g_countersKnown = known != g_countersAt.end();
+                    g_guessAt = -1;
+                    if (g_countersKnown) CarryOver::SetCounters(known->second.first, known->second.second);
+                    else
+                    {
+                        CarryOver::FreshCounters(true);
+                        if (unknownStart) GuessSide();
+                    }
+                    Log("Input: a Continue out of line at tick %u: FTL's counters %s", RunTick(),
+                        g_countersKnown ? "as the playback had them here before" : "from the start (the playback hasn't been here in line)");
+                }
+                else if (g_countersKnown && known == g_countersAt.end())
+                {
+                    int beamSide = 0, spaceId = 0;
+                    CarryOver::Counters(beamSide, spaceId);
+                    g_countersAt[g_loadIndex] = {beamSide, spaceId};
+                    Log("Input: Continue in line at tick %u (save %d): FTL's counters went on, beam side %d, id %d", RunTick(), g_loadIndex, beamSide, spaceId);
+                }
+            }
+            g_gameClosed = g_directLoad = false;
+            if (g_mode == Mode::Play && !g_takenOver && g_demoPlayed)
+            {
+                int beamSide = 0, spaceId = 0;
+                CarryOver::Counters(beamSide, spaceId);
+                g_countersSet[g_loadIndex] = {beamSide, spaceId};
+                g_lastSide = beamSide;
+            }
             Random::SeedAll(seed);
+        }
+
+        // A playback that lost its ship where the run went on (out of step), then one of the demo's saves loaded: FTL
+        // puts a game over away for a new game only (CommandGui::Restart), never for a Continue, which it can't come
+        // to by itself after one. Its sign would stand over the game loaded here, and the game would take it for over.
+        static void PutGameOverAway()
+        {
+            WorldManager *world = G_->GetWorld();
+            CommandGui *gui = world ? world->commandGui : nullptr;
+            if (!gui || (!gui->gameover && !gui->gameOverScreen.bOpen)) return;
+            Log("Input: the playback's game was over before this Continue (tick %u; %s): put away, the game is the save's", RunTick(),
+                gui->gameOverScreen.bOpen ? "its screen open" : "its screen not open yet");
+            gui->gameover = gui->alreadyWon = gui->outOfFuel = false;
+            gui->gameOverScreen.bOpen = false;
+            gui->gameOverScreen.bShowingCredits = false;
         }
 
         void AfterLoad()
         {
             g_reloading = false;
+            if (g_mode == Mode::Play && !g_takenOver) PutGameOverAway();
             if (g_mode == Mode::Play && !g_takenOver && g_loadIndex == 0) Verify::FirstSaveLoaded();
             if (g_mode == Mode::Play && !g_takenOver) Player::BackInStep();
         }
@@ -1676,6 +2261,24 @@ namespace Rewind
             g_taken.clear();
             g_takenSync.clear();
             g_takenNotes.clear();
+            g_takenSpeed = false;
+            // The player plays by their own keys, answers events their own way and hears their own volumes: FTL's
+            // hotkeys and its event choice selection as their options have them (kept while the demo's were in
+            // force), not the recording's. The fragment says them at the branch, all of them, as a recording does at
+            // its start (the demo's part of it may be of before a recording said what changed on the way). The
+            // difficulty, Advanced Edition and the language are the run's and stay. RETURN's keyframe has the demo's.
+            if (g_players.kept)
+            {
+                SettingValues *settings = G_->GetSettings();
+                HotkeyKeys own;
+                if (KeysOf(g_players.hotkeys, own)) SetKeys(settings->hotkeys, own);
+                settings->dialogKeys = g_players.dialogKeys;
+                settings->sound = g_players.sound;
+                settings->music = g_players.music;
+                Log("Input: REWIND: the player's own hotkeys and event choice selection are in force (event choices %d, jump key %d)",
+                    settings->dialogKeys, (int)Settings::GetHotkey("jump"));
+            }
+            SaySettings(true);
             CApp *app = G_->GetCApp();
             if (app->gui && !app->gui->bPaused)
             {
@@ -1692,17 +2295,26 @@ namespace Rewind
             g_takenNotes.emplace_back(std::max(tick, g_branchTick), text.substr(0, 300));
         }
 
+        void NoteTakenSpeed()
+        {
+            if (TakenOver()) g_takenSpeed = true;
+        }
+
         // A stretch of the playback's demo as a demo of its own, a fragment (REWIND's SAVE FRAGMENT, CLIP): from the
         // demo's load `load` (its save the fragment's save 0), the demo's input after it up to the event `end` (not with
         // it), each save it loads on the way as the fragment's next one, then `more` (the watching player's, after
         // REWIND), to the tick `last` (END); its state hashes the demo's up to the tick `syncTo`, then `moreSync`. Its
         // ticks count from that load; `branch` is the demo's tick where its watch begins (META fragment_branch), and
         // `notes` (F11's, at ticks of the demo) are its own from that load to its end. `meta`: over what it knows itself.
+        // `marks` and `lines`: the time line's markers and the log of all of it, at ticks of the demo and in their order
+        // (the demo's own, then the player's after REWIND); those after that load become the fragment's, so a
+        // fragment is watched as its demo is (its pauses, stores, event boxes, jumps and idle stretches known).
         // `target`: the file it was written to (named for its META), `error` why not.
         static bool WritePart(const std::string &path, const PairList &meta, size_t load, size_t end, const std::vector<Event> &more,
                               uint32_t syncTo, const std::vector<std::pair<uint32_t, uint64_t>> &moreSync, uint32_t last,
                               uint32_t branch, const std::vector<std::pair<uint32_t, std::string>> &notes, uint32_t offset,
-                              std::string &target, std::string &error)
+                              const std::vector<Index::Mark> &marks, const std::vector<Index::LogLine> &lines, std::string &target,
+                              std::string &error)
         {
             target = path;
             if (load >= g_events.size() || g_events[load].kind != LOAD)
@@ -1778,6 +2390,41 @@ namespace Rewind
             {
                 if (note.first >= base && note.first <= last) ownNotes.push_back(note);
             }
+            // Its markers, as a playback of it works them out: the timer and the session from its first tick, then the
+            // demo's after that load (a later session by the fragment's number of its save; the demo's own timer start
+            // left out). A fight that goes on across that load is the fragment's from its start.
+            std::vector<Index::Mark> ownMarks = {{0, Index::TIMER, 1}, {0, Index::SESSION, 0}};
+            bool fight = false;
+            for (const Index::Mark &m : marks)
+            {
+                if (m.tick > base) break;
+                if (m.kind == Index::FIGHT) fight = m.value != 0;
+                if (m.kind == Index::RESTART) fight = false;
+            }
+            if (fight) ownMarks.push_back(Index::Mark{0, Index::FIGHT, 1});
+            for (const Index::Mark &m : marks)
+            {
+                if (m.tick <= base) continue;
+                if (m.tick > last) break;
+                if (m.kind == Index::TIMER && m.value == 1) continue;
+                Index::Mark own = {m.tick - base, m.kind, m.value};
+                if (m.kind == Index::SESSION)
+                {
+                    auto save = std::find(saves.begin(), saves.end(), m.value);
+                    if (save != saves.end()) own.value = (int)(save - saves.begin());
+                }
+                ownMarks.push_back(own);
+            }
+            // Its log: the demo's lines after that load, and its notes (Index's NOTE entries, the tick the line opened
+            // as both the entry's tick and its value), in the order of their ticks.
+            std::vector<Index::LogLine> ownLog;
+            for (const Index::LogLine &l : lines)
+            {
+                if (l.kind != Index::LOG_NOTE && l.tick > base && l.tick <= last) ownLog.push_back(Index::LogLine{l.tick - base, l.kind, l.value, l.text});
+            }
+            for (const auto &note : ownNotes)
+                ownLog.push_back(Index::LogLine{note.first - base, Index::LOG_NOTE, (int)(note.first - base), note.second});
+            std::stable_sort(ownLog.begin(), ownLog.end(), [](const Index::LogLine &a, const Index::LogLine &b) { return a.tick < b.tick; });
             // Written as a recording is: its journal, then the demo (the encoders work on g_events and g_sync). A later
             // save's INIT comes before the input from its load on, as a recording has it.
             std::vector<Event> keptEvents;
@@ -1812,26 +2459,9 @@ namespace Rewind
                         init((size_t)g_events[i].args[0], g_events[i].tick, (uint32_t)g_events[i].args[1]);
                 }
                 if (!g_sync.empty()) journal.Append(Demo::Chunk{"SYNC", EncodeSync(0, g_sync.size())}, false);
-                if (!ownNotes.empty())
-                {
-                    // (Its notes, as the recorder's LOGS has them: Index's NOTE entries, the tick the line opened as
-                    // both the entry's tick and its value; ticks from the fragment's start.)
-                    const int NOTE = 6;   // (Index's Log::NOTE)
-                    std::string log;
-                    uint32_t lastAt = ownNotes.front().first - base;
-                    Demo::PutVarint(log, lastAt);
-                    for (const auto &note : ownNotes)
-                    {
-                        uint32_t at = note.first - base;
-                        Demo::PutVarint(log, at - lastAt);
-                        lastAt = at;
-                        log += (char)NOTE;
-                        Demo::PutSigned(log, (int64_t)at);
-                        Demo::PutVarint(log, note.second.size());
-                        log += note.second;
-                    }
-                    journal.Append(Demo::Chunk{"LOGS", log}, true);
-                }
+                // (Its markers and log, as the recorder's INDX and LOGS have them; ticks from the fragment's start.)
+                journal.Append(Demo::Chunk{"INDX", Index::EncodeMarks(ownMarks)}, true);
+                if (!ownLog.empty()) journal.Append(Demo::Chunk{"LOGS", Index::EncodeLog(ownLog)}, true);
                 journal.Close();
             }
             g_events.swap(events);
@@ -1847,6 +2477,33 @@ namespace Rewind
             pairs.emplace_back("fragment_from", std::to_string(offset + base));
             pairs.emplace_back("fragment_branch", std::to_string(branch - base));
             pairs.emplace_back("timer_start", "0");
+            // FTL's counters at its first load, where the demo went on counting there ("FTL's counters at a cut's
+            // start"): a fragment's as this game had them at that load, which the player's own play came from; a
+            // clip's as the recording had them, where this playback knows (it came there in line, or the recording's
+            // game was started there).
+            if (g_countersWentOn && base <= g_countersUntil)
+            {
+                const int index = from.args[0];
+                bool closed = false;
+                for (size_t i = load; i-- > 0;)
+                {
+                    if (g_events[i].kind == LOAD) break;
+                    if (g_events[i].kind != LEAVE) continue;
+                    closed = g_events[i].count == 0 || g_events[i].args[0] != 1;
+                    break;
+                }
+                const bool unknownStart = g_cut && !g_countersGiven;
+                const auto set = g_countersSet.find(index), found = g_countersAt.find(index);
+                std::string counters = "? ?";
+                auto text = [](const std::pair<int, int> &c) { return std::to_string(c.first) + " " + std::to_string(c.second); };
+                if (g_takenOver && set != g_countersSet.end()) counters = text(set->second);
+                else if (closed) counters = "0 0";
+                else if (index == 0 && g_countersGiven) counters = text(g_countersFirst);
+                else if (index == 0 && !g_cut) counters = "0 0";
+                else if (!unknownStart && found != g_countersAt.end()) counters = text(found->second);
+                pairs.emplace_back("counters", counters + " " + std::to_string(std::min(g_countersUntil, syncTo) - base));
+                Log("Input: the cut's demo went on counting FTL's counters: at its first load (save %d) they stood at %s", index, counters.c_str());
+            }
             if (!ownNotes.empty())
             {
                 std::string text;
@@ -1860,17 +2517,45 @@ namespace Rewind
                     text += (text.empty() ? "" : "\n") + line;
                 }
                 pairs.emplace_back("notes", text);
+                std::string moments;
+                for (const auto &note : ownNotes) moments += (moments.empty() ? "" : "\n") + std::to_string(note.first - base);
+                pairs.emplace_back("note_ticks", moments);
             }
             Demo::Chunk chunk = MetaChunk(UtcNow(), UtcNow(), (uint32_t)from.args[1], ticks, sessions, "fragment", pairs);
             target = Named(path, chunk);
             bool written = Demo::Finish(path + ".part", target, chunk, error);
             std::remove((path + ".part").c_str());
+            if (written) g_lastFragment = target;
             return written;
         }
 
-        bool WriteFragment(const std::string &path, const PairList &meta, uint32_t offset)
+        std::string LastFragment() { return g_lastFragment; }
+
+        bool WriteFragment(const std::string &path, const PairList &meta, uint32_t offset, const std::vector<Index::Mark> &marks,
+                           const std::vector<Index::LogLine> &log)
         {
             if (!TakenOver()) return false;
+            // Its markers and log: the demo's up to REWIND, then what the player's own play added (the playback's
+            // index goes on through it).
+            std::vector<Index::Mark> allMarks, played;
+            std::vector<Index::LogLine> allLog, playedLog;
+            Index::Replayed(played, playedLog);
+            for (const Index::Mark &m : marks)
+            {
+                if (m.tick <= g_branchTick) allMarks.push_back(m);
+            }
+            for (const Index::Mark &m : played)
+            {
+                if (m.tick > g_branchTick) allMarks.push_back(m);
+            }
+            for (const Index::LogLine &l : log)
+            {
+                if (l.tick <= g_branchTick) allLog.push_back(l);
+            }
+            for (const Index::LogLine &l : playedLog)
+            {
+                if (l.tick > g_branchTick) allLog.push_back(l);
+            }
             // The demo's last load before the branch: where the fragment begins.
             size_t load = g_events.size();
             for (size_t i = 0; i < g_branchEvent && i < g_events.size(); ++i)
@@ -1878,8 +2563,10 @@ namespace Rewind
                 if (g_events[i].kind == LOAD) load = i;
             }
             std::string target, error;
-            bool written = WritePart(path, meta, load, g_branchEvent, g_taken, g_branchTick, g_takenSync, RunTick(), g_branchTick,
-                                     g_takenNotes, offset, target, error);
+            PairList own = meta;
+            if (g_takenSpeed) own.emplace_back("speedhack", "1");
+            bool written = WritePart(path, own, load, g_branchEvent, g_taken, g_branchTick, g_takenSync, RunTick(), g_branchTick,
+                                     g_takenNotes, offset, allMarks, allLog, target, error);
             Log("Input: the fragment (ticks %u to %u of the demo, %u of them played) %s %s%s",
                 load < g_events.size() ? g_events[load].tick : 0, RunTick(), RunTick() - g_branchTick, written ? "written to" : "NOT written to",
                 target.c_str(), written ? "" : (" (" + error + ")").c_str());
@@ -1887,7 +2574,8 @@ namespace Rewind
         }
 
         bool WriteClip(const std::string &path, const PairList &meta, uint32_t from, uint32_t to,
-                       const std::vector<std::pair<uint32_t, std::string>> &notes, uint32_t offset)
+                       const std::vector<std::pair<uint32_t, std::string>> &notes, uint32_t offset,
+                       const std::vector<Index::Mark> &marks, const std::vector<Index::LogLine> &log)
         {
             if (g_mode != Mode::Play || g_takenOver || to <= from) return false;
             // The demo's last load at or before the clip's start: where the fragment begins. Its input: the demo's events
@@ -1904,7 +2592,7 @@ namespace Rewind
                 if (note.first >= from && note.first <= to) inClip.push_back(note);
             }
             std::string target, error;
-            bool written = WritePart(path, meta, load, end, {}, to, {}, to, from, inClip, offset, target, error);
+            bool written = WritePart(path, meta, load, end, {}, to, {}, to, from, inClip, offset, marks, log, target, error);
             Log("Input: the clip (ticks %u to %u of the demo, from its tick %u) %s %s%s", from, to,
                 load < g_events.size() ? g_events[load].tick : 0, written ? "written to" : "NOT written to", target.c_str(),
                 written ? "" : (" (" + error + ")").c_str());
@@ -1936,6 +2624,17 @@ namespace Rewind
         void RestartPlaybackAt(size_t event)
         {
             if (g_mode != Mode::Play || event >= g_events.size()) return;
+            // (FTL's counters at this load, BeforeLoad: out of line, and whether the recording's game was closed
+            // before it, as the LEAVE before it says.)
+            g_directLoad = true;
+            g_gameClosed = false;
+            for (size_t i = event; i-- > 0;)
+            {
+                if (g_events[i].kind == LOAD) break;
+                if (g_events[i].kind != LEAVE) continue;
+                g_gameClosed = g_events[i].count == 0 || g_events[i].args[0] != 1;
+                break;
+            }
             g_next = event;
             g_origin = Tick::Count() - g_events[event].tick;
             g_ended = false;
@@ -1943,6 +2642,10 @@ namespace Rewind
             g_frozen = false;
             g_syncNext = 0;
             g_shift = g_ctrl = false;
+            // (And the options and hotkeys as the recording has them there: the game's are as the seek's starting
+            // point left them, which may be after a change the recording's player made later, or before one made
+            // on the way here.)
+            long options = -1, console = -1;
             for (size_t i = 0; i < event; ++i)
             {
                 if (g_events[i].kind == MODIFIERS)
@@ -1950,8 +2653,16 @@ namespace Rewind
                     g_shift = g_events[i].args[0] != 0;
                     g_ctrl = g_events[i].args[1] != 0;
                 }
+                else if (g_events[i].kind == OPTIONS) options = (long)i;
+                else if (g_events[i].kind == CONSOLE) console = (long)i;
+                else if (g_events[i].kind == HOTKEY) Apply(g_events[i]);
             }
+            if (options >= 0) Apply(g_events[options]);
+            if (console >= 0) Apply(g_events[console]);
+            Log("Input: the playback goes on from its load at tick %u, with the options and hotkeys as the recording has them there "
+                "(event choices %d, jump key %d)", g_events[event].tick, G_->GetSettings()->dialogKeys, (int)Settings::GetHotkey("jump"));
             g_reloading = false;
+            g_keepSave = false;
             Index::Reset();
         }
 
@@ -1979,15 +2690,20 @@ namespace Rewind
                     Log("Verify: save %d is loaded as the demo has it: the replay is out of step, and is the recording's again from here", index);
                 else
                 {
-                    std::string own;
-                    bool saved = Demo::ReadFile(PlaybackSaveFile(), own) && !own.empty();
+                    // (After a crash, LEAVE 2: the save the game made last before it, not the Main Menu command's.)
+                    std::string own = g_keepSave ? g_keptSave : std::string();
+                    bool saved = g_keepSave || (Demo::ReadFile(PlaybackSaveFile(), own) && !own.empty());
                     useOwn = Verify::CheckSave(index, own, saved, index < (int)g_saves.size() ? g_saves[index] : std::string());
                 }
             }
+            const bool kept = g_keepSave;
+            g_keepSave = false;
             const char *problem = index < 0 || index >= (int)g_saves.size() || g_saves[index].empty() ? "the demo doesn't hold that save"
                                   : !app->menu.bOpen                        ? "the main menu isn't open"
                                   : !useOwn && !WriteFile(PlaybackSaveFile(), g_saves[index]) ? "it can't be written"
+                                  : useOwn && kept && !WriteFile(PlaybackSaveFile(), g_keptSave) ? "it can't be written"
                                                                                               : nullptr;
+            g_keptSave.clear();
             if (problem)
             {
                 Log("Input: Continue (save %d) at tick %u: %s; the playback ends here", index, RunTick(), problem);
@@ -2002,10 +2718,16 @@ namespace Rewind
         }
 
         // Where the game was closed during the run: FTL's Main Menu command (5), as the run's Save and Quit becomes one.
-        static void Leave(bool checkpoint)
+        // LEAVE 1: a checkpoint. LEAVE 2: the game crashed there (RecoverJournal): the Continue after it loads the
+        // run's last save, the game's own before the Main Menu command saved it again (kept aside, g_keptSave).
+        static void Leave(int how)
         {
+            const bool checkpoint = how == 1, crashed = how == 2;
             CApp *app = G_->GetCApp();
+            if (!checkpoint) g_gameClosed = true;   // (a new FTL went on from here: its counters, BeforeLoad)
+            if (crashed) g_reloading = false;   // (a session of its own after it, a checkpoint's load the game crashed in too)
             if (app->menu.bOpen || !app->world || !app->world->commandGui) return;
+            if (crashed) g_keepSave = Demo::ReadFile(PlaybackSaveFile(), g_keptSave) && !g_keptSave.empty();
             if (checkpoint && Verify::Active() && !g_desynced)   // (out of step, the game isn't where the recording was)
             {
                 // (Checked: a checkpoint is the recorder's, taken where FTL's save holds the run as it is (Recorder's
@@ -2021,9 +2743,14 @@ namespace Rewind
                 if (!calm) Verify::Problem(RunTick(), "checkpoint", "a checkpoint where the recorder takes none (a fight, a box, a pause or a jump)");
             }
             app->world->commandGui->menuBox.command = 5;
-            // (A check's replay that is out of step may have its game over screen up, which takes the command then.)
-            if (Verify::Active() && g_desynced) app->world->commandGui->gameOverScreen.command = 5;
+            // (A playback that is out of step may have its game over screen up, which takes the command then: the
+            // ship lost in what differs from the run. The save after this LEAVE couldn't be loaded otherwise. Not
+            // out of step by a hash, the same where the demo goes on with a save: the run wasn't over here.)
+            bool goesOn = false;
+            for (size_t n = g_next; n < g_events.size() && !goesOn; ++n) goesOn = g_events[n].kind == LOAD;
+            if (g_desynced || (goesOn && app->world->commandGui->gameOverScreen.bOpen)) app->world->commandGui->gameOverScreen.command = 5;
             if (checkpoint) g_reloading = true;   // (to the LOAD that follows: not drawn, silent)
+            else if (crashed) Log("Input: the game crashed at tick %u; the playback goes to the main menu, and on from the run's last save", RunTick());
             else Log("Input: the game was closed at tick %u; the playback goes to the main menu", RunTick());
         }
 
@@ -2073,6 +2800,14 @@ namespace Rewind
             }
             if (!complete) Log("Input: %s is unfinished or damaged (%s); playing what it holds", path.c_str(), error.c_str());
             g_sync.clear();
+            g_lowEndMayBe = false;
+            g_countersWentOn = g_cut = g_countersGiven = false;
+            g_countersUntil = NO_ACTION;
+            g_countersSet.clear();
+            g_guessAt = -1;
+            g_beamFired = false;
+            g_gameClosed = g_directLoad = g_countersKnown = false;
+            g_countersAt.clear();
             size_t saved = 0;
             for (const Demo::Chunk &chunk : chunks)
             {
@@ -2080,6 +2815,14 @@ namespace Rewind
                 PairList pairs;
                 if (chunk.tag == "INPT") ok = DecodeEvents(chunk.data, events);
                 else if (chunk.tag == "SYNC") ok = DecodeSync(chunk.data, g_sync);
+                else if (chunk.tag == "HEAD" && (ok = Demo::ParsePairs(chunk.data, pairs)))
+                {
+                    for (const auto &p : pairs)
+                    {
+                        if (p.first == "rewind" && VersionNumber(p.second) < LOW_END_FIXED - 1e-9) g_lowEndMayBe = true;
+                        if (p.first == "rewind" && VersionNumber(p.second) < COUNTERS_FIXED - 1e-9) g_countersWentOn = true;
+                    }
+                }
                 else if (chunk.tag == "META" && (ok = Demo::ParsePairs(chunk.data, pairs)))
                 {
                     bool fragment = false;
@@ -2088,11 +2831,26 @@ namespace Rewind
                     {
                         g_timerAtStart = g_timerAtStart || (p.first == "timer_start" && p.second == "0");
                         fragment = fragment || (p.first == "result" && p.second == "fragment");
+                        if (p.first == "counters")
+                        {
+                            // ("<beam side> <space id> <until>", or "? ? <until>": the cut's game didn't know.)
+                            char side[12] = "", id[12] = "";
+                            unsigned until = 0;
+                            if (std::sscanf(p.second.c_str(), "%11s %11s %u", side, id, &until) == 3)
+                            {
+                                g_countersWentOn = true;
+                                g_countersUntil = until;
+                                g_countersGiven = side[0] != '?' && std::atoi(side) >= 0 && std::atoi(side) <= 3 && std::atoi(id) >= 0;
+                                g_countersFirst = {std::atoi(side), std::atoi(id)};
+                            }
+                        }
                         if (p.first == "fragment_branch" && !p.second.empty() && p.second.size() <= 9 &&
                             p.second.find_first_not_of("0123456789") == std::string::npos)
                             branch = std::atol(p.second.c_str());
                     }
                     if (fragment && branch > 0) g_startsAt = (uint32_t)branch;
+                    g_lowEndMayBe = g_lowEndMayBe || fragment;
+                    g_cut = g_cut || fragment;
                 }
                 else if (chunk.tag == "INIT" && (ok = Demo::ParsePairs(chunk.data, pairs)))
                 {
@@ -2165,6 +2923,7 @@ namespace Rewind
             g_timerAtStart = false;
             g_startsAt = 0;
             g_lastLoaded = -1;
+            g_keepSave = false;
             g_demoPlayed = Demo::IsDemo(path);
             if (g_demoPlayed)
             {
@@ -2239,6 +2998,15 @@ namespace Rewind
         void AfterTick()
         {
             g_unlockLine = false;   // (an unlock no event's box followed: the test console's)
+            if (g_mode == Mode::Record || (g_mode == Mode::Play && g_takenOver)) SaySettings(false);
+            if (g_mode == Mode::Play && g_takenOver) KeepOwn();
+            if (g_mode == Mode::Play && !g_takenOver && g_players.kept)
+            {
+                // (FTL's frame limit is the watching player's, whatever the demo's clicks in its options set: how
+                // their game draws, no part of the run.)
+                SettingValues *settings = G_->GetSettings();
+                if (settings->frameLimit != g_players.frameLimit) settings->frameLimit = g_players.frameLimit;
+            }
             if (g_mode == Mode::Record && g_demo)
             {
                 // (Not once the game is closing: a playback goes to the main menu there instead. Nor while the run is
@@ -2270,6 +3038,12 @@ namespace Rewind
                 // (Not once the rest of the input is left out: a seek leaves the run over a few ticks without it, and
                 // a state hash due then is no longer the recording's. The playback starts again after.)
                 NoteUnlockSites();
+                if (g_guessAt >= 0 && !g_beamFired)
+                {
+                    int beamSide = 0, spaceId = 0;
+                    CarryOver::Counters(beamSide, spaceId);
+                    g_beamFired = beamSide != g_lastSide;
+                }
                 while (g_syncNext < g_sync.size() && g_sync[g_syncNext].first < RunTick()) ++g_syncNext;
                 if (g_syncNext < g_sync.size() && g_sync[g_syncNext].first == RunTick())
                 {
@@ -2280,6 +3054,11 @@ namespace Rewind
                         Log("Input: with the %s locked at the run's start the playback is the recording's at tick %u: it stays so",
                             ShipName(g_unlocks.trial), RunTick());
                         g_unlocks.trial = -1;
+                    }
+                    if (now == g_sync[g_syncNext].second && g_unlocks.lowEndTrial && RunTick() >= g_unlocks.lowEndTick)
+                    {
+                        Log("Input: as FTL's low-end mode played, the playback is the recording's at tick %u: it stays so", RunTick());
+                        g_unlocks.lowEndTrial = false;
                     }
                     if (now != g_sync[g_syncNext].second && !g_desynced)
                     {
@@ -2293,6 +3072,17 @@ namespace Rewind
         }
 
         bool Desynced() { return g_desynced; }
+
+        // The tick of the next state hash the playback has yet to compare (NO_ACTION: none left).
+        uint32_t NextHash()
+        {
+            if (g_mode != Mode::Play) return NO_ACTION;
+            for (size_t n = g_syncNext; n < g_sync.size(); ++n)
+            {
+                if (g_sync[n].first >= RunTick()) return g_sync[n].first;
+            }
+            return NO_ACTION;
+        }
 
         void SyncCounts(size_t &checked, size_t &total)
         {
@@ -2314,6 +3104,8 @@ namespace Rewind
                     checkpoint = e.count > 0 && e.args[0] == 1;
                     inRun = false;
                 }
+                // (A crash: the load after it is a session's, after a checkpoint's LEAVE 1 too.)
+                else if (e.kind == LEAVE && e.count > 0 && e.args[0] == 2) checkpoint = false;
                 if (e.kind != LOAD) continue;
                 if (!checkpoint) ++sessions;
                 checkpoint = false;
@@ -2385,17 +3177,24 @@ namespace Rewind
             if (name.empty() && key >= 256 && key <= 265) name = "Keypad " + std::to_string(key - 256);
             if (name.empty() && key >= 282 && key <= 296) name = "F" + std::to_string(key - 281);
             if (name.empty()) name = "key " + std::to_string(key);
+            // (One of FTL's controls: what it does, as FTL's controls page names it; which key the player had it on
+            // says nothing of the run.)
             for (const auto &list : G_->GetSettings()->hotkeys)
             {
                 for (const HotkeyDesc &hotkey : list)
                 {
                     if (hotkey.key != key || hotkey.name.empty()) continue;
-                    std::string control = hotkey.name;
-                    std::replace(control.begin(), control.end(), '_', ' ');
-                    return name + " (" + control + ")";
+                    TextLibrary *library = G_->GetTextLibrary();
+                    std::string control = library ? library->GetText("hotkey_" + hotkey.name) : std::string();
+                    if (control.empty() || control.find("hotkey_") != std::string::npos || control.find("Could not find") != std::string::npos)
+                    {
+                        control = hotkey.name;
+                        std::replace(control.begin(), control.end(), '_', ' ');
+                    }
+                    return control;
                 }
             }
-            return name;
+            return "Key " + name;
         }
 
         static std::string Described(const Event &event)
@@ -2403,7 +3202,7 @@ namespace Rewind
             const int *a = event.args;
             switch (event.kind)
             {
-            case KEY_DOWN: return "Key " + KeyName(a[0]);
+            case KEY_DOWN: return KeyName(a[0]);
             case L_DOWN: return "Left click at " + std::to_string(a[0]) + "," + std::to_string(a[1]);
             case R_DOWN: return "Right click at " + std::to_string(a[0]) + "," + std::to_string(a[1]);
             case M_DOWN: return "Middle click at " + std::to_string(a[0]) + "," + std::to_string(a[1]);
@@ -2463,13 +3262,15 @@ namespace Rewind
                 break;
             case SEED:
                 CarryOver::Restore();
+                CarryOver::FreshCounters(false);
+                g_gameClosed = false;
                 Random::SeedAll((uint32_t)a[0]);
                 break;
             case HANGAR: app->menu.shipBuilder.Open(); break;
             case START_RUN: app->menu.shipBuilder.Finish(); break;
             case END: g_ended = true; break;
             case LOAD: Load(a[0], (uint32_t)a[1]); break;
-            case LEAVE: Leave(event.count > 0 && a[0] == 1); break;
+            case LEAVE: Leave(event.count > 0 ? a[0] : 0); break;
             case OPTIONS:
             {
                 KeepOptions();
@@ -2479,13 +3280,27 @@ namespace Rewind
                 settings->dialogKeys = a[2];
                 // (Texts' widths decide where things sit, so what a click lands on: the demo's language plays.)
                 if (a[3] >= 0 && a[3] < (int)(sizeof(LANGUAGES) / sizeof(LANGUAGES[0]))) SwitchLanguage(LANGUAGES[a[3]]);
-                else Log("Input: the recording's language (%d) is none this game knows: it plays in %s", a[3], CurrentLanguage().c_str());
+                else
+                {
+                    // (None of FTL's own, or none set: what such a game shows is its English texts, whatever the
+                    // watching player's language.)
+                    Log("Input: the recording's language (%d) is none this game knows: it plays in English", a[3]);
+                    SwitchLanguage(LANGUAGES[0]);
+                }
                 break;
             }
             case HOTKEY:
             {
                 KeepOptions();
                 SettingValues *settings = G_->GetSettings();
+                // (A demo of before 0.70: the note's control, one past FTL's own on the second page. See SetKeys.)
+                if (a[0] == 1 && a[1] == (int)settings->hotkeys[1].size() && a[1] > 0 && settings->hotkeys[1].back().name != OLD_NOTE)
+                {
+                    HotkeyDesc note;
+                    note.name = OLD_NOTE;
+                    note.key = 0;
+                    settings->hotkeys[1].push_back(note);
+                }
                 if (a[0] >= 0 && a[0] < (int)settings->hotkeys.size() && a[1] >= 0 && a[1] < (int)settings->hotkeys[a[0]].size())
                 {
                     settings->hotkeys[a[0]][a[1]].key = a[2];
@@ -2566,6 +3381,13 @@ namespace Rewind
                     static int late = 0;
                     if (++late <= 5) Log("Input: event %s of tick %u played late, at tick %u", KIND_NAMES[event.kind], event.tick, now);
                 }
+                // Shift or Ctrl recorded right after a key or click of the same tick: the game asked for it while it
+                // handled that one (pressed in the same tick, Shift+1 at once from a macro), so it has it there.
+                if (event.kind <= WHEEL && g_next < g_events.size() && g_events[g_next].kind == MODIFIERS && g_events[g_next].tick == event.tick)
+                {
+                    g_shift = g_events[g_next].args[0] != 0;
+                    g_ctrl = g_events[g_next].args[1] != 0;
+                }
                 Apply(event);
             }
         }
@@ -2584,6 +3406,7 @@ namespace Rewind
                 }
             }
             CarryOver::Restore();
+            CarryOver::FreshCounters(false);
             Random::SeedAll(seed);
         }
 
@@ -2740,6 +3563,7 @@ HOOK_METHOD_PRIORITY(CApp, OnInputBlur, -9000, () -> void)
     Rewind::Windows::LostFocus();   // (a key held in one of Rewind's fields: its release won't come)
     Rewind::Seeds::LostFocus();
     Rewind::Player::LostFocus();
+    Rewind::Speed::LostFocus();
     if (!Allow(Rewind::Input::BLUR, {})) return;
     Handler handler;
     super();
@@ -2818,6 +3642,41 @@ HOOK_STATIC_PRIORITY(Settings, SaveSettings, -9000, () -> void)
     super();
 }
 
+// Nor does a demo change the watching player's window: full screen and vsync, which its clicks in FTL's options
+// screen would switch (FTL's only caller, OptionsScreen::CheckSelection). Not in REWIND's play either: RETURN's
+// keyframe would take the setting back and leave the window as it is.
+HOOK_STATIC_PRIORITY(Settings, ToggleFullScreen, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::ToggleFullScreen -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play)
+    {
+        Rewind::Log("Input: full screen isn't switched while a demo plays, at tick %u (the window is the watching player's)", Rewind::Input::RunTick());
+        return;
+    }
+    super();
+}
+
+// Nor any other way FTL's options screen has of switching it (Input::BeforeFullScreen): FTL applies the display mode
+// here, at the start of every frame it draws.
+HOOK_METHOD_PRIORITY(CApp, UpdateFullScreen, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::UpdateFullScreen -> Begin (RewindInput.cpp)\n")
+    Rewind::Input::BeforeFullScreen();
+    super();
+    Rewind::Input::AfterFullScreen();
+}
+
+HOOK_STATIC_PRIORITY(Settings, ToggleVSync, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::ToggleVSync -> Begin (RewindInput.cpp)\n")
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play)
+    {
+        Rewind::Log("Input: vsync isn't switched while a demo plays, at tick %u (the window is the watching player's)", Rewind::Input::RunTick());
+        return;
+    }
+    super();
+}
+
 // While a recording plays, nothing reaches the player's profile (scores, achievements, unlocks): ScoreKeeper::Save
 // writes it all.
 HOOK_METHOD_PRIORITY(ScoreKeeper, Save, -9000, (bool newHighScore) -> void)
@@ -2883,6 +3742,7 @@ HOOK_METHOD_PRIORITY(CommandGui, GetCommand, -9000, () -> int)
     if ((command == 8 || command == 2) && Rewind::Input::GetMode() == Rewind::Input::Mode::Play)
     {
         Rewind::Log("Input: the recording quits the game at tick %u; the playback goes to the main menu", Rewind::Input::RunTick());
+        Rewind::Input::g_gameClosed = true;   // (a new FTL went on from here: its counters, BeforeLoad)
         return 5;
     }
     return command;

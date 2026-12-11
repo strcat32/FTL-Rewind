@@ -11,9 +11,9 @@ cleanup __amd64 void SoundControl::OnCleanup(SoundControl *this); // 005cdf40 DW
 ".4156415541544989fc55534883ec10803f000f":  // unique sig
 cleanup __amd64 void SoundControl::StopChannel(SoundControl *this, int channel, float fade);
 ".4157488d8770":  // unique sig
-cleanup __amd64 void SoundControl::SetSoundVolume(SoundControl *this, float val); // 005ce090 DWARF original prototype
+cleanup __amd64 void SoundControl::SetSoundVolume1(SoundControl *this, float val); // 005ce090: SetSoundVolume's [clone .part.175], the channels' volumes set from the one kept (called by SetSoundVolume and OnInit); val isn't read
 ".f30f5905????????803f":  // unique sig
-cleanup __amd64 void SoundControl::SetSoundVolume1(SoundControl *this, float val); // 005ce210 DWARF original prototype
+cleanup __amd64 void SoundControl::SetSoundVolume(SoundControl *this, float val); // 005ce210 DWARF original prototype (FTL: Rewind: the two names were the other way round)
 ".534889fb4883ec10803f":  // unique sig
 cleanup __amd64 bool SoundControl::OnInit(SoundControl *this); // 005ce240 DWARF original prototype
 ".4156415541544989fc55534883ec10803f00f3":  // unique sig

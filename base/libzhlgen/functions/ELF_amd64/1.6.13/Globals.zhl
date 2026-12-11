@@ -39,6 +39,9 @@ TextLibrary* Global_Globals_Library;
 "!8b15(???????\?)b865000000":
 offsetVariable int* Globals_GetNextSpaceId_id;
 
+"!83c00199c1ea1e01d083e00329d08905(???????\?)":
+offsetVariable int* BeamWeapon_nextSide;
+
 "!85c00f9505(???????\?)89ef":
 offsetVariable bool* Globals_RNG;
 

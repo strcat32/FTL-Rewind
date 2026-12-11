@@ -23,7 +23,8 @@
 //   entryAngle in degrees, random as it enters unless the weapon set one: Projectile::EnterDestinationSpace) straight to
 //   its target; the shields stop it where it crosses their ellipse (Shields::CollisionTest: the centre, a, and
 //   ellipseRatio times a). Both legs at the same speed: the bar is the length flown over the whole. Before it enters,
-//   the second leg's length is the mean over the circle, unless its angle is set; then it is exact. Lasers, missiles
+//   the second leg's length is the mean over the circle, unless its angle is set; then it is exact (and the bar goes on
+//   from where it was, at the exact leg's pace: Progress). Lasers, missiles
 //   and flak (beams hit at once, bombs aren't flown).
 // - The enemy's jump away, with full sensors: over FTL's "FTL charging" / "Jump imminent" / "FTL delayed", a bar of its
 //   FTL drive's charge, the imminent part shaded red, and the seconds until the enemy ship jumps away (RenderEscape).
@@ -42,6 +43,8 @@ namespace Rewind
             int ship;                          // the firing ship's (0 the player's, 1 the enemy's)
             Pointf from;                       // where it left the weapon, in the firing ship's space
             uint32_t tick;                     // the tick it left at (a restore to before it: not this shot)
+            float secondGuess;                 // the second leg's length as the first leg showed it (-1: not seen)
+            float first;                       // the first leg's length, by the heading it left with (-1: none)
         };
         // (A ring outside the game's memory: a restore leaves it as it is, and each entry is checked against the shots
         // the game has.)
@@ -50,12 +53,26 @@ namespace Rewind
         static int g_nextShot = 0;
         static const ProjectileFactory *g_drawing = nullptr;   // the weapon whose charge bar FTL draws now
 
+        // A shot's first leg: from where it left, along its heading, until it is 800 px out on either axis (-1: none).
+        static float FirstLeg(const Pointf &from, float heading)
+        {
+            const float h = heading * 3.14159274f / 180.f, dx = std::cos(h), dy = std::sin(h);
+            float first = 1e9f;
+            if (dx > 1e-6f) first = std::min(first, (800.f - from.x) / dx);
+            if (dx < -1e-6f) first = std::min(first, (-800.f - from.x) / dx);
+            if (dy > 1e-6f) first = std::min(first, (800.f - from.y) / dy);
+            if (dy < -1e-6f) first = std::min(first, (-800.f - from.y) / dy);
+            return first > 0.f && first <= 5000.f ? first : -1.f;
+        }
+
         static void Fired(const ProjectileFactory *weapon, const Projectile *projectile)
         {
             if (!projectile || !weapon || (weapon->iShipId != 0 && weapon->iShipId != 1) || !weapon->blueprint) return;
             const int type = weapon->blueprint->type;   // (0 laser, 1 missile, 2 beam, 3 bomb, 4 flak)
             if (type != 0 && type != 1 && type != 4) return;
-            g_shots[g_nextShot] = Shot{weapon, projectile, projectile->selfId, projectile->ownerId, weapon->iShipId, projectile->position, Input::RunTick()};
+            // (The first leg as it leaves: for a shot first drawn in its second leg, after a seek.)
+            g_shots[g_nextShot] = Shot{weapon, projectile, projectile->selfId, projectile->ownerId, weapon->iShipId, projectile->position, Input::RunTick(), -1.f,
+                                       FirstLeg(projectile->position, projectile->heading)};
             g_nextShot = (g_nextShot + 1) % SHOTS;
         }
 
@@ -101,18 +118,19 @@ namespace Rewind
         }
 
         // How far a shot is from its weapon to the other ship's shields, 0 to 1; -1: past them, or not to be shown.
-        static float Progress(const Shot &shot, const Projectile *p)
+        // While the second leg's start is unknown its length is a guess (the mean over the circle). Where it enters, the
+        // guess becomes the exact length: the bar goes on from where the guess had it, so it doesn't jump there, and
+        // fills the rest over the exact second leg, full as the shot reaches the shields.
+        static float Progress(Shot &shot, const Projectile *p)
         {
             ShipManager *target = G_->GetShipManager(1 - shot.ship);
             const Shields *shields = target ? target->shieldSystem : nullptr;
-            // (The first leg: from where it left, along its heading, until 800 px out.)
-            const float h = p->heading * 3.14159274f / 180.f, dx = std::cos(h), dy = std::sin(h);
-            float first = 1e9f;
-            if (dx > 1e-6f) first = std::min(first, (800.f - shot.from.x) / dx);
-            if (dx < -1e-6f) first = std::min(first, (-800.f - shot.from.x) / dx);
-            if (dy > 1e-6f) first = std::min(first, (800.f - shot.from.y) / dy);
-            if (dy < -1e-6f) first = std::min(first, (-800.f - shot.from.y) / dy);
-            if (first <= 0.f || first > 5000.f) return -1.f;
+            // (The first leg, by the heading the shot left with. As it enters the other ship's space its heading turns to
+            // its target, so the length is kept from the first leg: worked out again from the new heading it came out
+            // several times too long, and the bar jumped there, by a third of it for the player's shots.)
+            if (p->currentSpace != p->destinationSpace) shot.first = FirstLeg(shot.from, p->heading);
+            const float first = shot.first;
+            if (first <= 0.f) return -1.f;
             float done, second;
             if (p->currentSpace != p->destinationSpace)
             {
@@ -126,16 +144,20 @@ namespace Rewind
                     for (int i = 0; i < N; ++i) sum += SecondLeg(EntryPoint(360.f * (float)i / (float)N), p->target, shields);
                     second = sum / (float)N;
                 }
+                shot.secondGuess = second;
+                const float whole = first + second;
+                return whole > 0.f ? done / whole : -1.f;
             }
-            else
-            {
-                if (p->passedTarget) return -1.f;
-                const Pointf entry = EntryPoint(p->entryAngle);
-                second = SecondLeg(entry, p->target, shields);
-                done = first + Length(p->position, entry);
-            }
-            const float whole = first + second;
-            return whole > 0.f ? done / whole : -1.f;
+            if (p->passedTarget) return -1.f;
+            const Pointf entry = EntryPoint(p->entryAngle);
+            second = SecondLeg(entry, p->target, shields);
+            // (The bar's share the first leg had, by the guess; not seen in the first leg (a seek landed after it): exact.)
+            const float guess = shot.secondGuess >= 0.f ? shot.secondGuess : second;
+            if (first + guess <= 0.f) return -1.f;
+            const float atEntry = first / (first + guess);
+            done = Length(p->position, entry);
+            const float flown = second > 0.f ? std::min(1.f, done / second) : 1.f;
+            return atEntry + (1.f - atEntry) * flown;
         }
 
         // A weapon's shots on their way (a burst's, a flak's pieces: several), each its own fill in the bar, in a
@@ -169,7 +191,7 @@ namespace Rewind
                 float progress;
             } flying[FILLS];
             int n = 0;
-            for (const Shot &shot : g_shots)
+            for (Shot &shot : g_shots)
             {
                 if (shot.weapon != weapon || n == FILLS) continue;
                 const Projectile *p = Live(shot);

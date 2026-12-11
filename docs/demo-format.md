@@ -106,6 +106,14 @@ Keys in format 1:
     the last run's);
   - `pauses` and `auto_pauses` (how often the player paused, and the game paused by itself); `paused` (`1` if the
     player paused at all: a paused run, as speedruns count them);
+  - `speedhack` (`1` if the player used FTL: Rewind's speed keys in the run. Which speed and for how long isn't
+    recorded: a demo is its ticks, and plays at normal speed. Since 0.70);
+  - `game_file` and `game_file_sha` (the run was played with a custom game file: its name and the SHA-256 of the
+    whole file. Without them: the game's own `ftl.dat`. For the record: what a demo needs of the data is HEAD's
+    `data`. Since 0.70);
+  - `game_mods` (the game file was made of mods in FTL: Rewind's MODS tab: each mod's file name and the first
+    eight hex digits of its SHA-256, in the order they were applied, `; ` between them; at most 200 characters,
+    then `+N more`. Since 0.70);
   - `timer_start` and `timer_stop` (the run's timer: the tick the player took Continue in the run's first box, the
     mission briefing at the first beacon, where a run's time begins, the hangar's not counted; and the tick the
     flagship began to break apart);
@@ -114,6 +122,7 @@ Keys in format 1:
     from `timer_start` to `timer_stop`, or to the demo's end, paused or not: everything as it was played. A browser
     shows these two times only);
   - `notes` (the player's notes, as in `LOGS`, a line each: for a browser to search);
+  - `note_ticks` (since 0.70: the tick each of those notes was written at, a line each, in the same order);
   - `player` and `comment` (the player's name and their comment, UTF-8, the comment of several lines: asked for at
     the end of a won or lost run, while the demo is still being recorded, and for a run given up as it is given up
     (its demo, just finished, is then kept with them or deleted). A finished demo is final: Rewind never writes it
@@ -178,9 +187,9 @@ An event belongs before its tick: a playback delivers every event of tick *n*, i
 | 17 | `START` | the run starts (the hangar's Start) |
 | 18 | `END` | the recording ends: a demo's playback ends at its tick (the ticks after the last input, such as a game over screen, play too) |
 | 19 | `OPT` | the options in force: difficulty (0 easy, 1 normal, 2 hard), Advanced Edition (0, 1), dialog keys (0, 1, 2), language (index: en, de, es, fr, it, pl, pt, ru, ja, zh-Hans; -1 other) |
-| 20 | `HK` | a hotkey: list, index, key code (one per hotkey, in the game's order: FTL's four lists, with Rewind's note key) |
+| 20 | `HK` | a hotkey: list, index, key code (one per hotkey, in the game's order: FTL's four lists; before 0.70 with Rewind's note key at the end of the second) |
 | 21 | `LOAD` | Continue: save number, seed. The generators are seeded, then the game loads that save (`INIT`) |
-| 22 | `LEAVE` | the game was closed during the run, after saving it; a playback goes to the main menu there. With the argument 1: a checkpoint (the recorder's Main Menu command); the `LOAD` that follows loads its save |
+| 22 | `LEAVE` | the game was closed during the run, after saving it; a playback goes to the main menu there. With the argument 1: a checkpoint (the recorder's Main Menu command); the `LOAD` that follows loads its save. With the argument 2 (0.70 and later): the game crashed there (a journal recovered, see Recording); the `LOAD` that follows loads the run's last save before it, which a playback's own game made too, not the one its Main Menu command makes there |
 | 23 | | not used |
 | 24 | `FPAUSE` | the pause the window's focus made (FTL pauses when its window loses the focus, and puts the pause back as it was when it gets it again): paused, an auto pause (the game's `CommandGui::SetPaused`). The watching player's own focus doesn't count |
 | 25 | `CON` | whether FTL's debug console (its cheat commands) was there: 0 or 1. FTL: Rewind records 0 |
@@ -264,6 +273,7 @@ nothing.
 | 7 | `died` | 0 | `crew <species> <name>`: dead, aboard or boarding the enemy's ship (gone with that ship too; a boarder not back by the next beacon). Since 0.55 |
 | 8 | `dismissed` | 0 | `crew <species> <name>`: sent away in the crew screen. Since 0.55 |
 | 9 | `cloned` | 0 | `crew <species> <name>`: back from the clone bay after a `died`. Since 0.55 (before: `gained`) |
+| 10 | `speed` | 0 | empty: the player used the speed keys from here on (one entry per stretch; not the factor). Since 0.70 |
 
 Texts are in the game's language when recorded (`OPT`); names are the game's blueprint names.
 
@@ -365,10 +375,15 @@ run, but none while an idle stretch lasts once it is seen: a reader must not exp
 ## Recording
 
 Rewind writes a recording first to a journal next to the demo (`<demo>.part`). The journal has the same header and
-chunk format without `END `. It is appended to every 10 seconds of game time, so after a crash it holds everything
-but the last few seconds, and every complete chunk in it passes its CRC. At the end of the run the demo is written
+chunk format without `END `. It is appended to every 10 seconds of game time, and whenever FTL saves the run or a save is loaded, so after a
+crash it holds everything but the last few seconds, and every complete chunk in it passes its CRC. At the end of the run the demo is written
 from the journal, with `META` moved forward so a browser reads it from the first few kilobytes, and the journal is
-deleted. A journal left by a crash becomes an unfinished demo.
+deleted. Beside the journal, a note (`<demo>.part.save`, pairs as in `META`) says, each time the journal is
+appended to, how far it was written, its tick, the CRC-32C of the run's last save (FTL's own, or the one loaded) and
+`META` as it stood. A journal left by a crash, with its note and the run's save still that one, becomes a partial
+demo at the next start: the journal as far as the note says, a `LEAVE 2` event and the `END` event a tick after its last,
+and Continue goes on with it as after the main menu. Without a note, or with another save, it becomes an unfinished
+demo.
 
 When the player leaves a run with its save (the Main Menu, Save and Quit, or closing the game), the demo is written
 from the journal as a partial demo, and the journal is deleted. A partial demo is a complete demo: it plays to an
@@ -387,7 +402,7 @@ A watcher who pauses a demo can take it over there (REWIND) and play on from tha
 nothing. Back at the demo (RETURN), they can keep it as a fragment, with a name and a comment: a demo of its own,
 `<date>_<time>_<ship>_fragment_<name>.dem` in the `fragments` folder inside the profile's demos folder (the
 browser's FRAGMENTS; a run's demo is `<date>_<time>_<ship>_<player>.dem`, by when the run began, `<ship>` its
-type, as `Kestrel-A`. A journal recovered after a crash keeps its journal's name, `<date>_<time>.dem`).
+type, as `Kestrel-A`. An unfinished demo, a journal recovered after a crash without its note, keeps its journal's name, `<date>_<time>.dem`).
 It begins at the demo's last `LOAD` before the branch (the run's start or a checkpoint): its
 save 0 is that load's save, its events are the demo's from there to the branch and then the player's own, all with
 ticks counted from that load, and its `SYNC` hashes are the demo's to the branch and those of the play after it. It
@@ -401,7 +416,14 @@ plays back like any demo. Its `META` says `result` `fragment`, `timer_start` 0, 
   - `player`, `name` and `comment` (UTF-8, as given at RETURN; any may be missing): the player's name (as a run's
     demo's `player`: since 0.68; filled in with the watcher's name), the fragment's title, and a comment;
   - the demo's `ship`, `ship_name`, `difficulty`, `advanced_edition`, `run_seed` and `run_seed_picked`, and the
-    `sector` and `score` as the play left them.
+    `sector` and `score` as the play left them;
+  - `counters` (since 0.70, only where the demo was recorded before 0.70): `<beam side> <space id> <until>`. Such a
+    demo's game went on counting two counters of FTL's that no save holds (which side the next beam comes from, 0 to
+    3, and the next id) through its checkpoints, so they stood somewhere at the fragment's first load: the playback
+    sets them so there, and goes on counting through the fragment's loads up to the tick `until` (the demo's own;
+    the player's loads after the branch start them again, as every load since 0.70). `? ?` where the game that
+    cut it didn't know them. A fragment that doesn't say (`? ?`, or cut before 0.70) plays from 0, and where it
+    goes out of step after a beam the playback tries the other three sides by itself.
 
 A **clip** (since 0.64) is a fragment of the demo's own play, none of the watcher's: CLIP, while watching, marks
 where it begins and then where it ends. It begins at the demo's last `LOAD` at or before the clip's start, and its

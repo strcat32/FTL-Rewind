@@ -44,6 +44,7 @@ namespace Rewind
             bool parsed = false, on = false;
             std::string demo, report, folder, log;
             std::string hindsight;   // -hindsight <folder>: the verified run into FTL Hindsight's database (RewindHindsight.cpp)
+            bool hindsightForce = false;   // -hindsight-force: the run of a demo that isn't verified too (exit code 5)
         };
 
         static std::vector<std::string> Arguments()
@@ -115,6 +116,19 @@ namespace Rewind
             return args;
         }
 
+        // An option of the command line and its value, whatever else the game was started for: "-gamefile <file>".
+        std::string Option(const std::string &flag)
+        {
+            std::vector<std::string> args = Arguments();
+            for (size_t i = 1; i + 1 < args.size(); ++i)
+            {
+                std::string arg = args[i];
+                for (char &c : arg) c = (char)std::tolower((unsigned char)c);
+                if (arg == flag || arg == "-" + flag || (arg[0] == '/' && "-" + arg.substr(1) == flag)) return args[i + 1];
+            }
+            return std::string();
+        }
+
         static bool IsVerifyFlag(std::string arg)
         {
             for (char &c : arg) c = (char)std::tolower((unsigned char)c);
@@ -156,11 +170,12 @@ namespace Rewind
                 break;
             }
             if (!o.on) return o;
-            for (size_t i = 1; i + 1 < args.size(); ++i)
+            for (size_t i = 1; i < args.size(); ++i)
             {
                 std::string arg = args[i];
                 for (char &c : arg) c = (char)std::tolower((unsigned char)c);
-                if (arg == "-hindsight" || arg == "--hindsight" || arg == "/hindsight") o.hindsight = Absolute(args[i + 1]);
+                if ((arg == "-hindsight" || arg == "--hindsight" || arg == "/hindsight") && i + 1 < args.size()) o.hindsight = Absolute(args[i + 1]);
+                if (arg == "-hindsight-force" || arg == "--hindsight-force" || arg == "/hindsight-force") o.hindsightForce = true;
             }
             if (o.report.empty() && !o.demo.empty()) o.report = ReportPath(o.demo);
             if (o.report.empty()) o.report = Absolute("verify.json");
@@ -300,6 +315,9 @@ namespace Rewind
         // A demo of before 0.69 whose run unlocks a ship, played again from its start with that ship locked (Again):
         // the ship, for the progress box ("" in the first run through).
         static std::string g_againShip;
+        // ... or a demo of before 0.70, played again as FTL's low-end mode played then (Input::LowEnd).
+        static bool g_againLowEnd = false;
+        static bool g_againSide = false;   // (... with another beam side of FTL's at a cut's start: Input::SideChanged)
         // The result, for the browser's notice once the playback is left.
         static int g_code = -1;                         // 0 verified, 1 not, 2 not checked, 3 stopped
         static std::string g_summary;
@@ -469,7 +487,7 @@ namespace Rewind
         static const char *const MARK_NAMES[] = {"sector", "beacon", "fight", "store", "event", "pause", "session", "outcome", "timer",
                                                  "restart", "idle", "dive"};
         static const char *const LOG_NAMES[] = {"choice", "bought", "sold", "gained", "lost", "upgraded", "note", "died",
-                                                "dismissed", "cloned"};
+                                                "dismissed", "cloned", "speed"};
 
         static std::string MarkText(const Index::Mark &m)
         {
@@ -482,7 +500,7 @@ namespace Rewind
             std::string text = l.text;
             std::replace(text.begin(), text.end(), '\n', ' ');
             if (text.size() > 80) text = text.substr(0, 80) + "...";
-            return std::string(l.kind >= 0 && l.kind <= Index::LOG_CLONED ? LOG_NAMES[l.kind] : "?") + " " + std::to_string(l.value) +
+            return std::string(l.kind >= 0 && l.kind <= Index::LOG_SPEED ? LOG_NAMES[l.kind] : "?") + " " + std::to_string(l.value) +
                    " \"" + text + "\" at tick " + std::to_string(l.tick);
         }
 
@@ -508,12 +526,12 @@ namespace Rewind
             }
             for (const Index::LogLine &l : Index::ReadLog(g_demo))
             {
-                if (l.kind != Index::LOG_NOTE) recordedLog.push_back(l);
+                if (l.kind != Index::LOG_NOTE && l.kind != Index::LOG_SPEED) recordedLog.push_back(l);   // (the player's: a replay has none)
             }
             std::vector<Index::LogLine> mine;
             for (const Index::LogLine &l : replayedLog)
             {
-                if (l.kind != Index::LOG_NOTE) mine.push_back(l);
+                if (l.kind != Index::LOG_NOTE && l.kind != Index::LOG_SPEED) mine.push_back(l);
             }
             lines = (int)recordedLog.size();
             for (size_t i = 0; i < std::max(recordedLog.size(), mine.size()); ++i)
@@ -740,14 +758,19 @@ namespace Rewind
         static void Finish(int code, const std::string &why, const std::vector<Value> &values = std::vector<Value>(), size_t hashes = 0,
                            size_t hashesTotal = 0, int markers = 0, int lines = 0, bool reachedEnd = false)
         {
-            // (An export with the check: the run into FTL Hindsight's database if the demo is verified, nothing if not.)
-            bool exportFailed = false;
+            // (An export with the check: the run into FTL Hindsight's database if the demo is verified. If it isn't,
+            // only at the player's word: the command line's -hindsight-force, or the notice's FORCE EXPORT, which the
+            // export holds the run for.)
+            bool exportFailed = false, exportForced = false;
 #ifdef REWIND_HINDSIGHT
             if (Export::Active())
             {
-                if (code == 0) Export::Write();
+                const bool force = code == 1 && g_fromCommandLine && Options().hindsightForce;
+                if (code == 0 || force) Export::Write(force);
+                else if (code == 1 && !g_fromCommandLine) Export::Hold();
                 else Export::Discard();
                 exportFailed = code == 0 && !Export::Written();
+                exportForced = force && Export::Written();
             }
 #endif
             std::string report = Report(code, why, values, hashes, hashesTotal, markers, lines, reachedEnd);
@@ -765,8 +788,8 @@ namespace Rewind
             // (The command line's game: no save, no profile, no settings written; its own folder removed.)
             std::string folder = Options().folder;
             if (!folder.empty()) Files::RemoveTree(folder);   // (a link in it is removed, never entered)
-            // (Verified, the export's write failed: 4.)
-            const int exitCode = exportFailed && g_code == 0 ? 4 : g_code;
+            // (Verified, the export's write failed: 4. Not verified, its run exported by -hindsight-force: 5.)
+            const int exitCode = exportFailed && g_code == 0 ? 4 : exportForced && g_code == 1 ? 5 : g_code;
             Log("Verify: the game ends (exit code %d)", exitCode);
 #ifdef _WIN32
             TerminateProcess(GetCurrentProcess(), (UINT)exitCode);
@@ -777,7 +800,8 @@ namespace Rewind
         }
 
         // The run once more from the demo's start, what was found so far put aside: the playback takes the demo's
-        // player to have had other ships unlocked (Input::OtherUnlocks; a demo of before 0.69 doesn't say).
+        // player to have had other ships unlocked (Input::OtherUnlocks; a demo of before 0.69 doesn't say), or
+        // FTL's low-end mode on (one of before 0.70).
         static void Again()
         {
             Log("Verify: the demo is played again from its start (%u problems of the run before put aside)", (unsigned)g_found.size());
@@ -786,6 +810,8 @@ namespace Rewind
             g_firstLevel = g_firstVisited = -1;
             g_progressShown = 0;
             g_againShip = Input::TrialShip();
+            g_againLowEnd = g_againShip.empty() && Input::LowEndChanged() && Input::LowEnd();
+            g_againSide = g_againShip.empty() && !g_againLowEnd && Input::SideChanged();
             std::remove(Input::PlaybackSaveFile().c_str());   // (the game's own saves from the start again)
 #ifdef REWIND_HINDSIGHT
             Export::Again();
@@ -865,8 +891,8 @@ namespace Rewind
                     }
                 }
                 else Problem(Input::RunTick(), "meta", "META's end not compared: the replay was out of step from tick " + std::to_string(lastOut) + " to its end");
-                // (A fragment, REWIND's or a clip, has no time line, log or pause counts of its own: its state hashes,
-                // saves and META's other keys are what it claims.)
+                // (A fragment, REWIND's or a clip: its time line and log are cut from its demo's, for watching it, and
+                // it has no pause counts of its own: its state hashes, saves and META's other keys are what it claims.)
                 if (Find(g_meta, "result") != "fragment")
                 {
                     const size_t before = g_found.size();
@@ -931,6 +957,7 @@ namespace Rewind
             g_started = RealMs();
             g_progressShown = 0;
             g_againShip.clear();
+            g_againLowEnd = g_againSide = false;
             g_summary.clear();
             g_state = State::Running;
             Log("Verify: %s, the report to %s", demo.c_str(), report.c_str());
@@ -1035,6 +1062,9 @@ namespace Rewind
         {
             if (!g_fromCommandLine || g_state != State::Running) return;
             Problem(Input::RunTick(), "closed", "the game closed while the demo was checked");
+#ifdef REWIND_HINDSIGHT
+            Export::Discard();   // (not a run played through: none to export, forced or not)
+#endif
             Finish(1, std::string());
         }
 
@@ -1079,7 +1109,9 @@ namespace Rewind
             done = length ? std::min(1.f, (float)now / (float)length) : 0.f;
             if (g_state != State::Running) return "Done.";
             // (Played again from the start: said, as the bar begins anew.)
-            const std::string again = g_againShip.empty() ? std::string() : ", again from the start with the " + g_againShip + " locked";
+            const std::string again = !g_againShip.empty() ? ", again from the start with the " + g_againShip + " locked"
+                                      : g_againLowEnd ? std::string(", again from the start with dynamic backgrounds off")
+                                      : g_againSide ? std::string(", again from the start with another beam side") : std::string();
 #ifdef REWIND_HINDSIGHT
             if (Export::Active()) return "Checked " + Clock(now) + " of " + Clock(length) + again + "." + Export::Progress();
 #endif
@@ -1097,9 +1129,13 @@ namespace Rewind
         std::string StopHint()
         {
             // (Why it goes again: a demo of before 0.69 doesn't say which ships its player had.)
-            const std::string why = g_againShip.empty() ? std::string()
-                                                        : "Its run unlocks the " + g_againShip + ", and this demo (recorded before 0.69) doesn't say "
-                                                          "whether its player had it. ";
+            const std::string why = !g_againShip.empty() ? "Its run unlocks the " + g_againShip + ", and this demo (recorded before 0.69) doesn't say "
+                                                           "whether its player had it. "
+                                    : g_againLowEnd ? std::string("This demo (recorded before 0.70) doesn't say whether FTL's dynamic backgrounds were "
+                                                                  "off, which changed a run then. ")
+                                    : g_againSide ? std::string("This fragment (of a demo recorded before 0.70) doesn't say which side FTL's "
+                                                                "next beam came from at its start. ")
+                                                    : std::string();
 #ifdef REWIND_HINDSIGHT
             if (Export::Active()) return why + "Escape stops it: nothing is written then.";
 #endif
@@ -1125,6 +1161,28 @@ namespace Rewind
             if (folder.empty()) Windows::ShowNotice(title, text, {"OK"});
             else Windows::ShowNotice(title, text, {"REPORT", "OK"}, [folder](int button) { if (button == 0) Files::Explore(folder); });
         }
+    }
+}
+
+// A game that verifies a demo from the command line runs in a window, whatever the player's settings.ini says: full
+// screen would take their screen from the game they play. It is silent too, its main menu as well: no music or sound
+// over the game they play. (Never saved: Settings::SaveSettings's hook.)
+HOOK_STATIC_PRIORITY(Settings, LoadSettings, -9100, () -> void)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::LoadSettings -> Begin (RewindVerify.cpp)\n")
+    super();
+    if (!Rewind::Verify::CommandLine()) return;
+    SettingValues *settings = G_->GetSettings();
+    if (settings->fullscreen || settings->currentFullscreen)
+        Rewind::Log("Verify: the game runs in a window (settings.ini's full screen, %d, is the player's)", settings->fullscreen);
+    settings->fullscreen = settings->currentFullscreen = settings->lastFullscreen = 0;
+    Rewind::Log("Verify: the game is silent (settings.ini's volumes, sound %d and music %d, are the player's)", settings->sound,
+                settings->music);
+    settings->sound = settings->music = 0;
+    if (SoundControl *sound = G_->GetSoundControl())
+    {
+        sound->SetSoundVolume(0.f);
+        sound->SetMusicVolume(0.f);
     }
 }
 

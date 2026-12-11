@@ -49,7 +49,7 @@ namespace Rewind
     const char *OwnText(const std::string &name)
     {
         static const std::map<std::string, const char *> texts = {
-            {"hotkey_rewind_note", "Write a demo note"},   // Options > Controls (RewindNotes.cpp)
+            {"hotkey_rewind_note", "Write a demo note"},   // FTL's controls page in a demo of before 0.70 (Input's SetKeys)
             {"rewind_seed_prompt", "Seed"},                // the hangar's seed box, empty (RewindSeeds.cpp)
             {"rewind_unlocks_disabled", "Unlocks Disabled"},   // under it, with a seed typed in
             {"rewind_status_seed", "Seed"},                // the pause menu's and the game over screen's box
@@ -758,7 +758,8 @@ namespace Rewind
             mode = va_arg(args, int);
             va_end(args);
         }
-        return open(path, flags, mode);
+        // (FTL's package: a custom game file in its place, where one is in use. RewindData.cpp)
+        return open(Data::Redirect(path), flags, mode);
     }
 #endif
 
@@ -770,6 +771,102 @@ namespace Rewind
         g_noControllersSet = PatchImport(GameModule(), "libc.so.6", "open", (void *)&NoInputDevices);
 #endif
     }
+
+#if defined(_WIN32) && !defined(REWIND_WEB)
+    // Saves another program reads (issue #22). FTL opens its save files (continue.sav, the profiles) for itself alone:
+    // CreateFileW with no sharing, in SIL's do_load and do_save and FileHelper's reads, in every Windows build; and it
+    // puts a new save in place with MoveFileExW over the old one. While another program reads the save (a run tracker
+    // following the run, as FTL Hindsight or the FTL Stats Tracker do), either fails with a sharing violation: a save
+    // that isn't made, or a load that leaves FTL without a ship and crashes it a frame later. FTL itself loads only at
+    // Continue, so it rarely meets one; Rewind's checkpoints load the run every few minutes. So, for FTL's .sav files:
+    // a read lets other readers in (FILE_SHARE_READ: a tracker reading at the same time is no conflict), and an open or
+    // a move that another program blocks is tried again for up to 5 seconds (the game waits). Writes still keep the
+    // file to themselves, so a tracker never reads half a save.
+    static bool g_saveOpensShared = false, g_saveMovesShared = false;
+    static volatile LONG g_saveWaits = 0;   // (opens and moves that waited for another program)
+    static const DWORD SAVE_WAIT_MS = 5000, SAVE_STEP_MS = 20;
+
+    static bool SaveFile(const wchar_t *path)
+    {
+        const size_t n = path ? wcslen(path) : 0;
+        return n >= 4 && _wcsicmp(path + n - 4, L".sav") == 0;
+    }
+
+    // (A wait logged with the file's name only: never the folders, which name the player's account.)
+    static void LogSaveWait(const char *what, const wchar_t *path, bool done, DWORD waited, DWORD error)
+    {
+        const wchar_t *name = path;
+        for (const wchar_t *p = path; *p; ++p)
+            if (*p == L'\\' || *p == L'/') name = p + 1;
+        char utf8[MAX_PATH];
+        if (!WideCharToMultiByte(CP_UTF8, 0, name, -1, utf8, sizeof(utf8), nullptr, nullptr)) std::strcpy(utf8, "?");
+        if (done) Log("Saves: %s %s waited %lu ms for another program that had it open", what, utf8, (unsigned long)waited);
+        else Log("Saves: %s %s failed after %lu ms: another program keeps it open (error %lu)", what, utf8, (unsigned long)waited, (unsigned long)error);
+    }
+
+    static HANDLE WINAPI SharedSaveOpen(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD creation, DWORD flags, HANDLE templateFile)
+    {
+        if (!SaveFile(path)) return CreateFileW(path, access, share, security, creation, flags, templateFile);
+        const DWORD reading = GENERIC_READ | FILE_READ_DATA | FILE_READ_ATTRIBUTES | FILE_READ_EA | READ_CONTROL | SYNCHRONIZE;
+        if (!(access & ~reading)) share |= FILE_SHARE_READ;
+        for (DWORD waited = 0;; waited += SAVE_STEP_MS)
+        {
+            HANDLE file = CreateFileW(path, access, share, security, creation, flags, templateFile);
+            const DWORD error = GetLastError();   // (also an open's ERROR_ALREADY_EXISTS, which FTL may read)
+            if (file != INVALID_HANDLE_VALUE || (error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION) || waited >= SAVE_WAIT_MS)
+            {
+                if (waited) LogSaveWait("opening", path, file != INVALID_HANDLE_VALUE, waited, error);
+                SetLastError(error);
+                return file;
+            }
+            if (!waited) InterlockedIncrement(&g_saveWaits);
+            Sleep(SAVE_STEP_MS);
+        }
+    }
+
+    static BOOL WINAPI SharedSaveMove(LPCWSTR from, LPCWSTR to, DWORD flags)
+    {
+        if (!SaveFile(to)) return MoveFileExW(from, to, flags);
+        for (DWORD waited = 0;; waited += SAVE_STEP_MS)
+        {
+            const BOOL moved = MoveFileExW(from, to, flags);
+            const DWORD error = GetLastError();
+            // (A file another program has open, and doesn't let be deleted, can't be replaced: access denied, or a
+            // sharing violation. Denied for good, as in a read-only folder, the save fails as before, 5 s later.)
+            const bool held = error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION || error == ERROR_ACCESS_DENIED;
+            if (moved || !held || waited >= SAVE_WAIT_MS)
+            {
+                if (waited) LogSaveWait("replacing", to, moved != FALSE, waited, error);
+                SetLastError(error);
+                return moved;
+            }
+            if (!waited) InterlockedIncrement(&g_saveWaits);
+            Sleep(SAVE_STEP_MS);
+        }
+    }
+
+    void SharedSaves()
+    {
+        HMODULE game = GetModuleHandleA(nullptr);
+        g_saveOpensShared = PatchImport(game, "kernel32.dll", "CreateFileW", (void *)&SharedSaveOpen);
+        g_saveMovesShared = PatchImport(game, "kernel32.dll", "MoveFileExW", (void *)&SharedSaveMove);
+    }
+
+    void *__stdcall OpenGameFile(const wchar_t *path, unsigned long access, unsigned long share, void *security,
+                                 unsigned long creation, unsigned long flags, void *templateFile)
+    {
+        return SharedSaveOpen(path, access, share, (LPSECURITY_ATTRIBUTES)security, creation, flags, (HANDLE)templateFile);
+    }
+#else
+    void SharedSaves() {}
+#ifdef _WIN32
+    void *__stdcall OpenGameFile(const wchar_t *path, unsigned long access, unsigned long share, void *security,
+                                 unsigned long creation, unsigned long flags, void *templateFile)
+    {
+        return CreateFileW(path, access, share, (LPSECURITY_ATTRIBUTES)security, creation, flags, (HANDLE)templateFile);
+    }
+#endif
+#endif
 
     void DevAppData()
     {
@@ -797,6 +894,11 @@ namespace Rewind
 #ifdef _WIN32
         if (!g_noControllersSet) Log("Controllers: FTLGame.exe's LoadLibraryW import wasn't found: FTL may take a controller");
         else Log("Controllers: none (FTL's XInput refused%s)", g_noControllers ? "" : "; FTL hasn't asked for it yet");
+#ifndef REWIND_WEB
+        if (g_saveOpensShared && g_saveMovesShared) Log("Saves: shared with programs that read them (run trackers); %ld waits for one so far", (long)g_saveWaits);
+        else Log("Saves: FTLGame.exe's %s import wasn't found: a program reading a save may make FTL's save or load fail",
+                 g_saveOpensShared ? "MoveFileExW" : "CreateFileW");
+#endif
 #else
         if (!g_noControllersSet) Log("Controllers: FTL.amd64's open import wasn't found: FTL may take a controller");
         else Log("Controllers: none (SIL's opens of /dev/input refused: %d so far)", __sync_fetch_and_add(&g_noControllers, 0));

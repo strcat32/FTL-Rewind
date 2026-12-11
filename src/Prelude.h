@@ -87,6 +87,11 @@ extern char **environ;   // (here, outside the copies' namespaces: RewindFiles.c
 #include "RewindHindsight.h"
 #endif
 
+#ifdef REWIND_MODS
+// The mod engine (src/ModEngine.cpp), compiled once outside the copies (::Rewind::ModEngine).
+#include "ModEngine.h"
+#endif
+
 // The FTL build this process runs (FTL_BUILD_1_6_9, ...; 0: none of Rewind's, and the game stops at once), from the
 // game's executable as loaded (src/Start.cpp). Each copy of Rewind's code acts only when it is its own
 // (REWIND_GAME_BUILD).

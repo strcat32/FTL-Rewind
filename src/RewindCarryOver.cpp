@@ -251,6 +251,36 @@ namespace Rewind
             if (!g_start.captured || !tracker) return;
             tracker->gameFlags = g_start.gameFlags;
         }
+
+        // Two counters of FTL's own that no save holds, and that only a new FTL starts again:
+        // - the side of the screen the next beam comes in from (BeamWeapon's constructor takes the four in turn, a
+        //   static of its own). Where a beam starts decides when it reaches the ship, and with that which of the
+        //   run's numbers its hits draw.
+        // - the ids of the things in space (Globals::GetNextSpaceId: shots, drones, asteroids). A save holds ids
+        //   given out before it (a weapon's last shot), and the ones given out after a Continue are compared with them.
+        // A run after another in one game, a session after the game was closed (a playback is one game all through), or
+        // a seek that loads a save found them standing otherwise than the recording's game had them. So they start
+        // again: the beams' side with every seed and every Continue, the ids with every Continue (a new run holds
+        // none from before, and the hangar's ship may have taken some), a recording's and its playback's alike.
+        // (A recording of before 0.70 went on counting through a checkpoint's and the Main Menu's Continue: its
+        // playback starts them again only where the recording's game was started again, Input's BeforeLoad.)
+        void FreshCounters(bool load)
+        {
+            if (BeamWeapon_nextSide) *BeamWeapon_nextSide = 0;
+            if (load && Globals_GetNextSpaceId_id) *Globals_GetNextSpaceId_id = 0;
+        }
+
+        void Counters(int &beamSide, int &spaceId)
+        {
+            beamSide = BeamWeapon_nextSide ? *BeamWeapon_nextSide : 0;
+            spaceId = Globals_GetNextSpaceId_id ? *Globals_GetNextSpaceId_id : 0;
+        }
+
+        void SetCounters(int beamSide, int spaceId)
+        {
+            if (BeamWeapon_nextSide) *BeamWeapon_nextSide = beamSide;
+            if (Globals_GetNextSpaceId_id) *Globals_GetNextSpaceId_id = spaceId;
+        }
     }
 }
 

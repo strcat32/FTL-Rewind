@@ -20,7 +20,10 @@
 // (RewindHindsight.h) into a database of the export's own, made as Hindsight makes one; the verify's state hashes
 // show that the polls changed nothing.
 //
-// Only a verified demo's run goes into Hindsight's database, and safely while Hindsight runs (its tracker writes once
+// A verified demo's run goes into Hindsight's database; one that isn't verified only at the player's word (the
+// notice's FORCE EXPORT after its warning, the command line's -hindsight-force): as the replay played it, the stretches
+// that didn't play as recorded with it (the polls go on through them), "not verified" in its comment. Either way
+// safely while Hindsight runs (its tracker writes once
 // a second, its window reads, a player may click about in it): one short transaction (BEGIN IMMEDIATE: no other
 // writer until it ends), inside it a backup of the whole database (SQLite's backup, from a second connection: a
 // consistent copy, made under a temporary name and renamed once complete and checked), the database's version and
@@ -607,6 +610,7 @@ namespace Rewind
         {
             Off,      // no export
             Running,  // set up, the check under way
+            Held,     // the check over, the demo not verified: its run kept for the player's FORCE EXPORT
             Done      // the check over: written or not, its notice still to come
         };
         static State g_state = State::Off;
@@ -624,6 +628,7 @@ namespace Rewind
         static double g_pollMs = 0.0, g_maxPollMs = 0.0;
         static std::string g_failure;               // why the export stopped ("" while it goes on)
         static bool g_written = false;
+        static bool g_forced = false;               // written though the demo isn't verified (the player's FORCE EXPORT)
         static std::string g_problem;               // why nothing was written (the check's result aside)
         static int64_t g_runId = -1;                // the run in Hindsight's database
         static std::string g_backupFile;
@@ -722,6 +727,7 @@ namespace Rewind
             g_problem.clear();
             g_note.clear();
             g_written = false;
+            g_forced = false;
             g_runId = -1;
             g_backupFile.clear();
             g_savesCopied = 0;
@@ -1117,6 +1123,7 @@ namespace Rewind
             for (char &c : newPrefix) c = c == ':' ? '_' : c;
             const bool victory = Meta("result") == "victory";
             std::string fullComment = comment;
+            if (g_forced) fullComment += " (not verified)";
             const std::string playersComment = Trim(Meta("comment"));
             if (!playersComment.empty()) fullComment += ": " + playersComment;
             for (const std::string &table : tables)
@@ -1190,10 +1197,13 @@ namespace Rewind
             return true;
         }
 
-        void Write()
+        // `forced`: of a demo that isn't verified, at the player's word (FORCE EXPORT, -hindsight-force): the run as the
+        // replay played it, the stretches that didn't play as recorded with it; its comment says "not verified".
+        void Write(bool forced)
         {
-            if (g_state != State::Running) return;
+            if (g_state != State::Running && g_state != State::Held) return;
             g_state = State::Done;
+            g_forced = forced;
             double began = RealMs();
             if (!g_failure.empty()) g_problem = g_failure;
             else if (!g_polls) g_problem = "the demo's run was never seen in play";
@@ -1204,17 +1214,33 @@ namespace Rewind
                 g_written = WriteRun(problem);
                 if (!g_written) g_problem = problem;
             }
-            Log("Export: %s (%u polls, %.0f ms in them, %.1f at most; the write %.0f ms)", g_written ? "written" : ("NOT written: " + g_problem).c_str(),
-                g_polls, g_pollMs, g_maxPollMs, RealMs() - began);
+            Log("Export: %s%s (%u polls, %.0f ms in them, %.1f at most; the write %.0f ms)", g_written ? "written" : ("NOT written: " + g_problem).c_str(),
+                forced ? " (forced: the demo isn't verified)" : "", g_polls, g_pollMs, g_maxPollMs, RealMs() - began);
             RemoveWork();
         }
 
         void Discard()
         {
-            if (g_state != State::Running) return;
+            if (g_state != State::Running && g_state != State::Held) return;
             g_state = State::Done;
             Log("Export: nothing written (%u polls)", g_polls);
             RemoveWork();
+        }
+
+        // The check over, the demo not verified (the browser's export): the run as the replay saw it stays in the
+        // export's own database until the player has said whether it goes into Hindsight's all the same (AfterLeft).
+        // Nothing to keep where the export itself stopped, or never saw the run.
+        void Hold()
+        {
+            if (g_state != State::Running) return;
+            if (!g_failure.empty() || !g_polls)
+            {
+                Discard();
+                return;
+            }
+            CloseStaging();
+            g_state = State::Held;
+            Log("Export: the demo isn't verified: its run is kept (%u polls) for the player's word", g_polls);
         }
 
         std::string ReportJson()
@@ -1229,10 +1255,9 @@ namespace Rewind
             return out;
         }
 
-        bool AfterLeft(int code, const std::string &summary, const std::string &reportFolder)
+        // The export's last notice: written, or why not.
+        static void ShowResult(int code, const std::string &summary, const std::string &reportFolder)
         {
-            if (g_state == State::Off) return false;
-            if (g_state == State::Running) Discard();
             g_state = State::Off;
             std::string title, text;
             std::vector<std::string> buttons = {"OK"};
@@ -1242,6 +1267,7 @@ namespace Rewind
                 title = "IN FTL HINDSIGHT";
                 text = "The run is in FTL Hindsight's database: " + g_shipName + ", " + std::to_string(g_beacons) + " beacon saves in " +
                        std::to_string(g_sectors) + " sector" + (g_sectors == 1 ? "" : "s") + " (run " + std::to_string(g_runId) + ").";
+                if (g_forced) text += " The demo isn't verified: the run's comment there says so.";
                 if (g_savesCopied) text += " Its saves are in Hindsight's backup folder too.";
                 text += "\n\nThe database as it was before, beside it: " + NameOf(g_backupFile) + ".";
                 text += "\n\nIf FTL Hindsight is open, its run list shows it within 15 s (Auto Update UI) or at Refresh Run List.";
@@ -1252,9 +1278,11 @@ namespace Rewind
                 title = "NOT EXPORTED";
                 if (code == 3 && g_problem.empty() && g_failure.empty()) text = "Stopped: nothing was written to FTL Hindsight's database.";
                 else if (code == 0) text = "The demo is verified, but its run couldn't be written: " + g_problem + ". FTL Hindsight's database is as it was.";
+                else if (g_forced) text = "The run couldn't be written: " + g_problem + ". FTL Hindsight's database is as it was.";
                 else if (!g_failure.empty()) text = "The export stopped: " + g_failure + ". Nothing was written to FTL Hindsight's database.";
+                else if (!g_problem.empty()) text = summary + ". Nothing was written to FTL Hindsight's database: " + g_problem + ".";
                 else
-                    text = summary + ". Only a verified demo's run goes into FTL Hindsight's database: nothing was written to it.";
+                    text = summary + ". Nothing was written to FTL Hindsight's database.";
                 if (!reportFolder.empty())
                 {
                     buttons = {"OK", "REPORT"};
@@ -1265,6 +1293,48 @@ namespace Rewind
             Windows::ShowNotice(title, text, buttons, [open](int button) {
                 if (button == 1 && !open.empty()) Files::Explore(open);
             });
+        }
+
+        // The demo isn't verified, its run is held: the warning, and the player's word. FORCE EXPORT writes the run as
+        // the replay played it; REPORT shows the check's report folder and asks again; anything else writes nothing.
+        static void AskForce(const std::string &summary, const std::string &reportFolder)
+        {
+            std::string text = summary + ".\n\nWARNING: this demo isn't verified. Its run didn't play here as it was recorded, so what "
+                               "FTL Hindsight would get may differ from the run as it was played: the stretches that went another way are "
+                               "in it as they played here.\n\nFORCE EXPORT writes the run to FTL Hindsight's database all the same, after a "
+                               "backup of it, with \"not verified\" in the run's comment.";
+            std::vector<std::string> buttons = {"CANCEL", "FORCE EXPORT"};
+            if (!reportFolder.empty()) buttons.push_back("REPORT");
+            Log("Export: the notice NOT VERIFIED: %s", text.c_str());
+            Windows::ShowNotice("NOT VERIFIED", text, buttons, [summary, reportFolder](int button) {
+                if (g_state != State::Held) return;
+                if (button == 2)
+                {
+                    Files::Explore(reportFolder);
+                    AskForce(summary, reportFolder);
+                    return;
+                }
+                if (button != 1)
+                {
+                    Discard();
+                    g_state = State::Off;
+                    return;
+                }
+                Write(true);
+                ShowResult(1, summary, std::string());
+            });
+        }
+
+        bool AfterLeft(int code, const std::string &summary, const std::string &reportFolder)
+        {
+            if (g_state == State::Off) return false;
+            if (g_state == State::Held)
+            {
+                AskForce(summary, reportFolder);
+                return true;
+            }
+            if (g_state == State::Running) Discard();
+            ShowResult(code, summary, reportFolder);
             return true;
         }
 
@@ -1382,7 +1452,8 @@ namespace Rewind
             }
             db.Close();
             std::string text = "The demo is played through and checked, as VERIFY does. If it is verified, its run goes into FTL Hindsight's "
-                               "database, after a backup of it:\n\n" + place.db + "\n\nFTL Hindsight may stay open.";
+                               "database, after a backup of it:\n\n" + place.db + "\n\nFTL Hindsight may stay open. If the demo isn't "
+                               "verified, you are asked first whether its run goes there all the same.";
             if (!similar.empty()) text += "\n\n" + similar;
             Windows::ShowNotice("FTL HINDSIGHT", text, {"EXPORT", "FOLDER", "CANCEL"}, [demo, folder](int button) {
                 if (button == 0) Begin(demo, folder);

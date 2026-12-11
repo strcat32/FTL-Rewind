@@ -1,8 +1,47 @@
 # Changelog
 
+## 0.70 (2026-12-11)
+
+### Enhancements and new features
+
+- **Mods:** the new MODS tab in PROFILES plays `.ftl` and `.zip` mods. Switch them on, click APPLY. Your `ftl.dat` is
+  never changed. Mods are applied as ftlman applies them. APPLY can make a new profile for the mods.
+- **Game files:** the new GAME FILES tab plays any other complete `ftl.dat`. A profile can have its own.
+- **Demos and mods:** a demo says which game file and mods it was recorded with, and WATCH offers to load or make
+  the game file it needs.
+- **Speed keys while playing:** Up and Down run the game at 2x to 32x, Backspace switches the speed on and off, Tab
+  holds it. Demos stay exact.
+- **Your keys:** a REWIND page in FTL's Options > Controls for all of FTL: Rewind's keys.
+- **Crash-safe recording:** after a crash, Continue goes on in the same demo.
+- **One installer** per system, for Steam's, GOG's and Epic's FTL.
+- **DETAILS** in the demo browser: the run's summary, sectors, ship and everything that came and went.
+- **Demo browser:** an optional File column; drag the line between two headings to resize a column; scroll bars
+  can be dragged.
+- **Fragments and clips** carry their part of the time line and the log: markers, the log panel and skips work in
+  them.
+- **Skips** never pass a decision unseen, and a jump picked on the star map counts as one.
+- **Notes** also show when you seek into their time.
+- **Out of step:** the notice has CLOSE and says when the next checkpoint comes.
+- **Hindsight export** of a demo that doesn't verify, on request (FORCE EXPORT).
+- **Options and hotkeys changed during a run** play back as they were; watching never changes yours.
+- **Faster seeks.**
+
+### Bugfixes
+
+- Out of step with FTL's "Dynamic Backgrounds" switched off.
+- Out of step at a beam shot after a run was continued in a newly started game.
+- Out of step where Shift or Ctrl and another key were pressed at the same moment (a key macro).
+- At frame rates other than 60, animations ran at the wrong speed and the hover sound stacked.
+- A crash after an event while another program (a run tracker) read the save file.
+- A demo could switch the watcher's game between fullscreen and windowed.
+- A demo recorded with no language set played in the watcher's language.
+- The shot flight bar jumped where a shot entered the other ship's space.
+
+Demos and fragments of 0.6 and later play in 0.70 as they were recorded.
+
 ## 0.69 (2026-12-04)
 
-### New
+### Enhancements and new features
 
 - **GOG and Epic Games Store** versions of FTL are supported, with one installer per store.
 - **Your own FTL profile** is used by default (backed up first); FTL: Rewind's profiles are optional.
@@ -19,13 +58,10 @@
 - **Clips and fragments** have their own tabs in the demo browser.
 - **VERIFY** lists every place a demo goes out of step.
 - **Cheat Engine's speedhack** is fine: demos stay exact.
-
-### Changed
-
 - OPTIONS is split into sections, with DEFAULTS; the run timer is under View.
 - Left/Right step; Ctrl+Left/Right jump by beacon.
 
-### Fixed
+### Bugfixes
 
 - Out of step where a run unlocks a ship.
 - Full sensors now show enemy crew tooltips.
@@ -34,13 +70,13 @@ Demos and fragments of 0.6 and later play in 0.69 as they were recorded.
 
 ## 0.68 (2026-11-28)
 
-### Changed
+### Enhancements and new features
 
 - **A clip or fragment has a player, a title and a comment.** KEEP THE CLIP and KEEP THE FRAGMENT ask for the
   player's name (a clip's filled in with its demo's player, a fragment's with yours), a title (what NAME was) and a
   comment, as a run's demo has its player and comment. DEMOS shows a fragment's or clip's TITLE and PLAYER.
 
-### Fixed
+### Bugfixes
 
 - **The menu while watching always shows.** Opened while the demo had its star map or another screen open, it was
   open but hidden behind it; those screens now make way for it until you play on. While the ship jumps away, the
@@ -50,16 +86,13 @@ Demos and fragments of 0.6 and later play in 0.68 as they were recorded.
 
 ## 0.67 (2026-11-27)
 
-### New
+### Enhancements and new features
 
 - **-1S:** while watching, -1S beside +1S goes one second back (as Ctrl+Left does).
-
-### Changed
-
 - **A faster start.** FTL's pictures load the first time the game shows them instead of all at the start, so the
   game is up sooner and holds less.
 
-### Fixed
+### Bugfixes
 
 - **KEEP THE CLIP no longer comes back.** After a clip was kept (or discarded, or BACK), the pointer over the game
   and then Escape opened the clip's dialog again, and KEEP there kept the clip a second time.
@@ -68,7 +101,7 @@ Demos and fragments of 0.6 and later play in 0.67 as they were recorded.
 
 ## 0.65 (2026-11-26)
 
-### Changed
+### Enhancements and new features
 
 - **Clips and fragments name their demo exactly.** Besides the demo's file name, which can change after the clip
   (a demo is renamed when its player is named), they keep the demo's own start and seed, so ftlrewind.link can link
@@ -80,7 +113,7 @@ Demos and fragments of 0.6 and later play in 0.65 as they were recorded.
 
 Clips of the demos you watch.
 
-### New
+### Enhancements and new features
 
 - **CLIP:** while watching, CLIP above the controls (or C) marks where a clip begins: it turns red and shows the
   clip's length, and the time line marks the clip. CLIP again marks its end, pauses the demo and asks for the clip's
@@ -91,14 +124,14 @@ Demos and fragments of 0.6 and later play in 0.64 as they were recorded.
 
 ## 0.63 (2026-11-26)
 
-### Changed
+### Enhancements and new features
 
 - **A fragment begins where you took over.** Watched, a fragment kept from REWIND starts at the moment you clicked
   REWIND; the demo's play before it, from the checkpoint the fragment's save is, runs unseen. This holds for
   fragments kept with earlier versions too.
 - **F11 writes notes in REWIND's play.** They go into the fragment you keep, and show when it is watched.
 
-### Fixed
+### Bugfixes
 
 - A fire, a hull breach or another of the run's sounds that played as you left a demo or a fragment went on playing
   in the main menu. Leaving now stops them.
@@ -109,7 +142,7 @@ Demos and fragments of 0.6 and later play in 0.63 as they were recorded.
 
 A demo's saves are checked whole before FTL loads them.
 
-### Changed
+### Enhancements and new features
 
 - **Every save of a demo is read by FTL: Rewind first,** all of it: each count within what a ship or a sector can
   hold, each text within the file, each ship, weapon, drone and augment one the game has, each room and square one
@@ -125,7 +158,7 @@ A demo's saves are checked whole before FTL loads them.
 The fixes of a security review: what a crafted demo could do to the game, and what a crafted demo could get past
 VERIFY.
 
-### Changed
+### Enhancements and new features
 
 - **A demo is read within limits:** a file of 16 MB, a chunk of 4 MB, a summary of 256 KB, a save of 1 MB at most,
   and what a compressed chunk says it unpacks to is checked before any memory is taken for it. A real demo of hours
@@ -146,7 +179,7 @@ VERIFY.
 - Steam's FTL 1.6.14 and 1.6.22 are known by their file's checksum too: a changed `FTLGame.exe` is refused.
 - The demo browser keeps no cache file in the `external` folder, and believes none it finds there.
 
-### Fixed
+### Bugfixes
 
 - A crafted demo in the demos folder ended the game as the demo browser opened, and at New Game and Continue: a
   chunk declaring gigabytes, or a small one unpacking to millions of empty values.
@@ -168,7 +201,7 @@ VERIFY.
 The first public release: demos of 0.6 and later, demo files named for the ship's type, a red notice and a report
 when a watched demo goes out of step, and the fixes of a review before the release.
 
-### New
+### Enhancements and new features
 
 - **Out of step, on screen:** if a demo you watch ever goes out of step with its run, a red OUT OF STEP notice says
   so until the demo's next checkpoint puts it right, and REWIND waits until then. A report for the developers (the
@@ -177,9 +210,6 @@ when a watched demo goes out of step, and the fixes of a review before the relea
 - **The demo's language:** a demo plays in the language it was recorded in, so its clicks land where they did. Your
   own language comes back when you stop watching.
 - **DELETE PROFILE asks first,** with NO as Enter's answer, and says so where there is no Recycle Bin to take it.
-
-### Changed
-
 - **Demos of 0.6 and later only:** demos of the test versions before it can't be watched or verified.
 - **Demo files are named for the ship's type,** not the name it was given: `2026-11-10_21-04-33_Kestrel-A_Ace.dem`.
 - **Vanilla data only:** the installers refuse an `ftl.dat` a mod manager has patched, and say how to get FTL's own
@@ -190,7 +220,7 @@ when a watched demo goes out of step, and the fixes of a review before the relea
 - **The installers** also copy CHANGELOG.md and docs/usage.md, and say what uninstalling leaves behind.
 - **IMPORT** no longer copies FTL's settings.ini into the profile: the game's settings are every profile's.
 
-### Fixed
+### Bugfixes
 
 - A damaged or crafted demo could crash the game as the demo browser opened. Demos are checked as they are read.
 - Quitting after a seek could crash the game on Windows.
@@ -220,15 +250,12 @@ when a watched demo goes out of step, and the fixes of a review before the relea
 Any sector's beacons while watching, the ship's screens and a short menu while watching, and REWIND under the scrap
 count.
 
-### New
+### Enhancements and new features
 
 - **Any sector's beacons while watching:** on the sector map, click any sector, one the run never entered too, to see
   its beacon map as the run would have found it on entering it from where it is. BACK TO SECTOR goes back to the
   demo's own sector, and playing on puts everything back.
 - **SHIP while watching:** opens the ship's screens to look at, even where the run had SHIP switched off.
-
-### Changed
-
 - **The menu button while watching** shows the run's seed and difficulty with two buttons only: CONTINUE WATCHING and
   MAIN MENU.
 - **REWIND sits under the scrap count**, as tall as the fuel, missiles and drone parts boxes beside it. At the top,
@@ -239,20 +266,17 @@ count.
 Hull and kills in the run's summary, the demo's clicks shown while watching, quick seeks by default, and VERIFY
 right after a run fixed.
 
-### New
+### Enhancements and new features
 
 - **Hull and kills in the run's summary:** each sector's hull lost and hull repaired, and how many enemy ships were
   beaten by destroying their hull or by killing their crew (whichever came first; the flagship isn't counted).
   ftlrewind.link charts them. VERIFY checks them for demos that have them.
 - **Clicks while watching:** where the demo's player clicks, a ring springs out and fades (blue for the left button,
   orange for the right). "Clicks" in OPTIONS switches them off.
-
-### Changed
-
 - **Quick seeks are on by default:** a demo runs through once as it opens, and then every seek is quick. Switch it
   off in OPTIONS.
 
-### Fixed
+### Bugfixes
 
 - **VERIFY right after a run said NOT VERIFIED** when that run had its reactor at full: the replay ignored the
   verified run's reactor upgrades. Seeks and quick seeks after watching such a run could go out of step the same way.
@@ -264,7 +288,7 @@ right after a run fixed.
 
 A fix: a run started paused after its first message.
 
-### Fixed
+### Bugfixes
 
 - **A run no longer starts paused** after its first message when the game had been started behind another window.
   With a no-pause cycle code's pause key disabled, such a run couldn't go on; the disabled key now still takes away
@@ -274,7 +298,7 @@ A fix: a run started paused after its first message.
 
 RUN CODE in the hangar, a PASTE button, and a simpler window to start a code's run.
 
-### New
+### Enhancements and new features
 
 - **RUN CODE** is the hangar's button for ftlrewind.link's codes (it was CYCLE CODE): a code may be a cycle's or the
   weekly tournament's. Its window has a **PASTE** button, which puts the copied code in place of what the field holds.
@@ -286,7 +310,7 @@ RUN CODE in the hangar, a PASTE button, and a simpler window to start a code's r
 
 Tournament codes for ftlrewind.link's weekly tournament, a question before START, text fields that work as in an editor.
 
-### New
+### Enhancements and new features
 
 - **Tournament runs:** CYCLE CODE in the hangar takes the codes of ftlrewind.link's weekly tournament too (20
   characters, `XXXXX-XXXXX-XXXXX-XXXXX`). A tournament code is your own; its run's demo keeps it. FTL's Restart
@@ -302,13 +326,16 @@ Tournament codes for ftlrewind.link's weekly tournament, a question before START
 
 VERIFY checks a demo, a playback that goes out of step finds its way back, the run's log says what each thing is.
 
-### New
+### Enhancements and new features
 
 - **VERIFY:** checks that a demo is a real, unedited run. It replays the demo unseen from its start and compares
   every state hash, save and end value. Use VERIFY in the demo browser, or `FTLGame.exe -verify <demo>` from the
   command line (see "Verifying a demo" in the usage guide).
+- **The run's log says what a thing is:** a weapon, a drone, an augment, a crew member, a system.
+- **The crew in the log:** a crew member who dies is "died", one back from the clone bay "cloned", one sent away
+  "dismissed", one an event took "lost". Boarders beamed to the enemy's ship are no longer "lost" and "gained".
 
-### Fixed
+### Bugfixes
 
 - **OUT OF STEP after a seek:** a seek back or far on that left while the ship's upgrade screen was open went out of
   step right after it landed, from every save it tried. The seek closes the ship's screens first.
@@ -317,17 +344,22 @@ VERIFY checks a demo, a playback that goes out of step finds its way back, the r
   demo's next checkpoint. No more OUT OF STEP notice.
 - **REWIND, the ship lost:** the question after your play is over no longer offers PLAY ON.
 
-### Changed
-
-- **The run's log says what a thing is:** a weapon, a drone, an augment, a crew member, a system.
-- **The crew in the log:** a crew member who dies is "died", one back from the clone bay "cloned", one sent away
-  "dismissed", one an event took "lost". Boarders beamed to the enemy's ship are no longer "lost" and "gained".
-
 ## 0.54 (2026-11-10)
 
 Watching fixes, hazards on the star map, a FROM list in the demo browser.
 
-### Fixed
+### Enhancements and new features
+
+- **Hazards on the star map:** with FULL INFO, each beacon's sun, ion storm, asteroids, pulsar or anti-ship
+  batteries is named under it.
+- **FROM** in the demo browser is a list that drops down: ALL, EXTERNAL, this profile, then the other profiles.
+- **The DIVES column** is gone from the demo browser (the time line still marks dives).
+- **The end of a run:** SAVE is marked yellow (Enter). SKIP asks first: the demo is kept, without your name and a
+  comment. DELETE for a given-up run asks first too. The name you gave last is filled in, also in a new profile.
+- **Demo file names** say when the run began, the ship and the player: `2026-11-10_21-04-33_The-Kestrel_Ace.dem`
+  (`unnamed` until a name is given). A fragment's say `fragment` and its name in place of the player's.
+
+### Bugfixes
 
 - **OUT OF STEP at once:** a demo could go out of step in its first seconds when the mouse, as WATCH was clicked,
   stood where the recorded game's didn't: the demo's first click then went to the wrong place. Watching now starts
@@ -339,22 +371,11 @@ Watching fixes, hazards on the star map, a FROM list in the demo browser.
 - **NEXT SECTOR** at a sector's exit beacon is no longer covered by PLAYER'S VIEW, FULL INFO and SECTOR MAP.
 - **Dives:** following the flagship in the last sector, a jump to the rebels' beacon it holds, is no longer a dive.
 
-### Changed
-
-- **Hazards on the star map:** with FULL INFO, each beacon's sun, ion storm, asteroids, pulsar or anti-ship
-  batteries is named under it.
-- **FROM** in the demo browser is a list that drops down: ALL, EXTERNAL, this profile, then the other profiles.
-- **The DIVES column** is gone from the demo browser (the time line still marks dives).
-- **The end of a run:** SAVE is marked yellow (Enter). SKIP asks first: the demo is kept, without your name and a
-  comment. DELETE for a given-up run asks first too. The name you gave last is filled in, also in a new profile.
-- **Demo file names** say when the run began, the ship and the player: `2026-11-10_21-04-33_The-Kestrel_Ace.dem`
-  (`unnamed` until a name is given). A fragment's say `fragment` and its name in place of the player's.
-
 ## 0.53 (2026-11-09)
 
 Hyperspace's ship unlocks can be imported.
 
-### Changed
+### Enhancements and new features
 
 - **Import from Hyperspace:** FTL: Hyperspace's progress can be imported now, its ship unlocks only (layouts A and C,
   and the ships' achievements that unlock layout B). A warning says why first: runs under Hyperspace and vanilla FTL
@@ -365,7 +386,7 @@ Hyperspace's ship unlocks can be imported.
 
 Simpler: one DLL, a short installer, Steam's FTL only.
 
-### Changed
+### Enhancements and new features
 
 - **One file:** FTL: Rewind on Windows is now a single `dbghelp.dll` that runs on FTL 1.6.9, 1.6.14 and 1.6.22 alike
   (it tells them apart as it loads). There is no `FTLRewind.dll` and no `rewind_memory.txt` any more: the memory map
@@ -382,7 +403,7 @@ Simpler: one DLL, a short installer, Steam's FTL only.
 
 FTL: Rewind on Linux.
 
-### New
+### Enhancements and new features
 
 - **Linux:** FTL: Rewind runs on Steam's Linux FTL (1.6.13), with a bundle of its own
   (`FTL-Rewind-<version>-<build>-linux.tar.gz`) and an installer, `install.sh`, that works as the Windows one does:
@@ -390,12 +411,9 @@ FTL: Rewind on Linux.
   recorded on Linux plays on Windows and the other way round, and ftlrewind.link takes demos from both. Profiles and
   demos are in `~/.local/share/FTL-Rewind`. GOG's and Humble's Linux FTL (1.6.12) aren't supported. Tested under
   WSL (Ubuntu 24.04); not yet on a Linux PC or a Steam Deck.
-
-### Changed
-
 - **The Windows bundle** is now called `FTL-Rewind-<version>-<build>-windows.zip`. It holds the same files as before.
 
-### Fixed
+### Bugfixes
 
 - **Leaving a demo in an idle stretch:** STOP WATCHING while the demo stood still in an idle stretch (the recorded game
   left paused for ten seconds or more, or running for a minute without input) never got back to the main menu. The
@@ -409,7 +427,7 @@ FTL: Rewind on Linux.
 
 The first release.
 
-### New
+### Enhancements and new features
 
 - **Demos from elsewhere:** a folder of its own, `Documents\My Games\FTL-Rewind\external`, for demos you download or
   get from a friend. It belongs to no profile, and subfolders work too.
@@ -420,13 +438,10 @@ The first release.
   them and adds them up over the demos listed; the time line marks each dive in red.
 - **A usage guide:** [docs/usage.md](docs/usage.md), with the keys for recording and watching (F11 writes a note into
   the demo as you play).
-
-### Changed
-
 - **Demos keep playing after an update:** a newer FTL: Rewind watches the demos of older versions, so updating
   doesn't leave your demos behind. A demo of a newer version than yours is listed as one you can't watch yet.
 
-### Fixed
+### Bugfixes
 
 - **Sound after a seek:** looped sounds (fires, repairs, fistfights, healing, an air leak, a nebula, a distress
   beacon) could stay silent after a seek, or one from the moment you left could keep playing. Seeking from a fight

@@ -403,7 +403,7 @@ namespace Rewind
             return true;
         }
 
-        bool Read(const std::string &path, std::vector<Chunk> &chunks, bool &complete, std::string &error)
+        bool Read(const std::string &path, std::vector<Chunk> &chunks, bool &complete, std::string &error, size_t upTo)
         {
             std::string bytes;
             FILE *f = std::fopen(path.c_str(), "rb");
@@ -414,8 +414,9 @@ namespace Rewind
             }
             char buffer[65536];
             size_t n;
-            while (bytes.size() <= MAX_FILE && (n = std::fread(buffer, 1, sizeof(buffer), f)) > 0) bytes.append(buffer, n);
+            while (bytes.size() <= MAX_FILE && bytes.size() < upTo && (n = std::fread(buffer, 1, sizeof(buffer), f)) > 0) bytes.append(buffer, n);
             std::fclose(f);
+            if (bytes.size() > upTo) bytes.resize(upTo);
             if (bytes.size() > MAX_FILE)
             {
                 error = "it is too big for a demo";
@@ -483,9 +484,10 @@ namespace Rewind
         {
             Close();
             file = std::fopen(path.c_str(), "wb");
+            size = 0;
             if (!file) return false;
             std::string header = Header();
-            std::fwrite(header.data(), 1, header.size(), file);
+            size += std::fwrite(header.data(), 1, header.size(), file);
             std::fflush(file);
             return true;
         }
@@ -494,6 +496,7 @@ namespace Rewind
         {
             Close();
             file = std::fopen(path.c_str(), "ab");
+            size = file && std::fseek(file, 0, SEEK_END) == 0 && std::ftell(file) > 0 ? (uint64_t)std::ftell(file) : 0;
             return file != nullptr;
         }
 
@@ -501,7 +504,7 @@ namespace Rewind
         {
             if (!file) return;
             std::string bytes = EncodeChunk(chunk, compress);
-            std::fwrite(bytes.data(), 1, bytes.size(), file);
+            size += std::fwrite(bytes.data(), 1, bytes.size(), file);
             std::fflush(file);
         }
 
@@ -556,12 +559,12 @@ namespace Rewind
 
         // The demo from its journal.
         bool Finish(const std::string &journal, const std::string &path, const Chunk &meta, std::string &error,
-                    const std::vector<Chunk> &extra)
+                    const std::vector<Chunk> &extra, size_t upTo)
         {
             std::vector<Chunk> chunks;
             bool complete;
             // (With a demo's limits: a journal is the player's own, but a file of that name may be anyone's.)
-            if (!Read(journal, chunks, complete, error)) return false;
+            if (!Read(journal, chunks, complete, error, upTo)) return false;
             chunks.insert(chunks.end(), extra.begin(), extra.end());
             return WriteDemo(path, chunks, meta, error);
         }
