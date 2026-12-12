@@ -5,9 +5,12 @@
 | Key | What it does |
 |---|---|
 | F11 | Write a note into the demo |
-| Up, Down | Speed up, slow down (2x to 32x) |
-| Backspace | The speed you chose on or off |
-| Tab | Fast while held |
+| Tab | Speed key 1: fast while held (2x) |
+| Backspace | Speed key 2: fast on, off (2x) |
+| Up, Down | Double or halve the speed that is on (up to 32x) |
+
+There are eight speed keys. Each has its own key, its own speed (1.25x to 32x) and is HOLD (fast while held) or
+TOGGLE (on, off). Set them on the **SPEED** tab (see below).
 
 ## While watching a demo
 
@@ -38,8 +41,15 @@
 
 ## Changing them
 
-FTL's Options > Controls (in the main menu or in a run) has a **REWIND** tab, left of FTL's pages 1 to 4. Click a
-control's box and press the new key; a right click leaves it without a key. DEFAULTS sets FTL: Rewind's keys back.
-FTL's own controls are never changed.
+FTL's Options > Controls (in the main menu or in a run) has a **REWIND** tab, left of FTL's pages 1 to 4, with the
+keys under three headings: WATCHING A DEMO, PLAYING, MAIN MENU. Click a control's box and press the new key; a right
+click leaves it without a key. DEFAULTS sets FTL: Rewind's keys back.
+
+FTL's own controls are never changed. While you play, a key that FTL uses stays FTL's: a control of FTL: Rewind's
+with the same key shows an empty box until you give it another key (or give FTL's control another one).
+
+The **SPEED** tab, left of REWIND, has the eight speed keys, a line each: the key, HOLD or TOGGLE (click to change),
+and the speed. Drag the slider, click - or +, or turn the mouse wheel over the line: 1.25x to 32x in steps of 0.25.
+A key that FTL uses itself (Q, for example) can't be a speed key until you free it on FTL's pages.
 
 More: [Keys in the full guide](usage.md#keys) (which keys can be shared, text fields)

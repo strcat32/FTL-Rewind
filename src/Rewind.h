@@ -18,7 +18,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.70";  // in demos' HEAD
+    constexpr const char *VERSION = "0.71";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -122,6 +122,9 @@ namespace Rewind
         void Capture();                  // before the first tick, as start-up leaves them
         void Restore();                  // at every seed: the run begins as in a fresh process
         void BeforeLoad();               // at every Continue too: the achievement tracker's flags
+        void FreshWorld();               // before a load: FTL's world (map, space, screens, Flagship) made anew
+        uint32_t WorldsMade();
+        bool TakingWorldDown();          // in FreshWorld's WorldManager::OnCleanup (not the game closing)
         void FreshCounters(bool load);   // FTL's own counters (things' ids, the beams' side) as a new FTL has them
         void Counters(int &beamSide, int &spaceId);      // ... as they stand
         void SetCounters(int beamSide, int spaceId);
@@ -285,6 +288,8 @@ namespace Rewind
         // The demo's checkpoints: its loads (the run's start, its checkpoints, each Continue), as (tick, event).
         std::vector<std::pair<uint32_t, size_t>> Checkpoints();
         void RestartPlaybackAt(size_t event);   // the playback from that load on (the game in the main menu)
+        bool WorldCarried();             // the load about to come: a demo of before 0.71's, in line (FTL's world stays)
+        bool CargoOverTwice();           // a demo of before 0.71 plays: its log has an over-capacity item twice
         void MouseAsRecorded(long event);       // the game's mouse where the recording's was at that load (-1: the first)
         void ReleaseHeldButtons();              // the buttons the demo holds down let go, for a look (its undo: held again)
         // FTL's hotkeys as keys alone, list by list in FTL's order: the watching player's own, which a playback keeps
@@ -311,6 +316,7 @@ namespace Rewind
             bool changed;
             int dialogKeys, sound, music;
             HotkeyKeys keys;
+            int textSize;                // (FTL's event text size)
         };
         Own KeptOwn();
         void PutBackOwn(const Own &own);
@@ -396,6 +402,29 @@ namespace Rewind
             bool sideDone = false;       // (all four were played: the best of them stays)
             int sideBest = 0;            // the side the playback got furthest with ...
             uint32_t sideBestTick = 0;   // ... to this tick, where it differed
+            // FTL's event text size at a session's start, where the demo doesn't say it (one of before 0.71: "The
+            // event text size", RewindInput.cpp). The guesses by number: 0 is the size the session began with, then
+            // FTL's other sizes.
+            static const int TEXTS = 8;
+            int textLoad = -1;           // the session (its first load's save) whose size is guessed
+            int text = 0;                // the guess
+            int textTried = 0;           // how many of the others were tried there
+            int textOwn = 12;            // (the size that session began with: the others are the ones tried)
+            bool textDone = false;       // (all of them were played: the best of them stays)
+            int textBest = 0;            // the size the playback got furthest with ...
+            uint32_t textBestTick = 0;   // ... to this tick, where it differed
+            int textCount = 0;
+            struct
+            {
+                int load;
+                int text;
+            } texts[TEXTS];              // the sessions guessed before that one, and what stayed for each: the newest last
+            // The event choices of such a demo as its log has them ("The event choices", RewindInput.cpp).
+            bool byLog = false;          // they are taken so
+            bool logTried = false;       // (tried once: kept, or taken back)
+            bool logTrial = false;       // on trial ...
+            uint32_t logTick = 0;        // ... since the playback differed from the recording at this tick
+            uint32_t logSite = 0;        // the last tick the playback took a choice otherwise than the log says, plus one (0: none yet)
         };
         Unlocks KeptUnlocks();
         void PutBackUnlocks(const Unlocks &unlocks);
@@ -416,6 +445,25 @@ namespace Rewind
         bool LowEndChanged();      // OtherUnlocks's last answer took it so, or took that back: there again from a save
         bool SideChanged();        // OtherUnlocks's last answer took FTL's beam side at a load otherwise: likewise
         void NoteLowEndSite();     // the tick under way is such a place
+        // The event text size (FTL's hotkeys for it; FTL keeps it from run to run until it is closed, and no save
+        // has it) decides where an event's choices sit. A recording says it with its options (OPT) and a playback
+        // has it so; the watching player's own is back when the playback stops. A demo of before 0.71 doesn't say
+        // it: where its playback takes a choice otherwise than its log has it and then differs, the other sizes
+        // are tried from the session's start (OtherUnlocks).
+        bool TextSizeChanged();    // OtherUnlocks's last answer took another event text size: there again from a save
+        std::string TrialTextSize();   // what it takes now, in words ("" FTL's own)
+        // The event choices. A recording says each choice its player took (CH), and a playback takes that choice
+        // in that tick, whatever its clicks and keys land on there: where the choices sit (fonts, texts, the text
+        // size) is then no part of how the run plays. A demo of before 0.71 has them in its log only: its clicks
+        // decide, and where that differs from the log and the playback then goes out of step, the log's are
+        // taken (OtherUnlocks).
+        void BeforeChoice(ChoiceBox *box);            // ChoiceBox::GetChoice is about to ask the event box
+        void NoteChoice(ChoiceBox *box, int choice);  // ... and the box gave this choice: a recording says so
+        bool ByLog();              // the playback takes the choices as the demo's log has them
+        bool ByLogChanged();       // OtherUnlocks's last answer took them so, or took that back: there again from a save
+        // A playback's choices that its own input would have taken otherwise (another one, none, or one where the
+        // demo has none): how many so far, and the first one's tick.
+        void ChoicesOverruled(unsigned &count, uint32_t &first);
         // A playback's demo as its input has it: the sessions (its loads but the checkpoints') and the first
         // load's seed (the seed of Rewind's generators, META "seed").
         int PlaybackSessions();
@@ -531,7 +579,9 @@ namespace Rewind
         uint32_t DemoTicks();            // the demo's time so far: the run's ticks without its idle stretches
         // A demo note (the recorder's): a LOGS entry now, its value the tick its box opened; its text in META "notes".
         void AddNote(uint32_t opened, const std::string &text);
-        void AddSpeed();                 // the speed keys used (Speed): a log line, and META speedhack while recording
+        // (A speed line's value, since 0.71: a speed switched on or off, a held key pushed or let go. 0: 0.70's "used".)
+        enum SpeedLine { SPEED_USED, SPEED_ON, SPEED_OFF, SPEED_PUSH, SPEED_RELEASE };
+        void AddSpeed(int what);         // the speed keys used (Speed): a log line, and META speedhack while recording
         std::vector<std::pair<uint32_t, std::string>> ReadNotes(const std::string &demo);   // (the ticks they opened)
         // The annotation log (LOGS): what the run did, for the player's log panel. Kinds as LOGS has them.
         // (LOG_SPEED, since 0.70: the speed keys were used from here on. The player's, as a note is: a replay has none.)
@@ -601,6 +651,7 @@ namespace Rewind
     namespace Player
     {
         bool Open(const std::string &path);   // from the main menu
+        void OtherRules();                    // the next Open: watched under other rules than the demo's (WATCH ANYWAY)
         // An item's name as the game shows it, from its blueprint ("weapon LASER_BURST_1", "system shields", "crew engi").
         std::string ItemTitle(const std::string &name);
         bool OpenNewest();               // the newest demo in the profile's demos folder
@@ -712,7 +763,7 @@ namespace Rewind
         std::string ReportPath(const std::string &demo);   // the browser's: <demo>.verify.json
         // The browser's VERIFY: the check from the main menu, its progress in place of the game, Escape stops it; the
         // result in a notice, the report beside the demo.
-        bool Start(const std::string &demo);
+        bool Start(const std::string &demo, bool anyway = false);   // anyway: under other rules than the demo's too
         bool Active();
         void AfterTick();                // every tick: the command line's check begins once the main menu is open
         void GameClosed();               // the game closes: a check not over ends as not verified
@@ -883,6 +934,8 @@ namespace Rewind
         // a restore they would destroy objects the restore took back to before they were made, zeroed, and free blocks
         // twice. So once a restore has run, the process ends here, its files flushed. (Linux: ListExit.)
         void Exit(int code);
+        size_t BlockBytes(const void *p);   // an arena block's size (0: not one)
+        size_t InUseBytes();             // the arena's blocks in use, in all
 
         // Keyframes while a demo is watched (instant seek): taken and restored between ticks. The position is the
         // keyframe the game's memory is at (or went on from); those after it are ahead (a seek went back from them).
@@ -938,6 +991,7 @@ namespace Rewind
         void AfterTick();
         void BeforeDraw();
         void AfterDraw();
+        void Forget();                   // the screens are made anew (CarryOver::FreshWorld): nothing kept of the old ones
         bool Enabled();                  // unless rewind.cfg says "uilogic off"
     }
 
@@ -1263,7 +1317,9 @@ namespace Rewind
         {
             WATCH_PAUSE, WATCH_REWIND, WATCH_FASTER, WATCH_SLOWER, WATCH_FRAME, WATCH_BACK, WATCH_ON, WATCH_START,
             WATCH_SKIP, WATCH_RETRACT, WATCH_BAR, WATCH_SENSORS, WATCH_MAP, WATCH_OXYGEN, WATCH_TIMER, WATCH_CLIP,
-            PLAY_NOTE, SPEED_UP, SPEED_DOWN, SPEED_HOLD, SPEED_TOGGLE, MENU_NEWEST, ACTIONS, NONE = -1
+            PLAY_NOTE, SPEED_UP, SPEED_DOWN, MENU_NEWEST,
+            // (The speed keys, each with a speed of its own: on the SPEED page.)
+            SPEED_1, SPEED_2, SPEED_3, SPEED_4, SPEED_5, SPEED_6, SPEED_7, SPEED_8, ACTIONS, NONE = -1
         };
         enum Group
         {
@@ -1290,7 +1346,8 @@ namespace Rewind
         void TakeNoteKey();                  // FTL's settings read: the note's key of before 0.70 taken over
         // The REWIND page of FTL's Options > Controls. PageInput: the player's input while FTL's controls page is
         // open (Input::Allow's): true if the page took it (a and b: the mouse's place, or a: the key).
-        enum PageEvent { PAGE_MOVE, PAGE_LEFT, PAGE_RIGHT, PAGE_KEY, PAGE_OTHER };
+        // (PAGE_WHEEL: a 1 up, -1 down.)
+        enum PageEvent { PAGE_MOVE, PAGE_LEFT, PAGE_RIGHT, PAGE_KEY, PAGE_RELEASE, PAGE_WHEEL, PAGE_OTHER };
         bool PageInput(PageEvent event, int a, int b);
         // ControlsScreen::OnRender's hook. Before FTL draws: whether the REWIND page is shown (FTL then draws its
         // screen without its own page's buttons); after: Rewind's tab and page.
@@ -1300,11 +1357,21 @@ namespace Rewind
         void LogPage();
     }
 
-    // Faster play (RewindControls.cpp): the speed keys while playing a run of one's own, or on from a demo after REWIND:
-    // 2x, 4x, 8x, 16x or 32x. Never while a demo is watched (its player has its own speeds). A demo records ticks, so
-    // it plays at normal speed whatever the speed was; it only says that the keys were used.
+    // Faster play (RewindControls.cpp): the speed keys while playing a run of one's own, or on from a demo after REWIND.
+    // Eight of them (Controls::SPEED_1 to SPEED_8), each with a speed of its own, 1.25x to 32x in steps of 0.25, and
+    // each either held (fast while its key is down) or a switch (on, off); "speed up" and "speed down" double and
+    // halve the speed that is on. Never while a demo is watched (its player has its own speeds). A demo records ticks,
+    // so it plays at normal speed whatever the speed was; it only says that the keys were used.
     namespace Speed
     {
+        constexpr int SLOTS = Controls::SPEED_8 - Controls::SPEED_1 + 1;
+        constexpr double LEAST = 1.25, MOST = 32.0, STEP = 0.25;
+        double Value(int slot);          // a speed key's speed (slot 0: SPEED_1)
+        void SetValue(int slot, double value);
+        bool Toggles(int slot);          // a switch (on, off); else fast while held
+        void SetToggles(int slot, bool toggles);
+        void Defaults();                 // every key's speed and kind as by default
+        std::string Text(double value);  // "2", "2.5", "12.25"
         bool Key(int key, bool down);    // Input::Allow's: one of the speed keys, taken, or not
         void LostFocus();                // (the held key's release won't come)
         void Frame();                    // each frame, before its ticks: the rate set
@@ -1316,6 +1383,8 @@ namespace Rewind
     namespace Menu
     {
         void Place(MainMenu &menu);      // FTL's buttons moved to make room (as the menu opens)
+        void BeforeRender();             // FTL's main menu is about to be drawn
+        void AfterButton(const Button *button);   // one of FTL's buttons drawn: after the menu's STATS, Rewind's items
         void Render();                   // after FTL's main menu
         bool Click(int x, int y);        // true when the panel took it
     }

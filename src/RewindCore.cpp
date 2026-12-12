@@ -928,10 +928,12 @@ HOOK_METHOD_PRIORITY(CApp, OnExecute, -9000, () -> int)
 // FTL.amd64's OnExecute ends with CApp::OnCleanup (inlined, the only caller of WorldManager::OnCleanup): the world,
 // the command GUI and the event generator are deleted before it returns. The recorder's close reads the run (the
 // ship, the sector, the score: Recorder::Describe), so it comes first. (Closed already, the call above does nothing.)
+// Not where Rewind itself takes the world down to make it anew before a load (CarryOver::FreshWorld): the game goes
+// on there, and a recording with it. (Closed there, every checkpoint ended the demo's session: a Continue followed.)
 HOOK_METHOD_PRIORITY(WorldManager, OnCleanup, -9000, () -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::OnCleanup -> Begin (RewindCore.cpp)\n")
-    Rewind::Recorder::Close();
+    if (!Rewind::CarryOver::TakingWorldDown()) Rewind::Recorder::Close();
     super();
 }
 #endif

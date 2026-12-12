@@ -28,7 +28,7 @@
 //   S            skip the store or the event box open in the demo, its pause, or its idle stretch
 //   F            the player's view or full sensors
 //   M            the star map's full information
-//   O            the rooms' oxygen numbers (with full sensors)
+//   O            the rooms' oxygen numbers
 //   T            the run's timer (OPTIONS' run_timer for this demo)
 //   H           the controls slid away or back (the handle stays); B: the player bar hidden whole, or back
 //   Enter        REWIND: play on from here yourself (Escape, or the REWIND button again: back to the demo)
@@ -340,6 +340,17 @@ namespace Rewind
 
         static uint32_t g_outOfStepAt = 0;              // where Input's state hashes saw the playback go out of step
         static bool g_playOnOutOfStep = false;          // out of step, not put right by going there again: it plays on
+        // A demo watched under other rules than its own (the browser's WATCH ANYWAY, after its warning): it goes out
+        // of step wherever the rules differ, and the viewer knows. So no notice, no report, and no going there again
+        // (a seek that went again from the checkpoint before, then from the start, for every checkpoint it loaded:
+        // nothing can put such a playback right). Each of the demo's saves puts it back as the run was, as always.
+        static bool g_otherRules = false, g_otherRulesNext = false, g_otherRulesSaid = false;
+        // OPTIONS' out_of_step_notice: the red notice while out of step (off: the log's line alone says so).
+        static bool g_stepNotice = true;
+        // The seek under way is one that goes again (SeekAgain, AgainFromSave): its screen says why it began anew.
+        static bool g_wentAgain = false;
+
+        void OtherRules() { g_otherRulesNext = true; }
         static uint32_t g_outOfStepClosed = Input::NO_ACTION;   // the out-of-step stretch (where it began) whose notice the
                                                         // viewer closed: not shown again while that stretch lasts
         static int64_t g_reported = 0;                  // this watch's out-of-step report: when it was written (its folder's
@@ -444,7 +455,8 @@ namespace Rewind
         // oxygen (room_oxygen).
         static bool g_travelBars = true, g_roomOxygen = true;
         bool TravelBars() { return g_watching && g_travelBars && !g_rewound && !g_verifying; }
-        bool RoomOxygen() { return g_watching && g_roomOxygen && g_fullSensors && !g_rewound && !g_verifying; }   // (full sensors only)
+        // (With the player's view too, since 0.71: wherever a ship's rooms are drawn, whatever its sensors show.)
+        bool RoomOxygen() { return g_watching && g_roomOxygen && !g_rewound && !g_verifying; }
         static bool g_runTimer = false;                 // OPTIONS' run_timer while this demo is watched (T switches)
         // OPTIONS' "step": how far -1S and +1S, Left and Right go, in ticks (1 or 10 frames; 1, 2 or 5 seconds).
         static uint32_t g_stepTicks = Tick::RATE;
@@ -1915,6 +1927,7 @@ namespace Rewind
         {
             if (draw) g_reportButton.w = g_outOfStepClose.w = 0.f;
             if (!g_playOnOutOfStep || g_outOfStepClosed == g_outOfStepAt || g_seek != Seek::None || SeekScreen()) return bottom;
+            if (!g_stepNotice) return bottom;   // (OPTIONS alone decides, under other rules too)
             const GL_Color red(1.f, 0.3f, 0.25f, 1.f), white(1.f, 1.f, 1.f, 1.f);
             const float x = 12.f, width = 440.f, buttonW = 78.f;
             const bool report = g_reported > 0 && !Web::ViewOnly();   // (the web player's: no folder to show)
@@ -2428,7 +2441,12 @@ namespace Rewind
             case Index::LOG_CLONED: AddLogged("Cloned " + what, green, line.tick); break;
             case Index::LOG_UPGRADED: AddLogged(Title(line.text) + " upgraded to " + std::to_string(line.value), cyan, line.tick); break;
             case Index::LOG_NOTE: AddLogged("Note: " + line.text.substr(0, line.text.find('\n')), blue); break;
-            case Index::LOG_SPEED: AddLogged("Speed keys used", gold, line.tick); break;
+            case Index::LOG_SPEED:
+                AddLogged(line.value == Index::SPEED_ON ? "Speed toggled on" : line.value == Index::SPEED_OFF ? "Speed toggled off"
+                          : line.value == Index::SPEED_PUSH ? "Speed key pushed" : line.value == Index::SPEED_RELEASE ? "Speed key released"
+                                                                                                                   : "Speed keys used",
+                          gold, line.tick);
+                break;
             default: break;
             }
         }
@@ -2737,7 +2755,9 @@ namespace Rewind
             const std::string how = g_verifying ? Verify::StopHint()
                                   : toRun     ? "The demo begins at the run's first beacon."
                                   : preparing ? "Escape, a click or Space stops it there: watching begins."
-                                              : "A click or Space stops it where it has got to.";
+                                  // (A seek that goes again, SeekAgain: its bar began anew, from further back.)
+                                  : g_wentAgain ? "The game differed from the run on the way: again from further back, to be exact."
+                                                : "A click or Space stops it where it has got to.";
             // (As wide as its lines and its title need.)
             const float content = std::max((float)freetype::easy_measureWidth(12, where), (float)freetype::easy_measureWidth(10, how));
             const float w = Style::DialogWidth(470.f, title, content), h = 150.f, x = std::floor((1280.f - w) / 2.f), y = 230.f;
@@ -2917,6 +2937,8 @@ namespace Rewind
         bool Open(const std::string &path)
         {
             CApp *app = G_->GetCApp();
+            const bool otherRules = g_otherRulesNext;   // (this watch's alone)
+            g_otherRulesNext = false;
             if (g_watching || !Tick::Fixed() || Input::GetMode() != Input::Mode::Off || !app->menu.bOpen ||
                 app->menu.shipBuilder.bOpen)
             {
@@ -2924,6 +2946,9 @@ namespace Rewind
                 return false;
             }
             if (!Input::StartPlayback(path)) return false;
+            g_otherRules = otherRules;
+            g_otherRulesSaid = g_wentAgain = false;
+            g_stepNotice = Setting("out_of_step_notice") != "off";
             Input::MouseAsRecorded(-1);   // (not where the watching player clicked WATCH: the recorded game's mouse)
             g_watching = true;
             g_leaving = false;
@@ -3102,6 +3127,7 @@ namespace Rewind
         {
             if (!g_watching || g_leaving) return;
             if (!g_forceBack) g_prepareAgain = false;   // (a seek of the viewer's: no prepared pass after it)
+            if (!g_forceBack) g_wentAgain = false;
             if (g_seek == Seek::ToRun)
             {
                 g_afterRun = target;   // (once the run has begun)
@@ -3651,7 +3677,8 @@ namespace Rewind
                          {"input_log", &g_inputLog}, {"click_marks", &g_clickMarks}, {"pause_frame", &g_pauseFrame}, {"skip_idle", &g_skipIdle},
                          {"skip_events", &g_skipEvents}, {"skip_screens", &g_skipScreens}, {"skip_pauses", &g_skipPauses},
                          {"skip_jumps", &g_skipJumps},
-                         {"travel_bars", &g_travelBars}, {"room_oxygen", &g_roomOxygen}, {"run_timer", &g_runTimer}};
+                         {"travel_bars", &g_travelBars}, {"room_oxygen", &g_roomOxygen}, {"run_timer", &g_runTimer},
+                         {"out_of_step_notice", &g_stepNotice}};
             for (const auto &f : flags)
             {
                 if (key == f.key) return f.flag;
@@ -4283,6 +4310,7 @@ namespace Rewind
             g_routeLoad = 0;
             g_forceBack = true;
             SeekTo(target);
+            g_wentAgain = true;
             g_paused = paused;   // (as it was: playing on once it is there)
             return true;
         }
@@ -4300,7 +4328,10 @@ namespace Rewind
             HitsBackTo(at > 120 ? at - 120 : 0);   // (a state hash every 2 s: the play before that was the run's)
             // (FTL's low-end mode taken otherwise, Input::LowEndChanged: that reaches further back than the pass's
             // keyframe before here, to the beacon before. From the demo's save, as outside the pass.)
-            if (g_preparing && g_prepareResume == Input::NO_ACTION && at > g_runStart && !Input::LowEndChanged() && !Input::SideChanged())
+            // (FTL's event text size or the event choices taken otherwise, likewise: from the demo's save, which is
+            // loaded with that size; the pass's keyframes hold the game with the other.)
+            const bool events = Input::TextSizeChanged() || Input::ByLogChanged();
+            if (g_preparing && g_prepareResume == Input::NO_ACTION && at > g_runStart && !Input::LowEndChanged() && !Input::SideChanged() && !events)
             {
                 g_prepareResume = at > g_runStart + UNLOCK_BACK ? at - UNLOCK_BACK : g_runStart;
                 Log("Player: out of step at tick %u during the prepared pass, with other ships unlocked: it goes on from its keyframe "
@@ -4320,13 +4351,16 @@ namespace Rewind
                 preparing ? " during the prepared pass, which begins anew" : "",
                 Input::SideChanged() ? "with another beam side of FTL's at its load"
                 : Input::LowEndChanged() ? (Input::LowEnd() ? "as FTL's low-end mode played" : "not as FTL's low-end mode played")
-                                         : "with other ships unlocked");
+                : Input::ByLogChanged() ? (Input::ByLog() ? "with the event choices as the demo's log has them" : "with the event choices as its input takes them")
+                : Input::TextSizeChanged() ? "with another event text size of FTL's"
+                                           : "with other ships unlocked");
             Input::ClearDesync();
             Memory::DropKeyframes();
             g_routeLoad = 0;
             g_forceBack = true;
             g_prepareAgain = preparing;
             SeekTo(target);
+            g_wentAgain = true;
             g_paused = paused;
         }
 
@@ -4449,6 +4483,17 @@ namespace Rewind
                 if (!g_verifyOver) Verify::OutOfStep(g_outOfStepAt);
                 return;
             }
+            if (g_otherRules)
+            {
+                g_outOfStepAt = Input::RunTick();
+                g_playOnOutOfStep = true;
+                Log("Player: out of step at tick %u, under other rules than the demo's: the playback goes on, nothing is tried again",
+                    g_outOfStepAt);
+                if (!g_otherRulesSaid && g_seek != Seek::ToRun)
+                    AddLogged("Other rules: this differs from the run where they do", GL_Color(1.f, 0.55f, 0.3f, 1.f));
+                g_otherRulesSaid = true;
+                return;
+            }
             if (g_seek != Seek::ToRun && Input::OtherUnlocks(Input::RunTick()))
             {
                 AgainFromSave();
@@ -4514,7 +4559,7 @@ namespace Rewind
             Input::ClearDesync();
             if (g_verifying) Verify::InStepAgain(Input::RunTick());
             Log("Player: a save of the demo is loaded at tick %u: back in step, checked again from here", Input::RunTick());
-            if (g_seek == Seek::None) AddLogged("Back in step", GL_Color(1.f, 0.84f, 0.3f, 1.f));
+            if (g_seek == Seek::None && !g_otherRules) AddLogged("Back in step", GL_Color(1.f, 0.84f, 0.3f, 1.f));
         }
 
         // After each tick of the run: the log panel's lines and the notes whose moment came; at the demo's end, a stop

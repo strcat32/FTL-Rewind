@@ -15,6 +15,10 @@ FTLGame.exe -verify "C:\Demos\run.dem" "C:\Demos\run.verify.json"
 On Linux: `./FTLRewind -verify run.dem run.verify.json`. The report path is optional. Your profiles and settings
 aren't touched, and several checks can run at once.
 
+A demo recorded with other rules (mods, another game file) is verified with its own game file. Without it, VERIFY
+offers **VERIFY ANYWAY**: the check runs under your rules and writes its report, to see where it differs. That
+result is never "verified".
+
 | Exit code | Meaning |
 |---|---|
 | 0 | Verified |

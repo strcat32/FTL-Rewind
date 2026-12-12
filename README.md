@@ -9,7 +9,8 @@ if", just for learning, which never counts toward your saves, scores, achievemen
 - **Every run recorded:** automatically, in a small file of your inputs that the game replays exactly. A run you save
   and continue later stays one demo, after a crash too. F11 writes a note into the demo as you play, shown when it's
   watched.
-- **Speed keys** while you play: Up and Down run the game at 2x to 32x. The demo is the same at any speed.
+- **Speed keys** while you play: up to eight keys, each with its own speed from 1.25x to 32x, held or switched on.
+  The demo is the same at any speed.
 - **A demo browser** (DEMOS in the main menu): date, ship, result, sector, seed, play time, whether the demo holds the
   whole run, your own comments and notes. FROM shows another profile's demos, demos from elsewhere, or all of them:
   put demos you download into the `external` folder (`Documents\My Games\FTL-Rewind\external`, on Linux

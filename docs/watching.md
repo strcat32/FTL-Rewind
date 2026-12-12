@@ -31,4 +31,7 @@ notice opens a folder you can zip and post under
 [Client bug reports](https://github.com/strcat32/FTL-Rewind/discussions/categories/client-bug-reports). The folder
 holds the demo and the game's log; what you post there is public.
 
+OPTIONS can switch the notice off (**Out of step: a red notice**), for example for a demo watched under other
+rules than its own (WATCH ANYWAY), which goes out of step where the rules differ.
+
 More: [Watching in the full guide](usage.md#watching-a-demo)

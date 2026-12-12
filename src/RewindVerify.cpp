@@ -303,6 +303,9 @@ namespace Rewind
         enum class State { Idle, Waiting, Running, Done };
         static State g_state = State::Idle;
         static bool g_fromCommandLine = false;
+        // VERIFY ANYWAY (the browser's, after its warning): a demo of other rules than the game plays is checked all
+        // the same, for what the report says. Never "verified": in step to its end, it says so and no more.
+        static bool g_anyway = false;
         static std::string g_demo, g_report;
         static PairList g_head, g_meta;
         static std::vector<Found> g_found;
@@ -318,6 +321,10 @@ namespace Rewind
         // ... or a demo of before 0.70, played again as FTL's low-end mode played then (Input::LowEnd).
         static bool g_againLowEnd = false;
         static bool g_againSide = false;   // (... with another beam side of FTL's at a cut's start: Input::SideChanged)
+        // ... or a demo of before 0.71, with another event text size of FTL's (the size, "" none), or with its event
+        // choices as its log has them (Input::TextSizeChanged, Input::ByLogChanged).
+        static std::string g_againText;
+        static bool g_againLog = false;
         // The result, for the browser's notice once the playback is left.
         static int g_code = -1;                         // 0 verified, 1 not, 2 not checked, 3 stopped
         static std::string g_summary;
@@ -682,22 +689,42 @@ namespace Rewind
             const uint32_t ticks = Input::GetMode() == Input::Mode::Play ? Input::RunTick() : 0;
             int differ = 0;
             for (const Value &v : values) differ += v.ok ? 0 : 1;
+            // (Event choices the replay took as the demo says them where its own clicks and keys pick another one, or
+            // none: no problem of the run, which is the recording's all the same, but said: the event box's choices
+            // sat elsewhere when it was recorded.)
+            unsigned overruled = 0;
+            uint32_t overruledFirst = Input::NO_ACTION;
+            if (code != 2) Input::ChoicesOverruled(overruled, overruledFirst);
             if (code == 2) g_summary = "Not checked: " + why;
+            else if (g_found.empty() && g_anyway)
+            {
+                g_summary = "In step under other rules, which is no verification: " + Clock(ticks) + " of the demo replayed as recorded (" +
+                            std::to_string(hashes) + " state hashes, " + std::to_string(g_savesChecked) + " saves) with " +
+                            Input::Rules(Input::Head()) + "; it was recorded with " + Input::Rules(g_head);
+            }
             else if (g_found.empty())
             {
                 g_summary = "Verified: " + Clock(ticks) + " of the demo replayed as recorded (" + std::to_string(hashes) +
                             " state hashes, " + std::to_string(g_savesChecked) + " saves, " + std::to_string(values.size()) +
                             " META values, " + std::to_string(markers) + " markers, " + std::to_string(lines) + " log entries)";
+                if (overruled)
+                {
+                    g_summary += "; " + std::to_string(overruled) + " event choice" + (overruled > 1 ? "s" : "") +
+                                 " taken as the demo says, not as its clicks land here (first at " + Clock(overruledFirst) + ")";
+                }
             }
             else
             {
                 const Found &first = g_found.front();
                 g_summary = "NOT verified: " + first.detail + " (tick " + std::to_string(first.tick) + ", " + Clock(first.tick) + ")";
                 if (g_found.size() > 1) g_summary += "; " + std::to_string(g_found.size() - 1) + " more problem" + (g_found.size() > 2 ? "s" : "");
+                if (g_anyway) g_summary += "; checked under other rules (" + Input::Rules(Input::Head()) + ") than the demo's (" + Input::Rules(g_head) + ")";
             }
             std::string out = "{\n";
             out += "  \"format\": 1,\n";
-            out += std::string("  \"ok\": ") + (code == 0 ? "true" : "false") + ",\n";
+            // (Under other rules never ok: in step is said apart.)
+            out += std::string("  \"ok\": ") + (code == 0 && !g_anyway ? "true" : "false") + ",\n";
+            if (g_anyway) out += std::string("  \"other_rules\": true,\n  \"in_step\": ") + (g_found.empty() && code != 2 ? "true" : "false") + ",\n";
             out += std::string("  \"checked\": ") + (code == 2 ? "false" : "true") + ",\n";
             out += "  \"summary\": " + Json(g_summary) + ",\n";
             std::string file = g_demo.substr(g_demo.find_last_of("/\\") + 1);
@@ -724,7 +751,9 @@ namespace Rewind
                    ", \"state_hashes_checked\": " + std::to_string(hashes) + ", \"state_hashes\": " + std::to_string(hashesTotal) +
                    ", \"saves_checked\": " + std::to_string(g_savesChecked) +
                    ", \"saves_differing\": " + std::to_string(g_savesDiffering) + ", \"markers\": " + std::to_string(markers) +
-                   ", \"log_entries\": " + std::to_string(lines) + ", \"seconds\": " + std::to_string((int)((RealMs() - g_started) / 1000.0)) + "},\n";
+                   ", \"log_entries\": " + std::to_string(lines) + ", \"choices_overruled\": " + std::to_string(overruled) +
+                   (overruled ? ", \"first_choice_overruled\": " + std::to_string(overruledFirst) : std::string()) +
+                   ", \"seconds\": " + std::to_string((int)((RealMs() - g_started) / 1000.0)) + "},\n";
             out += "  \"meta\": {";
             for (size_t i = 0; i < values.size(); ++i)
             {
@@ -782,7 +811,7 @@ namespace Rewind
             // (The browser's VERIFY: a report folder too, as an out-of-step watch writes one (the demo, the log so far,
             // this report), for a demo not verified or not checkable; with the option "verify_report" for every demo.)
             g_reportFolder.clear();
-            if (!g_fromCommandLine && written && (code == 1 || code == 2 || (code == 0 && Setting("verify_report") == "on")))
+            if (!g_fromCommandLine && written && (code == 1 || code == 2 || g_anyway || (code == 0 && Setting("verify_report") == "on")))
                 g_reportFolder = Player::WriteVerifyReport(g_demo, g_report, g_summary);
             if (!g_fromCommandLine) return;
             // (The command line's game: no save, no profile, no settings written; its own folder removed.)
@@ -812,6 +841,9 @@ namespace Rewind
             g_againShip = Input::TrialShip();
             g_againLowEnd = g_againShip.empty() && Input::LowEndChanged() && Input::LowEnd();
             g_againSide = g_againShip.empty() && !g_againLowEnd && Input::SideChanged();
+            const bool other = !g_againShip.empty() || g_againLowEnd || g_againSide;
+            g_againLog = !other && Input::ByLogChanged() && Input::ByLog();
+            g_againText = !other && !g_againLog && Input::TextSizeChanged() ? Input::TrialTextSize() : std::string();
             std::remove(Input::PlaybackSaveFile().c_str());   // (the game's own saves from the start again)
 #ifdef REWIND_HINDSIGHT
             Export::Again();
@@ -826,7 +858,8 @@ namespace Rewind
         void OutOfStep(uint32_t tick)
         {
             if (g_state != State::Running) return;
-            if (Input::OtherUnlocks(tick))
+            // (Under other rules nothing is tried again: the rules are why.)
+            if (!g_anyway && Input::OtherUnlocks(tick))
             {
                 Again();
                 return;
@@ -957,7 +990,8 @@ namespace Rewind
             g_started = RealMs();
             g_progressShown = 0;
             g_againShip.clear();
-            g_againLowEnd = g_againSide = false;
+            g_againText.clear();
+            g_againLowEnd = g_againSide = g_againLog = false;
             g_summary.clear();
             g_state = State::Running;
             Log("Verify: %s, the report to %s", demo.c_str(), report.c_str());
@@ -1006,7 +1040,10 @@ namespace Rewind
                 return false;
             }
             PairList ours = Input::Head();
-            if (!Input::SameRules(g_head, ours))
+            const bool sameRules = Input::SameRules(g_head, ours);
+            if (sameRules) g_anyway = false;   // (nothing to waive)
+            if (g_anyway) Log("Verify: checked under other rules (%s) than the demo's (%s)", Input::Rules(ours).c_str(), Input::Rules(g_head).c_str());
+            if (!sameRules && !g_anyway)
             {
                 Finish(2, "it was recorded with another game (" + Find(g_head, "game") + ", " + Input::Rules(g_head) +
                               "; this game plays by " + Input::Rules(ours) + ")");
@@ -1047,10 +1084,11 @@ namespace Rewind
             return true;
         }
 
-        bool Start(const std::string &demo)
+        bool Start(const std::string &demo, bool anyway)
         {
             if (g_state == State::Running || g_state == State::Waiting) return false;
             g_code = -1;
+            g_anyway = anyway;
             if (Begin(demo, ReportPath(demo), false)) return true;
             AfterLeft();   // (not started: its notice at once)
             return false;
@@ -1111,7 +1149,9 @@ namespace Rewind
             // (Played again from the start: said, as the bar begins anew.)
             const std::string again = !g_againShip.empty() ? ", again from the start with the " + g_againShip + " locked"
                                       : g_againLowEnd ? std::string(", again from the start with dynamic backgrounds off")
-                                      : g_againSide ? std::string(", again from the start with another beam side") : std::string();
+                                      : g_againSide ? std::string(", again from the start with another beam side")
+                                      : g_againLog ? std::string(", again from the start with the event choices of its log")
+                                      : !g_againText.empty() ? ", again from the start with the event text size " + g_againText : std::string();
 #ifdef REWIND_HINDSIGHT
             if (Export::Active()) return "Checked " + Clock(now) + " of " + Clock(length) + again + "." + Export::Progress();
 #endif
@@ -1135,7 +1175,10 @@ namespace Rewind
                                                                   "off, which changed a run then. ")
                                     : g_againSide ? std::string("This fragment (of a demo recorded before 0.70) doesn't say which side FTL's "
                                                                 "next beam came from at its start. ")
-                                                    : std::string();
+                                    : g_againLog || !g_againText.empty()
+                                        ? std::string("This demo (recorded before 0.71) doesn't say FTL's event text size, which decides where "
+                                                      "an event's choices sit. ")
+                                        : std::string();
 #ifdef REWIND_HINDSIGHT
             if (Export::Active()) return why + "Escape stops it: nothing is written then.";
 #endif
@@ -1149,7 +1192,8 @@ namespace Rewind
             g_code = -1;
             g_state = State::Idle;
             std::string file = g_report.substr(g_report.find_last_of("/\\") + 1);
-            const char *title = code == 0 ? "VERIFIED" : code == 1 ? "NOT VERIFIED" : code == 2 ? "NOT CHECKED" : "VERIFY";
+            const char *title = code == 0 && g_anyway ? "IN STEP, OTHER RULES" : code == 0 ? "VERIFIED" : code == 1 ? "NOT VERIFIED"
+                              : code == 2 ? "NOT CHECKED" : "VERIFY";
             std::string text = g_summary + (code <= 2 ? ". The report is beside the demo: " + file : std::string());
             const std::string folder = g_reportFolder;
             g_reportFolder.clear();

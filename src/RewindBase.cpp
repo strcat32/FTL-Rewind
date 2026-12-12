@@ -55,7 +55,9 @@ HOOK_METHOD_PRIORITY(CApp, OnInit, -10000, () -> bool)
     // were the arena's of a later time, free there or another's (on Linux a crash leaving the demo; on Windows the
     // frees had landed silently). The menu and the language chooser (one stretch) and the last language
     // go into the snapshots, the window's state (sizes, focus, the frame buffer) not.
-    Rewind::Memory::AddGameRange(&menu, offsetof(CApp, screen_x) - offsetof(CApp, menu), "CApp's main menu and language chooser");
+    // (With the pointers to the world and the screens before them: they are made anew before every load,
+    // CarryOver::FreshWorld, and a restore must bring back the ones its memory holds.)
+    Rewind::Memory::AddGameRange(&gui, offsetof(CApp, screen_x) - offsetof(CApp, gui), "CApp's world and screens, main menu and language chooser");
     Rewind::Memory::AddGameRange(&lastLanguage, sizeof(lastLanguage), "CApp's last language");
     return super();
 }

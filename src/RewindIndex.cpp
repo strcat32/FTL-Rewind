@@ -373,6 +373,25 @@ namespace Rewind
                 for (int i = 0; i < augment.second; ++i) held.augments.push_back(augment.first);
             }
             held.cargo = gui->equipScreen.GetCargoHold();
+            // An item waiting over capacity (a fourth augment, a weapon or drone with the hold full: FTL's screen asks
+            // what to give up) is in FTL's list twice: its two over-capacity boxes are among the screen's boxes after
+            // the cargo's (Equipment::OnInit), which the list walks to the end, and are added once more after that.
+            // So the log said "gained" twice, and "lost" twice where the player left it behind. Once, since 0.71; a
+            // demo of before is played as it was recorded (its log is compared).
+            if (!Input::CargoOverTwice())
+            {
+                Equipment &screen = gui->equipScreen;
+                for (EquipmentBox *over : {screen.overcapacityBox, static_cast<EquipmentBox *>(screen.overAugBox)})
+                {
+                    if (!over || std::find(screen.vEquipmentBoxes.begin(), screen.vEquipmentBoxes.end(), over) == screen.vEquipmentBoxes.end()) continue;
+                    const EquipmentBoxItem &item = over->item;
+                    const std::string name = item.pWeapon && item.pWeapon->blueprint ? item.pWeapon->blueprint->name
+                                           : item.pDrone && item.pDrone->blueprint   ? item.pDrone->blueprint->name
+                                           : item.augment                            ? item.augment->name : std::string();
+                    if (name.empty() || std::count(held.cargo.begin(), held.cargo.end(), name) < 2) continue;
+                    held.cargo.erase(std::find(held.cargo.begin(), held.cargo.end(), name));
+                }
+            }
             return held;
         }
 
@@ -856,19 +875,20 @@ namespace Rewind
             Input::SetMeta("note_ticks", notes.empty() ? std::to_string(opened) : ticks + "\n" + std::to_string(opened));
         }
 
-        // The speed keys used (Speed, as they go on): a line in the log, and the summary says so. Not the factor, nor
-        // where it ended: the demo is its ticks, at any speed. REWIND's play: the fragment's line (the playback's
-        // log goes on through it), its summary's by Input.
-        void AddSpeed()
+        // The speed keys used (Speed): a line in the log where a speed is switched on or off and where a held key is
+        // pushed or let go (its value: SPEED_ON to SPEED_RELEASE; 0.70's one line a stretch, "used", had 0), and the
+        // summary says that they were used. Not the factor: the demo is its ticks, at any speed. REWIND's play: the
+        // fragment's line (the playback's log goes on through it), its summary's by Input.
+        void AddSpeed(int what)
         {
             if (Recording())
             {
-                Note(SPEED, 0, "");
+                Note(SPEED, what, "");
                 Input::SetMeta("speedhack", "1");
             }
             else if (Input::TakenOver())
             {
-                Note(SPEED, 0, "");
+                Note(SPEED, what, "");
                 Input::NoteTakenSpeed();
             }
         }
@@ -1226,9 +1246,11 @@ namespace Rewind
 HOOK_METHOD_PRIORITY(ChoiceBox, GetChoice, -9000, () -> int)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> ChoiceBox::GetChoice -> Begin (RewindIndex.cpp)\n")
+    Rewind::Input::BeforeChoice(this);   // (a playback: the demo's choice of this tick is the one taken)
     int choice = super();
     if (choice >= 0)
     {
+        Rewind::Input::NoteChoice(this, choice);
         Rewind::Index::NoteChoice(this, choice);
         Rewind::Recorder::NoteChoice(this);
     }

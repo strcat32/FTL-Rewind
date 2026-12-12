@@ -300,7 +300,8 @@ namespace Rewind
         static bool g_floorDrawn = false;
 
         // A small number in each room's bottom right corner where the room has less than all its oxygen. Only where
-        // FTL drew the ship's rooms (g_floorDrawn), not once destroyed, nor in a room blacked out.
+        // FTL drew the ship's rooms (g_floorDrawn), not once destroyed. Whatever the sensors show: in a room blacked
+        // out too (0.71).
         static void RenderRoomOxygen(ShipManager *ship)
         {
             if (!ship || !ship->oxygenSystem || (ship->iShipId != 0 && ship->iShipId != 1)) return;
@@ -310,7 +311,7 @@ namespace Rewind
             const float lineHeight = Style::LineHeight(font);
             for (const Room *room : ship->ship.vRoomList)
             {
-                if (!room || room->bBlackedOut || room->iRoomId < 0 || room->iRoomId >= (int)levels.size()) continue;
+                if (!room || room->iRoomId < 0 || room->iRoomId >= (int)levels.size()) continue;
                 const float raw = std::max(0.f, std::min(100.f, levels[room->iRoomId]));
                 const int level = (int)std::lround(raw);
                 if (level >= 100) continue;

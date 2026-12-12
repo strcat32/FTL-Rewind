@@ -1,6 +1,7 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <string>
 
@@ -35,28 +36,35 @@ namespace Rewind
         // (SDL 1.2's key codes, as FTL has them: 273 Up, 274 Down, 275 Right, 276 Left, 278 Home, 269 and 270 the
         // keypad's - and +, 271 its Enter, 290 F9, 292 F11.)
         static const Def DEFS[ACTIONS] = {
-            {"watch_pause", "Watching: pause, play", WATCH, ' ', {0, 0, 0}},
-            {"watch_rewind", "Watching: REWIND (play on)", WATCH, 13, {271, 0, 0}},
-            {"watch_faster", "Watching: faster", WATCH, '=', {'+', 270, 273}},
-            {"watch_slower", "Watching: slower", WATCH, '-', {269, 274, 0}},
-            {"watch_frame", "Watching: one tick on", WATCH, '.', {0, 0, 0}},
-            {"watch_back", "Watching: a step back", WATCH, 276, {0, 0, 0}},
-            {"watch_on", "Watching: a step on", WATCH, 275, {0, 0, 0}},
-            {"watch_start", "Watching: to the start", WATCH, 278, {0, 0, 0}},
-            {"watch_skip", "Watching: skip", WATCH, 's', {0, 0, 0}},
-            {"watch_retract", "Watching: small controls", WATCH, 'h', {0, 0, 0}},
-            {"watch_bar", "Watching: hide the controls", WATCH, 'b', {0, 0, 0}},
-            {"watch_sensors", "Watching: full sensors", WATCH, 'f', {0, 0, 0}},
-            {"watch_map", "Watching: the whole map", WATCH, 'm', {0, 0, 0}},
-            {"watch_oxygen", "Watching: oxygen levels", WATCH, 'o', {0, 0, 0}},
-            {"watch_timer", "Watching: the run's timer", WATCH, 't', {0, 0, 0}},
-            {"watch_clip", "Watching: clip", WATCH, 'c', {0, 0, 0}},
-            {"note", "Playing: write a demo note", PLAY, 292, {0, 0, 0}},
-            {"speed_up", "Playing: speed up", PLAY, 273, {0, 0, 0}},
-            {"speed_down", "Playing: speed down", PLAY, 274, {0, 0, 0}},
-            {"speed_hold", "Playing: fast while held", PLAY, 9, {0, 0, 0}},
-            {"speed_toggle", "Playing: fast on, off", PLAY, 8, {0, 0, 0}},
-            {"menu_newest", "Main menu: watch the newest demo", MENU, 290, {0, 0, 0}},
+            {"watch_pause", "Pause, play", WATCH, ' ', {0, 0, 0}},
+            {"watch_rewind", "REWIND (play on)", WATCH, 13, {271, 0, 0}},
+            {"watch_faster", "Faster", WATCH, '=', {'+', 270, 273}},
+            {"watch_slower", "Slower", WATCH, '-', {269, 274, 0}},
+            {"watch_frame", "One tick on", WATCH, '.', {0, 0, 0}},
+            {"watch_back", "A step back", WATCH, 276, {0, 0, 0}},
+            {"watch_on", "A step on", WATCH, 275, {0, 0, 0}},
+            {"watch_start", "To the start", WATCH, 278, {0, 0, 0}},
+            {"watch_skip", "Skip", WATCH, 's', {0, 0, 0}},
+            {"watch_retract", "Small controls", WATCH, 'h', {0, 0, 0}},
+            {"watch_bar", "Hide the controls", WATCH, 'b', {0, 0, 0}},
+            {"watch_sensors", "Full sensors", WATCH, 'f', {0, 0, 0}},
+            {"watch_map", "The whole map", WATCH, 'm', {0, 0, 0}},
+            {"watch_oxygen", "Oxygen levels", WATCH, 'o', {0, 0, 0}},
+            {"watch_timer", "The run's timer", WATCH, 't', {0, 0, 0}},
+            {"watch_clip", "Clip", WATCH, 'c', {0, 0, 0}},
+            {"note", "Write a demo note", PLAY, 292, {0, 0, 0}},
+            {"speed_up", "Speed up", PLAY, 273, {0, 0, 0}},
+            {"speed_down", "Speed down", PLAY, 274, {0, 0, 0}},
+            {"menu_newest", "Watch the newest demo", MENU, 290, {0, 0, 0}},
+            // (The speed keys, on the SPEED page: Tab and Backspace as 0.70's "fast while held" and "fast on, off".)
+            {"speed_1", "Speed key 1", PLAY, 9, {0, 0, 0}},
+            {"speed_2", "Speed key 2", PLAY, 8, {0, 0, 0}},
+            {"speed_3", "Speed key 3", PLAY, 0, {0, 0, 0}},
+            {"speed_4", "Speed key 4", PLAY, 0, {0, 0, 0}},
+            {"speed_5", "Speed key 5", PLAY, 0, {0, 0, 0}},
+            {"speed_6", "Speed key 6", PLAY, 0, {0, 0, 0}},
+            {"speed_7", "Speed key 7", PLAY, 0, {0, 0, 0}},
+            {"speed_8", "Speed key 8", PLAY, 0, {0, 0, 0}},
         };
 
         const char *Name(int action) { return action >= 0 && action < ACTIONS ? DEFS[action].name : ""; }
@@ -64,10 +72,19 @@ namespace Rewind
         Group GroupOf(int action) { return action >= 0 && action < ACTIONS ? DEFS[action].group : MENU; }
         int Default(int action) { return action >= 0 && action < ACTIONS ? DEFS[action].key : 0; }
 
-        int Key(int action)
+        // (0.70 had two speed keys, kept as key_speed_hold and key_speed_toggle: the first two speed keys' until they
+        // get a key here.)
+        static const char *Before(int action)
+        {
+            return action == SPEED_1 ? "key_speed_hold" : action == SPEED_2 ? "key_speed_toggle" : nullptr;
+        }
+
+        // The key a control was given: set on the page, or its default.
+        static int Bound(int action)
         {
             if (action < 0 || action >= ACTIONS) return 0;
-            const std::string set = Setting(std::string("key_") + DEFS[action].name);
+            std::string set = Setting(std::string("key_") + DEFS[action].name);
+            if (set.empty() && Before(action)) set = Setting(Before(action));
             if (set.empty()) return DEFS[action].key;
             const int key = std::atoi(set.c_str());
             return key > 0 && key < 512 ? key : 0;
@@ -87,10 +104,16 @@ namespace Rewind
             return nullptr;
         }
 
+        // A control used while playing whose key one of FTL's controls has (the player's own choice there, or a
+        // default of Rewind's that met it): the key is FTL's alone, and the control is left without one. Nothing of
+        // the player's is ever changed for it; once FTL's control has another key, this one has its own again.
         bool Blocked(int action)
         {
-            return GroupOf(action) == PLAY && Key(action) > 0 && FtlControl(Key(action)) != nullptr;
+            return GroupOf(action) == PLAY && Bound(action) > 0 && FtlControl(Bound(action)) != nullptr;
         }
+
+        // The key in force: none for a control FTL's controls have taken the key of (the page shows it empty).
+        int Key(int action) { return Blocked(action) ? 0 : Bound(action); }
 
         // FTL's controls page open (the main menu's options, or a run's): a key pressed there is a control's new key.
         // (The player's own: while a demo is watched, the controls page its run opened is the demo's, and the
@@ -121,6 +144,7 @@ namespace Rewind
 
         static void Store(int action, int key)
         {
+            if (Before(action) && !Setting(Before(action)).empty()) SetSetting(Before(action), std::string());
             SetSetting(std::string("key_") + DEFS[action].name, key == DEFS[action].key ? std::string() : std::to_string(key));
         }
 
@@ -153,7 +177,12 @@ namespace Rewind
 
         void Reset()
         {
-            for (int action = 0; action < ACTIONS; ++action) SetSetting(std::string("key_") + DEFS[action].name, std::string());
+            for (int action = 0; action < ACTIONS; ++action)
+            {
+                SetSetting(std::string("key_") + DEFS[action].name, std::string());
+                if (Before(action) && !Setting(Before(action)).empty()) SetSetting(Before(action), std::string());
+            }
+            Speed::Defaults();
             Log("Controls: Rewind's keys are the default ones again");
         }
 
@@ -201,7 +230,7 @@ namespace Rewind
             {
                 if (!Blocked(action)) continue;
                 Log("Controls: %s's key %d is FTL's \"%s\" too: it does nothing until it has another key (Options > Controls, REWIND)",
-                    DEFS[action].name, Key(action), FtlControl(Key(action)));
+                    DEFS[action].name, Bound(action), FtlControl(Bound(action)));
             }
         }
 
@@ -215,8 +244,14 @@ namespace Rewind
         // tabs. What the player does on the page is taken before the game and the recorder see it (PageInput, from
         // Input::Allow), as Rewind's windows take theirs: a recording has none of it, and its replay, where the page
         // never opens, shows FTL's page meanwhile. Not while a demo is watched: the options screen there is the demo's.
-        static bool g_page = false;          // the REWIND page is the one shown
+        //
+        // Since 0.71 a second tab, SPEED, left of REWIND: the eight speed keys, a line each: the key's box, HOLD or
+        // TOGGLE (a click changes it), and its speed, 1.25x to 32x in steps of 0.25: a slider to drag, - and + beside
+        // it, the mouse wheel over the line.
+        enum { FTLS = 0, REWIND = 1, SPEED = 2 };
+        static int g_page = FTLS;            // the page shown: FTL's own, REWIND's or SPEED's
         static int g_waiting = NONE;         // the control whose box waits for a key
+        static int g_drag = -1;              // the speed key whose slider the mouse holds (-1: none)
         static int g_mouseX = 0, g_mouseY = 0;
         static std::string g_note;           // the last change's (what else lost its key, or why not)
 
@@ -238,25 +273,60 @@ namespace Rewind
         // FTL's tabs are 74 wide, 66 apart, from x 939 (their hit boxes 64 wide, 5 in); Rewind's ends where the first
         // begins, as wide as its name needs.
         static const float TAB_Y = 83.f, TAB_H = 29.f, TAB_CAP = 30.f;
-        static float TabWidth() { return std::max(74.f, (float)freetype::easy_measureWidth(62, "REWIND") + 2.f * TAB_CAP - 12.f); }
-        static Style::Box TabBox()
+        static const char *TabName(int page) { return page == SPEED ? "SPEED" : "REWIND"; }
+        static float TabWidth(int page) { return std::max(74.f, (float)freetype::easy_measureWidth(62, TabName(page)) + 2.f * TAB_CAP - 12.f); }
+        // (A tab's hit box: 5 in on each side, as FTL's. Each tab's slanted end lies 8 over its right neighbour's.)
+        static Style::Box TabBox(int page = REWIND)
         {
-            const float w = TabWidth();
-            return Style::Box(939.f + 8.f - w + 5.f, TAB_Y, w - 10.f, TAB_H);
+            float right = 939.f + 8.f;
+            if (page == SPEED) right -= TabWidth(REWIND) - 8.f;
+            const float w = TabWidth(page);
+            return Style::Box(right - w + 5.f, TAB_Y, w - 10.f, TAB_H);
         }
         static Style::Box FtlTab(int page) { return Style::Box(944.f + 66.f * page, TAB_Y, 64.f, TAB_H); }
 
-        // The controls' boxes, as FTL places its own: 105 x 25, 40 apart, two columns of 11.
-        static const int ROWS = 11;
+        // The page a control is on.
+        static int PageOf(int action) { return action >= SPEED_1 ? SPEED : REWIND; }
+
+        // The controls' boxes, as FTL places its own: 105 x 25, 40 apart. REWIND's page in three columns, each group
+        // under its heading (in the first line): WATCHING A DEMO over the first two, eight controls each; PLAYING in
+        // the third and, below it, MAIN MENU. A speed key's box is at its line's start.
+        static const int WATCH_ROWS = 8, MENU_ROW = 5;
+        static const float COLUMN_X[3] = {330.f, 650.f, 1010.f};
+        static float RowY(int row) { return 150.f + 40.f * row; }
+        static float SpeedY(int slot) { return 150.f + 40.f * slot; }
         static Style::Box KeyBox(int action)
         {
-            return Style::Box(480.f + 440.f * (action / ROWS), 150.f + 40.f * (action % ROWS), 105.f, 25.f);
+            if (action >= SPEED_1) return Style::Box(300.f, SpeedY(action - SPEED_1), 105.f, 25.f);
+            if (action <= WATCH_CLIP) return Style::Box(COLUMN_X[action / WATCH_ROWS], RowY(1 + action % WATCH_ROWS), 105.f, 25.f);
+            if (action == MENU_NEWEST) return Style::Box(COLUMN_X[2], RowY(MENU_ROW + 1), 105.f, 25.f);
+            return Style::Box(COLUMN_X[2], RowY(1 + action - PLAY_NOTE), 105.f, 25.f);
+        }
+        // A speed key's line after its key: HOLD or TOGGLE, -, the slider (its knob's middle from TRACK_X0 to
+        // TRACK_X1), +, and the speed in digits.
+        static const float TRACK_X0 = 592.f, TRACK_X1 = 1002.f, KNOB_W = 12.f;
+        static Style::Box KindBox(int slot) { return Style::Box(420.f, SpeedY(slot), 100.f, 25.f); }
+        static Style::Box MinusBox(int slot) { return Style::Box(545.f, SpeedY(slot), 25.f, 25.f); }
+        static Style::Box PlusBox(int slot) { return Style::Box(1024.f, SpeedY(slot), 25.f, 25.f); }
+        static Style::Box TrackBox(int slot) { return Style::Box(TRACK_X0 - 10.f, SpeedY(slot), TRACK_X1 - TRACK_X0 + 20.f, 25.f); }
+        static Style::Box LineBox(int slot) { return Style::Box(180.f, SpeedY(slot) - 7.f, 1140.f - 180.f, 39.f); }
+        // (The slider goes by the speed's logarithm: as much room from 2x to 4x as from 16x to 32x, so the low speeds,
+        // a quarter apart, are easy to set.)
+        static float KnobX(double value)
+        {
+            return TRACK_X0 + (float)(std::log(value / Speed::LEAST) / std::log(Speed::MOST / Speed::LEAST)) * (TRACK_X1 - TRACK_X0);
+        }
+        static double ValueAt(int x)
+        {
+            const double part = std::max(0.0, std::min(1.0, ((double)x - TRACK_X0) / (TRACK_X1 - TRACK_X0)));
+            return Speed::LEAST * std::exp(part * std::log(Speed::MOST / Speed::LEAST));
         }
 
         static void LeavePage()
         {
-            g_page = false;
+            g_page = FTLS;
             g_waiting = NONE;
+            g_drag = -1;
             g_note.clear();
         }
 
@@ -273,27 +343,47 @@ namespace Rewind
             {
                 g_mouseX = a;
                 g_mouseY = b;
+                if (g_drag >= 0 && g_page == SPEED) Speed::SetValue(g_drag, ValueAt(a));
                 return false;   // (FTL's too: its tabs' and buttons' hover)
             }
             if (screen.resetDialog.bOpen) return false;   // (FTL's question about its own keys: all its)
-            if (event == PAGE_LEFT && TabBox().Contains(a, b))
+            for (int page : {REWIND, SPEED})
             {
-                if (!g_page) Log("Controls: the REWIND page opens");
-                g_page = true;
+                if (event != PAGE_LEFT || !TabBox(page).Contains(a, b)) continue;
+                if (g_page != page) Log("Controls: the %s page opens", TabName(page));
+                g_page = page;
                 g_waiting = NONE;
+                g_drag = -1;
                 g_note.clear();
                 return true;
             }
-            if (!g_page) return false;
+            if (g_page == FTLS) return false;
+            // (A speed key's line under the mouse, on the SPEED page.)
+            auto line = [&](int x, int y) {
+                for (int slot = 0; g_page == SPEED && slot < Speed::SLOTS; ++slot)
+                {
+                    if (LineBox(slot).Contains(x, y)) return slot;
+                }
+                return -1;
+            };
             switch (event)
             {
+            case PAGE_RELEASE:
+                g_drag = -1;
+                return true;
+            case PAGE_WHEEL:
+            {
+                const int slot = line(g_mouseX, g_mouseY);
+                if (slot >= 0) Speed::SetValue(slot, Speed::Value(slot) + a * Speed::STEP);
+                return true;
+            }
             case PAGE_LEFT:
                 for (int page = 0; page < 4; ++page)
                 {
                     if (!FtlTab(page).Contains(a, b)) continue;
                     // (One of FTL's pages: FTL's click, but on the tab of the page it has open, which it takes no
                     // click on: that page shows again.)
-                    Log("Controls: the REWIND page closes for FTL's page %d", page + 1);
+                    Log("Controls: the %s page closes for FTL's page %d", TabName(g_page), page + 1);
                     LeavePage();
                     return page == screen.currentPage;
                 }
@@ -304,21 +394,39 @@ namespace Rewind
                     {
                         Reset();
                         g_waiting = NONE;
-                        g_note = "Rewind's keys are the default ones again.";
+                        g_drag = -1;
+                        g_note = "Rewind's keys and speeds are the default ones again.";
                         return true;
                     }
                 }
                 for (int action = 0; action < ACTIONS; ++action)
                 {
-                    if (!KeyBox(action).Contains(a, b)) continue;
+                    if (PageOf(action) != g_page || !KeyBox(action).Contains(a, b)) continue;
                     g_waiting = action;
                     g_note.clear();
+                }
+                {
+                    // (A speed key's kind and speed: no box waits for a key after a click there.)
+                    const int slot = line(a, b);
+                    if (slot < 0 || KeyBox(SPEED_1 + slot).Contains(a, b)) return true;
+                    const bool kind = KindBox(slot).Contains(a, b), minus = MinusBox(slot).Contains(a, b),
+                               plus = PlusBox(slot).Contains(a, b), track = TrackBox(slot).Contains(a, b);
+                    if (!kind && !minus && !plus && !track) return true;
+                    g_waiting = NONE;
+                    g_note.clear();
+                    if (kind) Speed::SetToggles(slot, !Speed::Toggles(slot));
+                    else if (track)
+                    {
+                        g_drag = slot;
+                        Speed::SetValue(slot, ValueAt(a));
+                    }
+                    else Speed::SetValue(slot, Speed::Value(slot) + (plus ? Speed::STEP : -Speed::STEP));
                 }
                 return true;
             case PAGE_RIGHT:
                 for (int action = 0; action < ACTIONS; ++action)
                 {
-                    if (!KeyBox(action).Contains(a, b)) continue;
+                    if (PageOf(action) != g_page || !KeyBox(action).Contains(a, b)) continue;
                     g_waiting = NONE;
                     Set(action, 0, g_note);
                 }
@@ -343,10 +451,10 @@ namespace Rewind
             OptionsScreen *options = Usable();
             if (!options || &options->controls != screen)
             {
-                if (g_page && !Options()) LeavePage();
+                if (g_page != FTLS && !Options()) LeavePage();
                 return false;
             }
-            return g_page;
+            return g_page != FTLS;
         }
 
         // A tab in FTL's look (its image, the slanted ends kept, the middle as wide as needed), with its name.
@@ -371,9 +479,14 @@ namespace Rewind
         {
             OptionsScreen *options = Usable();
             if (!options || &options->controls != screen) return;
-            const Style::Box box = TabBox();
-            const bool hover = !screen->resetDialog.bOpen && box.Contains(g_mouseX, g_mouseY);
-            DrawTab(box.x - 5.f, box.w + 10.f, g_page ? "off" : hover ? "select2" : "on", "REWIND", screen->resetDialog.bOpen ? 0.5f : 1.f);
+            // (The one shown last: its slanted end lies over its neighbour's.)
+            for (int page : {g_page == SPEED ? REWIND : SPEED, g_page == SPEED ? SPEED : REWIND})
+            {
+                const Style::Box box = TabBox(page);
+                const bool hover = !screen->resetDialog.bOpen && box.Contains(g_mouseX, g_mouseY);
+                DrawTab(box.x - 5.f, box.w + 10.f, g_page == page ? "off" : hover ? "select2" : "on", TabName(page),
+                        screen->resetDialog.bOpen ? 0.5f : 1.f);
+            }
         }
 
         static void Outline(const Style::Box &box, const GL_Color &color)
@@ -395,17 +508,66 @@ namespace Rewind
             }
             const GL_Color white(1.f, 1.f, 1.f, 1.f), yellow(1.f, 1.f, 50.f / 255.f, 1.f), red(1.f, 0.45f, 0.35f, 1.f);
             const std::string press = G_->GetTextLibrary()->GetText("press_key");
+            // (A box in the page's look: filled, outlined, its text in the middle.)
+            auto button = [&](const Style::Box &box, const std::string &text, bool lit) {
+                CSurface::GL_DrawRect(box.x, box.y, box.w, box.h, GL_Color(50.f / 255.f, 50.f / 255.f, 50.f / 255.f, 0.5f));
+                Outline(box, lit ? yellow : white);
+                CSurface::GL_SetColor(white);
+                freetype::easy_printCenter(12, box.x + box.w / 2.f + 1.f, box.y + 6.f, text);
+            };
+            for (int slot = 0; g_page == SPEED && slot < Speed::SLOTS; ++slot)
+            {
+                const double value = Speed::Value(slot);
+                const bool held = g_drag == slot, over = g_drag < 0 && !screen->resetDialog.bOpen;
+                button(KindBox(slot), Speed::Toggles(slot) ? "TOGGLE" : "HOLD", over && KindBox(slot).Contains(g_mouseX, g_mouseY));
+                // (- and +: drawn, the font's are too small to see.)
+                for (const Style::Box &box : {MinusBox(slot), PlusBox(slot)})
+                {
+                    button(box, std::string(), over && box.Contains(g_mouseX, g_mouseY));
+                    const float cx = box.x + (float)(int)(box.w / 2.f), cy = box.y + (float)(int)(box.h / 2.f);
+                    CSurface::GL_DrawRect(cx - 5.f, cy - 1.f, 11.f, 3.f, white);
+                    if (box.x > TRACK_X1) CSurface::GL_DrawRect(cx - 1.f, cy - 5.f, 3.f, 11.f, white);
+                }
+                // The slider: a line, filled up to the knob.
+                const float y = SpeedY(slot), x = (float)(int)KnobX(value);
+                const bool lit = held || (over && TrackBox(slot).Contains(g_mouseX, g_mouseY));
+                CSurface::GL_DrawRect(TRACK_X0, y + 11.f, TRACK_X1 - TRACK_X0, 3.f, GL_Color(1.f, 1.f, 1.f, 0.35f));
+                CSurface::GL_DrawRect(TRACK_X0, y + 11.f, x - TRACK_X0, 3.f, lit ? yellow : white);
+                CSurface::GL_DrawRect(x - KNOB_W / 2.f, y + 2.f, KNOB_W, 21.f, lit ? yellow : white);
+                CSurface::GL_SetColor(white);
+                freetype::easy_print(13, 1062.f, y + 6.f, Speed::Text(value) + "x");
+            }
+            if (g_page == SPEED)
+            {
+                CSurface::GL_SetColor(white);
+                const float y = SpeedY(Speed::SLOTS) + 12.f;
+                freetype::easy_print(13, 190.f, y, "HOLD: fast while the key is down. TOGGLE: a press switches the speed on, the next one off.");
+                freetype::easy_print(13, 190.f, y + 25.f, "The speed: drag the slider, click the boxes beside it, or turn the mouse wheel: 1.25x to 32x.");
+                freetype::easy_print(13, 190.f, y + 50.f, "\"Speed up\" and \"Speed down\" (REWIND page) double and halve the speed that is on.");
+            }
+            if (g_page == REWIND)
+            {
+                // The groups' headings, a line under each as wide as its columns.
+                auto heading = [&](float x, float right, int row, const char *title) {
+                    Style::SectionLabel(x, RowY(row), title);
+                    CSurface::GL_DrawRect(x, RowY(row) + 20.f, right - x, 2.f, Style::ButtonBody(Style::Look::Idle));
+                };
+                heading(175.f, COLUMN_X[1] + 105.f, 0, "WATCHING A DEMO");
+                heading(805.f, COLUMN_X[2] + 105.f, 0, "PLAYING");
+                heading(805.f, COLUMN_X[2] + 105.f, MENU_ROW, "MAIN MENU");
+            }
             for (int action = 0; action < ACTIONS; ++action)
             {
+                if (PageOf(action) != g_page) continue;
                 const Style::Box box = KeyBox(action);
-                const bool waiting = action == g_waiting, hover = box.Contains(g_mouseX, g_mouseY), blocked = Blocked(action);
+                const bool waiting = action == g_waiting, hover = box.Contains(g_mouseX, g_mouseY);
                 const float fill = waiting ? 125.f / 255.f : 50.f / 255.f;
                 CSurface::GL_DrawRect(box.x, box.y, box.w, box.h, GL_Color(fill, fill, fill, 0.5f));
                 Outline(box, waiting || hover ? yellow : white);
                 std::string key = KeyName(Key(action));
                 for (char &c : key) c = (char)std::toupper((unsigned char)c);
                 if (!Key(action)) key = "----";
-                CSurface::GL_SetColor(blocked && !waiting ? red : white);
+                CSurface::GL_SetColor(white);
                 freetype::easy_printCenter(12, box.x + box.w / 2.f + 1.f, box.y + 6.f, waiting ? press : key);
                 CSurface::GL_SetColor(white);
                 const std::string label = Label(action);
@@ -417,13 +579,15 @@ namespace Rewind
             GL_Color color = g_note.empty() ? white : yellow;
             for (int action = 0; action < ACTIONS && g_note.empty(); ++action)
             {
-                if (!Blocked(action) || !KeyBox(action).Contains(g_mouseX, g_mouseY)) continue;
-                const char *ftl = FtlControl(Key(action));
-                note = KeyName(Key(action)) + " is FTL's \"" + G_->GetTextLibrary()->GetText(std::string("hotkey_") + (ftl ? ftl : "")) +
-                       "\" while playing: this control does nothing until it has another key.";
+                if (PageOf(action) != g_page || !Blocked(action) || !KeyBox(action).Contains(g_mouseX, g_mouseY)) continue;
+                const char *ftl = FtlControl(Bound(action));
+                note = KeyName(Bound(action)) + " is FTL's \"" + G_->GetTextLibrary()->GetText(std::string("hotkey_") + (ftl ? ftl : "")) +
+                       "\": this control has no key now.";
                 color = red;
             }
-            if (note.empty()) note = "Click a box, then press its new key. Right click: no key. Red: FTL has that key.";
+            if (note.empty())
+                note = g_page == REWIND ? "Click a box, press a key. Right click: no key. Playing: FTL's keys stay FTL's."
+                                        : "Click a box, press a key. Right click: no key. FTL's keys stay FTL's.";
             CSurface::GL_SetColor(color);
             freetype::easy_print(12, 345.f, 625.f, Style::Fit(12, note, 1190.f - 345.f - 110.f));
             CSurface::GL_SetColor(white);
@@ -433,10 +597,20 @@ namespace Rewind
         {
             if (!Usable()) return false;
             Style::Box box;
-            if (name == "rewind") box = TabBox();
-            for (int action = 0; action < ACTIONS && g_page; ++action)
+            if (name == "rewind") box = TabBox(REWIND);
+            if (name == "speed") box = TabBox(SPEED);
+            for (int action = 0; action < ACTIONS; ++action)
             {
-                if (name == DEFS[action].name) box = KeyBox(action);
+                if (PageOf(action) == g_page && name == DEFS[action].name) box = KeyBox(action);
+            }
+            // (A speed key's other controls: "kind_3", "minus_3", "plus_3", "slider_3": the slider's middle.)
+            for (int slot = 0; g_page == SPEED && slot < Speed::SLOTS; ++slot)
+            {
+                const std::string n = std::to_string(slot + 1);
+                if (name == "kind_" + n) box = KindBox(slot);
+                else if (name == "minus_" + n) box = MinusBox(slot);
+                else if (name == "plus_" + n) box = PlusBox(slot);
+                else if (name == "slider_" + n) box = TrackBox(slot);
             }
             if (box.w <= 0.f) return false;
             x = (int)box.x, y = (int)box.y, w = (int)box.w, h = (int)box.h;
@@ -446,14 +620,23 @@ namespace Rewind
         void LogPage()
         {
             if (!Usable()) return;
-            const Style::Box tab = TabBox();
-            Log("Controls: REWIND tab at %d,%d %dx%d, its page %s%s", (int)tab.x, (int)tab.y, (int)tab.w, (int)tab.h, g_page ? "shown" : "not shown",
+            const Style::Box tab = TabBox(REWIND), speed = TabBox(SPEED);
+            Log("Controls: REWIND tab at %d,%d %dx%d, its page %s%s", (int)tab.x, (int)tab.y, (int)tab.w, (int)tab.h,
+                g_page == REWIND ? "shown" : "not shown",
                 g_waiting == NONE ? "" : (std::string(", waiting for the key of ") + DEFS[g_waiting].name).c_str());
+            Log("Controls: SPEED tab at %d,%d %dx%d, its page %s", (int)speed.x, (int)speed.y, (int)speed.w, (int)speed.h,
+                g_page == SPEED ? "shown" : "not shown");
             for (int action = 0; action < ACTIONS; ++action)
             {
                 const Style::Box box = KeyBox(action);
-                Log("Controls: %s: key %d (%s)%s at %d,%d", DEFS[action].name, Key(action), KeyName(Key(action)).c_str(),
-                    Blocked(action) ? ", blocked by FTL's control" : "", (int)box.x, (int)box.y);
+                std::string more;
+                if (action >= SPEED_1)
+                {
+                    more = std::string(", ") + (Speed::Toggles(action - SPEED_1) ? "toggle" : "hold") + ", " +
+                           Speed::Text(Speed::Value(action - SPEED_1)) + "x";
+                }
+                Log("Controls: %s: key %d (%s)%s%s at %d,%d", DEFS[action].name, Key(action), KeyName(Key(action)).c_str(), more.c_str(),
+                    Blocked(action) ? (", none: FTL's control has its key " + std::to_string(Bound(action))).c_str() : "", (int)box.x, (int)box.y);
             }
             if (!g_note.empty()) Log("Controls: note: %s", g_note.c_str());
         }
@@ -467,34 +650,129 @@ namespace Rewind
         }
     }
 
-    // Faster play: the speed keys (above: speed_up, speed_down, speed_hold, speed_toggle), while a run is played, one's
-    // own or on from a demo after REWIND. The steps are 1x (normal), 2x, 4x, 8x, 16x and 32x: "speed up" and "speed
-    // down" walk them; the last step above 1x is the chosen one (kept with the profile's settings: "speed <factor>"),
-    // which "fast on, off" switches on and off and "fast while held" holds for as long as its key is down.
+    // Faster play: the speed keys (above: speed_1 to speed_8, speed_up, speed_down), while a run is played, one's own or
+    // on from a demo after REWIND. Each speed key has a speed of its own, 1.25x to 32x in steps of 0.25, and is one of
+    // two kinds: held (the game runs at its speed while the key is down) or a switch (a press: its speed on; the next:
+    // off; another switch's press: that one's speed). A held key goes before a speed switched on; of two held, the one
+    // pressed last. "Speed up" and "speed down" double and halve the speed that is on (up from normal: 2x; down below
+    // 1.25x: normal), for as long as it is on: the keys' own speeds stay as the SPEED page has them.
+    // Kept with the profile's settings: "speed_value_<n>" and "speed_kind_<n>" (hold, toggle), the keys as every
+    // control's ("key_speed_<n>"). 0.70 had one speed for two keys ("speed", key_speed_hold, key_speed_toggle): the
+    // first two keys' until they are set here.
     // The speed is game time per real time (Tick::SetRate, as a watched demo's speeds are): more ticks a frame, each of
     // them the same tick. So a demo is the same at any speed and plays at normal speed; it says only that the keys were
     // used (Index::AddSpeed: a log line where they go on, META speedhack), never the factor.
     // Never while a demo is watched: its player has its own speeds, and these keys are others' there (Up, Down).
     namespace Speed
     {
-        static const double FACTORS[] = {2.0, 4.0, 8.0, 16.0, 32.0};
-        static const int STEPS = (int)(sizeof(FACTORS) / sizeof(FACTORS[0]));
-        static bool g_on = false;            // switched on (the toggle, or walked up from 1x)
-        static int g_held = 0;               // the hold key, while it is down (0: not)
+        static bool g_on = false;            // a speed is switched on (a switch's, or walked up from normal)
+        static int g_onSlot = -1;            // the switch whose speed that is (-1: g_walked, speed up's and down's)
+        static double g_walked = 2.0;
+        static int g_held[4][2] = {};        // the held keys down, in the order pressed: key (0: none), slot
         static int g_taken[8] = {};          // the keys whose key-down was taken here and that are still down
         static double g_set = 1.0;           // the rate set here (1: none)
-        static bool g_noted = false;         // the demo has its line for this stretch of use
-        static uint32_t g_notedTick = 0;
+        static bool g_wasOn = false, g_wasHeld = false;   // as the demo's log lines have it (NoteChanges)
 
-        // The chosen step (FACTORS' index).
-        static int Chosen()
+        // (In quarters, written and read here: the C library's would follow a locale's decimal comma.)
+        std::string Text(double value)
         {
-            const int factor = std::atoi(Setting("speed").c_str());
-            for (int i = 0; i < STEPS; ++i)
+            const int quarters = (int)(value * 4.0 + 0.5);
+            static const char *const PARTS[] = {"", ".25", ".5", ".75"};
+            return std::to_string(quarters / 4) + PARTS[quarters % 4];
+        }
+
+        static double Parse(const std::string &text)
+        {
+            double value = 0.0, place = 1.0;
+            bool after = false;
+            for (char c : text)
             {
-                if ((int)FACTORS[i] == factor) return i;
+                if (c == '.' && !after) after = true;
+                else if (c >= '0' && c <= '9')
+                {
+                    if (after) place /= 10.0;
+                    value = after ? value + (c - '0') * place : value * 10.0 + (c - '0');
+                }
+                else return 0.0;
             }
-            return 0;
+            return value;
+        }
+
+        static double Rounded(double value)
+        {
+            value = std::max(LEAST, std::min(MOST, value));
+            return (double)(int)(value / STEP + 0.5) * STEP;
+        }
+
+        static std::string Number(int slot) { return std::to_string(slot + 1); }
+
+        double Value(int slot)
+        {
+            if (slot < 0 || slot >= SLOTS) return 1.0;
+            const std::string set = Setting("speed_value_" + Number(slot));
+            if (!set.empty() && Parse(set) > 0.0) return Rounded(Parse(set));
+            // (By default: the first two 0.70's chosen speed, 2x at first; the others a speed each.)
+            static const double OTHERS[SLOTS] = {2.0, 2.0, 4.0, 8.0, 16.0, 32.0, 1.5, 3.0};
+            if (slot < 2 && Parse(Setting("speed")) >= 2.0) return Rounded(Parse(Setting("speed")));
+            return OTHERS[slot];
+        }
+
+        void SetValue(int slot, double value)
+        {
+            if (slot < 0 || slot >= SLOTS) return;
+            const std::string text = Text(Rounded(value));
+            if (text == Text(Value(slot))) return;
+            SetSetting("speed_value_" + Number(slot), text);
+            Log("Speed: key %d's speed is %sx now", slot + 1, text.c_str());
+        }
+
+        bool Toggles(int slot)
+        {
+            if (slot < 0 || slot >= SLOTS) return false;
+            const std::string set = Setting("speed_kind_" + Number(slot));
+            return set.empty() ? slot == 1 : set == "toggle";   // (by default the second, 0.70's "fast on, off")
+        }
+
+        void SetToggles(int slot, bool toggles)
+        {
+            if (slot < 0 || slot >= SLOTS || toggles == Toggles(slot)) return;
+            SetSetting("speed_kind_" + Number(slot), toggles ? "toggle" : "hold");
+            Log("Speed: key %d is %s now", slot + 1, toggles ? "a switch (toggle)" : "held (hold)");
+        }
+
+        void Defaults()
+        {
+            for (int slot = 0; slot < SLOTS; ++slot)
+            {
+                SetSetting("speed_value_" + Number(slot), std::string());
+                SetSetting("speed_kind_" + Number(slot), std::string());
+            }
+            if (!Setting("speed").empty()) SetSetting("speed", std::string());
+        }
+
+        // The held key pressed last that is still down: its slot (-1: none).
+        static int Held()
+        {
+            int slot = -1;
+            for (const auto &held : g_held)
+            {
+                if (held[0]) slot = held[1];
+            }
+            return slot;
+        }
+
+        static void Release(int key)
+        {
+            // (Those after it move up: the order stays the one pressed.)
+            int kept = 0;
+            for (auto &held : g_held)
+            {
+                if (!held[0] || held[0] == key) continue;
+                g_held[kept][0] = held[0];
+                g_held[kept][1] = held[1];
+                ++kept;
+            }
+            for (; kept < 4; ++kept) g_held[kept][0] = g_held[kept][1] = 0;
         }
 
         // A run being played: the player's own, or on from a demo after REWIND. Not a watched demo, nor the main menu
@@ -505,7 +783,7 @@ namespace Rewind
             CApp *app = G_->GetCApp();
             if (!app || !app->world || !app->gui) return false;
             // (A checkpoint shows the main menu for a tick, the run going on: a speed that is on stays on.)
-            if (Recorder::Reloading() && Input::GetMode() != Input::Mode::Play) return g_on || g_held;
+            if (Recorder::Reloading() && Input::GetMode() != Input::Mode::Play) return g_on || Held() >= 0;
             return !app->menu.bOpen && app->world->bStartedGame;
         }
 
@@ -516,15 +794,23 @@ namespace Rewind
             return gui && (gui->inputBox.bOpen || gui->shipScreens.bOpen);
         }
 
-        double Factor() { return Playing() && !Player::RewindHeld() && (g_on || g_held) ? FACTORS[Chosen()] : 1.0; }
+        // The speed the keys ask for, whatever the game is doing.
+        static double Wanted()
+        {
+            if (Held() >= 0) return Value(Held());
+            if (!g_on) return 1.0;
+            return g_onSlot >= 0 ? Value(g_onSlot) : g_walked;
+        }
+
+        double Factor() { return Playing() && !Player::RewindHeld() ? Wanted() : 1.0; }
 
         bool Key(int key, bool down)
         {
             if (!down)
             {
                 // (A key let go whose key-down was taken is taken too, wherever the game is by then: the run has
-                // neither. The hold key's ends its hold.)
-                if (key == g_held) g_held = 0;
+                // neither. A held key's ends its hold.)
+                Release(key);
                 for (int &taken : g_taken)
                 {
                     if (taken != key) continue;
@@ -535,75 +821,92 @@ namespace Rewind
             }
             if (!Playing() || Typing()) return false;
             const int action = Controls::Find(Controls::PLAY, key);
-            if (action != Controls::SPEED_UP && action != Controls::SPEED_DOWN && action != Controls::SPEED_HOLD && action != Controls::SPEED_TOGGLE)
-            {
-                return false;
-            }
+            const int slot = action >= Controls::SPEED_1 && action <= Controls::SPEED_8 ? action - Controls::SPEED_1 : -1;
+            if (slot < 0 && action != Controls::SPEED_UP && action != Controls::SPEED_DOWN) return false;
             for (int &taken : g_taken)
             {
                 if (taken && taken != key) continue;
                 taken = key;
                 break;
             }
-            if (action == Controls::SPEED_HOLD) g_held = key;
-            else if (action == Controls::SPEED_TOGGLE) g_on = !g_on;
-            else
+            if (slot >= 0 && !Toggles(slot))
             {
-                // (The steps, 0: 1x.)
-                const int now = g_on || g_held ? Chosen() + 1 : 0;
-                int step = now + (action == Controls::SPEED_UP ? 1 : -1);
-                step = std::max(g_held ? 1 : 0, std::min(STEPS, step));
-                if (step == 0) g_on = false;
-                else
+                Release(key);   // (a repeat of a key still down: once in the list)
+                for (auto &held : g_held)
                 {
-                    if (step - 1 != Chosen()) SetSetting("speed", std::to_string((int)FACTORS[step - 1]));
-                    if (!g_held) g_on = true;
+                    if (held[0]) continue;
+                    held[0] = key;
+                    held[1] = slot;
+                    break;
                 }
             }
-            Log("Speed: %s: %dx (chosen %dx, %s)", Controls::Name(action), (int)Factor(), (int)FACTORS[Chosen()],
-                g_held ? "held" : g_on ? "on" : "off");
+            else if (slot >= 0)
+            {
+                // (A switch: its own speed off again; another's, or the walked one, becomes its.)
+                g_on = !(g_on && g_onSlot == slot);
+                g_onSlot = slot;
+            }
+            else
+            {
+                // (Speed up, speed down: the speed that is on doubled or halved, from then on no switch's.)
+                const double now = g_on ? (g_onSlot >= 0 ? Value(g_onSlot) : g_walked) : 1.0;
+                const double next = action == Controls::SPEED_UP ? std::min(MOST, now * 2.0) : now / 2.0;
+                g_on = next >= LEAST;
+                g_onSlot = -1;
+                g_walked = g_on ? Rounded(next) : 2.0;
+            }
+            Log("Speed: %s: %sx (%s)", Controls::Name(action), Text(Factor()).c_str(), Held() >= 0 ? "held" : g_on ? "on" : "off");
             return true;
         }
 
         void LostFocus()
         {
-            g_held = 0;
+            for (auto &held : g_held) held[0] = held[1] = 0;
             for (int &taken : g_taken) taken = 0;
+        }
+
+        // The demo's lines (Index::AddSpeed): a speed switched on, off; a held key pushed, let go. As the keys' state
+        // stands each frame, whatever changed it (a key, the focus lost, REWIND's question, the run left).
+        static void NoteChanges(bool playing)
+        {
+            const bool held = playing && Held() >= 0, on = playing && g_on;
+            if (on != g_wasOn) Index::AddSpeed(on ? Index::SPEED_ON : Index::SPEED_OFF);
+            if (held != g_wasHeld) Index::AddSpeed(held ? Index::SPEED_PUSH : Index::SPEED_RELEASE);
+            g_wasOn = on;
+            g_wasHeld = held;
         }
 
         void Frame()
         {
             const bool playing = Playing();
-            if (!playing) g_on = false, g_held = 0;
+            if (!playing)
+            {
+                g_on = false;
+                for (auto &held : g_held) held[0] = held[1] = 0;
+            }
             // (REWIND's question holds the game: the rate is the demo player's alone, or the game would run on behind
             // the question and its answer never come about. The hold key ends there: the question's window takes its
             // release. A speed switched on goes on after PLAY ON.)
             if (Player::RewindHeld())
             {
                 if (g_set > 1.0) Log("Speed: held by REWIND's question at tick %u", Input::RunTick());
-                g_held = 0;
+                for (auto &held : g_held) held[0] = held[1] = 0;
                 g_set = 1.0;
+                NoteChanges(playing);
                 return;
             }
+            NoteChanges(playing);
             const double want = Factor();
             if (want > 1.0)
             {
                 // (Each frame: the rate is the demo player's too, which sets it as its own play goes.)
                 Tick::SetRate(want);
-                // The demo's line, once for a stretch of use (not one for every tap of the hold key: a minute apart).
-                const uint32_t tick = Input::RunTick();
-                if (g_set == 1.0 && (!g_noted || tick < g_notedTick || tick - g_notedTick >= 3600))
-                {
-                    Index::AddSpeed();
-                    g_noted = true;
-                    g_notedTick = tick;
-                }
             }
             else if (g_set > 1.0 && (playing || Input::GetMode() != Input::Mode::Play))
             {
                 Tick::SetRate(1.0);   // (not a watched demo's rate: its player's)
             }
-            if (want != g_set) Log("Speed: %dx from tick %u", (int)want, Input::RunTick());
+            if (want != g_set) Log("Speed: %sx from tick %u", Text(want).c_str(), Input::RunTick());
             g_set = want;
         }
 
@@ -611,7 +914,7 @@ namespace Rewind
         {
             const double factor = Factor();
             if (factor <= 1.0) return;
-            const std::string text = "SPEED " + std::to_string((int)factor) + "x";
+            const std::string text = "SPEED " + Text(factor) + "x";
             const float w = (float)freetype::easy_measureWidth(12, text) + 14.f;
             Style::Label(1280.f - w - 6.f, 4.f, 22.f, text, 12, GL_Color(1.f, 0.84f, 0.3f, 1.f));
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));

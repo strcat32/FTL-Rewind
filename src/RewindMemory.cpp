@@ -2678,6 +2678,14 @@ namespace Rewind
         // ---- The log
         bool Active() { return M && M->arena && M->reserved; }
 
+        size_t InUseBytes() { return Active() ? (size_t)TheHeap()->inUse : 0; }
+
+        size_t BlockBytes(const void *p)
+        {
+            if (!Active() || !InArena(p)) return 0;
+            return Size(Owner((void *)p)) - 8;
+        }
+
         void Exit(int code)
         {
             if (!Active()) return;

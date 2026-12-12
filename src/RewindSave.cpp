@@ -553,9 +553,17 @@ namespace Rewind
                 for (int n = r.Count(64, "the cargo"); n > 0 && r.Ok(); --n)
                 {
                     const std::string item = r.Text(64);
+                    // (A weapon, a drone, or the augment over the ship's three that waits for the player's choice
+                    // of which to give up: Equipment::AddToCargo takes all three.)
                     if (r.Ok() && blueprints->weaponBlueprints.find(item) == blueprints->weaponBlueprints.end() &&
-                        blueprints->droneBlueprints.find(item) == blueprints->droneBlueprints.end())
-                        r.Fail("cargo the game has none of");
+                        blueprints->droneBlueprints.find(item) == blueprints->droneBlueprints.end() &&
+                        blueprints->augmentBlueprints.find(item) == blueprints->augmentBlueprints.end())
+                    {
+                        // (Named in the log, as far as it is plain text: a demo's bytes.)
+                        std::string name;
+                        for (size_t i = 0; i < item.size() && i < 32; ++i) name += item[i] >= 32 && item[i] < 127 && item[i] != '"' ? item[i] : '?';
+                        r.Fail("cargo the game has none of (\"" + name + "\")");
+                    }
                 }
                 r.Ints(5);
                 int here = r.Any();

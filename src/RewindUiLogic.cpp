@@ -70,6 +70,7 @@ namespace Rewind
 
         public:
             void Clear() { fields.clear(); }
+            void Release() { std::vector<Field>().swap(fields); }   // (and its memory: nothing of them is left in it)
 
             // A plain value: bool, int, float, a pointer, Point, Globals::Rect.
             template <class T> void Keep(const char *name, T &field, bool accumulator = false)
@@ -886,6 +887,8 @@ namespace Rewind
                 KeepHangar(app->menu.shipBuilder);
             }
         }
+
+        void Forget() { g_kept.Release(); }
 
         void AfterDraw()
         {

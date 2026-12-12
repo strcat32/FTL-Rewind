@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -252,6 +253,100 @@ namespace Rewind
             tracker->gameFlags = g_start.gameFlags;
         }
 
+        // ---- FTL's world made anew before every load
+        // FTL makes its world once, at start-up (CApp::OnInit: the WorldManager with its map and space, the screens'
+        // CommandGui, the Flagship's BossShip), and keeps it for every run. A load fills in what the save holds and
+        // leaves the rest as the run before left it: the Flagship's power surges counted and where its crew stood,
+        // what its AI had worked out, an asteroid field's state, the map's Flagship marker, the last ship's event,
+        // timers, what was open or selected. A fresh game has none of that. So a run loaded after another one in
+        // the same game went on with the other's leftovers: a demo checked a second time in one game went out of
+        // step in the Flagship fight, where the first check had passed. (The fields above this, kept one by one,
+        // were found the same way: a run at a time.)
+        // Now the world is made anew before every load, the way FTL does it itself: taken down as the game's exit
+        // takes it down (CApp::OnCleanup) and made as its start makes it (CApp::OnInit). Every run begins with a
+        // load (a new run's start is saved and loaded again for its demo) and every checkpoint is one, a
+        // recording's and a playback's alike: no run meets another's world, nor its own from later (a seek back).
+        // What FTL keeps outside the world stays with the fields above (Restore, BeforeLoad, FreshCounters).
+        // (A demo of before 0.71 was recorded without: its checkpoints' loads went on in the world as the run had
+        // left it, and so do its playback's loads in line, Input::WorldCarried. Its first load, the load after its
+        // game was closed, and a load out of line (a seek's, a retry's) are made in a new world.)
+        static uint32_t g_worldsMade = 0;
+        static double g_worldsMs = 0.0;
+
+        uint32_t WorldsMade() { return g_worldsMade; }
+
+        // (Linux's FTL takes the world down as it closes, where the recorder closes its demo: this is not that.)
+        static bool g_takingDown = false;
+        bool TakingWorldDown() { return g_takingDown; }
+
+        void FreshWorld()
+        {
+            CApp *app = G_->GetCApp();
+            if (!app || !app->world || !app->gui) return;
+            WorldManager *was = app->world;
+            CommandGui *wasGui = app->gui;
+            // (A world no run has been in is as start-up made it.)
+            if (!was->bStartedGame && !was->playerShip) return;
+            if (Input::WorldCarried()) return;
+            const double started = RealMs();
+            const uint64_t draws = Random::Draws();
+            // (As large as FTL made them: its own blocks' sizes, where the arena knows them.)
+            const size_t worldBytes = std::max(Memory::BlockBytes(was), sizeof(WorldManager) + 256);
+            const size_t guiBytes = std::max(Memory::BlockBytes(wasGui), sizeof(CommandGui));
+            const size_t inUse = Memory::InUseBytes();
+            // What the player set that only the screens hold, and that a load never changed: the event text size
+            // (FTL's hotkeys for it; a demo says it, OPT). It goes on in the new screens: a recording player keeps
+            // their size from jump to jump, and a playback the size it has set.
+            const int textSize = wasGui->choiceBox.fontSize;
+            // (What a draw kept of the screens' fields points into them.)
+            UiLogic::Forget();
+            // Down, as CApp::OnCleanup does it (its "delete" is the destructor and the block freed).
+            g_takingDown = true;
+            was->OnCleanup();
+            g_takingDown = false;
+            wasGui->OnCleanup();
+            // (The destructor's name in the game's headers: Linux's has two, the first the whole object's.)
+#ifdef _WIN32
+            was->destructor();
+            std::free(was);
+            wasGui->destructor();
+            std::free(wasGui);
+#else
+            was->destructor1();
+            std::free(was);
+            wasGui->destructor1();
+            std::free(wasGui);
+#endif
+            app->world = nullptr;
+            app->gui = nullptr;
+            const double down = RealMs();
+            const double from = RealMs();
+            // Up, as CApp::OnInit does it: the world, its OnInit (which makes the screens and the Flagship), the
+            // screens' texts in the game's language.
+            WorldManager *world = (WorldManager *)std::calloc(1, worldBytes);
+            if (!world)
+            {
+                Log("World: no memory for a new one; the game ends here");
+                std::fflush(nullptr);
+                std::abort();
+            }
+            world->constructor();
+            app->world = world;
+            world->OnInit();
+            app->gui = world->CreateCommandGui();
+            if (app->gui) app->gui->OnLanguageChange();
+            if (app->gui) app->gui->choiceBox.fontSize = textSize;
+            const double ms = RealMs() - from + down - started;
+            g_worldsMs += ms;
+            ++g_worldsMade;
+            // (Each one in a development build's log; a player's log has the first few and then every hundredth.)
+            if (g_worldsMade <= 3 || g_worldsMade % 100 == 0)
+                Log("World: made anew before the load (%.1f ms, %.1f of them taking the old one down, %llu random numbers drawn in it, %+lld bytes of memory in use; %u so "
+                    "far, %.0f ms)",
+                    ms, down - started, (unsigned long long)(Random::Draws() - draws), (long long)Memory::InUseBytes() - (long long)inUse, g_worldsMade,
+                    g_worldsMs);
+        }
+
         // Two counters of FTL's own that no save holds, and that only a new FTL starts again:
         // - the side of the screen the next beam comes in from (BeamWeapon's constructor takes the four in turn, a
         //   static of its own). Where a beam starts decides when it reaches the ship, and with that which of the
@@ -282,6 +377,25 @@ namespace Rewind
             if (Globals_GetNextSpaceId_id) *Globals_GetNextSpaceId_id = spaceId;
         }
     }
+}
+
+// The world made anew before a load: right before FTL's own loop acts on the main menu's Continue (its choice 9, the
+// only way into WorldManager::LoadGame), after everything of Rewind's that comes before it in the tick (a playback's
+// Continue is one).
+HOOK_METHOD_PRIORITY(CApp, OnLoop, 9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> CApp::OnLoop -> Begin (RewindCarryOver.cpp)\n")
+    if (Rewind::Tick::Fixed() && menu.bOpen && menu.finalChoice == 9) Rewind::CarryOver::FreshWorld();
+    super();
+}
+
+// (A load that found the world of a run before, where it should have been made anew: the log says so.)
+HOOK_METHOD_PRIORITY(WorldManager, LoadGame, -9500, (const std::string &fileName) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::LoadGame -> Begin (RewindCarryOver.cpp)\n")
+    if (Rewind::Tick::Fixed() && (bStartedGame || playerShip) && !Rewind::Input::WorldCarried() && Rewind::Config("fresh_world") != "off")
+        Rewind::Log("World: NOT made anew before this load: it goes on in the world of the run before");
+    super(fileName);
 }
 
 // What a sector's map is made from, fingerprinted (rewind.cfg "map_trace on"): the event

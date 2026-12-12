@@ -1700,6 +1700,35 @@ namespace Rewind
                 else if (close.Hit(x, y)) Close();
                 else if (change.Hit(x, y))
                 {
+                    // The profile is played with a game file of its own (other rules: mods, another ftl.dat) that
+                    // isn't in the game files' folder any more: said here, before the switch. SWITCH ANYWAY starts
+                    // the game with the default game file for this start (the profile keeps its link: put the file
+                    // back, and it plays again); CANCEL changes nothing. (Without this the game started again and
+                    // only then said that the file wasn't loaded.)
+                    const Profile *target = Find(id);
+                    const std::string file = target && Data::IsName(SettingOf(*target, "gamefile")) ? SettingOf(*target, "gamefile") : std::string();
+                    if (!file.empty() && !Files::Exists(Data::Folder() + file))
+                    {
+                        Log("Profiles: \"%s\" is played with %s, which isn't in %s: asked before the switch", name.c_str(), file.c_str(),
+                            Data::Folder().c_str());
+                        const std::string fallback = Data::Default().empty() ? std::string("the game's own ftl.dat") : "the default game file, " + Data::Default();
+                        Windows::ShowNotice("GAME FILE NOT FOUND",
+                                            "\"" + name + "\" is played with the game file " + file + " (mods, or another ftl.dat), and that file "
+                                                "can't be found in the game files' folder. SWITCH ANYWAY: the game starts again with this profile and " +
+                                                fallback + ". The profile's unlocked ships, scores and saved run may be of other rules. "
+                                                "CANCEL: nothing changes.",
+                                            {"SWITCH ANYWAY", "CANCEL"}, [this, id, file](int choice) {
+                                                if (choice != 0)
+                                                {
+                                                    Log("Profiles: the switch is cancelled (%s not found)", file.c_str());
+                                                    return;
+                                                }
+                                                Data::StartOnceWith(Data::Default());
+                                                Switch(id);
+                                                Close();
+                                            });
+                        return;
+                    }
                     Windows::ShowNotice("SWITCH PROFILE", "The game starts again with \"" + name + "\".", {"RESTART", "CANCEL"},
                                         [this, id](int choice) {
                                             if (choice != 0) return;

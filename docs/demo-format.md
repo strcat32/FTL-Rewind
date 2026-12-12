@@ -106,8 +106,8 @@ Keys in format 1:
     the last run's);
   - `pauses` and `auto_pauses` (how often the player paused, and the game paused by itself); `paused` (`1` if the
     player paused at all: a paused run, as speedruns count them);
-  - `speedhack` (`1` if the player used FTL: Rewind's speed keys in the run. Which speed and for how long isn't
-    recorded: a demo is its ticks, and plays at normal speed. Since 0.70);
+  - `speedhack` (`1` if the player used FTL: Rewind's speed keys in the run. Which speed isn't recorded: a demo
+    is its ticks, and plays at normal speed. Where they went on and off is in the log, `speed`. Since 0.70);
   - `game_file` and `game_file_sha` (the run was played with a custom game file: its name and the SHA-256 of the
     whole file. Without them: the game's own `ftl.dat`. For the record: what a demo needs of the data is HEAD's
     `data`. Since 0.70);
@@ -186,7 +186,7 @@ An event belongs before its tick: a playback delivers every event of tick *n*, i
 | 16 | `HANGAR` | the hangar opens |
 | 17 | `START` | the run starts (the hangar's Start) |
 | 18 | `END` | the recording ends: a demo's playback ends at its tick (the ticks after the last input, such as a game over screen, play too) |
-| 19 | `OPT` | the options in force: difficulty (0 easy, 1 normal, 2 hard), Advanced Edition (0, 1), dialog keys (0, 1, 2), language (index: en, de, es, fr, it, pl, pt, ru, ja, zh-Hans; -1 other) |
+| 19 | `OPT` | the options in force: difficulty (0 easy, 1 normal, 2 hard), Advanced Edition (0, 1), dialog keys (0, 1, 2), language (index: en, de, es, fr, it, pl, pt, ru, ja, zh-Hans; -1 other). Since 0.71 two more: FTL's event text size (the size of the event box's text, which FTL's hotkeys change: it decides where the choices sit), and 1: from here on the demo says each event choice (`CH`) |
 | 20 | `HK` | a hotkey: list, index, key code (one per hotkey, in the game's order: FTL's four lists; before 0.70 with Rewind's note key at the end of the second) |
 | 21 | `LOAD` | Continue: save number, seed. The generators are seeded, then the game loads that save (`INIT`) |
 | 22 | `LEAVE` | the game was closed during the run, after saving it; a playback goes to the main menu there. With the argument 1: a checkpoint (the recorder's Main Menu command); the `LOAD` that follows loads its save. With the argument 2 (0.70 and later): the game crashed there (a journal recovered, see Recording); the `LOAD` that follows loads the run's last save before it, which a playback's own game made too, not the one its Main Menu command makes there |
@@ -194,6 +194,7 @@ An event belongs before its tick: a playback delivers every event of tick *n*, i
 | 24 | `FPAUSE` | the pause the window's focus made (FTL pauses when its window loses the focus, and puts the pause back as it was when it gets it again): paused, an auto pause (the game's `CommandGui::SetPaused`). The watching player's own focus doesn't count |
 | 25 | `CON` | whether FTL's debug console (its cheat commands) was there: 0 or 1. FTL: Rewind records 0 |
 | 26 | `FRZ` | an idle stretch frozen from this tick: the game's loop stands still, its ticks counting on, until the player's next input; a playback stands still there too |
+| 27 | `CH` | the event choice the game took in this tick: its number, from 0. Since 0.71. From the first `OPT` that says so, a playback takes these choices and no other: a click or key that would pick another one there, or one where the demo has none, picks nothing. In a demo of before, the choices are in its log (`LOGS`, one tick later) |
 
 A demo starts at its run's first beacon, once the player has taken the first message's choice (the mission briefing,
 where the run's time begins: `timer_start` is 0): with `MOD`, `OPT`, the `HK` events and `CON`, then `LOAD` of save 0, all at
@@ -222,6 +223,14 @@ of their events comes from what the making reads at that moment (the event gener
 out, the background on screen), which a run changes as it goes. Rewind makes every sector's map from those as the
 game's start-up left them, the first time and at every load, so a checkpoint's load gives back the map the player
 saw.
+
+Since 0.71 every load also starts from FTL's world as a new game has it. A run leaves a great deal in FTL's map,
+space, screens and Flagship that no save holds and no load sets again (how often the Flagship's power surge came,
+the asteroids' state, where the boss stood...). Before a load Rewind takes these down and makes them anew, with
+FTL's own clean-up and start-up code, so a load gives the same game whatever was played, watched or verified in
+that game before. Only the event text size goes on (`OPT` says it). A demo recorded before 0.71 went on in its run's
+world at its checkpoints, and its playback does the same there; it starts from a new world at its first load, after
+a `LEAVE` that closed the game, and at a seek.
 
 A continued session starts with `MOD`, `OPT`, the `HK` events, `CON` and `LOAD`, all at the tick after the one the session
 before stopped at: ticks run on across sessions, without the time spent in between. A playback reaches that point at
@@ -273,7 +282,7 @@ nothing.
 | 7 | `died` | 0 | `crew <species> <name>`: dead, aboard or boarding the enemy's ship (gone with that ship too; a boarder not back by the next beacon). Since 0.55 |
 | 8 | `dismissed` | 0 | `crew <species> <name>`: sent away in the crew screen. Since 0.55 |
 | 9 | `cloned` | 0 | `crew <species> <name>`: back from the clone bay after a `died`. Since 0.55 (before: `gained`) |
-| 10 | `speed` | 0 | empty: the player used the speed keys from here on (one entry per stretch; not the factor). Since 0.70 |
+| 10 | `speed` | what happened | empty. The speed keys: 1 a speed switched on, 2 switched off, 3 a held key pushed, 4 let go (since 0.71; never the factor). 0: 0.70's one entry per stretch, "used from here on" |
 
 Texts are in the game's language when recorded (`OPT`); names are the game's blueprint names.
 

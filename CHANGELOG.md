@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.71 (2026-12-12)
+
+### Hotfix
+
+- Out of step after FTL's event text size was changed with its hotkeys.
+- A demo checked or watched a second time in the same game could go out of step.
+- A demo could fail to verify where a checkpoint fell while an item waited over capacity.
+- After Escape on the New Game warning, DEMOS and PROFILES were gone from the main menu.
+- DEMOS and PROFILES weren't drawn behind FTL's options or its New Game warning.
+
+### Enhancements and new features
+
+- **Speed keys:** eight of them on a new SPEED tab in Options > Controls, each HOLD or TOGGLE with its own speed,
+  1.25x to 32x. The demo's log says where a speed went on and off.
+- **Your keys stay yours:** a control of FTL: Rewind's whose key FTL uses while playing is left without a key. The
+  REWIND page has headings for watching, playing and the main menu.
+- **Out of step notice:** an option switches it off. A demo watched under other rules (WATCH ANYWAY) writes no
+  report and its seeks don't start over.
+- **VERIFY ANYWAY** checks a demo of other rules for its report. It is never "verified".
+- **Oxygen numbers** show without full sensors, in every room.
+- **Profiles:** SWITCH to a profile whose game file is missing asks first.
+- **Run details:** an item waiting over capacity counts once.
+
+Demos and fragments of 0.6 and later play in 0.71 as they were recorded.
+
 ## 0.70 (2026-12-11)
 
 ### Enhancements and new features

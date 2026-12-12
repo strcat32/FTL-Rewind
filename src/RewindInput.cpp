@@ -35,18 +35,20 @@ namespace Rewind
         {
             KEY_DOWN, KEY_UP, MOUSE_MOVE, L_DOWN, L_UP, R_DOWN, R_UP, M_DOWN, M_UP, WHEEL, TEXT_INPUT, TEXT_EVENT,
             FOCUS, BLUR, MODIFIERS, SEED, HANGAR, START_RUN, END, OPTIONS, HOTKEY, LOAD, LEAVE, SCROLL, FOCUS_PAUSE,
-            CONSOLE, FREEZE, KIND_COUNT
+            CONSOLE, FREEZE, CHOICE, KIND_COUNT
         };
         static const char *const KIND_NAMES[KIND_COUNT] = {
             "KD", "KU", "MM", "LD", "LU", "RD", "RU", "MD", "MU", "WH", "TI", "TE",
-            "FO", "BL", "MOD", "SEED", "HANGAR", "START", "END", "OPT", "HK", "LOAD", "LEAVE", "SCROLL", "FPAUSE", "CON", "FRZ"};
+            "FO", "BL", "MOD", "SEED", "HANGAR", "START", "END", "OPT", "HK", "LOAD", "LEAVE", "SCROLL", "FPAUSE", "CON", "FRZ", "CH"};
 
         // The options that change how a run plays, kept with the recording ("OPT <difficulty> <advanced edition>
-        // <dialog keys> <language>", "HK <list> <index> <key>" per hotkey, "CON <console>") and in force while it plays:
-        // the hangar starts from the difficulty and Advanced Edition, the dialog keys decide what a number key does to an
-        // event, the recorded keys mean what the hotkeys say, the language decides the texts' widths, so where things
-        // are, and FTL's debug console (closed: CON 0) decides what its key does. The player's own come back when the
-        // playback stops.
+        // <dialog keys> <language> <event text size> <choices said>", "HK <list> <index> <key>" per hotkey, "CON
+        // <console>") and in force while it plays: the hangar starts from the difficulty and Advanced Edition, the
+        // dialog keys decide what a number key does to an event, the recorded keys mean what the hotkeys say, the
+        // language decides the texts' widths and the event text size the event box's lines, so where things are,
+        // and FTL's debug console (closed: CON 0) decides what its key does. The player's own come back when the
+        // playback stops. (The last two since 0.71. "Choices said" 1: from here on the recording says each event
+        // choice its player took, CH.)
         static const char *const LANGUAGES[] = {"en", "de", "es", "fr", "it", "pl", "pt", "ru", "ja", "zh-Hans"};
         struct Options
         {
@@ -56,6 +58,8 @@ namespace Rewind
             int dialogKeys = 0;
             std::array<std::vector<HotkeyDesc>, 4> hotkeys;
             std::string language;
+            int textSize = 0;
+            bool textKept = false;       // (the game had its event box then)
             // (What the options screen sets besides, which a demo's clicks there change as they play: no part of how
             // the run plays, but the watching player's own again once the demo is over.)
             int sound = 0, music = 0;
@@ -84,6 +88,13 @@ namespace Rewind
         {
             TextLibrary *library = G_->GetTextLibrary();
             return library ? library->currentLanguage : std::string();
+        }
+
+        // FTL's event box (the one CommandGui keeps for all its runs).
+        static ChoiceBox *EventBox()
+        {
+            CApp *app = G_->GetCApp();
+            return app && app->gui ? &app->gui->choiceBox : nullptr;
         }
 
         struct Event
@@ -210,6 +221,36 @@ namespace Rewind
         static int g_lastSide = 0;
         static bool g_sideChanged = false;           // (OtherUnlocks last took another side there)
         static std::string g_lastFragment;           // the fragment or clip last written (WritePart)
+        // The event text size. FTL keeps it in its event box (ChoiceBox::fontSize: 12 as the game starts; its hotkeys
+        // step it, and the box bounds it to 9..13 when it shows, so four sizes show: 9, 10, 12, 13), from run to run
+        // until the game is closed; no save has it. The box's lines are as high as it says, so it decides where the
+        // choices sit and what a click on one lands on. A recording says it with its options (OPT's fifth value: at
+        // a session's start and wherever it changed) and a playback has it so. A demo of before 0.71 doesn't say
+        // it, and its player may have changed it before the recording began. Its first session starts with FTL's
+        // own, as one after a crash does (a new FTL for sure); a later one with the size the playback has (FTL kept
+        // it if the player went by the main menu, and such a demo has played so since it was recorded). Where the
+        // playback then takes an event's choice otherwise than the demo's log has it and goes out of step, the
+        // other sizes are tried from that session's start (OtherUnlocks). A load in line of such a demo notes the
+        // size the game has there, for a load of it out of line (a seek's).
+        static const int TEXT_SIZES[5] = {0, 13, 10, 9, 12};   // (by a guess's number; 0: as above, no size of its own)
+        static const int TEXT_OWN = 12;                         // FTL's own, as the game starts
+        static long g_loadEvent = -1;                // a playback's LOAD under way: its event
+        static bool g_textChanged = false;           // (OtherUnlocks last took another size there)
+        static std::map<int, int> g_textAt;          // such a demo's size where a load in line found it, by the load's save
+        // The event choices. A recording says each one as FTL takes it (CH <choice>, in the tick of the click or key
+        // that took it), and a playback takes that one in that tick: what its own clicks and keys select in the
+        // event box counts for nothing from where the recording says so (OPT's sixth value; g_saidFrom). So where
+        // the choices sit (the text size, a font, a text's length) is no part of how the run plays. A demo of
+        // before 0.71 has its choices in its log only (LOGS: the tick after, the choice's number from 1): there the
+        // playback's own input decides as it always did, and where it then differs the log's are taken
+        // (Unlocks::byLog), up to the log's last choice.
+        static uint32_t g_saidFrom = NO_ACTION;      // a playback: the first tick its demo says its choices from
+        static int g_choiceSaid = -1;                // the choice the demo says for the tick g_choiceTick
+        static uint32_t g_choiceTick = NO_ACTION;
+        static std::vector<std::pair<uint32_t, int>> g_logChoices;   // a demo's log's choices: (the tick taken, the choice)
+        static bool g_byLogChanged = false;          // (OtherUnlocks last took the log's, or took that back)
+        static unsigned g_overruled = 0;             // choices the playback's own input would have taken otherwise
+        static uint32_t g_overruledFirst = NO_ACTION;
 
         Mode GetMode() { return g_mode; }
         bool WorldFromPlayback() { return g_worldFromPlayback; }
@@ -334,8 +375,10 @@ namespace Rewind
             case M_UP: return close(a[0]) && close(a[1]);
             case TEXT_INPUT: return a[0] >= 0 && a[0] <= 0x10FFFF && !(a[0] >= 0xD800 && a[0] <= 0xDFFF);
             case TEXT_EVENT: return a[0] >= 0 && a[0] <= 16;
-            case OPTIONS: return a[0] >= 0 && a[0] <= 2 && on(a[1]) && a[2] >= 0 && a[2] <= 2;
+            case OPTIONS:
+                return a[0] >= 0 && a[0] <= 2 && on(a[1]) && a[2] >= 0 && a[2] <= 2 && (e.count < 5 || close(a[4])) && (e.count < 6 || on(a[5]));
             case HOTKEY: return a[2] >= -1 && a[2] <= 322;
+            case CHOICE: return e.count == 1 && a[0] >= 0 && a[0] < 100;
             case HANGAR:
             case START_RUN: return FromTheHangar();
             default: return true;
@@ -601,6 +644,17 @@ namespace Rewind
         static const double LOW_END_FIXED = 0.70;
         // (From this version on FTL's own counters start again with every seed and Continue: CarryOver::FreshCounters.)
         static const double COUNTERS_FIXED = 0.70;
+        // (FTL's world made anew before every load, CarryOver::FreshWorld: since 0.71.)
+        static const double WORLD_FRESH = 0.71;
+        static bool g_worldCarried = false;          // a demo of before: its loads in line went on in the run's world
+        // Since 0.71 the run's log counts an item waiting over capacity once (Index: Holds). A demo of before has it
+        // twice, as FTL's cargo list does, and its playback's log is made the same way: the two are compared.
+        static const double OVER_ONCE = 0.71;
+        static bool g_overTwice = false;
+        bool CargoOverTwice()
+        {
+            return g_mode == Mode::Play && !g_takenOver && g_overTwice;
+        }
 
         bool PlaysVersion(const std::string &rewind)
         {
@@ -684,8 +738,11 @@ namespace Rewind
                 const size_t n = args.size();
                 const Controls::PageEvent event = kind == MOUSE_MOVE ? Controls::PAGE_MOVE : kind == L_DOWN ? Controls::PAGE_LEFT :
                                                   kind == R_DOWN ? Controls::PAGE_RIGHT : kind == KEY_DOWN ? Controls::PAGE_KEY :
+                                                  kind == L_UP ? Controls::PAGE_RELEASE : kind == WHEEL ? Controls::PAGE_WHEEL :
                                                   Controls::PAGE_OTHER;
-                if (Controls::PageInput(event, n > 0 ? a[0] : 0, n > 1 ? a[1] : 0)) return false;
+                // (The wheel: up or down, as Rewind's windows take it.)
+                const bool wheel = kind == WHEEL;
+                if (Controls::PageInput(event, wheel ? (n > 0 && a[0] ? 1 : -1) : n > 0 ? a[0] : 0, !wheel && n > 1 ? a[1] : 0)) return false;
             }
             if (g_mode == Mode::Play && g_takenOver && g_injectedDepth == 0)
             {
@@ -973,6 +1030,12 @@ namespace Rewind
             settings->showPaths = g_players.showPaths;
             settings->colorblind = g_players.colorblind;
             SwitchLanguage(g_players.language);
+            if (ChoiceBox *box = g_players.textKept ? EventBox() : nullptr)
+            {
+                if (box->fontSize != g_players.textSize)
+                    Log("Input: the event text size is the player's own again, %d (the demo's was %d)", g_players.textSize, box->fontSize);
+                box->fontSize = g_players.textSize;
+            }
             g_players.kept = false;
         }
 
@@ -993,6 +1056,9 @@ namespace Rewind
             g_players.frameLimit = settings->frameLimit;
             g_players.showPaths = settings->showPaths;
             g_players.colorblind = settings->colorblind;
+            const ChoiceBox *box = EventBox();
+            g_players.textKept = box != nullptr;
+            g_players.textSize = box ? box->fontSize : 0;
             g_players.kept = true;
             g_ownChanged = false;
         }
@@ -1043,7 +1109,7 @@ namespace Rewind
         struct Said
         {
             bool keys;
-            int options[4];
+            int options[6];
             HotkeyKeys hotkeys;
         };
         static Said g_said = {};
@@ -1066,19 +1132,31 @@ namespace Rewind
             else Add(kind, args);
         }
 
+        // (Tests: rewind.cfg "options_said old" records as 0.70 did, neither the event text size nor the event choices
+        // said: a demo of before 0.71.)
+        static bool SaysOld()
+        {
+            return false;
+        }
+
         // `all`: every one of them (a session's start, REWIND's branch); else those that changed since they were said.
         // (The texts' language: after REWIND in another's demo, the demo's, which the play goes on in.)
         static void SaySettings(bool all)
         {
             SettingValues *settings = G_->GetSettings();
-            const int options[4] = {settings->difficulty, settings->bDlcEnabled ? 1 : 0, settings->dialogKeys, LanguageNow()};
+            // (The event text size as the game has it, and that the choices are said from here: the last two. A game
+            // without its event box, which no run is played in, says neither.)
+            const ChoiceBox *box = SaysOld() ? nullptr : EventBox();
+            const int options[6] = {settings->difficulty, settings->bDlcEnabled ? 1 : 0, settings->dialogKeys, LanguageNow(),
+                                    box ? std::max(-20000, std::min(box->fontSize, 20000)) : 0, box ? 1 : 0};
             if (all || std::memcmp(options, g_said.options, sizeof options) != 0)
             {
-                Say(OPTIONS, {options[0], options[1], options[2], options[3]});
+                if (box) Say(OPTIONS, {options[0], options[1], options[2], options[3], options[4], options[5]});
+                else Say(OPTIONS, {options[0], options[1], options[2], options[3]});
                 if (!all)
                 {
-                    Log("Input: the options changed, tick %u: difficulty %d, Advanced Edition %d, event choices %d, language %d",
-                        RunTick(), options[0], options[1], options[2], options[3]);
+                    Log("Input: the options changed, tick %u: difficulty %d, Advanced Edition %d, event choices %d, language %d, event text size %d",
+                        RunTick(), options[0], options[1], options[2], options[3], options[4]);
                 }
             }
             std::memcpy(g_said.options, options, sizeof options);
@@ -1114,6 +1192,13 @@ namespace Rewind
                 SetKeys(g_players.hotkeys, now);
                 changed = true;
             }
+            // (And the event text size, which FTL's hotkeys change.)
+            const ChoiceBox *box = g_players.textKept ? EventBox() : nullptr;
+            if (box && box->fontSize != g_players.textSize)
+            {
+                g_players.textSize = box->fontSize;
+                changed = true;
+            }
             if (!changed) return;
             g_players.dialogKeys = settings->dialogKeys;
             g_players.sound = settings->sound;
@@ -1129,6 +1214,7 @@ namespace Rewind
             own.dialogKeys = g_players.dialogKeys;
             own.sound = g_players.sound;
             own.music = g_players.music;
+            own.textSize = g_players.textSize;
             return own;
         }
 
@@ -1139,6 +1225,7 @@ namespace Rewind
             g_players.dialogKeys = own.dialogKeys;
             g_players.sound = own.sound;
             g_players.music = own.music;
+            g_players.textSize = own.textSize;
             g_ownChanged = true;
         }
 
@@ -1228,6 +1315,9 @@ namespace Rewind
             g_lastLoaded = -1;
             g_keepSave = false;
             g_syncChecked = 0;
+            g_overruled = 0;
+            g_overruledFirst = g_choiceTick = NO_ACTION;
+            g_loadEvent = -1;
             // (And its first load is the playback's first, as when it opened: no closed game before it, none out of line.)
             g_gameClosed = g_directLoad = false;
             Index::Reset();
@@ -1972,12 +2062,217 @@ namespace Rewind
                 side ? ", on trial" : ", as a new FTL has it");
         }
 
+        // ---- The event text size of a demo that doesn't say it, and the event choices ----
+
+        // The save a load's session began with: its own, or (a checkpoint's load, after LEAVE 1) the one the
+        // checkpoints before it go back to. FTL's event text size stays through a session's checkpoints.
+        static int SessionOf(long load)
+        {
+            if (load < 0 || load >= (long)g_events.size() || g_events[(size_t)load].kind != LOAD) return -1;
+            size_t at = (size_t)load;
+            for (;;)
+            {
+                bool left = false, checkpoint = false;
+                long before = -1;
+                for (size_t i = at; i-- > 0;)
+                {
+                    const Event &e = g_events[i];
+                    if (e.kind == LOAD)
+                    {
+                        before = (long)i;
+                        break;
+                    }
+                    if (e.kind != LEAVE || left) continue;
+                    left = true;   // (the one just before the load says how the run was left)
+                    checkpoint = e.count > 0 && e.args[0] == 1;
+                }
+                if (!checkpoint || before < 0) return g_events[at].args[0];
+                at = (size_t)before;
+            }
+        }
+
+        // The recording says the event text size at that load (its options as last said before it: since 0.71).
+        static bool TextSaid(long load)
+        {
+            for (long i = std::min(load, (long)g_events.size()); i-- > 0;)
+            {
+                if (g_events[(size_t)i].kind == OPTIONS) return g_events[(size_t)i].count >= 5;
+            }
+            return false;
+        }
+
+        // (The playback's last load at or before a tick: -1 none.)
+        static long LoadBefore(uint32_t tick)
+        {
+            long load = -1;
+            for (size_t i = 0; i < g_events.size() && g_events[i].tick <= tick; ++i)
+            {
+                if (g_events[i].kind == LOAD) load = (long)i;
+            }
+            return load;
+        }
+
+        // What a playback takes for a session's size: OtherUnlocks's guess, or what stayed for it before.
+        static int GuessedText(int session)
+        {
+            const Unlocks &u = g_unlocks;
+            if (u.textLoad == session) return u.text;
+            for (int i = u.textCount; i-- > 0;)
+            {
+                if (u.texts[i].load == session) return u.texts[i].text;
+            }
+            return 0;
+        }
+
+        // BeforeLoad, a playback's, where the demo doesn't say the size. A checkpoint's load in line: the game has
+        // the size its session came here with (its start's, and the hotkeys' steps since), noted for a load of it
+        // out of line. A session's start, or a load out of line: the size noted there, else the session's guess.
+        static void GuessTextSize()
+        {
+            ChoiceBox *box = EventBox();
+            if (!box || !g_demoPlayed || g_takenOver || g_loadEvent < 0 || g_loadEvent >= (long)g_events.size() ||
+                g_events[(size_t)g_loadEvent].kind != LOAD || TextSaid(g_loadEvent))
+                return;
+            if (g_reloading && !g_directLoad)
+            {
+                g_textAt[g_loadIndex] = box->fontSize;
+                return;
+            }
+            KeepOptions();   // (the watching player's own, for when the playback stops: a demo with no options before its load)
+            const int session = SessionOf(g_loadEvent), number = GuessedText(session);
+            const auto known = g_textAt.find(g_loadIndex);
+            // (A new FTL for sure: the demo's first load, and one after a crash.)
+            bool fresh = true;
+            for (long i = g_loadEvent; i-- > 0;)
+            {
+                const Event &e = g_events[(size_t)i];
+                if (e.kind == LEAVE)
+                {
+                    fresh = e.count > 0 && e.args[0] == 2;
+                    break;
+                }
+                if (e.kind == LOAD)
+                {
+                    fresh = false;
+                    break;
+                }
+            }
+            int size;
+            const char *why;
+            if (!g_directLoad && g_loadIndex == session)
+            {
+                // (The session's start in line.)
+                size = number ? TEXT_SIZES[number] : fresh ? TEXT_OWN : box->fontSize;
+                why = number ? ", on trial" : fresh ? ", as a new FTL has it" : ", as the playback has it";
+            }
+            else if (known != g_textAt.end())
+            {
+                size = known->second;
+                why = ", as the playback had it here before";
+            }
+            else
+            {
+                size = number ? TEXT_SIZES[number] : TEXT_OWN;
+                why = number ? ", on trial" : ", as a new FTL has it (the playback hasn't been here in line)";
+            }
+            if (box->fontSize != size || number)
+            {
+                Log("Input: the demo doesn't say the event text size at this Continue (save %d, tick %u): %d%s (the game had %d)", g_loadIndex,
+                    RunTick(), size, why, box->fontSize);
+            }
+            box->fontSize = size;
+            g_textAt[g_loadIndex] = size;
+        }
+
+        // The demo's log's choice taken in a tick (-1: none).
+        static int LoggedChoice(uint32_t tick)
+        {
+            const auto at = std::lower_bound(g_logChoices.begin(), g_logChoices.end(), std::pair<uint32_t, int>(tick, -1));
+            return at != g_logChoices.end() && at->first == tick ? at->second : -1;
+        }
+
+        // ChoiceBox::GetChoice's hook, before FTL asks its event box (CommandGui::OnLoop, once a tick) what the
+        // player's clicks and keys of this tick selected there. A playback: the choice the demo says for this tick
+        // is the one selected, or none; what the playback's own input selected is counted where it isn't the same.
+        void BeforeChoice(ChoiceBox *box)
+        {
+            if (g_mode != Mode::Play || g_takenOver || g_skipped || !box || box != EventBox()) return;
+            const uint32_t now = RunTick();
+            const int own = box->selectedChoice;
+            int said = -1;
+            bool fromLog = false;
+            if (now >= g_saidFrom) said = g_choiceTick == now ? g_choiceSaid : -1;
+            else
+            {
+                // (A demo of before 0.71: its log, as far as that has choices.)
+                if (!g_demoPlayed || g_logChoices.empty() || now > g_logChoices.back().first) return;
+                said = LoggedChoice(now);
+                fromLog = true;
+                if (!g_unlocks.byLog)
+                {
+                    if (said == own) return;
+                    g_unlocks.logSite = now + 1;
+                    static int noted = 0;
+                    if (++noted <= 20)
+                        Log("Input: tick %u: the playback's input takes event choice %d, the demo's log has %d there (0: none)", now, own + 1, said + 1);
+                    return;
+                }
+            }
+            if (said == own) return;
+            // (One the game can't take here, a box that isn't open or a choice greyed out: the playback isn't where
+            // the recording was, or the demo isn't a recording. None is taken.)
+            // And one sooner than FTL lets a click or a key take one: its "brief delay" (ChoiceBox::MouseClick and
+            // KeyDown: none in the box's first 0.3 s; a few ticks' margin, for where in the tick the box's time counts).
+            const bool early = G_->GetSettings()->dialogKeys == 2 && box->openTime < 0.3f - 0.05f;
+            const bool can = said < 0 || (box->bOpen && said < (int)box->choices.size() && box->choices[(size_t)said].type != 1 && !early);
+            if (g_overruledFirst == NO_ACTION) g_overruledFirst = now;
+            if (++g_overruled <= 20)
+            {
+                Log("Input: tick %u: %s event choice %d, the playback's input takes %d (0: none): %s", now,
+                    fromLog ? "the demo's log has" : "the demo says", said + 1, own + 1,
+                    can ? "the demo's is taken" : "the game can't take the demo's here, none is taken");
+            }
+            box->selectedChoice = can ? said : -1;
+        }
+
+        // ... and after: the box gave a choice. A recording says it (CH), as REWIND's play does for its fragment.
+        void NoteChoice(ChoiceBox *box, int choice)
+        {
+            if (!box || box != EventBox() || choice < 0 || SaysOld()) return;
+            if (g_mode == Mode::Record) Add(CHOICE, {choice});
+            else if (g_mode == Mode::Play && g_takenOver) Take(CHOICE, {choice});
+        }
+
+        bool ByLog() { return g_mode == Mode::Play && g_demoPlayed && g_unlocks.byLog; }
+        bool ByLogChanged() { return g_byLogChanged; }
+        bool TextSizeChanged() { return g_textChanged; }
+        std::string TrialTextSize() { return g_unlocks.textLoad >= 0 && g_unlocks.text ? std::to_string(TEXT_SIZES[g_unlocks.text]) : std::string(); }
+        // (A guess by its number, for the log.)
+        static std::string TextName(int number) { return number ? std::to_string(TEXT_SIZES[number]) : std::string("the one it began with"); }
+        void ChoicesOverruled(unsigned &count, uint32_t &first)
+        {
+            count = g_overruled;
+            first = g_overruledFirst;
+        }
+
         bool OtherUnlocks(uint32_t tick)
         {
             if (g_mode != Mode::Play || g_takenOver || !g_demoPlayed) return false;
             Unlocks &u = g_unlocks;
             bool changed = false;
-            g_lowEndChanged = g_sideChanged = false;
+            g_lowEndChanged = g_sideChanged = g_textChanged = g_byLogChanged = false;
+            if (u.logTrial)
+            {
+                u.logTrial = false;
+                if (tick > u.logTick)
+                    Log("Input: with the event choices as the demo's log has them the playback got past tick %u: it stays so", u.logTick);
+                else
+                {
+                    Log("Input: with the event choices as the demo's log has them the playback differs at tick %u all the same: as before again", tick);
+                    u.byLog = false;
+                    changed = g_byLogChanged = true;
+                }
+            }
             if (u.trial >= 0)
             {
                 if (tick > u.trialTick)
@@ -2076,6 +2371,89 @@ namespace Rewind
                     }
                 }
             }
+            // FTL's event text size, likewise: the playback plays this stretch from a session's start whose size
+            // the demo doesn't say, and took an event's choice otherwise than the demo's log has it. (Each of the
+            // four from the demo's save again; the one that got furthest stays. With the right one the playback
+            // doesn't come here again.)
+            const bool odd = u.logSite > 0 && u.logSite - 1 <= tick;
+            const long load = LoadBefore(odd ? u.logSite - 1 : tick);
+            int session = load >= 0 && !TextSaid(load) ? SessionOf(load) : -1;
+            if (session >= 0 && !u.byLog && !odd && u.textLoad == session && u.textTried > 0 && !u.textDone)
+            {
+                // (With this size every choice was taken as the log has it: it is the recording's, and stays. What the
+                // playback differs in now is something else.)
+                u.textDone = true;
+                Log("Input: with the event text size %s the playback took every event choice as the demo's log has it, up to tick %u: it stays",
+                    TextName(u.text).c_str(), tick);
+            }
+            else if (session >= 0 && !u.byLog && (odd || (u.textLoad == session && u.textTried > 0 && !u.textDone)))
+            {
+                if (u.textLoad != session)
+                {
+                    // (The session guessed before: what stayed for it is kept, for when the playback is there again.)
+                    const int known = GuessedText(session);
+                    if (u.textLoad >= 0)
+                    {
+                        if (u.textCount == Unlocks::TEXTS)
+                        {
+                            for (int i = 1; i < Unlocks::TEXTS; ++i) u.texts[i - 1] = u.texts[i];
+                            --u.textCount;
+                        }
+                        u.texts[u.textCount].load = u.textLoad;
+                        u.texts[u.textCount].text = u.text;
+                        ++u.textCount;
+                    }
+                    u.textLoad = session;
+                    u.text = u.textBest = known;
+                    u.textTried = 0;
+                    u.textBestTick = tick;
+                    u.textDone = false;
+                    // (The size the session began with, as its load in line noted it: not tried a second time.)
+                    const auto began = g_textAt.find(session);
+                    u.textOwn = began != g_textAt.end() ? std::max(9, std::min(began->second, 13)) : TEXT_OWN;
+                }
+                else if (!u.textDone && tick > u.textBestTick)
+                {
+                    u.textBest = u.text;
+                    u.textBestTick = tick;
+                }
+                int next = u.text + 1;
+                while (next < 5 && TEXT_SIZES[next] == u.textOwn) ++next;
+                if (!u.textDone && next < 5)
+                {
+                    ++u.textTried;
+                    u.text = next;
+                    u.logSite = 0;
+                    g_textChanged = true;
+                    g_textAt.clear();   // (what loads in line found with the other size)
+                    Log("Input: the playback differs at tick %u, after an event choice its input took otherwise than the demo's log has it: the "
+                        "demo (one of before 0.71) doesn't say FTL's event text size at the session's start (save %d), so %d is tried", tick,
+                        session, TEXT_SIZES[u.text]);
+                    return true;
+                }
+                if (!u.textDone)
+                {
+                    u.textDone = true;
+                    Log("Input: the playback differs at tick %u with every event text size of FTL's at the session's start (save %d): %s got "
+                        "furthest (tick %u) and stays", tick, session, TextName(u.textBest).c_str(), u.textBestTick);
+                    if (u.text != u.textBest)
+                    {
+                        u.text = u.textBest;
+                        g_textAt.clear();
+                        changed = g_textChanged = true;
+                    }
+                }
+            }
+            // The event choices as the demo's log has them, likewise, once: the playback's own input took one
+            // otherwise, whatever the cause (a font, a text, anything that moves the choices), and it then differs.
+            if (!u.logTried && !u.byLog && odd)
+            {
+                u.logTried = u.byLog = u.logTrial = g_byLogChanged = true;
+                u.logTick = tick;
+                Log("Input: the playback differs at tick %u, after an event choice its input took otherwise than the demo's log has it "
+                    "(tick %u): the log's choices are tried", tick, u.logSite - 1);
+                return true;
+            }
             return changed;
         }
 
@@ -2098,6 +2476,7 @@ namespace Rewind
             if (g_mode == Mode::Play) Index::NoteSession(g_loadIndex, !g_reloading);
             else if (g_mode != Mode::Off) Index::NoteSession(g_saveCount, !Recorder::CheckpointLoad());
             if (g_mode == Mode::Play) ApplyShips(true);
+            if (g_mode == Mode::Play) GuessTextSize();
             if (g_mode == Mode::Record)
             {
                 std::string save;
@@ -2214,6 +2593,14 @@ namespace Rewind
             gui->gameOverScreen.bShowingCredits = false;
         }
 
+        // The load about to come (the main menu's Continue is chosen): one of a demo recorded before 0.71, in line
+        // with the one before it, in the same game as the recording had it. Its recording went on in FTL's world
+        // as the run had left it (CarryOver::FreshWorld), and so does its playback.
+        bool WorldCarried()
+        {
+            return g_mode == Mode::Play && !g_takenOver && g_demoPlayed && g_worldCarried && g_loadIndex > 0 && !g_directLoad && !g_gameClosed;
+        }
+
         void AfterLoad()
         {
             g_reloading = false;
@@ -2275,6 +2662,8 @@ namespace Rewind
                 settings->dialogKeys = g_players.dialogKeys;
                 settings->sound = g_players.sound;
                 settings->music = g_players.music;
+                // (And their own event text size: the box is laid out anew with it, as after FTL's hotkeys.)
+                if (ChoiceBox *box = g_players.textKept ? EventBox() : nullptr) box->fontSize = g_players.textSize;
                 Log("Input: REWIND: the player's own hotkeys and event choice selection are in force (event choices %d, jump key %d)",
                     settings->dialogKeys, (int)Settings::GetHotkey("jump"));
             }
@@ -2341,12 +2730,23 @@ namespace Rewind
             // the player's.
             std::vector<Event> events;
             bool shift = false, ctrl = false;
+            long options = -1;
             for (size_t i = 0; i < load; ++i)
             {
                 const Event &e = g_events[i];
+                if (e.kind == OPTIONS) options = (long)events.size();
                 if (e.kind == OPTIONS || e.kind == HOTKEY || e.kind == CONSOLE)
-                    events.push_back(Event{0, e.kind, {e.args[0], e.args[1], e.args[2], e.args[3]}, e.count});
+                    events.push_back(Event{0, e.kind, {e.args[0], e.args[1], e.args[2], e.args[3], e.args[4], e.args[5]}, e.count});
                 if (e.kind == MODIFIERS) shift = e.args[0] != 0, ctrl = e.args[1] != 0;
+            }
+            // (A demo of before 0.71 doesn't say the event text size: the cut says it as the playback found it at that
+            // load, where it has been there, and nothing of its choices: those are in its log, as the demo's are.)
+            const auto size = g_textAt.find(from.args[0]);
+            if (options >= 0 && events[(size_t)options].count == 4 && size != g_textAt.end())
+            {
+                events[(size_t)options].args[4] = size->second;
+                events[(size_t)options].args[5] = 0;
+                events[(size_t)options].count = 6;
             }
             events.push_back(Event{0, MODIFIERS, {shift ? 1 : 0, ctrl ? 1 : 0}, 2});
             events.push_back(Event{0, LOAD, {0, from.args[1]}, 2});
@@ -2802,12 +3202,15 @@ namespace Rewind
             g_sync.clear();
             g_lowEndMayBe = false;
             g_countersWentOn = g_cut = g_countersGiven = false;
+            g_worldCarried = g_overTwice = false;
             g_countersUntil = NO_ACTION;
             g_countersSet.clear();
             g_guessAt = -1;
             g_beamFired = false;
             g_gameClosed = g_directLoad = g_countersKnown = false;
             g_countersAt.clear();
+            g_textAt.clear();
+            g_logChoices.clear();
             size_t saved = 0;
             for (const Demo::Chunk &chunk : chunks)
             {
@@ -2821,6 +3224,8 @@ namespace Rewind
                     {
                         if (p.first == "rewind" && VersionNumber(p.second) < LOW_END_FIXED - 1e-9) g_lowEndMayBe = true;
                         if (p.first == "rewind" && VersionNumber(p.second) < COUNTERS_FIXED - 1e-9) g_countersWentOn = true;
+                        if (p.first == "rewind" && VersionNumber(p.second) < WORLD_FRESH - 1e-9) g_worldCarried = true;
+                        if (p.first == "rewind" && VersionNumber(p.second) < OVER_ONCE - 1e-9) g_overTwice = true;
                     }
                 }
                 else if (chunk.tag == "META" && (ok = Demo::ParsePairs(chunk.data, pairs)))
@@ -2933,6 +3338,11 @@ namespace Rewind
                     g_sync.clear();
                     return false;
                 }
+                // (Its log's event choices: the tick each was taken in, the one before the log's, and the choice from 0.)
+                for (const Index::LogLine &line : Index::ReadLog(path))
+                {
+                    if (line.kind == Index::LOG_CHOICE && line.tick > 0 && line.value >= 1) g_logChoices.emplace_back(line.tick - 1, line.value - 1);
+                }
                 return BeginPlayback(path, events);
             }
             std::ifstream in(path);
@@ -2985,6 +3395,17 @@ namespace Rewind
             g_taken.clear();
             g_takenSync.clear();
             g_shift = g_ctrl = false;
+            // (From where the recording says its event choices: its options' sixth value.)
+            g_saidFrom = NO_ACTION;
+            for (const Event &e : g_events)
+            {
+                if (e.kind != OPTIONS || e.count < 6 || !e.args[5]) continue;
+                g_saidFrom = e.tick;
+                break;
+            }
+            g_choiceTick = g_overruledFirst = NO_ACTION;
+            g_overruled = 0;
+            g_loadEvent = -1;
             ApplyShips(false);
             Log("Input: playing %s, %u events to tick %u%s%s", path.c_str(), (unsigned)g_events.size(),
                 g_events.empty() ? 0u : g_events.back().tick,
@@ -3059,6 +3480,11 @@ namespace Rewind
                     {
                         Log("Input: as FTL's low-end mode played, the playback is the recording's at tick %u: it stays so", RunTick());
                         g_unlocks.lowEndTrial = false;
+                    }
+                    if (now == g_sync[g_syncNext].second && g_unlocks.logTrial && RunTick() >= g_unlocks.logTick)
+                    {
+                        Log("Input: with the event choices as the demo's log has them the playback is the recording's at tick %u: it stays so", RunTick());
+                        g_unlocks.logTrial = false;
                     }
                     if (now != g_sync[g_syncNext].second && !g_desynced)
                     {
@@ -3287,8 +3713,19 @@ namespace Rewind
                     Log("Input: the recording's language (%d) is none this game knows: it plays in English", a[3]);
                     SwitchLanguage(LANGUAGES[0]);
                 }
+                // (The event text size, since 0.71: the box's lines, so where its choices sit. A demo of before
+                // then doesn't say it: BeforeLoad.)
+                if (ChoiceBox *box = event.count >= 5 ? EventBox() : nullptr)
+                {
+                    if (box->fontSize != a[4]) Log("Input: the event text size is the recording's, %d (the game had %d), tick %u", a[4], box->fontSize, RunTick());
+                    box->fontSize = a[4];
+                }
                 break;
             }
+            case CHOICE:
+                g_choiceSaid = a[0];
+                g_choiceTick = RunTick();
+                break;
             case HOTKEY:
             {
                 KeepOptions();
@@ -3388,6 +3825,7 @@ namespace Rewind
                     g_shift = g_events[g_next].args[0] != 0;
                     g_ctrl = g_events[g_next].args[1] != 0;
                 }
+                if (event.kind == LOAD) g_loadEvent = (long)g_next - 1;
                 Apply(event);
             }
         }

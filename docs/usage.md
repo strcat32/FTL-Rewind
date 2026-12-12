@@ -118,9 +118,15 @@ Every run is recorded on its own. You don't need to start or stop anything.
   it. The game doesn't pause for it, so pause first if you want to. Each note shows at its moment when the demo is
   watched (also when you seek into the few seconds it shows for), is marked on the time line, and can be searched
   for in the demo browser. The key can be changed (see [Keys](#keys)).
-- **Speed keys:** **Up** and **Down** make the game run faster or slower while you play: 2x, 4x, 8x, 16x, 32x, and
-  back to normal. **Backspace** switches the speed you chose on and off, and **Tab** runs at it for as long as you
-  hold the key. SPEED and the factor show at the top right while it is on. The demo is the same at any speed: it
+- **Speed keys:** they make the game run faster while you play. There are eight, each with its own key, its own
+  speed (1.25x to 32x in steps of 0.25) and one of two kinds: HOLD runs at its speed for as long as you hold the key,
+  TOGGLE switches its speed on with one press and off with the next. At first **Tab** is a HOLD key at 2x and
+  **Backspace** a TOGGLE key at 2x; the other six have no key yet. Set them on the SPEED tab (see [Keys](#keys)): for
+  example one key as HOLD at 2.5x and another as HOLD at 5x. A held key goes before a speed that is switched on; of two held keys
+  the one pressed last counts. **Up** and **Down** double and halve the speed that is on (Up from normal speed: 2x;
+  Down below 1.25x: normal speed again); the keys' own speeds stay as you set them. The demo's log says where a
+  speed was switched on and off and where a held key was pushed and let go (not the speed).
+  SPEED and the factor show at the top right while it is on. The demo is the same at any speed: it
   plays at normal speed when watched, and the run's time is the game's own. It only says that the keys were used: a
   line in its log where they went on, and a mark in its summary. The speed keys don't work while a demo is watched
   (the demo's player has its own speeds); they do after REWIND.
@@ -140,15 +146,20 @@ them as it goes. After a crash, Continue goes on from FTL's last save in the sam
 ## Keys
 
 FTL: Rewind's own keys are on a page of their own in FTL's Options > Controls: the **REWIND** tab, left of FTL's
-pages 1 to 4. Click a control's box and press its new key; a right click leaves it without a key. DEFAULTS, on
-this page, sets FTL: Rewind's keys back (not FTL's). The page is there in the main menu's options and in a run's, not
-while a demo is watched.
+pages 1 to 4. The controls are in groups, each under its heading: WATCHING A DEMO, PLAYING, MAIN MENU. Click a
+control's box and press its new key; a right click leaves it without a key. DEFAULTS, on this page, sets FTL: Rewind's
+keys back (not FTL's). The page is there in the main menu's options and in a run's, not while a demo is watched.
 
 - **Watching:** the keys that steer a demo (see [Watching a demo](#watching-a-demo)). FTL's own controls don't act while
   a demo plays, so these may be the same keys as FTL's: M shows the whole map here and powers mind control in a game.
-- **Playing:** the note key and the four speed keys. FTL's controls act at the same time, and a key of FTL's stays
-  FTL's: the page doesn't give such a key to one of these controls, and a control whose key FTL has taken since
-  shows it in red and does nothing until it has another. FTL's own controls are never changed.
+- **Speed keys:** the **SPEED** tab, left of REWIND, has the eight speed keys, a line each: the key's box, HOLD or
+  TOGGLE (a click changes it) and the speed. Drag the slider, click - or +, or turn the mouse wheel over the line.
+  DEFAULTS sets the speeds and kinds back too. They are keys of the Playing group (next point).
+- **Playing:** the note key, Speed up, Speed down and the speed keys. FTL's controls act at the same time, and a key
+  of FTL's stays FTL's: the page doesn't give such a key to one of these controls. If one of FTL's controls has the
+  key of one of these (you gave it that key, or it met one of FTL: Rewind's default keys), this control is left
+  without a key: its box is empty, and the line below says whose the key is. Give FTL's control another key and this
+  one has its own again. FTL's own controls are never changed.
 - **Main menu:** F9, which watches your newest demo.
 
 Within one of the three groups, a key belongs to one control: given to another, the first is left without one.
@@ -270,8 +281,9 @@ Two lists under the skips set how the fast forward goes:
   flies, until it reaches your shields. For your own shots, a flat bar over each of your weapon boxes. A weapon that
   fires several shots, a burst laser or a flak, fills the bar once for each shot in flight, each in a slightly
   different colour.
-- **Oxygen:** with full sensors, the oxygen of each room below full, in percent at its bottom right, on both ships:
-  green, through orange, to red where the crew lose health (O switches).
+- **Oxygen:** the oxygen of each room below full, in percent at its bottom right, wherever a ship's rooms are shown:
+  green, through orange, to red where the crew lose health (O switches). It needs no full sensors, and it shows in
+  rooms the run's sensors left dark too.
 
 **Playing**
 
@@ -295,7 +307,7 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
 | S | Skip the store or event box that is open, a pause, or an idle stretch |
 | F | Switch between your view and full sensors |
 | M | Switch the star map's full information on or off |
-| O | Show or hide the rooms' oxygen numbers (with full sensors) |
+| O | Show or hide the rooms' oxygen numbers |
 | T | Show or hide the run timer (if the demo's run has one) |
 | H | Slide the controls away or bring them back |
 | B | Hide the controls entirely, or show them again (keys only meanwhile) |
@@ -363,8 +375,10 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
 - **Out of step:** every two seconds, the game being watched is checked against the demo. If they ever differ, the
   player goes there again by itself, from the demo's save before. If they differ again, it plays on, and a red OUT OF
   STEP notice says so: what you see may differ from the run until the demo's next checkpoint puts it back in step (the
-  notice says when). REWIND waits until then; CLOSE puts the notice away. If the ship is lost meanwhile, the player goes
-  on from that checkpoint at once. This shouldn't happen, so FTL: Rewind writes a report for its developers into the
+  notice says when). REWIND waits until then; CLOSE puts the notice away, and OPTIONS can switch the notice off for
+  good (**Out of step: a red notice**; the log panel's line still says so). If the ship is lost meanwhile, the player
+  goes on from that checkpoint at once. A seek that meets this on its way starts over from further back, to show the
+  run exactly: its bar begins anew and says so. This shouldn't happen, so FTL: Rewind writes a report for its developers into the
   `reports` folder in its folder: the demo, the log and where it went out of step. REPORT in the notice opens it. Zip
   that folder and post it under [Client bug
   reports](https://github.com/strcat32/FTL-Rewind/discussions/categories/client-bug-reports) in the project's
@@ -472,7 +486,9 @@ default with other rules doesn't play under it: the profile's own file does. LOA
 first: LINK makes it the profile's game file from now on, ONCE plays it for this start alone. For modded rules a
 profile of their own is the clean way (the MODS tab's APPLY, NEW PROFILE; or DUPLICATE and LINK), above all
 instead of FTL's own profile, whose files are vanilla FTL's. A run saved under other rules than the game plays
-can't be continued: the main menu says which file to load for it.
+can't be continued: the main menu says which file to load for it. If a profile's game file isn't in the game files'
+folder any more, SWITCH says so before it switches: SWITCH ANYWAY starts the game with that profile and the default
+game file, CANCEL changes nothing. Put the file back and the profile plays with it again.
 
 **Demos and game files.** A demo plays where the rules are the ones it was recorded with, and says the custom game file
 it was recorded with (its name and checksum). The demo browser leaves demos of other rules out of its list; **Other game
@@ -481,8 +497,12 @@ your custom game files and the game's own: the game starts again with it and off
 demo it starts again with the game file of before. If the demo was recorded with mods and they are all in your mods
 folder, **WATCH WITH ITS MODS** offers MAKE: their game file is made (or found, if you made it before) and the demo is
 watched with it. If no file here has the demo's rules, WATCH ANYWAY plays it under yours after a warning: it goes out of
-step where the rules differ, and what shows from there on isn't the run that was played. VERIFY and HINDSIGHT are for
-demos of the rules the game plays: load the demo's game file first. A demo of the same rules recorded with another file
+step where the rules differ, and what shows from there on isn't the run that was played. Such a demo writes no
+report and its seeks don't start over; the red OUT OF STEP notice shows unless OPTIONS has it off. VERIFY and
+HINDSIGHT are for demos of the rules the game plays: load the demo's game file first. **VERIFY ANYWAY** (VERIFY on
+such a demo, after a warning) checks it under your rules all the same, for the report: the report and a report
+folder say where the replay goes out of step. Its result is never VERIFIED: NOT VERIFIED, or IN STEP, OTHER RULES
+where the other rules never mattered (the report's `ok` stays false, with `other_rules` and `in_step`). A demo of the same rules recorded with another file
 (other images, sounds or words) simply plays; the line under the list says which file it was. From the command line,
 `-gamefile <file>` verifies with that game file: `-verify <demo> -gamefile <file>`.
 
@@ -572,6 +592,13 @@ step once the demo's next checkpoint is loaded (the demo's own save there), so t
 demo that differs, not only the first. At the demo's end the other checks are made too (the details, the markers,
 the log), leaving out only what lies in a stretch that was out of step.
 
+A demo says each event choice its player took, and the replay takes those. If a click of the demo would land on
+another choice in the replay (the event box's text can sit a little higher or lower from game to game), the demo's
+choice still counts. The result then says how many choices were taken that way; the run is verified all the same,
+because every state hash still has to match. Demos recorded before 0.71 don't say their choices: where one of them
+goes out of step after an event, the replay tries FTL's other event text sizes, then the choices of the demo's log,
+by itself.
+
 **From the demo browser:** pick a demo and click VERIFY. A progress box shows while it runs, and Escape stops it. The
 result shows in a notice, and the report is written beside the demo as `<demo>.verify.json`. A demo that isn't
 verified, or couldn't be checked, also gets a folder in `reports`, as an out-of-step watch does: the demo, the game's
@@ -601,6 +628,8 @@ profiles and settings aren't touched. Several can run at once, and alongside a g
 The report is JSON. `ok` and `summary` give the result, `first_problem` and `problems` what failed (each stretch
 that went out of step is one entry, with the tick where it began), `meta` each
 detail claimed and replayed, and `recorded_with` and `verified_with` the FTL: Rewind and FTL builds of each.
+`replay` holds the counts, among them `choices_overruled`: the event choices taken as the demo says them where its
+clicks would have picked otherwise.
 
 ## Exporting a run to FTL Hindsight
 

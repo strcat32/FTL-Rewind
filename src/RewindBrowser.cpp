@@ -124,14 +124,16 @@ namespace Rewind
         }
 
         // FTL's menu shows its title screen: not the hangar, the options, the stats, the credits, the changelog or
-        // the choice of a save; and no demo is being watched.
+        // the warning of New Game over a run in progress; and no demo is being watched. (The warning shows while
+        // bSelectSave: FTL's Escape clears that alone and leaves the warning's window "open", issue #30, so
+        // confirmNewGame.bOpen says nothing.)
         static bool OnTitle()
         {
             CApp *app = G_->GetCApp();
             if (!app || !app->menu.bOpen || Player::Watching()) return false;
             MainMenu &m = app->menu;
             return !m.shipBuilder.bOpen && !m.bScoreScreen && !m.bCreditScreen && !m.optionScreen.bOpen && !m.changelog.bOpen &&
-                   !m.confirmNewGame.bOpen && !m.bSelectSave;
+                   !m.bSelectSave;
         }
 
         static int Slot(int i)
@@ -170,14 +172,20 @@ namespace Rewind
             }
         }
 
-        void Render()
+        // Rewind's items are drawn with FTL's own menu buttons, right after STATS (the hook on Button::OnRender, below):
+        // where FTL draws its buttons behind one of its windows (the options, the warning of New Game), Rewind's are
+        // behind it too, as they are part of the same menu. (Before 0.71 they were drawn over the whole menu, so only
+        // on the title screen itself: behind a window the menu showed without them.) They take the pointer and a
+        // click on the title screen only (OnTitle).
+        static bool g_inRender = false, g_drawn = false;
+
+        static void Draw()
         {
-            if (!OnTitle()) return;
-            Import::OfferOnce();   // (the first start: the player's FTL progress, when there is some)
+            const bool title = OnTitle();
             for (int k = 0; k < ITEM_COUNT; ++k)
             {
                 const Style::Box &box = g_items[k];
-                bool hover = Windows::Hover(box) && !Windows::IsOpen();
+                bool hover = title && Windows::Hover(box) && !Windows::IsOpen();
                 if (g_letters)
                 {
                     DrawWord(ITEMS[k], g_right - WordWidth(ITEMS[k]), (float)Slot(AFTER_STATS + k), hover);
@@ -210,6 +218,30 @@ namespace Rewind
                 CSurface::GL_PopMatrix();
             }
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        void BeforeRender()
+        {
+            g_inRender = true;
+            g_drawn = false;
+        }
+
+        // One of FTL's buttons was drawn: after the main menu's STATS, Rewind's items.
+        void AfterButton(const Button *button)
+        {
+            if (!g_inRender || g_drawn) return;
+            CApp *app = G_->GetCApp();
+            if (!app || button != &app->menu.statButton || !app->menu.bOpen || Player::Watching()) return;
+            g_drawn = true;
+            Draw();
+        }
+
+        void Render()
+        {
+            g_inRender = false;
+            if (!OnTitle()) return;
+            Import::OfferOnce();   // (the first start: the player's FTL progress, when there is some)
+            if (!g_drawn) Draw();  // (a menu whose STATS button FTL didn't draw: over it, as before)
         }
 
         bool Click(int x, int y)
@@ -1775,7 +1807,7 @@ namespace Rewind
                 float by = BY + BH - 58.f;
                 std::string status = picked ? StatusNote(picked->s) : std::string();
                 std::string note = !message.empty() ? message
-                                 : picked && picked->s.otherData ? picked->s.problem + " WATCH looks for a game file that has its rules."
+                                 : picked && picked->s.otherData ? picked->s.problem + " WATCH looks for a game file that has its rules; VERIFY can check it anyway."
                                  : picked ? (!picked->s.problem.empty() ? picked->s.problem
                                              : !OtherLooks(picked->s).empty() ? OtherLooks(picked->s)
                                              : !status.empty()          ? status
@@ -1792,7 +1824,8 @@ namespace Rewind
                 };
                 watch.enabled = picked && (picked->s.problem.empty() || picked->s.otherData);
                 // (VERIFY: the demo played through unseen and checked against itself: a real, unedited run or not.)
-                verify.enabled = picked && picked->s.problem.empty();
+                // (A demo of other rules: after a warning, VERIFY ANYWAY.)
+                verify.enabled = picked && (picked->s.problem.empty() || picked->s.otherData);
                 details.enabled = picked && picked->s.error.empty() && !picked->s.head.empty();
 #ifdef REWIND_HINDSIGHT
                 place(watch, 124.f);
@@ -1909,6 +1942,7 @@ namespace Rewind
                 auto anyway = [this, path, name]() {
                     Log("Browser: watching %s under other rules than its own", name.c_str());
                     Close();
+                    Player::OtherRules();   // (no out-of-step notice, nothing tried again: the viewer was told)
                     if (!Player::Open(path)) Windows::ShowNotice("DEMOS", "The demo didn't start: the log (rewind_log.txt) says why.", {"OK"});
                 };
                 std::string mods = s.Meta("game_mods");
@@ -1988,6 +2022,24 @@ namespace Rewind
             void VerifyPicked()
             {
                 const Row *picked = Picked();
+                if (picked && picked->s.otherData)
+                {
+                    // Other rules than the game plays: the check can't verify the run, but its report says where and
+                    // how the replay differs.
+                    const std::string path = picked->s.path, name = picked->s.file;
+                    Log("Browser: %s has other rules: asked before the check", name.c_str());
+                    Windows::ShowNotice("OTHER RULES",
+                                        "This demo was recorded with other rules than the game plays now, so it can't be verified here: "
+                                        "load its game file (PROFILES, GAME FILES or MODS) for that. VERIFY ANYWAY checks it all the same, "
+                                        "for the report: it says where the replay goes out of step. The result is never VERIFIED.",
+                                        {"CANCEL", "VERIFY ANYWAY"}, [this, path, name](int choice) {
+                                            if (choice != 1) return;
+                                            Log("Browser: verifying %s under other rules than its own", name.c_str());
+                                            Close();
+                                            Verify::Start(path, true);
+                                        });
+                    return;
+                }
                 if (!picked || !picked->s.problem.empty()) return;
                 std::string path = picked->s.path;
                 Log("Browser: verifying %s", picked->s.file.c_str());
@@ -2150,7 +2202,7 @@ namespace Rewind
                 bool byDefault;
                 Section section;
             };
-            static const int COUNT = 18;
+            static const int COUNT = 19;
             const Option options[COUNT] = {
                 {"full_sensors", "Full sensors as a demo begins (F switches)", "Full sensors: the enemy ship's inside (F)", false, VIEW},
                 {"full_map", "The star map's full information as a demo begins (M switches)", "The star map's full information (M)", false, VIEW},
@@ -2161,6 +2213,9 @@ namespace Rewind
                 {"run_log", "Log panel: choices, the store, equipment, crew, upgrades, notes", "Log panel: choices, the store, equipment, crew", true, LOGGING},
                 {"input_log", "Input log: the demo's keys, clicks and wheel as it plays", "Input log: the demo's keys, clicks and wheel", false, LOGGING},
                 {"click_marks", "Clicks: a ring where each click lands (blue left, orange right)", "Clicks: a ring where each click lands", true, LOGGING},
+                // (Off: no red notice while a playback is out of step; the log panel's line still says so.)
+                {"out_of_step_notice", "Out of step: a red notice while the game may differ from the run",
+                 "Out of step: a red notice while it lasts", true, LOGGING},
                 {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens", nullptr, true, SEEKS},
                 {"verify_report", "VERIFY: a report folder always (else only if not verified)", nullptr, false, SEEKS},
                 {"pause_frame", "A shimmering frame while you pause the demo", "A shimmering frame while you pause the demo", true, FLOW},
@@ -2173,8 +2228,8 @@ namespace Rewind
                 {"skip_jumps", "Jumps: the ship's flight from beacon to beacon", "Jumps: the ship's flight from beacon to beacon", false, SKIPS},
                 // (The travel bars: Mike Hopley's earlier work, Zeso Dzleasa's idea; the rooms' oxygen also Zeso Dzleasa's.)
                 {"travel_bars", "Weapon timing: shot flight progress", "Weapon timing: shot flight progress", true, AUX},
-                {"room_oxygen", "Oxygen: each room's below full, with full sensors (O switches)",
-                 "Oxygen: each room's below full, with full sensors (O)", true, AUX},
+                {"room_oxygen", "Oxygen: each room's below full, in percent (O switches)",
+                 "Oxygen: each room's below full, in percent (O)", true, AUX},
                 {"record", "Record every run (its demo, in DEMOS)", nullptr, true, PLAYING},
             };
             Windows::CheckBox checks[COUNT];
@@ -2339,7 +2394,7 @@ namespace Rewind
                     CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
                     return;
                 }
-                const float column = 560.f, w = 1200.f, h = 612.f, x = std::floor((1280.f - w) / 2.f), y = 54.f;
+                const float column = 560.f, w = 1200.f, h = 646.f, x = std::floor((1280.f - w) / 2.f), y = 37.f;
                 Style::Dialog(x, y, w, h, "OPTIONS");
                 const float left = x + 30.f, right = x + 30.f + column + 30.f;
                 float row = y + 34.f;
@@ -2441,10 +2496,20 @@ namespace Rewind
 HOOK_METHOD_PRIORITY(MainMenu, OnRender, -9000, () -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> MainMenu::OnRender -> Begin (RewindBrowser.cpp)\n")
+    Rewind::Menu::BeforeRender();
     super();
     Rewind::Menu::Render();
     Rewind::Cycle::RenderHangar();
     Rewind::Data::MenuShown();   // (a demo of other rules was left: back to the game file of before)
+}
+
+// FTL's buttons, drawn: the main menu's STATS is followed by Rewind's own items (Menu::AfterButton), in the menu's
+// own layer: behind whatever FTL draws over its menu afterwards.
+HOOK_METHOD_PRIORITY(Button, OnRender, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> Button::OnRender -> Begin (RewindBrowser.cpp)\n")
+    super();
+    Rewind::Menu::AfterButton(this);
 }
 
 // FTL's menu buttons where Rewind's fit among them, each time the menu opens.
