@@ -43,7 +43,7 @@ TOGGLE (on, off). Set them on the **SPEED** tab (see below).
 
 FTL's Options > Controls (in the main menu or in a run) has a **REWIND** tab, left of FTL's pages 1 to 4, with the
 keys under three headings: WATCHING A DEMO, PLAYING, MAIN MENU. Click a control's box and press the new key; a right
-click leaves it without a key. DEFAULTS sets FTL: Rewind's keys back.
+click leaves it without a key. DEFAULTS sets FTL: Rewind's keys back, after asking.
 
 FTL's own controls are never changed. While you play, a key that FTL uses stays FTL's: a control of FTL: Rewind's
 with the same key shows an empty box until you give it another key (or give FTL's control another one).

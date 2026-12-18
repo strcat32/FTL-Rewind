@@ -12,7 +12,9 @@ FTL: Rewind keeps its files in `Documents\My Games\FTL-Rewind\` (on Linux: `~/.l
 | `custom_gamefiles\` | Your own game files (`<name>.dat`), listed in PROFILES, GAME FILES |
 | `gamefiles.ini` | The default game file |
 | `mods\` | Mods (`.ftl`, `.zip`), listed in PROFILES, MODS; `mods.ini` keeps their order and which are on |
-| `reports\` | Out-of-step reports to send in (the demo, the log and where it went out of step) |
+| `stats\` | Runs' reports (REPORT in the demo browser), one `.html` file each |
+| `means\` | The numbers a report compares a run with, as CSV files: the community's, your own, and any you put there |
+| `reports\` | Out-of-step reports to send in, a folder each (the demo, the log and where it went out of step) |
 | `profiles.ini` | The active profile, each profile's name and its FTL: Rewind options |
 
 FTL's own folder (`Documents\My Games\FasterThanLight`, on Linux `~/.local/share/FasterThanLight`) is written only

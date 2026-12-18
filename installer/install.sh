@@ -136,26 +136,37 @@ elif ! data_shipped "$DATA"; then
 fi
 
 # 3. The game: its program, Steam's library and the licenses, and that data.
-if ! mkdir -p "$TARGET/amd64" "$TARGET/licenses" 2>/dev/null || [ ! -w "$TARGET" ]; then
+if ! mkdir -p "$TARGET/amd64" "$TARGET/licenses" 2>/dev/null || [ ! -w "$TARGET" ] || [ ! -w "$TARGET/amd64" ]; then
     echo "FTL: Rewind's folder can't be written: $TARGET"
     echo "Nothing was installed. Check the folder's permissions, or run the installer with another FTL folder."
+    close
     exit 1
 fi
-# (A game that is running keeps its program open: it can't be copied over.)
-if ! cp -f "$GAME/FTL.amd64" "$TARGET/" 2>/dev/null; then
-    echo "The game in $TARGET can't be replaced. If FTL: Rewind is running, close it and run this installer again."
+# put <file> <to>: a copy; one that fails says which file and why (no permission, a full disk), and ends the installer.
+put() {
+    local why
+    why="$(cp -f "$1" "$2" 2>&1)" && return 0
+    echo "\"$(basename "$1")\" can't be copied to \"$TARGET\": ${why##*: }."
+    echo "FTL: Rewind isn't installed completely. If it is running, close it; check the folder's permissions and that its"
+    echo "disk has room; then run this installer again."
+    close
     exit 1
-fi
-cp -f "$GAME/amd64/libsteam_api.so" "$TARGET/amd64/"
+}
+put "$GAME/FTL.amd64" "$TARGET/"
+put "$GAME/amd64/libsteam_api.so" "$TARGET/amd64/"
 cp -f "$GAME"/licenses/* "$TARGET/licenses/" 2>/dev/null || true
 cp -f "$GAME/exe_icon.bmp" "$TARGET/" 2>/dev/null || true
-cp -f "$DATA" "$TARGET/ftl.dat"
+put "$DATA" "$TARGET/ftl.dat"
 
 # 4. FTL: Rewind: FTLRewind.so and its launch script, FTLRewind (it starts the game with it), and the documents.
-cp -f FTLRewind.so "$TARGET/FTLRewind.so.new" && mv -f "$TARGET/FTLRewind.so.new" "$TARGET/FTLRewind.so"
-cp -f FTLRewind "$TARGET/" && chmod +x "$TARGET/FTLRewind"
-for f in README.md INSTALL.md CHANGELOG.md LICENSE LICENSE-AGPL-3.0 COPYRIGHT.md; do [ -f "$f" ] && cp -f "$f" "$TARGET/"; done
-if [ -f docs/usage.md ]; then mkdir -p "$TARGET/docs" && cp -f docs/*.md "$TARGET/docs/"; fi
+put FTLRewind.so "$TARGET/FTLRewind.so.new"
+mv -f "$TARGET/FTLRewind.so.new" "$TARGET/FTLRewind.so"
+put FTLRewind "$TARGET/"
+chmod +x "$TARGET/FTLRewind"
+for f in README.md INSTALL.md CHANGELOG.md LICENSE LICENSE-AGPL-3.0 COPYRIGHT.md; do if [ -f "$f" ]; then put "$f" "$TARGET/"; fi; done
+if [ -f docs/usage.md ] && mkdir -p "$TARGET/docs" 2>/dev/null; then
+    for f in docs/*.md; do put "$f" "$TARGET/docs/"; done
+fi
 
 # 5. "FTL Rewind" in the applications menu and on the desktop. The folder's name as a desktop entry writes it: in a
 #    value every \ doubled; in Exec's quoted argument also a \ before each " ` $ and \ (so a \ becomes four), and
@@ -171,18 +182,22 @@ Exec=\"$(entry_exec "$TARGET/FTLRewind")\"
 Path=$(entry_value "$TARGET")
 Icon=$(entry_value "$TARGET/exe_icon.bmp")
 Categories=Game;"
-mkdir -p "$HOME/.local/share/applications"
-echo "$ENTRY" > "$HOME/.local/share/applications/ftl-rewind.desktop"
+# (An entry that can't be written: the game is installed all the same.)
+MENU="$HOME/.local/share/applications"
+START_WITH="Start it with \"FTL Rewind\" in your applications menu or on your desktop."
+if ! mkdir -p "$MENU" 2>/dev/null || ! { echo "$ENTRY" > "$MENU/ftl-rewind.desktop"; } 2>/dev/null; then
+    START_WITH="Start it with the file FTLRewind in that folder (\"$MENU\" can't be written: no menu entry)."
+fi
 DESKTOP="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
-if [ -d "$DESKTOP" ]; then
-    echo "$ENTRY" > "$DESKTOP/ftl-rewind.desktop" && chmod +x "$DESKTOP/ftl-rewind.desktop"
+if [ -d "$DESKTOP" ] && { echo "$ENTRY" > "$DESKTOP/ftl-rewind.desktop"; } 2>/dev/null; then
+    chmod +x "$DESKTOP/ftl-rewind.desktop"
     gio set "$DESKTOP/ftl-rewind.desktop" metadata::trusted true 2>/dev/null || true
 fi
 
 echo
 echo "Done. FTL: Rewind is installed in:"
 echo "  $TARGET"
-echo "Start it with \"FTL Rewind\" in your applications menu or on your desktop. Your profiles and demos go to"
+echo "$START_WITH Your profiles and demos go to"
 echo "${XDG_DATA_HOME:-~/.local/share}/FTL-Rewind. To uninstall, delete the FTLRewind folder above and the two"
 echo "ftl-rewind.desktop files; your profiles and demos stay in FTL-Rewind until you delete that folder too."
 # (The folder, shown: where a player started the installer and there is a desktop to show it on.)

@@ -15,13 +15,14 @@
 // the newest demo at once), PROFILES the profile manager (RewindProfiles.cpp). The browser lists the profile's demos (Library::List), a row each;
 // FROM (a list that drops down: all of them, the external folder's, this profile's, then the other profiles') picks
 // where they come from: the external folder holds demos from elsewhere (subfolders too); when the list mixes places,
-// the profile (or the external folder) is a column. The columns: the date, the play time (from the briefing's Continue, all of it as it was played, pauses too: a complete
-// won run's is its speedrun time), the demo's length (its demo time: where the game stood still, cut short), the
+// the source (the profile, or the external folder) is a column. The columns: the date, the play time (real time from the briefing's
+// Continue, pauses and the time between sessions too: a won run's is its speedrun time), the demo's length (all of it), the
 // player, the comment's start, the ship, the score, the result, the status (all of the run, part of it, or a run that
-// goes on), the sector reached, and whether the player paused; on request also the difficulty and the run's seed (a
-// handpicked one marked). A click on a column's head sorts by it (again: the
+// goes on), the sector reached, and whether the player paused; on request also the difficulty, the run's seed and the
+// file's name. COLUMNS says which are shown, and in which order. A click on a column's head sorts by it (again: the
 // other way round); the search field finds a text in one column or in all of them (the whole comment, the demo's
-// notes and the file's name too); a click on a row picks it, WATCH (or a second click on it, or Enter) watches it. Nothing here changes a
+// notes and the file's name too); a click on a row picks it, WATCH (or a second click on it, or Enter) watches it; a
+// right click opens its menu (its folder, another profile, the Recycle Bin). Nothing here changes a
 // demo: a finished demo is final (its player and comment come from the end of its run). A demo that can't be
 // watched here is greyed, and says why when picked. Its second tab, FRAGMENTS (Tab switches), lists the fragments kept
 // from REWIND plays (in their own folder), with their own columns: when kept, the name and comment given at
@@ -257,8 +258,8 @@ namespace Rewind
 
     namespace Browser
     {
-        enum Column { DATE, PROFILE, TITLE, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
-                      SECTOR, PAUSED, DIFFICULTY, SEED, FILE_NAME, COLUMNS };
+        enum Column { DATE, SOURCE, TITLE, PLAY_TIME, DEMO, PLAYER, COMMENT, FROM, AT, PLAYED, SHIP_NAME, SHIP, SCORE, RESULT, STATUS,
+                      SECTOR, PAUSED, DIFFICULTY, RULES, SEED, FILE_NAME, COLUMNS };
         // (As the site has them: a run's demos; fragments, a REWIND's play kept; clips, a stretch of a demo's own play.)
         enum Tab { DEMOS_TAB, FRAGMENTS_TAB, CLIPS_TAB, TABS };
         static const char *const TAB_TITLES[TABS] = {"DEMOS", "FRAGMENTS", "CLIPS"};
@@ -268,11 +269,11 @@ namespace Rewind
         {
             const char *head, *name;
             float width;           // (the comment's: what the others leave)
-            bool numeric, optional;
+            bool numeric, optional;   // (optional: shown only once COLUMNS says so)
             int tabs;              // the tabs it is a column of
         };
         static const ColumnInfo INFO[COLUMNS] = {
-            {"DATE", "date", 116.f, true, false, D | F | C},           {"PROFILE", "profile", 110.f, false, false, D | F | C},
+            {"DATE", "date", 116.f, true, false, D | F | C},           {"SOURCE", "source", 150.f, false, false, D | F | C},
             {"TITLE", "title", 150.f, false, false, F | C},
             {"PLAY TIME", "playtime", 80.f, true, false, D},           {"DEMO", "demo", 62.f, true, false, D},
             {"PLAYER", "player", 96.f, false, false, D | F | C},         {"COMMENT", "comment", 0.f, false, false, D | F | C},
@@ -281,12 +282,13 @@ namespace Rewind
             {"SHIP", "ship", 92.f, false, false, D | F | C},           {"SCORE", "score", 66.f, true, false, D},
             {"RESULT", "result", 72.f, false, false, D},               {"STATUS", "status", 92.f, false, false, D},
             {"SECTOR", "sector", 62.f, true, false, D | F | C},        {"PAUSED", "paused", 64.f, false, false, D},
-            {"DIFFICULTY", "difficulty", 72.f, true, true, D | F | C}, {"SEED", "seed", 128.f, true, true, D | F | C},
+            {"DIFFICULTY", "difficulty", 72.f, true, true, D | F | C}, {"RULES", "rules", 62.f, false, false, D | F | C},
+            {"SEED", "seed", 84.f, true, true, D | F | C},
             {"FILE", "file", 220.f, false, true, D | F | C},
         };
         // A column's width as the mouse sets it (the line between two heads, dragged): no narrower, and the comment,
         // which takes what the others leave, keeps this much.
-        static const float MIN_COLUMN = 30.f, MAX_COLUMN = 600.f, MIN_COMMENT = 40.f;
+        static const float MIN_COLUMN = 30.f, MAX_COLUMN = 600.f, MIN_COMMENT = 76.f;
         static const float BX = 40.f, BY = 70.f, BW = 1200.f, BH = 600.f;
         static const float LX = BX + 30.f, LW = BW - 60.f, LIST_Y = BY + 104.f, ROW_H = 24.f;
         static const int ROWS = 16;
@@ -294,27 +296,38 @@ namespace Rewind
 
         static GL_Color Rgb(int r, int g, int b, float a = 1.f) { return GL_Color(r / 255.f, g / 255.f, b / 255.f, a); }
 
+        // A file's size as the report's page says it: whole KB, from 1000 of them on MB with a decimal.
+        static std::string FileSize(uint64_t bytes)
+        {
+            char text[32];
+            if (bytes < 1000u * 1024u) std::snprintf(text, sizeof(text), "%u KB", (unsigned)std::max<uint64_t>(1, (bytes + 512) / 1024));
+            else std::snprintf(text, sizeof(text), "%.1f MB", (double)bytes / 1048576.0);
+            return text;
+        }
+
         static void Text(float x, float y, const std::string &text, const GL_Color &color)
         {
             CSurface::GL_SetColor(color);
             freetype::easy_print(FONT, x, y, text);
         }
 
-        // The text cut to fit a width ("The Kestr..").
-        static std::string Fit(const std::string &text, float width) { return Style::Fit(FONT, text, width); }
-
-        // The line left of the buttons under the list, whole: on one line where that holds it, else on as many as
-        // it needs (two or three), around the buttons' middle and not above `top`.
-        static void Note(float x, float middle, float top, float width, const std::string &text, const GL_Color &color)
+        // ... cut where it is wider than its room, the whole of it shown under the mouse.
+        static void FitText(float x, float y, const std::string &text, float width, const GL_Color &color)
         {
             CSurface::GL_SetColor(color);
-            if (width <= 0.f || (float)freetype::easy_measureWidth(FONT, text) <= width)
-            {
-                freetype::easy_print(FONT, x, middle - 5.f, text);
-                return;
-            }
-            const float height = freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)width, text).y;
-            freetype::easy_printAutoNewlines(FONT, x, std::max(top, std::floor(middle - height / 2.f) - 1.f), (int)width, text);
+            Windows::PrintFit(FONT, x, y, text, width);
+        }
+
+        // The line left of the buttons under the list, whole: on one line where that holds it, else on as many as
+        // it needs (two to four), around the buttons' middle and not above `top`.
+        static void Note(float x, float middle, float top, float width, const std::string &text, const GL_Color &color)
+        {
+            if (width <= 0.f) return;
+            CSurface::GL_SetColor(color);
+            const size_t lines = Style::Wrap(FONT, text, width, 4).size();
+            const float height = Style::LineHeight(FONT) + Style::LinePitch(FONT) * (float)(std::max<size_t>(1, lines) - 1);
+            const float y = lines <= 1 ? middle - 5.f : std::max(top, std::floor(middle - height / 2.f) - 1.f);
+            Windows::PrintWrapped(FONT, x, y, text, width, 4);
         }
 
         static std::string Lower(std::string text)
@@ -441,38 +454,42 @@ namespace Rewind
             Library::Summary s;
             std::string cells[COLUMNS];
             double keys[COLUMNS];          // the numeric columns' sort keys (-1: none)
+            bool longer;                   // the comment has more than the cell's one line
             std::string all;               // every cell, the whole comment and the file's name, in lower case
         };
 
         static double Number(const std::string &text) { return text.empty() ? -1.0 : std::atof(text.c_str()); }
+        static const char *const CURRENT_RUN = "Current run";   // (the comment of a run saved for Continue)
 
-        // `place`: the profile's name, or the external folder's ("External", "External/<subfolder>").
+        // `place`: "Profile: <its name>", or the external folder's ("External", "External: <subfolder>").
         static Row MakeRow(const Library::Summary &s, const std::string &place)
         {
             Row r;
             r.s = s;
             for (double &key : r.keys) key = -1.0;
-            r.cells[PROFILE] = place;
+            r.cells[SOURCE] = place;
             r.cells[FILE_NAME] = s.file;
             double start = UtcSeconds(s.Meta("start"));
             r.cells[DATE] = LocalDate(start);
             r.keys[DATE] = start;
-            // The play time: from the briefing's Continue (the timer's start) to the flagship's end (its stop) or the
-            // demo's, every tick of it, paused or not: a won run's is its speedrun time, if the demo holds all of the run.
+            // The play time: real time from the briefing's Continue (the timer's start) to the flagship's end or the
+            // run's loss (its stop), or the demo's end (Index::RunTimer): a won run's is its speedrun time.
             double ticks = Number(s.Meta("ticks")), from = Number(s.Meta("timer_start")), to = Number(s.Meta("timer_stop"));
             if (from >= 0.0 && ticks >= from)
             {
-                r.keys[PLAY_TIME] = ((to >= from ? to : ticks) - from) * 1000.0 / Tick::RATE;
+                r.keys[PLAY_TIME] = ((to >= from ? to : ticks) - from + std::max(0.0, Number(s.Meta("timer_away")))) * 1000.0 / Tick::RATE;
                 r.cells[PLAY_TIME] = Duration(r.keys[PLAY_TIME]);
             }
-            double demo = Number(s.Meta("demo_ticks"));
+            // The demo's length: all its ticks, as the time line has them (a fragment's or clip's: PLAYED).
+            const double demo = s.Meta("result") == "fragment" ? -1.0 : ticks;
             r.cells[DEMO] = demo < 0.0 ? std::string() : Duration(demo * 1000.0 / Tick::RATE);
             r.keys[DEMO] = demo;
             r.cells[PLAYER] = s.Meta("player");
             std::string comment = s.Meta("comment");
             r.cells[COMMENT] = comment.substr(0, comment.find('\n'));
+            r.longer = comment.find_first_not_of(" \r\n", std::min(comment.size(), r.cells[COMMENT].size())) != std::string::npos;
             // (A run still going on, saved for Continue: a comment of its own until it ends and gets the player's.)
-            if (r.cells[COMMENT].empty() && StatusOf(s) == IN_PROGRESS) r.cells[COMMENT] = "Current run..";
+            if (r.cells[COMMENT].empty() && !r.longer && StatusOf(s) == IN_PROGRESS) r.cells[COMMENT] = CURRENT_RUN;
             r.cells[SHIP_NAME] = s.Meta("ship_name");
             r.cells[SHIP] = ShipTitle(s.Meta("ship"));
             r.cells[SCORE] = s.Meta("score");
@@ -486,9 +503,11 @@ namespace Rewind
             std::string difficulty = s.Meta("difficulty");
             r.cells[DIFFICULTY] = difficulty == "0" ? "Easy" : difficulty == "1" ? "Normal" : difficulty == "2" ? "Hard" : "";
             r.keys[DIFFICULTY] = Number(difficulty);
-            std::string seed = s.Meta("run_seed");
-            r.cells[SEED] = seed.empty() ? std::string() : seed + (s.Meta("run_seed_picked") == "1" ? " picked" : "");
-            r.keys[SEED] = Number(seed);
+            // (The rules the run was played by: FTL's own, or a mod's. A demo of before 0.6 doesn't say.)
+            const std::string data = s.Head("data");
+            r.cells[RULES] = data.empty() ? "" : data == "vanilla" ? "Vanilla" : "Modded";
+            r.cells[SEED] = s.Meta("run_seed");
+            r.keys[SEED] = Number(r.cells[SEED]);
             // A fragment's: its title (META name), the demo it branched from (a run's by its date, from its file's name),
             // the run's time there, and how long the player played on from there.
             r.cells[TITLE] = s.Meta("name");
@@ -522,6 +541,9 @@ namespace Rewind
         // last comes back the next time (the profile's settings; a new profile's: another's). SAVE is Enter's choice,
         // marked yellow; SKIP (or Escape) asks first: the demo is kept either way, but without a name and a comment,
         // which can't be added later.
+        static int g_runOver = 0;              // the windows of this kind open (one, or none)
+        bool RunOverOpen() { return g_runOver > 0; }
+
         struct RunOver : Windows::Window
         {
             std::string summary;               // what the run was, in a line
@@ -529,8 +551,10 @@ namespace Rewind
             Windows::Button skip, save;
             Windows::TextEdit *focus = nullptr;
 
+            ~RunOver() override { --g_runOver; }
             RunOver()
             {
+                ++g_runOver;
                 name.name = "name";
                 name.max = 32;
                 comment.name = "comment";
@@ -551,13 +575,13 @@ namespace Rewind
                 const float w = 640.f, h = 430.f, x = (1280.f - w) / 2.f, y = 150.f;
                 Style::Dialog(x, y, w, h, "THE RUN'S DEMO");
                 const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
-                Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
+                FitText(x + 30.f, y + 28.f, summary, w - 60.f, light);
                 Text(x + 30.f, y + 58.f, "PLAYER", soft);
                 name.Render(x + 30.f, y + 74.f, 300.f, 34.f, focus == &name);
                 Text(x + 30.f, y + 122.f, "COMMENT", soft);
                 comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
-                Text(x + 30.f, y + h - 58.f, Fit("The demo is kept either way.", w - 60.f - 300.f), soft);
-                Text(x + 30.f, y + h - 40.f, Fit("It can't be changed afterwards.", w - 60.f - 300.f), soft);
+                Text(x + 30.f, y + h - 58.f, "The demo is kept either way.", soft);
+                Text(x + 30.f, y + h - 40.f, "It can't be changed afterwards.", soft);
                 skip.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
                 save.marked = !Windows::Hover(skip.box);
                 save.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
@@ -569,6 +593,7 @@ namespace Rewind
                 std::string player = name.Get(), text = comment.Get();
                 Input::SetMeta("player", player);
                 Input::SetMeta("comment", text);
+                Input::NoteMeta();   // (the demo isn't written yet: a game that dies now leaves it with them)
                 if (!player.empty()) SetSetting("player", player);
                 std::string shown;
                 for (char c : text) shown += c == '\n' ? std::string("\\n") : std::string(1, c);
@@ -650,13 +675,13 @@ namespace Rewind
                 const float w = 640.f, h = 450.f, x = (1280.f - w) / 2.f, y = 140.f;
                 Style::Dialog(x, y, w, h, "A RUN GIVEN UP");
                 const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
-                Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
-                Text(x + 30.f, y + 50.f, Fit("Keep its demo, with your name and a comment? DELETE throws it away.", w - 60.f), soft);
+                FitText(x + 30.f, y + 28.f, summary, w - 60.f, light);
+                Text(x + 30.f, y + 50.f, "Keep its demo, with your name and a comment? DELETE throws it away.", soft);
                 Text(x + 30.f, y + 80.f, "PLAYER", soft);
                 name.Render(x + 30.f, y + 96.f, 300.f, 34.f, focus == &name);
                 Text(x + 30.f, y + 144.f, "COMMENT", soft);
                 comment.Render(x + 30.f, y + 160.f, w - 60.f, 190.f, focus == &comment);
-                Text(x + 30.f, y + h - 50.f, Fit("The demo can't be changed afterwards.", w - 60.f - 300.f), soft);
+                Text(x + 30.f, y + h - 50.f, "The demo can't be changed afterwards.", soft);
                 remove.Render(x + w - 30.f - 140.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
                 keep.marked = !Windows::Hover(remove.box);
                 keep.Render(x + w - 30.f - 140.f, y + h - 64.f, 140.f, 34.f);
@@ -731,7 +756,8 @@ namespace Rewind
             d->path = demo;
             d->file = demo.substr(demo.find_last_of("/\\") + 1);
             std::string sector = get("sector"), score = get("score");
-            double ticks = std::atof(get("ticks").c_str()), from = get("timer_start").empty() ? -1.0 : std::atof(get("timer_start").c_str());
+            double ticks = std::atof(get("ticks").c_str()) + std::atof(get("timer_away").c_str());
+            double from = get("timer_start").empty() ? -1.0 : std::atof(get("timer_start").c_str());
             d->summary = "Given up: " + ShipTitle(get("ship")) + (sector.empty() ? std::string() : ", sector " + sector) +
                          (score.empty() ? std::string() : ", score " + score) +
                          (from >= 0.0 && ticks >= from ? ", played " + Duration((ticks - from) * 1000.0 / Tick::RATE) : std::string()) + ".";
@@ -785,7 +811,7 @@ namespace Rewind
                 const float w = 640.f, h = 430.f, x = (1280.f - w) / 2.f, y = 150.f;
                 Style::Dialog(x, y, w, h, clip ? "KEEP THE CLIP" : "KEEP THE FRAGMENT");
                 const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
-                Text(x + 30.f, y + 28.f, Fit(summary, w - 60.f), light);
+                FitText(x + 30.f, y + 28.f, summary, w - 60.f, light);
                 Text(x + 30.f, y + 58.f, "PLAYER", soft);
                 player.Render(x + 30.f, y + 74.f, 220.f, 34.f, focus == &player);
                 Text(x + 270.f, y + 58.f, "TITLE", soft);
@@ -793,7 +819,7 @@ namespace Rewind
                 Text(x + 30.f, y + 122.f, "COMMENT", soft);
                 comment.Render(x + 30.f, y + 138.f, w - 60.f, 190.f, focus == &comment);
                 const float keepX = x + w - 30.f - 140.f, backX = keepX - 12.f - 120.f, discardX = backX - 12.f - 120.f;
-                Text(x + 30.f, y + h - 50.f, Fit(clip ? "In DEMOS, under CLIPS." : "In DEMOS, under FRAGMENTS.",(clip ? discardX : backX) - x - 42.f), soft);
+                Text(x + 30.f, y + h - 50.f, clip ? "In DEMOS, under CLIPS." : "In DEMOS, under FRAGMENTS.", soft);
                 if (clip) discard.Render(discardX, y + h - 64.f, 120.f, 34.f);
                 else discard.box = Style::Box();
                 back.Render(backX, y + h - 64.f, 120.f, 34.f);
@@ -964,19 +990,21 @@ namespace Rewind
             struct Line
             {
                 std::string sector, kind, type, what, supply;
+                std::string name;        // as the summary has it ("crew human Bob")
                 int amount = 0, scrap = 0;
                 int tone = 0;            // 1: it came, -1: it went
             };
             static const int SECTOR_COLUMNS = 13;
             const std::string file;
             Rows run, demo, counters, ship;
+            std::string comment;         // the player's, whole
+            std::vector<std::string> below;                  // under the counters: what the scrap went to, the fights, the dives
             std::vector<std::vector<std::string>> sectors;   // a row each, its cells
-            std::string upgrades, dives;
+            std::string upgrades;
             std::vector<Line> lines;
             int page = RUN;
             Style::Box tabs[PAGES];
             Windows::List list;
-            Windows::Button close;
 
             static void Add(Rows &rows, const std::string &label, const std::string &value)
             {
@@ -989,6 +1017,116 @@ namespace Rewind
                 std::string all;
                 for (const std::string &name : Parts(names, ',')) all += (all.empty() ? "" : ", ") + Player::ItemTitle(std::string(type) + name);
                 return all;
+            }
+
+            static int Sum(const std::string &numbers)
+            {
+                int sum = 0;
+                for (const std::string &n : Parts(numbers, ',')) sum += std::atoi(n.c_str());
+                return sum;
+            }
+
+            // "3 in stores, 2 in events": a number and its word each, the zeros left out.
+            static std::string Counted(const std::vector<std::pair<int, std::string>> &each)
+            {
+                std::string all;
+                for (const auto &one : each)
+                {
+                    if (one.first > 0) all += (all.empty() ? "" : ", ") + std::to_string(one.first) + " " + one.second;
+                }
+                return all;
+            }
+
+            // A crew line's species, "crew human " ("" for another line).
+            static std::string Species(const std::string &name)
+            {
+                if (name.compare(0, 5, "crew ") != 0) return std::string();
+                return name.substr(0, std::min(name.size(), name.find(' ', 5)) + 1);
+            }
+
+            // What the scrap went to: the summary's eight lists put together ("" for a demo without them, of before 0.67).
+            enum Spending { STORES, UPGRADES, REPAIRS, EVENTS, SPENDINGS };
+            static bool Spent(const Library::Summary &s, int on[SPENDINGS])
+            {
+                static const struct { const char *key; Spending on; } LISTS[] = {
+                    {"sector_spent_systems", STORES},    {"sector_spent_equipment", STORES}, {"sector_spent_crew", STORES},
+                    {"sector_spent_supplies", STORES},   {"sector_spent_upgrades", UPGRADES}, {"sector_spent_reactor", UPGRADES},
+                    {"sector_spent_repair", REPAIRS},    {"sector_spent_events", EVENTS}};
+                bool any = false;
+                for (const auto &list : LISTS)
+                {
+                    const std::string numbers = s.Meta(list.key);
+                    any = any || !numbers.empty();
+                    on[list.on] += Sum(numbers);
+                }
+                return any;
+            }
+
+            // What came and went: "<sector> <kind> <scrap> <name>" a line; supplies bought one after another added up.
+            // Returns how many renamings it found in a demo of before 0.72 (FindRenames).
+            int ReadLines(const Library::Summary &s)
+            {
+                bool renames = false;
+                for (const std::string &item : Parts(s.Meta("items"), '\n'))
+                {
+                    const size_t a = item.find(' '), b = a == std::string::npos ? a : item.find(' ', a + 1), c = b == std::string::npos ? b : item.find(' ', b + 1);
+                    if (c == std::string::npos) continue;
+                    Line line;
+                    line.sector = item.substr(0, a);
+                    line.kind = item.substr(a + 1, b - a - 1);
+                    line.scrap = std::abs(std::atoi(item.c_str() + b + 1));
+                    const std::string name = line.name = item.substr(c + 1);
+                    line.tone = line.kind == "bought" || line.kind == "gained" || line.kind == "cloned" ? 1
+                              : line.kind == "lost" || line.kind == "died" || line.kind == "dismissed" || line.kind == "left" ? -1 : 0;
+                    for (const char *supply : {"fuel ", "missiles ", "drone parts ", "hull "})
+                    {
+                        const size_t n = std::strlen(supply);
+                        if (name.compare(0, n, supply) != 0 || name.find_first_not_of("0123456789", n) != std::string::npos) continue;
+                        line.supply = std::string(supply, n - 1);
+                        line.amount = std::atoi(name.c_str() + n);
+                    }
+                    if (!line.supply.empty())
+                    {
+                        line.type = "Supplies";
+                        if (!lines.empty() && lines.back().supply == line.supply && lines.back().sector == line.sector && lines.back().kind == line.kind)
+                        {
+                            lines.back().amount += line.amount;
+                            lines.back().scrap += line.scrap;
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        static const char *const TYPES[][2] = {{"weapon ", "Weapon"}, {"drone ", "Drone"}, {"augment ", "Augment"},
+                                                               {"item ", "Item"},     {"crew ", "Crew member"}, {"system ", "System"}};
+                        for (const auto &type : TYPES)
+                        {
+                            if (name.compare(0, std::strlen(type[0]), type[0]) == 0) line.type = type[1];
+                        }
+                        // ("crew human Mannis -> Bob", renamed; what was left behind for want of room. Since 0.72.)
+                        const size_t to = line.kind == "renamed" ? name.find(" -> ") : std::string::npos;
+                        line.what = to == std::string::npos ? Capital(Player::ItemTitle(name)) : Renamed(name.substr(0, to), name.substr(to + 4));
+                        if (line.kind == "left")
+                        {
+                            line.kind = "left behind";
+                            line.what += " (no room)";
+                        }
+                        // (One came as one of its kind went: perhaps a renaming, in a demo of before 0.72.)
+                        renames = renames || (!lines.empty() && (line.kind == "dismissed" || line.kind == "lost") && !Species(name).empty() &&
+                                              (lines.back().kind == "gained" || lines.back().kind == "bought") && Species(lines.back().name) == Species(name));
+                    }
+                    lines.push_back(line);
+                }
+                const int paired = renames ? FindRenames(s.path) : 0;
+                for (Line &line : lines)
+                {
+                    if (line.supply.empty()) continue;
+                    line.what = Capital(line.supply) + " " + std::to_string(line.amount);
+                    if (line.supply != "hull" || line.kind != "bought") continue;
+                    line.kind = "repaired";
+                    line.type = "Ship";
+                }
+                return paired;
             }
 
             explicit Details(const Row &r) : file(r.s.file)
@@ -1017,7 +1155,10 @@ namespace Rewind
                 Add(run, "Score", meta("score"));
                 Add(run, "Play time", r.cells[PLAY_TIME]);
                 Add(run, "Demo length", r.cells[DEMO]);
-                Add(run, "Paused", meta("paused") == "1" ? "yes" + (meta("pauses").empty() ? std::string() : " (" + meta("pauses") + (meta("pauses") == "1" ? " time)" : " times)"))
+                // (Since 0.72 with how long, in fights and outside them.)
+                const double fought = number("paused_fight") * 1000.0 / Tick::RATE, calm = number("paused_calm") * 1000.0 / Tick::RATE;
+                Add(run, "Paused", meta("paused") == "1" ? "yes" + (meta("pauses").empty() ? std::string() : " (" + meta("pauses") + (meta("pauses") == "1" ? " time)" : " times)")) +
+                                                               (fought + calm > 0.0 ? ", " + Duration(fought) + " in fights and " + Duration(calm) + " outside" : std::string())
                                    : meta("paused") == "0" ? "no" : "");
                 Add(run, "Sessions", meta("sessions"));
                 Add(run, "Seed", r.cells[SEED]);
@@ -1032,13 +1173,11 @@ namespace Rewind
                 }
                 if (number("flagship_phase") > 0) Add(run, "Flagship", "fought to phase " + meta("flagship_phase"));
                 Add(run, meta("cycle_code").size() > 16 ? "Tournament run code" : "Cycle run code", meta("cycle_code"));
-                Add(run, "Comment", r.cells[COMMENT] == "Current run.." ? std::string() : r.cells[COMMENT]);
+                comment = meta("comment");
 
                 // The demo: its file, what made it, the game file it was recorded with.
                 Add(demo, "File", s.file);
-                char size[40];
-                std::snprintf(size, sizeof(size), "%.1f KiB", (double)s.size / 1024.0);
-                Add(demo, "Size", size);
+                Add(demo, "Size", FileSize(s.size));
                 Add(demo, "FTL: Rewind", s.Head("rewind") + (s.Head("build").empty() ? std::string() : " (" + s.Head("build") + ")"));
                 Add(demo, "Game", s.Head("game"));
                 Add(demo, "Platform", s.Head("platform"));
@@ -1046,33 +1185,72 @@ namespace Rewind
                 Add(demo, "Game file", meta("game_file").empty() ? "the game's own ftl.dat" : meta("game_file"));
                 // (The rules' fingerprint decides where the demo plays and whether the site takes it; a game file of the
                 // same rules, with other pictures or sounds, has another checksum only.)
-                Add(demo, "Rules", data.empty() || data == "vanilla" ? "FTL's own (vanilla)"
-                                   : "modded, fingerprint " + (data.compare(0, 8, "content-") == 0 ? data.substr(8) : data));
+                Add(demo, "Rules", data.empty() || data == "vanilla" ? "Vanilla"
+                                   : "Modded, fingerprint " + (data.compare(0, 8, "content-") == 0 ? data.substr(8) : data));
                 Add(demo, "File checksum", meta("game_file_sha"));
                 Add(demo, "Mods", meta("game_mods"));
 
+                const int paired = summary ? ReadLines(s) : 0;
                 if (summary)
                 {
                     static const char *const COUNTERS[][2] = {
                         {"ships_defeated", "Ships defeated"}, {"beacons_explored", "Beacons explored"}, {"scrap_collected", "Scrap collected"},
                         {"crew_hired", "Crew hired"},         {"jumps", "Jumps"},                       {"fights", "Fights"},
                         {"stores", "Stores"},                 {"events", "Events"},                     {"choices", "Choices"},
-                        {"scrap_spent", "Scrap spent"},       {"scrap_sold", "Scrap from sales"},       {"crew_gained", "Crew gained"},
+                        {"scrap_spent", "Spent in stores"},   {"scrap_sold", "Scrap from sales"},       {"crew_gained", "Crew gained"},
                         {"crew_lost", "Crew lost"},           {"dives", "Dives"},                       {"kills_hull", "Ships destroyed"},
                         {"kills_crew", "Crews killed"}};
-                    for (const auto &c : COUNTERS) Add(counters, c[1], meta(c[0]));
+                    int on[SPENDINGS] = {};
+                    const bool lists = Spent(s, on);
+                    // (How the crew went, since 0.72: those killed, the cloned among them back again, those dismissed, those
+                    // an event took. In a demo of before, or a fragment of one, they are one number: one sent away "died"
+                    // there, and one renamed was gained and dismissed, so the renamings found are taken off both.)
+                    const bool told = !meta("systems_start").empty() && meta("log_rules").empty();
+                    int died = 0, cloned = 0, dismissed = 0, taken = 0;
+                    for (const Line &line : lines)
+                    {
+                        if (!told || Species(line.name).empty()) continue;
+                        died += line.kind == "died" ? 1 : 0;
+                        cloned += line.kind == "cloned" ? 1 : 0;
+                        dismissed += line.kind == "dismissed" ? 1 : 0;
+                        taken += line.kind == "lost" ? 1 : 0;
+                    }
+                    for (const auto &c : COUNTERS)
+                    {
+                        const std::string key = c[0];
+                        if (key == "scrap_spent" && lists) Add(counters, "Scrap spent", std::to_string(on[STORES] + on[UPGRADES] + on[REPAIRS] + on[EVENTS]));
+                        else if (paired > 0 && (key == "crew_gained" || key == "crew_lost")) Add(counters, c[1], std::to_string(number(c[0]) - paired));
+                        else if (key == "crew_lost" && died + dismissed + taken > 0)
+                        {
+                            if (died > 0) Add(counters, "Crew died", std::to_string(died) + (cloned > 0 ? " (" + std::to_string(cloned) + " cloned)" : std::string()));
+                            if (dismissed > 0) Add(counters, "Crew dismissed", std::to_string(dismissed));
+                            if (taken > 0) Add(counters, "Crew lost in events", std::to_string(taken));
+                        }
+                        else Add(counters, c[1], meta(c[0]));
+                    }
                     static const char *const SUMS[][2] = {{"sector_damage", "Hull lost"}, {"sector_repaired", "Hull repaired"}};
                     for (const auto &sum : SUMS)
                     {
-                        const std::vector<std::string> each = Parts(meta(sum[0]), ',');
-                        int total = 0;
-                        for (const std::string &n : each) total += std::atoi(n.c_str());
-                        if (!each.empty()) Add(counters, sum[1], std::to_string(total));
+                        if (!meta(sum[0]).empty()) Add(counters, sum[1], std::to_string(Sum(meta(sum[0]))));
                     }
+                    const std::string spent = Counted({{on[STORES], "in stores"}, {on[UPGRADES], "on the ship (upgrades, reactor)"}, {on[REPAIRS], "on repairs"}, {on[EVENTS], "in events"}});
+                    if (!spent.empty()) below.push_back("Scrap spent: " + spent + ".");
+                    // (How each fight ended, a line each: "<sector> <how> ...". Since 0.72.)
+                    static const char *const ENDS[][2] = {{"destroyed", "destroyed"}, {"crew", "crew killed"}, {"fled", "left by a jump"},
+                                                          {"escaped", "got away"},    {"peace", "ended in peace"}, {"lost", "lost"}};
+                    std::vector<std::pair<int, std::string>> ends;
+                    for (const auto &end : ENDS) ends.emplace_back(0, end[1]);
+                    for (const std::string &enemy : Parts(meta("enemies"), '\n'))
+                    {
+                        const std::vector<std::string> words = Parts(enemy, ' ');
+                        for (size_t i = 0; words.size() > 1 && i < ends.size(); ++i) ends[i].first += words[1] == ENDS[i][0] ? 1 : 0;
+                    }
+                    const std::string fights = Counted(ends);
+                    if (!fights.empty()) below.push_back("Fights: " + fights + ".");
                     if (number("dives") > 0)
                     {
-                        dives = "Dives into the rebels' beacons: " + meta("dives_won") + " won, " + meta("dives_fled") + " fled, " + meta("dives_lost") + " lost" +
-                                (number("dive_streak") > 1 ? "; at most " + meta("dive_streak") + " in a row" : std::string()) + ".";
+                        below.push_back("Dives into the rebels' beacons: " + meta("dives_won") + " won, " + meta("dives_fled") + " fled, " + meta("dives_lost") + " lost" +
+                                        (number("dive_streak") > 1 ? "; at most " + meta("dive_streak") + " in a row" : std::string()) + ".");
                     }
                 }
 
@@ -1096,11 +1274,17 @@ namespace Rewind
                     }
                     // (A demo that begins with a continued session has its sectors from the one it began in.)
                     const int reached = number("sector"), first = reached >= (int)at.size() ? reached - (int)at.size() + 1 : 1;
-                    const double end = r.keys[PLAY_TIME] >= 0.0 ? r.keys[PLAY_TIME] * Tick::RATE / 1000.0 : -1.0;
+                    // (The sectors' times are the demo's, from the timer's start: the last one ends where it stops.)
+                    const double start = number("timer_start"), stop = meta("timer_stop").empty() ? number("ticks") : number("timer_stop");
+                    const double end = !meta("timer_start").empty() && stop >= start ? stop - start : -1.0;
                     for (size_t i = 0; i < at.size(); ++i)
                     {
                         const double began = std::atof(at[i].c_str()), ended = i + 1 < at.size() ? std::atof(at[i + 1].c_str()) : end;
-                        sectors.push_back({std::to_string(first + (int)i), cell(types, i).empty() ? std::string() : SectorTitle(cell(types, i)),
+                        // (The first and the last are sectors of their own, whatever type the game gives them.)
+                        const int which = first + (int)i;
+                        const std::string name = which == 1 ? "Starting sector" : which == 8 ? "Last Stand"
+                                               : cell(types, i).empty() ? std::string() : SectorTitle(cell(types, i));
+                        sectors.push_back({std::to_string(which), name,
                                            Duration(began * 1000.0 / Tick::RATE), ended >= began ? Duration((ended - began) * 1000.0 / Tick::RATE) : std::string(),
                                            cell(scrap, i), anySpent ? std::to_string(spent[i]) : std::string(), cell(sold, i), cell(jumps, i),
                                            cell(fights, i), cell(dived, i), cell(hull, i), cell(damage, i), cell(repaired, i)});
@@ -1155,56 +1339,9 @@ namespace Rewind
                     }
                 }
 
-                // What came and went: "<sector> <kind> <scrap> <name>" a line; supplies bought one after another added up.
-                for (const std::string &item : Parts(summary ? meta("items") : std::string(), '\n'))
-                {
-                    const size_t a = item.find(' '), b = a == std::string::npos ? a : item.find(' ', a + 1), c = b == std::string::npos ? b : item.find(' ', b + 1);
-                    if (c == std::string::npos) continue;
-                    Line line;
-                    line.sector = item.substr(0, a);
-                    line.kind = item.substr(a + 1, b - a - 1);
-                    line.scrap = std::abs(std::atoi(item.c_str() + b + 1));
-                    const std::string name = item.substr(c + 1);
-                    line.tone = line.kind == "bought" || line.kind == "gained" || line.kind == "cloned" ? 1
-                              : line.kind == "lost" || line.kind == "died" || line.kind == "dismissed" ? -1 : 0;
-                    for (const char *supply : {"fuel ", "missiles ", "drone parts ", "hull "})
-                    {
-                        const size_t n = std::strlen(supply);
-                        if (name.compare(0, n, supply) != 0 || name.find_first_not_of("0123456789", n) != std::string::npos) continue;
-                        line.supply = std::string(supply, n - 1);
-                        line.amount = std::atoi(name.c_str() + n);
-                    }
-                    if (!line.supply.empty())
-                    {
-                        line.type = "Supplies";
-                        if (!lines.empty() && lines.back().supply == line.supply && lines.back().sector == line.sector && lines.back().kind == line.kind)
-                        {
-                            lines.back().amount += line.amount;
-                            lines.back().scrap += line.scrap;
-                            continue;
-                        }
-                    }
-                    else
-                    {
-                        static const char *const TYPES[][2] = {{"weapon ", "Weapon"}, {"drone ", "Drone"}, {"augment ", "Augment"},
-                                                               {"item ", "Item"},     {"crew ", "Crew member"}, {"system ", "System"}};
-                        for (const auto &type : TYPES)
-                        {
-                            if (name.compare(0, std::strlen(type[0]), type[0]) == 0) line.type = type[1];
-                        }
-                        line.what = Capital(Player::ItemTitle(name));
-                    }
-                    lines.push_back(line);
-                }
-                for (Line &line : lines)
-                {
-                    if (!line.supply.empty()) line.what = Capital(line.supply) + " " + std::to_string(line.amount);
-                }
                 list.name = "item";
                 list.rowHeight = 20.f;
                 list.count = (int)lines.size();
-                close.name = "close";
-                close.label = "CLOSE";
                 Log("Browser: DETAILS of %s: %d facts of the run, %d of the demo, %d counters, %d sectors, %d of the ship, %d lines of what came and went",
                     file.c_str(), (int)run.size(), (int)demo.size(), (int)counters.size(), (int)sectors.size(), (int)ship.size(), (int)lines.size());
                 std::string named;
@@ -1214,28 +1351,54 @@ namespace Rewind
 
             std::string Name() const override { return "details"; }
 
-            // A text from `y` down, on as many lines as it needs; where the next one goes.
-            static float Wrapped(float x, float y, float width, const std::string &text, const GL_Color &color)
+            static std::string Renamed(const std::string &from, const std::string &to) { return Player::ItemTitle(from) + " is now called " + to; }
+
+            // The renamings of a demo of before 0.72, whose lines have one gained and one gone: its log says that both were
+            // the same moment (Index::Shown); without it, a newcomer and a dismissal to make room look the same.
+            int FindRenames(const std::string &path)
+            {
+                int paired = 0;
+                std::vector<std::string> found;   // "crew human Mannis\nBob"
+                for (const Index::LogLine &line : Index::Shown(Index::ReadLog(path)))
+                {
+                    if (line.kind == Index::LOG_RENAMED) found.push_back(line.text);
+                }
+                for (size_t i = 0; i + 1 < lines.size(); ++i)
+                {
+                    const std::string species = Species(lines[i].name);
+                    if (species.empty() || !(lines[i].kind == "gained" || (lines[i].kind == "bought" && lines[i].scrap == 0))) continue;
+                    const std::string to = lines[i].name.substr(std::min(lines[i].name.size(), species.size()));
+                    const auto at = std::find(found.begin(), found.end(), lines[i + 1].name + "\n" + to);
+                    if (at == found.end()) continue;
+                    found.erase(at);
+                    lines[i].what = Renamed(lines[i + 1].name, to);
+                    lines[i].kind = "renamed";
+                    lines[i].tone = 0;
+                    lines.erase(lines.begin() + (long)i + 1);
+                    ++paired;
+                }
+                return paired;
+            }
+
+            // A text from `y` down, on as many lines as it needs (no further than `low`); where the next one goes.
+            static float Wrapped(float x, float y, float width, const std::string &text, const GL_Color &color, float low)
             {
                 CSurface::GL_SetColor(color);
-                if ((float)freetype::easy_measureWidth(FONT, text) <= width)
-                {
-                    freetype::easy_print(FONT, x, y, text);
-                    return y + 20.f;
-                }
-                const float height = freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)width, text).y;
-                freetype::easy_printAutoNewlines(FONT, x, y, (int)width, text);
+                const float height = Windows::PrintWrapped(FONT, x, y, text, width, Room(y, low));
                 return y + std::max(20.f, std::ceil(height) + 6.f);
             }
 
-            static float Pairs(const Rows &rows, float x, float y, float labelW, float valueW, float bottom)
+            // How many lines there is room for from `y` down to `low` (one at least).
+            static size_t Room(float y, float low) { return (size_t)std::max(1.f, std::floor((low - y) / Style::LinePitch(FONT))); }
+
+            static float Pairs(const Rows &rows, float x, float y, float labelW, float valueW, float pitch, float low)
             {
                 for (const auto &row : rows)
                 {
-                    if (y > bottom) break;
+                    if (y + 14.f > low) break;
                     Text(x, y, row.first, Rgb(178, 186, 196));
-                    Text(x + labelW, y, Fit(row.second, valueW), Rgb(255, 255, 255));
-                    y += 21.f;
+                    FitText(x + labelW, y, row.second, valueW, Rgb(255, 255, 255));
+                    y += pitch;
                 }
                 return y;
             }
@@ -1247,7 +1410,8 @@ namespace Rewind
                 const float w = 1200.f, h = 612.f, x = std::floor((1280.f - w) / 2.f), y = 54.f, left = x + 30.f, inner = w - 60.f, bottom = y + h - 84.f;
                 static const char *const TITLES[PAGES] = {"THE RUN", "SECTORS", "THE SHIP", "CAME AND WENT"};
                 static const char *const NAMES[PAGES] = {"run", "sectors", "ship", "items"};
-                Style::Dialog(x, y, w, h, "");
+                Frame(x, y, w, h, "");
+                const float low = y + h - 58.f;   // (the file's name under it)
                 float tx = x;
                 for (int t = 0; t < PAGES; ++t)
                 {
@@ -1265,39 +1429,51 @@ namespace Rewind
                 const char *const none = "This demo has no summary of its run: an unfinished one, or one of an older FTL: Rewind.";
                 if (page == RUN)
                 {
-                    const float right = left + 580.f;
+                    // (The run's facts and its comment, whole, on the left; the counters and the demo on the right: their
+                    // lines closer together where there are many.)
+                    const float right = left + 580.f, linePitch = Style::LinePitch(FONT);
+                    const size_t said = Style::Wrap(FONT, comment, 550.f, 60).size();
+                    const float commentH = said == 0 ? 0.f : 40.f + linePitch * (float)said;
                     Style::SectionLabel(left, row, "THE RUN");
-                    Pairs(run, left, row + 32.f, 150.f, 400.f, bottom);
-                    float at = row;
+                    float at = Pairs(run, left, row + 32.f, 150.f, 400.f, row + 32.f + 21.f * (float)run.size() + commentH <= low ? 21.f : 18.f, low);
+                    if (said > 0)
+                    {
+                        at += 10.f;
+                        Style::SectionLabel(left, at, "COMMENT");
+                        Wrapped(left, at + 28.f, 550.f, comment, white, low);
+                    }
+                    at = row;
+                    const int half = ((int)counters.size() + 1) / 2;
+                    const float needed = 80.f + 21.f * (float)(half + (int)below.size() + (int)demo.size());
+                    const float pitch = row + needed <= low ? 21.f : 18.f;
                     if (!counters.empty())
                     {
                         Style::SectionLabel(right, at, "COUNTERS");
                         at += 32.f;
-                        const int half = ((int)counters.size() + 1) / 2;
                         for (int i = 0; i < (int)counters.size(); ++i)
                         {
-                            const float cx = right + (float)(i / half) * 280.f, cy = at + (float)(i % half) * 21.f;
+                            const float cx = right + (float)(i / half) * 280.f, cy = at + (float)(i % half) * pitch;
                             Text(cx, cy, counters[i].first, soft);
-                            Text(cx + 150.f, cy, counters[i].second, white);
+                            FitText(cx + 150.f, cy, counters[i].second, 120.f, white);
                         }
-                        at += (float)half * 21.f + 2.f;
-                        if (!dives.empty())
+                        at += (float)half * pitch + 2.f;
+                        for (const std::string &line : below)
                         {
-                            Text(right, at, Fit(dives, 560.f), light);
-                            at += 21.f;
+                            FitText(right, at, line, 560.f, light);
+                            at += pitch;
                         }
                         at += 14.f;
                     }
                     Style::SectionLabel(right, at, "THE DEMO");
-                    at = Pairs(demo, right, at + 32.f, 110.f, 450.f, bottom);
-                    if (counters.empty()) Wrapped(right, at + 10.f, 560.f, none, soft);
+                    at = Pairs(demo, right, at + 32.f, 110.f, 450.f, pitch, low);
+                    if (counters.empty()) Wrapped(right, at + 10.f, 560.f, none, soft, low);
                 }
                 else if (page == SECTORS)
                 {
                     static const char *const HEADS[SECTOR_COLUMNS] = {"SECTOR", "TYPE", "REACHED AT", "TIME IN IT", "SCRAP", "SPENT", "SOLD", "JUMPS",
                                                                       "FIGHTS", "DIVES", "HULL", "HULL LOST", "REPAIRED"};
                     static const float COLS[SECTOR_COLUMNS + 1] = {0.f, 70.f, 280.f, 380.f, 480.f, 545.f, 610.f, 675.f, 745.f, 815.f, 880.f, 940.f, 1040.f, 1140.f};
-                    if (sectors.empty()) Wrapped(left, row, inner, none, soft);
+                    if (sectors.empty()) Wrapped(left, row, inner, none, soft, low);
                     else
                     {
                         for (int c = 0; c < SECTOR_COLUMNS; ++c) Text(left + COLS[c], row, HEADS[c], soft);
@@ -1307,18 +1483,18 @@ namespace Rewind
                             if (row > bottom) break;
                             for (int c = 0; c < SECTOR_COLUMNS && c < (int)sector.size(); ++c)
                             {
-                                Text(left + COLS[c], row, Fit(sector[c], COLS[c + 1] - COLS[c] - 8.f), c == 1 ? light : white);
+                                FitText(left + COLS[c], row, sector[c], COLS[c + 1] - COLS[c] - 8.f, c == 1 ? light : white);
                             }
                             row += 21.f;
                         }
-                        Wrapped(left, std::min(row + 12.f, bottom + 20.f), inner,
-                                "Reached at: the play time when the sector began. Scrap: collected in it (stores and sales don't count). Spent: in stores, on "
-                                "upgrades and in events. Hull: when the sector was left.", soft);
+                        Wrapped(left, std::min(row + 12.f, bottom), inner,
+                                "Reached at: the demo's time when the sector began. Scrap: collected in it (stores and sales don't count). Spent: in stores, on "
+                                "upgrades and repairs, in events. Hull: when the sector was left.", soft, low);
                     }
                 }
                 else if (page == SHIP_PAGE)
                 {
-                    if (ship.empty() && upgrades.empty()) Wrapped(left, row, inner, none, soft);
+                    if (ship.empty() && upgrades.empty()) Wrapped(left, row, inner, none, soft, low);
                     if (!ship.empty())
                     {
                         Style::SectionLabel(left, row, "THE SHIP AT THE END");
@@ -1327,21 +1503,21 @@ namespace Rewind
                         {
                             if (row > bottom) break;
                             Text(left, row, line.first, soft);
-                            row = Wrapped(left + 160.f, row, inner - 160.f, line.second, white) + 1.f;
+                            row = Wrapped(left + 160.f, row, inner - 160.f, line.second, white, low) + 1.f;
                         }
                         row += 14.f;
                     }
                     if (!upgrades.empty() && row <= bottom - 40.f)
                     {
                         Style::SectionLabel(left, row, "UPGRADES");
-                        Wrapped(left, row + 32.f, inner, upgrades, white);
+                        Wrapped(left, row + 32.f, inner, upgrades, white, low);
                     }
                 }
                 else
                 {
                     static const float COLS[] = {12.f, 90.f, 200.f, 330.f, 980.f, 1140.f};
                     static const char *const HEADS[] = {"SECTOR", "", "TYPE", "WHAT", "SCRAP"};
-                    if (lines.empty()) Wrapped(left, row, inner, Nothing(), soft);
+                    if (lines.empty()) Wrapped(left, row, inner, Nothing(), soft, low);
                     else
                     {
                         for (int c = 0; c < 5; ++c) Text(left + COLS[c], row, HEADS[c], soft);
@@ -1350,16 +1526,16 @@ namespace Rewind
                             Text(left + COLS[0], ry + 3.f, line.sector, light);
                             Text(left + COLS[1], ry + 3.f, line.kind, line.tone > 0 ? green : line.tone < 0 ? red : gold);
                             Text(left + COLS[2], ry + 3.f, line.type, soft);
-                            Text(left + COLS[3], ry + 3.f, Fit(line.what, COLS[4] - COLS[3] - 8.f), white);
-                            if (line.scrap && (line.kind == "bought" || line.kind == "sold")) Text(left + COLS[4], ry + 3.f, std::to_string(line.scrap), white);
+                            FitText(left + COLS[3], ry + 3.f, line.what, COLS[4] - COLS[3] - 8.f, white);
+                            if (line.scrap && (line.kind == "bought" || line.kind == "repaired" || line.kind == "sold"))
+                                Text(left + COLS[4], ry + 3.f, std::to_string(line.scrap), white);
                             (void)rx;
                             (void)rw;
                             (void)rh;
                         });
                     }
                 }
-                Text(left, y + h - 46.f, Fit(file, inner - 160.f), soft);
-                close.Render(x + w - 30.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                FitText(left, y + h - 46.f, file, inner, soft);
                 CSurface::GL_SetColor(white);
             }
 
@@ -1383,8 +1559,7 @@ namespace Rewind
                 {
                     if (tabs[t].Contains(x, y)) return Switch(t);
                 }
-                if (close.Hit(x, y)) Close();
-                else if (page == ITEMS) list.Click(x, y);
+                if (page == ITEMS) list.Click(x, y);
             }
 
             void Wheel(int steps) override
@@ -1398,6 +1573,942 @@ namespace Rewind
                 if (key == 27) Close();
             }
         };
+
+        // ---- The columns: their order, which are shown, how wide
+
+        // The player's own, the profile's setting "demos_columns": "order=1", then every column in its order, "-" before
+        // one that isn't shown, "=<width>" after one wider or narrower than the table has it ("order=1,date,ship,-seed,
+        // score=90,..."); "" while all are as the table has them. Before 0.72 it held widths alone ("date=130,..."). The
+        // date and the ship are always shown; the comment has no width of its own (it takes what the others leave).
+        struct ColumnSet
+        {
+            std::vector<int> order;
+            bool shown[COLUMNS];
+            float widths[COLUMNS];
+
+            ColumnSet() { Read(Setting("demos_columns")); }
+
+            static bool Fixed(int c) { return c == DATE || c == SHIP; }
+
+            void Reset()
+            {
+                order.clear();
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    order.push_back(c);
+                    shown[c] = !INFO[c].optional;
+                    widths[c] = INFO[c].width;
+                }
+            }
+
+            void Read(const std::string &kept)
+            {
+                Reset();
+                const std::vector<std::string> parts = Parts(kept, ',');
+                const bool ordered = !parts.empty() && parts[0] == "order=1";
+                std::vector<int> named;
+                for (const std::string &part : parts)
+                {
+                    const size_t from = !part.empty() && part[0] == '-' ? 1 : 0, eq = part.find('=');
+                    std::string name = part.substr(from, eq == std::string::npos ? eq : eq - from);
+                    if (name == "profile") name = INFO[SOURCE].name;   // (as it was called before 0.72)
+                    for (int c = 0; c < COLUMNS; ++c)
+                    {
+                        if (name != INFO[c].name) continue;
+                        const double w = eq == std::string::npos ? 0.0 : std::atof(part.c_str() + eq + 1);
+                        if (c != COMMENT && w >= MIN_COLUMN && w <= MAX_COLUMN) widths[c] = (float)(int)w;
+                        if (!ordered || std::find(named.begin(), named.end(), c) != named.end()) continue;
+                        named.push_back(c);
+                        shown[c] = from == 0 || Fixed(c);
+                    }
+                }
+                if (!ordered) return;
+                // (One that isn't named, a later version's: after the one before it in the table.)
+                for (int c = 0; c < COLUMNS; ++c)
+                {
+                    if (std::find(named.begin(), named.end(), c) != named.end()) continue;
+                    named.insert(c == 0 ? named.begin() : std::find(named.begin(), named.end(), c - 1) + 1, c);
+                }
+                order = named;
+            }
+
+            std::string Text() const
+            {
+                bool changed = false;
+                std::string text = "order=1";
+                for (int i = 0; i < COLUMNS; ++i)
+                {
+                    const int c = order[i];
+                    const bool sized = c != COMMENT && widths[c] != INFO[c].width;
+                    changed = changed || c != i || shown[c] == INFO[c].optional || sized;
+                    text += std::string(",") + (shown[c] ? "" : "-") + INFO[c].name + (sized ? "=" + std::to_string((int)widths[c]) : std::string());
+                }
+                return changed ? text : std::string();
+            }
+
+            void Keep() const { SetSetting("demos_columns", Text()); }
+        };
+
+        // ---- A demo moved to another profile, or deleted (its right click's menu)
+
+        static bool InFolder(const std::string &path, const std::string &folder) { return path.compare(0, folder.size(), folder) == 0; }
+
+        // Why a demo can't be moved or deleted now ("" when it can): it is being recorded, or its run goes on, saved for
+        // its profile's Continue, which records the rest of it. (While one is watched, the browser can't be opened.)
+        static std::string Busy(const Library::Summary &s)
+        {
+            if (s.path == Input::RecordingPath()) return "It is being recorded.";
+            bool goesOn = s.waiting;
+            for (const auto &p : Profiles::All())
+            {
+                const std::string owner = s.Meta("continue_save").empty() ? std::string() : Profiles::OwnerOf(p.first);
+                goesOn = goesOn || (!owner.empty() && s.Meta("continue_owner") == owner && InFolder(s.path, Profiles::DemosFolderOf(p.first)));
+            }
+            return goesOn ? "Its run goes on: Continue in the main menu records the rest of it." : std::string();
+        }
+
+        // The profiles a demo can be moved to: those whose demos it isn't among.
+        static std::vector<std::pair<std::string, std::string>> OtherProfiles(const Library::Summary &s)
+        {
+            std::vector<std::pair<std::string, std::string>> others;
+            for (const auto &p : Profiles::All())
+            {
+                if (!InFolder(s.path, Profiles::DemosFolderOf(p.first))) others.push_back(p);
+            }
+            return others;
+        }
+
+        // Into the profile's demos folder (a fragment or a clip: its folder in there), the report of its check with it.
+        static bool MoveTo(const Library::Summary &s, const std::string &id, std::string &problem)
+        {
+            const std::string folder = Profiles::DemosFolderOf(id) + (s.Meta("result") == "fragment" ? "fragments/" : ""), to = folder + s.file;
+            if (Files::Exists(to))
+            {
+                problem = "Not moved: that profile has a demo of this name already.";
+                Log("Browser: %s NOT moved to profile %s: a demo of that name is there", s.file.c_str(), id.c_str());
+                return false;
+            }
+            if (!Files::MakeFolder(folder) || !Files::Move(s.path, to))
+            {
+                problem = "Not moved: the file can't be moved there (the log says why).";
+                Log("Browser: %s NOT moved to %s (%lu)", s.file.c_str(), to.c_str(), Files::LastError());
+                return false;
+            }
+            const std::string report = Verify::ReportPath(s.path), reportTo = Verify::ReportPath(to);
+            if (Files::Exists(report)) Files::Move(report, reportTo);   // (never over another)
+            Log("Browser: %s moved to profile %s", s.file.c_str(), id.c_str());
+            return true;
+        }
+
+        struct MoveDemo : Windows::Window
+        {
+            const Library::Summary demo;
+            const std::vector<std::pair<std::string, std::string>> profiles;   // id, name
+            std::function<void(const std::string &)> done;   // moved: the profile's name
+            Windows::List list;
+            Windows::Button move, cancel;
+            std::string problem;
+
+            MoveDemo(const Library::Summary &s, const std::function<void(const std::string &)> &then) : demo(s), profiles(OtherProfiles(s)), done(then)
+            {
+                list.name = "profile";
+                list.rowHeight = 28.f;
+                list.count = (int)profiles.size();
+                list.picked = profiles.size() == 1 ? 0 : -1;
+                move.name = "move";
+                move.label = "MOVE";
+                cancel.name = "cancel";
+                cancel.label = "CANCEL";
+            }
+
+            std::string Name() const override { return "move demo"; }
+
+            void Render() override
+            {
+                const float w = 600.f, textW = w - 60.f;
+                const std::vector<std::string> name = Style::Wrap(FONT, demo.file, textW, 4);
+                const float nameH = Style::LinePitch(FONT) * (float)name.size(), listH = list.rowHeight * 8.f + 8.f;
+                const float h = 30.f + nameH + 34.f + listH + 100.f, x = std::floor((1280.f - w) / 2.f), y = std::floor((720.f - h) / 2.f);
+                Style::Dialog(x, y, w, h, "MOVE TO PROFILE");
+                float at = y + 30.f;
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+                Style::PrintLines(FONT, x + 30.f, at, name);
+                at += nameH + 12.f;
+                Text(x + 30.f, at, "Into the demos of:", Rgb(178, 186, 196));
+                at += 22.f;
+                list.Render(x + 30.f, at, textW, listH, [&](int index, float rx, float ry, float rw, float rh) {
+                    (void)rh;
+                    CSurface::GL_SetColor(Rgb(255, 255, 255));
+                    Windows::PrintFit(12, rx + 8.f, ry + 8.f, profiles[index].second, rw - 16.f);
+                });
+                at += listH + 10.f;
+                if (!problem.empty()) FitText(x + 30.f, at, problem, textW, Rgb(255, 140, 120));
+                move.enabled = list.picked >= 0;
+                move.Render(x + w - 30.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                cancel.Render(x + w - 30.f - 130.f - 12.f - 120.f, y + h - 56.f, 120.f, 34.f);
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+            }
+
+            void Move()
+            {
+                if (list.picked < 0 || list.picked >= (int)profiles.size()) return;
+                const std::pair<std::string, std::string> to = profiles[list.picked];
+                if (!MoveTo(demo, to.first, problem)) return;
+                Close();
+                if (done) done(to.second);
+            }
+
+            void Click(int x, int y) override
+            {
+                if (move.Hit(x, y)) Move();
+                else if (cancel.Hit(x, y)) Close();
+                else if (list.Click(x, y) >= 0) problem.clear();
+            }
+
+            void Wheel(int steps) override { list.Wheel(steps); }
+
+            void Key(int key) override
+            {
+                if (key == 27) Close();
+                else if (key == 13 || key == 271) Move();
+                else if (list.Key(key)) problem.clear();
+            }
+        };
+
+        // A file away: to the Recycle Bin (Linux: the Trash), or for good where its drive has none.
+        static bool Away(const std::string &path, bool trash)
+        {
+            if (!Files::Exists(path)) return true;
+            return trash ? Files::Trash(path) : std::remove(path.c_str()) == 0;
+        }
+
+        // Asked with the demo's name, and where it goes. The report of its check goes with it, its own report (a page,
+        // Library::ReportPath) when that is ticked.
+        struct DeleteDemo : Windows::Window
+        {
+            const std::string path, file;
+            const bool trash, reported;
+            std::function<void(const std::string &)> done;   // what came of it
+            Windows::CheckBox report;
+            Windows::Button remove, cancel;
+
+            DeleteDemo(const Library::Summary &s, const std::function<void(const std::string &)> &then)
+                : path(s.path), file(s.file), trash(Files::HasTrash(s.path)), reported(Files::Exists(Library::ReportPath(s.path))), done(then)
+            {
+                report.name = "report too";
+                report.label = "Its report too";
+                remove.name = "delete";
+                remove.label = "DELETE";
+                cancel.name = "cancel";
+                cancel.label = "CANCEL";
+            }
+
+            std::string Name() const override { return "delete demo"; }
+
+            void Render() override
+            {
+                const float w = 600.f, textW = w - 60.f;
+                const std::vector<std::string> name = Style::Wrap(FONT, file, textW, 4);
+                const float nameH = Style::LinePitch(FONT) * (float)name.size();
+                const float h = 60.f + nameH + 40.f + (reported ? 36.f : 0.f) + 64.f, x = std::floor((1280.f - w) / 2.f), y = std::floor((720.f - h) / 2.f);
+                Style::Dialog(x, y, w, h, "DELETE THE DEMO");
+                const GL_Color light = Rgb(226, 230, 236);
+                float at = y + 30.f;
+                Text(x + 30.f, at, "Delete this demo?", light);
+                at += 26.f;
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+                Style::PrintLines(FONT, x + 30.f, at, name);
+                at += nameH + 12.f;
+#ifdef _WIN32
+                Text(x + 30.f, at, trash ? "It goes to the Recycle Bin." : "It is deleted for good: its drive has no Recycle Bin.", trash ? light : Rgb(255, 140, 120));
+#else
+                Text(x + 30.f, at, trash ? "It goes to the Trash." : "It is deleted for good: there is no Trash here.", trash ? light : Rgb(255, 140, 120));
+#endif
+                at += 28.f;
+                if (reported) report.Render(x + 30.f, at);
+                cancel.marked = !Windows::Hover(remove.box);
+                cancel.Render(x + w - 30.f - 120.f, y + h - 56.f, 120.f, 34.f);
+                remove.Render(x + w - 30.f - 120.f - 12.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+            }
+
+            void Delete()
+            {
+                const bool gone = Away(path, trash);
+                if (gone) Away(Verify::ReportPath(path), trash);
+                const bool both = gone && reported && report.on && Away(Library::ReportPath(path), trash);
+                Log("Browser: %s %s%s", file.c_str(), gone ? (trash ? "deleted (in the trash)" : "deleted for good") : "NOT deleted",
+                    both ? ", its report too" : "");
+                Close();
+                if (done) done(gone ? "Deleted: " + file : "Not deleted: the file can't be removed (in use?).");
+            }
+
+            void Click(int x, int y) override
+            {
+                if (remove.Hit(x, y)) Delete();
+                else if (cancel.Hit(x, y)) Close();
+                else if (reported) report.Toggle(x, y);
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27 || key == 13 || key == 271) Close();   // (Enter: CANCEL, marked)
+            }
+        };
+
+#ifdef REWIND_REPORTS
+        // A report shown in its folder, the file marked.
+        static void RevealReport(const std::string &path)
+        {
+            Log("Browser: the report %s shown in its folder", path.c_str());
+            Files::ShowFile(path);
+        }
+
+        // (A place as the system writes it.)
+        static std::string ReportDemoShown(std::string path)
+        {
+#ifdef _WIN32
+            std::replace(path.begin(), path.end(), '/', '\\');
+#endif
+            return path;
+        }
+
+        static const char *const NO_NUMBERS = "none";   // the list's last choice in REPORT's window: no comparison
+
+        // ---- The numbers a report compares a run with, as REPORT's windows read them (a file's tables: Report::NumbersTables)
+
+        static std::string Low(std::string text)
+        {
+            for (char &c : text)
+            {
+                if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+            }
+            return text;
+        }
+
+        static int ColumnOf(const Report::Sheet &sheet, const char *name)
+        {
+            for (size_t i = 0; i < sheet.head.size(); ++i)
+            {
+                if (sheet.head[i] == name) return (int)i;
+            }
+            return -1;
+        }
+
+        static std::string CellOf(const std::vector<std::string> &row, int column) { return column >= 0 && column < (int)row.size() ? row[column] : std::string(); }
+
+        // A run as the numbers' rows name it: its ship, its difficulty, how it ended.
+        struct RunOf
+        {
+            std::string ship, level, ended;   // "Kestrel A"; "Hard"; "wins" or "losses" ("": neither won nor lost)
+            int difficulty = -1;
+            explicit RunOf(const Library::Summary &demo)
+            {
+                static const char *const LEVELS[] = {"Easy", "Normal", "Hard"};
+                ship = Library::ShipType(demo.Meta("ship"));
+                const std::string d = demo.Meta("difficulty"), result = demo.Meta("result");
+                if (d.size() == 1 && d[0] >= '0' && d[0] <= '2') difficulty = d[0] - '0';
+                if (difficulty >= 0) level = LEVELS[difficulty];
+                ended = result == "victory" ? "wins" : result == "defeat" ? "losses" : "";
+            }
+            bool Level(const std::string &cell) const { return difficulty >= 0 && (Low(cell) == Low(level) || cell == std::to_string(difficulty)); }
+        };
+
+        // The row of a set of runs: `what` (wins, losses, sector) of a ship ("": every ship's) on the run's difficulty,
+        // of that sector (0: the whole run). `in`: its table.
+        static const std::vector<std::string> *RowOf(const std::vector<Report::Sheet> &sheets, const RunOf &run, const std::string &what, const std::string &ship, int sector,
+                                                     const Report::Sheet *&in)
+        {
+            for (const Report::Sheet &sheet : sheets)
+            {
+                const int shipAt = ColumnOf(sheet, "ship"), levelAt = ColumnOf(sheet, "difficulty"), sectorAt = ColumnOf(sheet, "sector");
+                if (shipAt < 0 || levelAt < 0 || ColumnOf(sheet, "runs") < 0) continue;
+                for (const std::vector<std::string> &row : sheet.rows)
+                {
+                    const std::string of = Low(CellOf(row, shipAt));
+                    if (Low(CellOf(row, 0)) != what || !run.Level(CellOf(row, levelAt))) continue;
+                    if (ship.empty() ? of != "all" && of != "*" : of != Low(ship)) continue;
+                    if (std::atoi(CellOf(row, sectorAt).c_str()) != sector) continue;
+                    in = &sheet;
+                    return &row;
+                }
+            }
+            return nullptr;
+        }
+
+        static int RunsOf(const std::vector<Report::Sheet> &sheets, const RunOf &run, const std::string &what, const std::string &ship, int sector)
+        {
+            const Report::Sheet *in = nullptr;
+            const std::vector<std::string> *row = RowOf(sheets, run, what, ship, sector, in);
+            return row ? std::atoi(CellOf(*row, ColumnOf(*in, "runs")).c_str()) : 0;
+        }
+
+        // The kinds of sector on the run's difficulty: name, sectors, in rewards.
+        static std::vector<std::vector<std::string>> KindsOf(const std::vector<Report::Sheet> &sheets, const RunOf &run)
+        {
+            std::vector<std::vector<std::string>> kinds;
+            for (const Report::Sheet &sheet : sheets)
+            {
+                const int kindAt = ColumnOf(sheet, "kind"), levelAt = ColumnOf(sheet, "difficulty"), sectorsAt = ColumnOf(sheet, "sectors"), payAt = ColumnOf(sheet, "in rewards");
+                if (kindAt < 0 || levelAt < 0) continue;
+                for (const std::vector<std::string> &row : sheet.rows)
+                {
+                    if (Low(CellOf(row, 0)) == "kind" && run.Level(CellOf(row, levelAt))) kinds.push_back({CellOf(row, kindAt), CellOf(row, sectorsAt), CellOf(row, payAt)});
+                }
+            }
+            return kinds;
+        }
+
+        // What a report of that run would find in the numbers, where that is little: said in REPORT's window, so that a
+        // page without means is no surprise. "": the run's numbers have their means.
+        static std::string TooFew(const std::vector<Report::Sheet> &sheets, const Library::Summary &demo)
+        {
+            const RunOf run(demo);
+            if (run.ended.empty() || run.difficulty < 0) return "This run was neither won nor lost: a report compares it with nothing.";
+            const int runs = RunsOf(sheets, run, run.ended, "", 0);
+            if (runs >= Report::FEWEST) return std::string();
+            int kinds = 0;
+            for (const std::vector<std::string> &kind : KindsOf(sheets, run)) kinds += std::atoi(kind[1].c_str()) >= Report::FEWEST ? 1 : 0;
+            const std::string have = (runs == 0 ? "no " : std::to_string(runs) + " ") + (runs == 1 ? run.ended.substr(0, run.ended.size() - (run.ended == "wins" ? 1 : 2)) : run.ended) + " on " + run.level;
+            const std::string needed = std::to_string(Report::FEWEST) + " are needed";
+            return kinds > 0 ? "Too few runs: these numbers have " + have + " (" + needed + "). Only the sectors' scrap is compared."
+                             : "Too few runs: these numbers have " + have + " (" + needed + "). The report will compare nothing.";
+        }
+
+        // VIEW in REPORT's window: the picked numbers as tables, as far as a report of the picked demo's run uses them
+        // (its difficulty, the runs that ended as it did, its ship's and every ship's), on three pages: the runs, sector
+        // by sector, the kinds of sector. OPEN FOLDER shows the file itself, which has every row.
+        struct ViewNumbers : Windows::Window
+        {
+            enum { RUNS, SECTORS, KINDS, PAGES };
+            enum { MOST_ROWS = 22 };
+            struct Table
+            {
+                std::string said;                              // above it
+                std::vector<std::string> head;
+                std::vector<std::vector<std::string>> rows;
+                size_t more = 0;                               // rows left out
+                std::string none;                              // why it has no rows
+            };
+            const Report::Numbers file;
+            const RunOf run;
+            Table tables[PAGES];
+            Windows::Button tabs[PAGES], folder, ok;
+            int page = RUNS;
+
+            static std::string Counted(int runs, const char *one, const char *many)
+            {
+                return std::to_string(runs) + " " + (runs == 1 ? one : many) + (runs < Report::FEWEST ? " (too few: not used)" : "");
+            }
+
+            ViewNumbers(const Report::Numbers &numbers, const Library::Summary &demo) : file(numbers), run(demo)
+            {
+                static const char *const TABS[PAGES] = {"RUNS", "SECTORS", "KINDS OF SECTOR"};
+                static const char *const NAMES_OF[PAGES] = {"view:runs", "view:sectors", "view:kinds"};
+                for (int i = 0; i < PAGES; ++i)
+                {
+                    tabs[i].name = NAMES_OF[i];
+                    tabs[i].label = TABS[i];
+                    tabs[i].font = 10;
+                }
+                folder.name = "view:folder";
+                folder.label = "OPEN FOLDER";
+                ok.name = "ok";
+                ok.label = "OK";
+                const std::vector<Report::Sheet> sheets = Report::NumbersTables(file.file);
+                const std::string ended = run.ended.empty() ? "wins" : run.ended, level = run.level.empty() ? "this difficulty" : run.level;
+                const std::string ship = run.ship.empty() ? "This ship" : run.ship;
+
+                // The runs that ended as this one: a row for each number, the ship's mean and every ship's.
+                {
+                    Table &t = tables[RUNS];
+                    const Report::Sheet *inShip = nullptr, *inAll = nullptr;
+                    const std::vector<std::string> *ofShip = RowOf(sheets, run, ended, run.ship, 0, inShip), *ofAll = RowOf(sheets, run, ended, "", 0, inAll);
+                    t.said = "The means of the " + ended + " on " + level + ": what the run's numbers are compared with.";
+                    t.head = {"Number", ship + ": " + Counted(ofShip ? std::atoi(CellOf(*ofShip, ColumnOf(*inShip, "runs")).c_str()) : 0, "run", "runs"),
+                              "Every ship: " + Counted(ofAll ? std::atoi(CellOf(*ofAll, ColumnOf(*inAll, "runs")).c_str()) : 0, "run", "runs")};
+                    const Report::Sheet *in = inAll ? inAll : inShip;
+                    for (size_t c = 0; in && c < in->head.size(); ++c)
+                    {
+                        const std::string &name = in->head[c];
+                        if (name == "what" || name == "ship" || name == "difficulty" || name == "sector" || name == "runs" || name.empty()) continue;
+                        const std::string a = ofShip ? CellOf(*ofShip, ColumnOf(*inShip, name.c_str())) : std::string(), b = ofAll ? CellOf(*ofAll, ColumnOf(*inAll, name.c_str())) : std::string();
+                        if (a.empty() && b.empty()) continue;
+                        std::string title = name;
+                        title[0] = (char)std::toupper((unsigned char)title[0]);
+                        t.rows.push_back({title, a.empty() ? "-" : a, b.empty() ? "-" : b});
+                    }
+                    t.none = "These numbers have no " + ended + " on " + level + ".";
+                }
+                // Sector by sector: the mean reward, and the means of the runs that got past the sector.
+                {
+                    static const char *const COLUMNS[][2] = {{"scrap collected", "scrap"}, {"hull left", "hull left"}, {"hull lost", "hull lost"}, {"time", "time"}};
+                    Table &t = tables[SECTORS];
+                    t.said = "Sector by sector on " + level + ": the mean reward, then the runs that got past the sector and their means. All: every ship's runs. Ship: " + ship + "'s.";
+                    struct Pair
+                    {
+                        const std::vector<std::string> *row;
+                        const Report::Sheet *in;
+                    };
+                    std::vector<Pair> ofShip, ofAll;
+                    bool any = false;
+                    for (int n = 1; n <= 8; ++n)
+                    {
+                        const Report::Sheet *a = nullptr, *b = nullptr;
+                        const std::vector<std::string> *x = RowOf(sheets, run, "sector", run.ship, n, a), *y = RowOf(sheets, run, "sector", "", n, b);
+                        ofShip.push_back({x, a});
+                        ofAll.push_back({y, b});
+                        any = any || x || y;
+                    }
+                    auto has = [](const std::vector<Pair> &set, const char *column) {
+                        for (const Pair &p : set)
+                        {
+                            if (p.row && !CellOf(*p.row, ColumnOf(*p.in, column)).empty()) return true;
+                        }
+                        return false;
+                    };
+                    t.head = {"Sector", "Reward"};
+                    std::vector<std::pair<const std::vector<Pair> *, const char *>> shown;
+                    for (const auto &set : {std::make_pair(&ofAll, "All"), std::make_pair(&ofShip, "Ship")})
+                    {
+                        if (!has(*set.first, "runs")) continue;
+                        t.head.push_back(std::string(set.second) + ": runs");   // (short: the columns are narrow)
+                        shown.push_back({set.first, "runs"});
+                        for (const auto &column : COLUMNS)
+                        {
+                            if (!has(*set.first, column[0])) continue;
+                            t.head.push_back(column[1]);
+                            shown.push_back({set.first, column[0]});
+                        }
+                    }
+                    for (int n = 1; n <= 8; ++n)
+                    {
+                        char reward[32];
+                        const double unit = Report::MeanReward(run.difficulty, n);
+                        std::snprintf(reward, sizeof(reward), "%.1f", unit);
+                        std::vector<std::string> row = {std::to_string(n), unit > 0.0 ? reward : "-"};
+                        for (const auto &column : shown)
+                        {
+                            const Pair &p = (*column.first)[n - 1];
+                            const std::string cell = p.row ? CellOf(*p.row, ColumnOf(*p.in, column.second)) : std::string();
+                            row.push_back(cell.empty() ? "-" : cell);
+                        }
+                        t.rows.push_back(row);
+                    }
+                    if (!any) t.none = "These numbers have no sectors' means on " + level + ": only the mean rewards are used.";
+                }
+                // The kinds of sector: what a sector's scrap in rewards is compared with.
+                {
+                    Table &t = tables[KINDS];
+                    t.said = "The kinds of sector on " + level + ": the median of their scrap in rewards. A run's sector is compared with its own kind.";
+                    t.head = {"Kind of sector", "Sectors", "In rewards"};
+                    for (const std::vector<std::string> &kind : KindsOf(sheets, run))
+                    {
+                        const int sectors = std::atoi(kind[1].c_str());
+                        t.rows.push_back({kind[0], kind[1] + (sectors < Report::FEWEST ? " (too few: not used)" : ""), kind[2]});
+                    }
+                    t.none = "These numbers have no kinds of sector on " + level + ".";
+                }
+                for (Table &t : tables)
+                {
+                    if (t.rows.size() <= MOST_ROWS) continue;
+                    t.more = t.rows.size() - MOST_ROWS;
+                    t.rows.resize(MOST_ROWS);
+                }
+                Log("Browser: numbers shown: %s for %s on %s (%s): %u numbers, %u kinds of sector", file.file.c_str(), ship.c_str(), level.c_str(), ended.c_str(),
+                    (unsigned)tables[RUNS].rows.size(), (unsigned)tables[KINDS].rows.size());
+            }
+
+            std::string Name() const override { return "numbers"; }
+
+            void Render() override
+            {
+                const float w = 1040.f, h = 660.f, x = std::floor((1280.f - w) / 2.f), y = std::floor((720.f - h) / 2.f), textW = w - 60.f;
+                const float pitch = Style::LinePitch(FONT);
+                Frame(x, y, w, h, "NUMBERS");
+                const GL_Color light = Rgb(226, 230, 236), soft = Rgb(178, 186, 196), yellow = Rgb(255, 230, 94);
+                float at = y + 30.f;
+                FitText(x + 30.f, at, file.Title() + (file.about.empty() ? "" : ": " + file.about), textW, light);
+                at += pitch + 10.f;
+                float tabX = x + 30.f;
+                for (int i = 0; i < PAGES; ++i)
+                {
+                    const float tabW = i == KINDS ? 190.f : 130.f;
+                    tabs[i].marked = i == page;
+                    tabs[i].Render(tabX, at, tabW, 28.f);
+                    tabX += tabW + 8.f;
+                }
+                at += 28.f + 12.f;
+                const Table &t = tables[page];
+                CSurface::GL_SetColor(soft);
+                const std::vector<std::string> said = Style::Wrap(FONT, t.said, textW, 2);
+                Style::PrintLines(FONT, x + 30.f, at, said);
+                at += pitch * (float)said.size() + 10.f;
+                // (The first column is the wide one; the others share the rest.)
+                const size_t columns = t.head.size();
+                const float first = columns <= 3 ? 300.f : 90.f, each = columns > 1 ? std::floor((textW - first) / (float)(columns - 1)) : 0.f;
+                auto left = [&](size_t c) { return x + 30.f + (c == 0 ? 0.f : first + each * (float)(c - 1)); };
+                for (size_t c = 0; c < columns; ++c) FitText(left(c), at, t.head[c], (c == 0 ? first : each) - 10.f, soft);
+                at += pitch + 3.f;
+                CSurface::GL_DrawRect(x + 30.f, at, textW, 1.f, soft);
+                at += 5.f;
+                if (t.rows.empty()) Text(x + 30.f, at, t.none, yellow);
+                for (const std::vector<std::string> &row : t.rows)
+                {
+                    for (size_t c = 0; c < row.size() && c < columns; ++c) FitText(left(c), at, row[c], (c == 0 ? first : each) - 10.f, light);
+                    at += pitch + 2.f;
+                }
+                if (!t.rows.empty() && !t.none.empty() && page == SECTORS) Text(x + 30.f, at + 4.f, t.none, yellow);
+                if (t.more > 0) Text(x + 30.f, at + 4.f, "and " + std::to_string(t.more) + " more: the file has them all", soft);
+                const float by = y + h - 56.f;
+                FitText(x + 30.f, by - pitch - 10.f, "Fewer than " + std::to_string(Report::FEWEST) + " runs or sectors aren't used. The file has every ship and difficulty: " + file.file + " in " +
+                        ReportDemoShown(Report::NumbersFolder()), textW, soft);
+                ok.marked = !Windows::Hover(folder.box);
+                ok.Render(x + w - 30.f - 120.f, by, 120.f, 34.f);
+                folder.Render(x + w - 30.f - 120.f - 12.f - 180.f, by, 180.f, 34.f);
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+            }
+
+            void Click(int x, int y) override
+            {
+                if (ok.Hit(x, y)) return Close();
+                if (folder.Hit(x, y))
+                {
+                    const std::string path = Report::NumbersFolder() + file.file;
+                    Log("Browser: the numbers %s shown in their folder", path.c_str());
+                    return Files::ShowFile(path);
+                }
+                for (int i = 0; i < PAGES; ++i)
+                {
+                    if (!tabs[i].Hit(x, y)) continue;
+                    page = i;
+                    Log("Browser: numbers: page %s", tabs[i].label.c_str());
+                }
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27 || key == 13 || key == 271) Close();
+            }
+        };
+
+        // REPORT: the picked demo's run as a page (RewindReport.cpp). What goes into it (the profile's choices, changed
+        // here), where it goes, and whether one is there already. What it is compared with is picked from a list: the
+        // community's numbers at first, the player's own (MAKE MY OWN makes them of their demos), any other file of
+        // Rewind's "means" folder, or nothing. While it is compared, the window says whose numbers they are, with their
+        // sources' links, which a click opens in the web browser, and where the numbers have too few runs like this
+        // one; VIEW shows them as tables. The legacy report is the run's tables as the demo site had them before 0.72:
+        // the other choices don't count for it. MAKE writes the report and shows it in its folder; SHOW shows the one
+        // that is there. Enter is SHOW where there is one, else MAKE.
+        struct ReportDemo : Windows::Window
+        {
+            enum { COMPARE, DEMO, LOG, NAMES, TECHNICAL, LEGACY, CHOICES };
+            enum { LINKS = 4 };              // the most sources shown
+            const Library::Summary demo;
+            std::function<void(const std::string &)> done;   // what came of it
+            Windows::CheckBox checks[CHOICES];   // (COMPARE's isn't drawn: the list's "No comparison" is its off)
+            Windows::Choice numbers;         // what the run is compared with: a file of numbers, or none
+            Windows::Button own, view, make, show, cancel;
+            std::vector<Report::Numbers> files;   // the folder's, as the list has them
+            Style::Box links[LINKS];         // the sources' lines as drawn
+            std::string problem, note;       // why not; what MAKE MY OWN did
+            std::string few, fewOf;          // what the picked numbers lack for this run, and of which file that is
+            std::string looked;              // the place last looked at, and whether a report was there
+            bool there = false;
+            int frames = 0;
+            
+            ReportDemo(const Library::Summary &s, const std::function<void(const std::string &)> &then) : demo(s), done(then)
+            {
+                static const char *const NAMES_OF[CHOICES] = {"report:compare", "report:demo", "report:log", "report:names", "report:technical", "report:legacy"};
+                const Report::Options o = Report::Saved();
+                const bool on[CHOICES] = {o.compare, o.demo, o.log, o.names, o.technical, o.legacy};
+                for (int i = 0; i < CHOICES; ++i)
+                {
+                    checks[i].name = NAMES_OF[i];
+                    checks[i].on = on[i];
+                }
+                checks[LOG].label = "Full log: everything that came and went, with its time";
+                checks[NAMES].label = "Names: the player's and the ship's, the comment, the notes";
+                checks[TECHNICAL].label = "Technical details: version, game file, checksums";
+                checks[LEGACY].label = "Legacy report: the run's tables as before 0.72, and nothing else";
+                numbers.name = "report:numbers";
+                own.name = "report:own";
+                own.label = "MAKE MY OWN";
+                own.font = 10;
+                view.name = "report:view";
+                view.label = "VIEW";
+                view.font = 10;
+                make.name = "make";
+                make.label = "MAKE";
+                show.name = "show";
+                show.label = "SHOW";
+                cancel.name = "cancel";
+                cancel.label = "CANCEL";
+                ReadFiles(o.compare ? o.numbers : std::string(NO_NUMBERS));
+            }
+
+            std::string Name() const override { return "report"; }
+
+            // The folder's files into the list, and "No comparison" after them; the one of that name picked (the
+            // community's, if it isn't there).
+            void ReadFiles(const std::string &picked)
+            {
+                files = Report::NumbersFiles();
+                numbers.items.clear();
+                for (const Report::Numbers &file : files) numbers.items.push_back({file.file, file.Title()});
+                numbers.items.push_back({NO_NUMBERS, "No comparison"});
+                numbers.open = false;
+                numbers.picked = 0;
+                numbers.Set(picked.empty() ? std::string(Report::COMMUNITY_NUMBERS) : picked);
+                fewOf.clear();
+            }
+
+            const Report::Numbers *Picked() const { return numbers.picked >= 0 && numbers.picked < (int)files.size() ? &files[numbers.picked] : nullptr; }
+
+            // The run is compared: numbers are picked, and the report isn't the legacy one.
+            bool Comparing() const { return !checks[LEGACY].on && Picked(); }
+
+            Report::Options Chosen() const
+            {
+                Report::Options o;
+                const Report::Numbers *with = Picked();
+                o.compare = with != nullptr;
+                o.demo = checks[DEMO].on;
+                o.log = checks[LOG].on;
+                o.names = checks[NAMES].on;
+                o.technical = checks[TECHNICAL].on;
+                o.legacy = checks[LEGACY].on;
+                // (The community's is the choice of none: it is the one a profile begins with.)
+                if (with && with->file != Report::COMMUNITY_NUMBERS) o.numbers = with->file;
+                return o;
+            }
+
+            void Render() override
+            {
+                const Report::Options o = Chosen();
+                const std::string path = Report::Path(demo, o);
+                // (Whether one is there: asked again twice a second, not sixty times.)
+                if (path != looked || ++frames >= 30)
+                {
+                    looked = path;
+                    there = Files::Exists(path);
+                    frames = 0;
+                }
+                const Report::Numbers *with = Picked();
+                const bool legacy = o.legacy, comparing = Comparing();
+                // (What the picked numbers lack for this run: read once for each file picked.)
+                if (comparing && fewOf != with->file)
+                {
+                    fewOf = with->file;
+                    few = TooFew(Report::NumbersTables(with->file), demo);
+                    if (!few.empty()) Log("Browser: report: %s: %s", with->file.c_str(), few.c_str());
+                }
+                checks[DEMO].enabled = o.names && !legacy;
+                checks[DEMO].label = o.names || legacy ? "Embed the demo: the page can save it again (" + FileSize(demo.size) + ")"
+                                                       : "Embed the demo: not without the names, which the demo holds";
+                for (int i : {LOG, NAMES, TECHNICAL}) checks[i].enabled = !legacy;
+                numbers.enabled = !legacy;
+                own.enabled = !legacy;
+                view.enabled = comparing;
+                const float w = 700.f, textW = w - 60.f, pitch = Style::LinePitch(FONT), inset = Style::CHECK_SIZE + 10.f, inner = textW - inset;
+                const std::vector<std::string> name = Style::Wrap(FONT, demo.file, textW, 2);
+                // (The place on the lines it needs: room for two, so the window doesn't jump with the choice of names.)
+                const std::vector<std::string> place = Style::Wrap(FONT, "It goes to " + ReportDemoShown(path), textW, 3);
+                // (Under the list while the run is compared: whose runs the numbers are, what they lack for this run, and
+                // where they come from.)
+                const std::vector<std::string> about = comparing && !with->about.empty() ? Style::Wrap(FONT, with->about, inner, 2) : std::vector<std::string>();
+                const std::vector<std::string> lack = comparing && !few.empty() ? Style::Wrap(FONT, few, inner, 2) : std::vector<std::string>();
+                const size_t sources = comparing ? with->sources.size() : 0, shown = std::min<size_t>(sources, LINKS);
+                const float aboutH = about.empty() ? 0.f : pitch * (float)about.size() + 6.f, lackH = lack.empty() ? 0.f : pitch * (float)lack.size() + 6.f;
+                const float sourcesH = shown == 0 ? 0.f : pitch + 4.f + (pitch + 4.f) * (float)(shown + (sources > shown ? 1 : 0)) + 2.f;
+                const float compareH = 40.f + (comparing ? aboutH + lackH + sourcesH + 4.f : 0.f);
+                const float nameH = pitch * (float)name.size(), placeH = pitch * (float)std::max<size_t>(2, place.size());
+                const float h = 30.f + 22.f + nameH + 14.f + 34.f * (float)(CHOICES - 1) + compareH + 6.f + placeH + 6.f + 22.f + 70.f;
+                const float x = std::floor((1280.f - w) / 2.f), y = std::floor((720.f - h) / 2.f);
+                Style::Dialog(x, y, w, h, "REPORT");
+                const GL_Color light = Rgb(226, 230, 236), soft = Rgb(178, 186, 196), yellow = Rgb(255, 230, 94);
+                float at = y + 30.f;
+                Text(x + 30.f, at, "This run as a page, to open in a web browser or to pass on:", light);
+                at += 22.f;
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+                Style::PrintLines(FONT, x + 30.f, at, name);
+                at += nameH + 14.f;
+                for (int i = 0; i < CHOICES; ++i)
+                {
+                    if (i != COMPARE)
+                    {
+                        checks[i].Render(x + 30.f, at);
+                        at += 34.f;
+                        continue;
+                    }
+                    // What it is compared with: the list, VIEW and MAKE MY OWN.
+                    const float left = x + 30.f + inset;
+                    Text(x + 30.f, at + 7.f, "Compare with", legacy ? soft : light);
+                    const float listX = x + 30.f + (float)freetype::easy_measureWidth(FONT, "Compare with") + 12.f;
+                    own.Render(x + w - 30.f - 150.f, at, 150.f, 30.f);
+                    view.Render(own.box.x - 8.f - 80.f, at, 80.f, 30.f);
+                    numbers.Render(listX, at, view.box.x - 12.f - listX);
+                    at += 40.f;
+                    if (!comparing) continue;
+                    if (!about.empty())
+                    {
+                        CSurface::GL_SetColor(soft);
+                        Style::PrintLines(FONT, left, at, about);
+                        at += aboutH;
+                    }
+                    if (!lack.empty())
+                    {
+                        CSurface::GL_SetColor(yellow);
+                        Style::PrintLines(FONT, left, at, lack);
+                        at += lackH;
+                    }
+                    if (shown > 0)
+                    {
+                        Text(left, at, "Where they come from (a click opens the page in your web browser):", soft);
+                        at += pitch + 4.f;
+                        for (size_t k = 0; k < shown; ++k)
+                        {
+                            // (A link: underlined, yellow under the mouse, its address shown there.)
+                            const std::string &label = with->sources[k].first;
+                            const float labelW = std::min(inner - 14.f, (float)freetype::easy_measureWidth(FONT, label));
+                            links[k] = Style::Box(left + 14.f, at - 2.f, labelW, pitch + 2.f);
+                            const bool over = Windows::Top() == this && !numbers.open && Windows::Hover(links[k]);
+                            FitText(left + 14.f, at, label, inner - 14.f, over ? yellow : light);
+                            CSurface::GL_DrawRect(left + 14.f, at + pitch - 3.f, labelW, 1.f, over ? yellow : soft);
+                            Windows::Place("report:source" + std::to_string(k + 1), links[k]);
+                            if (!numbers.open) Windows::Tip(links[k], with->sources[k].second);
+                            at += pitch + 4.f;
+                        }
+                        if (sources > shown)
+                        {
+                            Text(left + 14.f, at, "and " + std::to_string(sources - shown) + " more: the report has them all", soft);
+                            at += pitch + 4.f;
+                        }
+                        at += 2.f;
+                    }
+                    at += 4.f;
+                }
+                at += 6.f;
+                CSurface::GL_SetColor(soft);
+                Style::PrintLines(FONT, x + 30.f, at, place);
+                at += placeH + 6.f;
+                if (!problem.empty()) FitText(x + 30.f, at, problem, textW, Rgb(255, 140, 120));
+                else if (!note.empty()) FitText(x + 30.f, at, note, textW, light);
+                else if (there) Text(x + 30.f, at, "There is one already: SHOW opens its folder, MAKE writes it again.", yellow);
+                const float by = y + h - 56.f;
+                show.enabled = there;
+                // (Yellow: what Enter does, while the mouse is on no button.)
+                const bool hover = Windows::Hover(make.box) || Windows::Hover(show.box) || Windows::Hover(cancel.box);
+                make.marked = !there && !hover;
+                show.marked = there && !hover;
+                make.Render(x + w - 30.f - 120.f, by, 120.f, 34.f);
+                show.Render(x + w - 30.f - 120.f - 12.f - 120.f, by, 120.f, 34.f);
+                cancel.Render(x + w - 30.f - 120.f - 12.f - 120.f - 12.f - 120.f, by, 120.f, 34.f);
+                if (!legacy) numbers.RenderList();   // (over the rest)
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+            }
+
+            // A choice changed: the profile's from now on.
+            void Changed(const std::string &what)
+            {
+                Report::Save(Chosen());
+                problem.clear();
+                note.clear();
+                Log("Browser: report: %s", what.c_str());
+            }
+
+            void Make()
+            {
+                std::string path, error;
+                if (!Report::Write(demo, Chosen(), path, error))
+                {
+                    problem = error;
+                    return;
+                }
+                Close();
+                if (done) done("Report written: " + path.substr(path.rfind('/') + 1));
+                RevealReport(path);
+            }
+
+            void Show()
+            {
+                const std::string path = Report::Path(demo, Chosen());
+                if (!Files::Exists(path)) return;
+                Close();
+                RevealReport(path);
+            }
+
+            // MAKE MY OWN: the player's own numbers made of their demos, and picked.
+            void MakeOwn()
+            {
+                int runs = 0;
+                std::string said;
+                const bool made = Report::MakeOwnNumbers(runs, said);
+                if (made) ReadFiles(Report::OWN_NUMBERS);
+                Changed(made ? "own numbers made, of " + std::to_string(runs) + " runs" : "no own numbers: " + said);
+                (made ? note : problem) = said;
+            }
+
+            // A source's link: opened in the system's web browser.
+            void OpenSource(size_t k)
+            {
+                const Report::Numbers *with = Picked();
+                if (!with || k >= with->sources.size()) return;
+                const std::string &link = with->sources[k].second;
+                const bool opened = Files::OpenLink(link);
+                Log("Browser: report: the source %s %s", link.c_str(), opened ? "opened in the web browser" : "did NOT open");
+                if (!opened) problem = "The link didn't open: " + link;
+            }
+
+            void Click(int x, int y) override
+            {
+                // (The open list takes the click first: a file picked, or the list closed.)
+                if (numbers.open)
+                {
+                    bool changed = false;
+                    numbers.Click(x, y, changed);
+                    if (changed) Changed("numbers " + numbers.Value());
+                    return;
+                }
+                if (make.Hit(x, y)) return Make();
+                if (show.Hit(x, y)) return Show();
+                if (cancel.Hit(x, y)) return Close();
+                if (!checks[LEGACY].on)
+                {
+                    bool changed = false;
+                    if (own.Hit(x, y)) return MakeOwn();
+                    if (numbers.Click(x, y, changed)) return;   // (opened)
+                }
+                if (Comparing())
+                {
+                    const Report::Numbers *with = Picked();
+                    if (view.Hit(x, y)) return Windows::Open(new ViewNumbers(*with, demo));
+                    for (size_t k = 0; k < std::min<size_t>(with->sources.size(), LINKS); ++k)
+                    {
+                        if (links[k].Contains(x, y)) return OpenSource(k);
+                    }
+                }
+                for (int i = 0; i < CHOICES; ++i)
+                {
+                    if (i == COMPARE || !checks[i].Toggle(x, y)) continue;
+                    Changed(std::string(checks[i].name.c_str() + 7) + (checks[i].on ? " on" : " off"));
+                    return;
+                }
+            }
+
+            void Key(int key) override
+            {
+                // (Escape with the list open closes the list.)
+                if (numbers.open && key == 27) numbers.open = false;
+                else if (key == 27) Close();
+                else if (key == 13 || key == 271)
+                {
+                    if (there) Show();
+                    else Make();
+                }
+            }
+        };
+#endif
 
         // ---- The window
 
@@ -1419,13 +2530,11 @@ namespace Rewind
             std::vector<int> shown;        // rows of `all` the search lets through, in the sort's order
             int sortColumn = DATE;
             bool descending = true;        // (the newest first)
-            bool optional[COLUMNS] = {};
             int searchIn = -1;             // the column searched (-1: all)
             Windows::TextEdit search;
             std::string searched;
             Windows::List list;
-            Windows::CheckBox checks[COLUMNS];
-            Windows::Button in, watch, verify, close, options;
+            Windows::Button in, watch, verify, options, columnsButton;
             Windows::Button details;       // the picked demo's own summary (Details)
             // Demos of other game files' rules: not listed, unless this is on (the profile's option "demos_other_rules").
             Windows::CheckBox others;
@@ -1433,15 +2542,17 @@ namespace Rewind
 #ifdef REWIND_HINDSIGHT
             Windows::Button hindsight;     // the picked demo's run into FTL Hindsight's database (RewindHindsight.cpp)
 #endif
+#ifdef REWIND_REPORTS
+            Windows::Button report;        // the picked demo's run as a page (ReportDemo, RewindReport.cpp)
+#endif
             Style::Box heads[COLUMNS];
-            // The columns' widths: the table's, or the player's own (the profile's setting "demos_columns",
-            // "<name>=<width>,..."). The line at a head's right edge is held and dragged: `edges` are those lines as
-            // drawn, `sizing` the column whose width the drag changes (-1: none), from the mouse's place and the
-            // width as the drag began; the comment's edge changes the column after it.
-            float widths[COLUMNS];
+            // The line between two heads is held and dragged: `edges` are those lines as drawn, each by the column left of
+            // it, `sizing` the column whose width the drag changes (Sized; -1: none), from the mouse's place and the
+            // width as the drag began.
+            ColumnSet columns;
             Style::Box edges[COLUMNS];
             int sizing = -1;
-            bool sizingBack = false;       // (the comment's edge: the column right of it grows as the mouse goes left)
+            bool sizingBack = false;       // (its left edge is held: it grows as the mouse goes left)
             float sizeFrom = 0.f, sizeStart = 0.f;
             std::string message;
             int tab = DEMOS_TAB;
@@ -1479,36 +2590,15 @@ namespace Rewind
                 hindsight.name = "hindsight";
                 hindsight.label = "HINDSIGHT";
 #endif
-                close.name = "close";
-                close.label = "CLOSE";
+#ifdef REWIND_REPORTS
+                report.name = "report";
+                report.label = "REPORT";
+#endif
                 options.name = "options";
                 options.label = "OPTIONS";
+                columnsButton.name = "columns";
+                columnsButton.label = "COLUMNS";
                 from.name = "from";
-                for (int c = 0; c < COLUMNS; ++c) widths[c] = INFO[c].width;
-                {
-                    const std::string kept = Setting("demos_columns");
-                    for (size_t at = 0; at < kept.size();)
-                    {
-                        size_t end = kept.find(',', at);
-                        if (end == std::string::npos) end = kept.size();
-                        const std::string one = kept.substr(at, end - at);
-                        const size_t eq = one.find('=');
-                        for (int c = 0; eq != std::string::npos && c < COLUMNS; ++c)
-                        {
-                            if (c == COMMENT || one.compare(0, eq, INFO[c].name) != 0) continue;
-                            const double w = std::atof(one.c_str() + eq + 1);
-                            if (w >= MIN_COLUMN && w <= MAX_COLUMN) widths[c] = (float)(int)w;
-                        }
-                        at = end + 1;
-                    }
-                }
-                for (int c = 0; c < COLUMNS; ++c)
-                {
-                    checks[c].name = std::string("show:") + INFO[c].name;
-                    std::string label = INFO[c].head;
-                    for (size_t i = 1; i < label.size(); ++i) label[i] = (char)std::tolower((unsigned char)label[i]);
-                    checks[c].label = label;
-                }
                 const std::string active = Profiles::ActiveId();
                 sources.push_back(Source{"all", "ALL"});
                 sources.push_back(Source{"external", "EXTERNAL"});
@@ -1540,19 +2630,19 @@ namespace Rewind
                 };
                 std::function<void(const std::string &, const std::string &, int)> external =
                     [&](const std::string &path, const std::string &name, int depth) {
-                        folder(path, name, false);
+                        folder(path, name.empty() ? std::string("External") : "External: " + name, false);
                         if (depth >= 3) return;
-                        for (const std::string &sub : Library::Subfolders(path)) external(path + sub + "/", name + "/" + sub, depth + 1);
+                        for (const std::string &sub : Library::Subfolders(path)) external(path + sub + "/", name.empty() ? sub : name + "/" + sub, depth + 1);
                     };
                 const std::string &key = sources[source].key;
                 for (const auto &p : Profiles::All())
                 {
                     if (key != "all" && key != "profile:" + p.first) continue;
                     std::string demosFolder = Profiles::DemosFolderOf(p.first);
-                    folder(demosFolder, p.second, false);
-                    folder(demosFolder + "fragments/", p.second, true);
+                    folder(demosFolder, "Profile: " + p.second, false);
+                    folder(demosFolder + "fragments/", "Profile: " + p.second, true);
                 }
-                if (key == "all" || key == "external") external(Profiles::ExternalFolder(), "External", 0);
+                if (key == "all" || key == "external") external(Profiles::ExternalFolder(), std::string(), 0);
                 all.swap(rows[tab]);
                 for (int t = 0; t < TABS; ++t) held[t].swap(rows[t]);
                 list.picked = -1;
@@ -1560,12 +2650,41 @@ namespace Rewind
                 Update(why);
             }
 
-            // The profile column: with rows from more than one place.
+            // The list made again after a demo left it: where it was scrolled to.
+            void Again(const char *why, const std::string &said)
+            {
+                const int first = list.first;
+                Load(why);
+                list.first = first;
+                message = said;
+            }
+
+            // The source column: with rows from more than one place.
             bool Mixed() const { return sources[source].key == "all" || sources[source].key == "external"; }
 
             bool InTab(int c) const { return (INFO[c].tabs & (1 << tab)) != 0; }
-            bool On(int c) const { return InTab(c) && (!INFO[c].optional || optional[c]) && (c != PROFILE || Mixed()); }
+            bool On(int c) const { return InTab(c) && columns.shown[c] && (c != SOURCE || Mixed()); }
             const char *Things() const { return TAB_NAMES[tab]; }
+
+            // No sorting by a column that isn't shown, and no searching in it.
+            void LeaveHidden()
+            {
+                if (!On(sortColumn))
+                {
+                    sortColumn = DATE;
+                    descending = true;
+                }
+                if (searchIn >= 0 && !On(searchIn)) searchIn = -1;
+            }
+
+            // COLUMNS changed them: kept with the profile, the list in step.
+            void ColumnsChanged(const char *why)
+            {
+                columns.Keep();
+                LeaveHidden();
+                Update(why);
+                Log("Browser: columns: demos_columns \"%s\"", columns.Text().c_str());
+            }
 
             void SwitchTab(int to)
             {
@@ -1573,12 +2692,7 @@ namespace Rewind
                 held[tab].swap(all);
                 all.swap(held[to]);
                 tab = to;
-                if (!InTab(sortColumn))
-                {
-                    sortColumn = DATE;
-                    descending = true;
-                }
-                if (searchIn >= 0 && !InTab(searchIn)) searchIn = -1;
+                LeaveHidden();
                 list.picked = -1;
                 list.first = 0;
                 message.clear();
@@ -1596,7 +2710,7 @@ namespace Rewind
             // The rows the search lets through, sorted; the pick stays on its demo if it is still shown.
             void Update(const char *why)
             {
-                std::string picked = Picked() ? Picked()->s.file : std::string();
+                std::string picked = Picked() ? Picked()->s.path : std::string();   // (names can be equal: ALL's folders)
                 std::string needle = Lower(search.Get());
                 shown.clear();
                 for (size_t i = 0; i < all.size(); ++i)
@@ -1618,15 +2732,18 @@ namespace Rewind
                     {
                         std::string p = Lower(x.cells[column]), q = Lower(y.cells[column]);
                         order = p < q ? -1 : p > q ? 1 : 0;
+                        // (Of one source, the newest first, whichever way the sources go.)
+                        if (order == 0 && column == SOURCE && x.keys[DATE] != y.keys[DATE]) return x.keys[DATE] > y.keys[DATE];
                     }
                     if (order == 0) order = x.s.file < y.s.file ? -1 : x.s.file > y.s.file ? 1 : 0;
+                    if (order == 0) order = x.s.path < y.s.path ? -1 : x.s.path > y.s.path ? 1 : 0;
                     return down ? order > 0 : order < 0;
                 });
                 list.count = (int)shown.size();
                 list.picked = -1;
                 for (size_t i = 0; i < shown.size(); ++i)
                 {
-                    if (all[shown[i]].s.file == picked) list.picked = (int)i;
+                    if (all[shown[i]].s.path == picked) list.picked = (int)i;
                 }
                 list.Show(list.picked);
                 searched = search.Get();
@@ -1636,30 +2753,52 @@ namespace Rewind
                     shown.empty() ? "-" : all[shown.front()].s.file.c_str(), shown.empty() ? "-" : all[shown.back()].s.file.c_str());
             }
 
-            // Where each column shown begins, and its width: the comment takes what the others leave.
+            // Where each column shown begins, and its width: the comment takes what the others leave (nothing does while it
+            // isn't shown).
             void Layout(float x[COLUMNS], float w[COLUMNS]) const
             {
-                float inner = LW - 8.f - 16.f, fixed = 0.f;
+                // (Names and files: they read well enough cut short, a date or a time doesn't.)
+                auto words = [](int c) { return c == SOURCE || c == TITLE || c == PLAYER || c == FROM || c == SHIP_NAME || c == FILE_NAME; };
+                float inner = LW - 8.f - 16.f, fixed = 0.f, names = 0.f;
                 for (int c = 0; c < COLUMNS; ++c)
                 {
-                    if (c != COMMENT && On(c)) fixed += widths[c];
+                    if (c == COMMENT || !On(c)) continue;
+                    fixed += columns.widths[c];
+                    if (words(c)) names += columns.widths[c];
                 }
-                // (More than the list holds, with the optional columns or widths of the player's: all of them narrower
-                // by the same share, so that none lies outside and the comment keeps its least.)
-                const float room = inner - 8.f - MIN_COMMENT;
-                const float scale = fixed > room && fixed > 0.f ? room / fixed : 1.f;
+                // (More than the list holds, with more columns or widths of the player's: the names give way first, down to
+                // half, then all of them by the same share, so that none lies outside and the comment keeps its least.)
+                const float room = inner - 8.f - (On(COMMENT) ? MIN_COMMENT : 0.f), over = std::max(0.f, fixed - room);
+                const float given = std::min(over, names / 2.f), narrow = names > 0.f ? 1.f - given / names : 1.f;
+                const float scale = over > given ? room / (fixed - given) : 1.f;
                 float at = 8.f, used = 0.f;
                 for (int c = 0; c < COLUMNS; ++c)
                 {
-                    if (c != COMMENT && On(c)) used += std::floor(widths[c] * scale);
+                    w[c] = c == COMMENT || !On(c) ? 0.f : std::floor(columns.widths[c] * (words(c) ? narrow : 1.f) * scale);
+                    used += w[c];
                 }
-                for (int c = 0; c < COLUMNS; ++c)
+                if (On(COMMENT)) w[COMMENT] = std::max(0.f, inner - used - 8.f);
+                for (int c : columns.order)
                 {
-                    bool on = On(c);
-                    w[c] = !on ? 0.f : c == COMMENT ? std::max(0.f, inner - used - 8.f) : std::floor(widths[c] * scale);
                     x[c] = at;
                     at += w[c];
                 }
+            }
+
+            // The column that a drag of the line at c's right edge changes: c itself, or, from the comment on, the column
+            // right of it, whose left edge the line is (`back`), so that the line goes with the mouse; -1: none.
+            int Sized(int c, const float w[COLUMNS], bool &back) const
+            {
+                bool found = false;
+                back = false;
+                for (int o : columns.order)
+                {
+                    if (w[o] <= 0.f) continue;
+                    if (found) return back ? o : c;
+                    back = back || o == COMMENT;
+                    found = o == c;
+                }
+                return back ? -1 : c;
             }
 
             void Render() override
@@ -1667,7 +2806,7 @@ namespace Rewind
                 if (search.Get() != searched) Update("searched");
                 const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236), white = Rgb(255, 255, 255), gold = Rgb(255, 225, 140),
                                red = Rgb(255, 140, 120), green = Rgb(140, 255, 130);
-                Style::Dialog(BX, BY, BW, BH, "");
+                Frame(BX, BY, BW, BH, "");
                 // The tabs, the open one over the others.
                 float tx = BX;
                 for (int t = 0; t < TABS; ++t)
@@ -1683,66 +2822,32 @@ namespace Rewind
                     Style::Tab(tabs[tab].x + 7.f, BY, TAB_TITLES[tab], tab == 0, true, false, next);
                 }
 
-                // The search, the column it searches, and the optional columns.
+                // The search, the column it searches, where the rows come from, and COLUMNS.
                 Text(LX, BY + 34.f, "SEARCH", soft);
                 search.Render(LX + 62.f, BY + 26.f, 280.f, 30.f, true);
                 in.label = searchIn < 0 ? std::string("IN ALL COLUMNS") : std::string("IN ") + INFO[searchIn].head;
                 in.Render(LX + 352.f, BY + 26.f, 190.f, 30.f);
-                std::string label = sources[source].label;
-                if (label.size() > 18)
-                {
-                    label.resize(16);
-                    while (!label.empty() && ((unsigned char)label.back() & 0xC0) == 0x80) label.pop_back();   // (whole UTF-8 characters)
-                    if (!label.empty() && (unsigned char)label.back() >= 0xC0) label.pop_back();
-                    label += "..";
-                }
-                from.label = "FROM " + label + (fromOpen ? "  ^" : "  v");
+                const std::string &whole = sources[source].label, ends = fromOpen ? "  ^" : "  v";
+                const std::string label = Style::Fit(12, whole, 230.f - 24.f - (float)freetype::easy_measureWidth(12, "FROM " + ends));
+                from.label = "FROM " + label + ends;
                 from.Render(LX + 552.f, BY + 26.f, 230.f, 30.f);
-                float cx = LX + LW;
-                for (int c = COLUMNS - 1; c >= 0; --c)
-                {
-                    if (!INFO[c].optional || !InTab(c)) continue;
-                    cx -= Style::CHECK_SIZE + 10.f + (float)freetype::easy_measureWidth(12, checks[c].label);
-                    checks[c].on = optional[c];
-                    checks[c].Render(cx, BY + 30.f);
-                    cx -= 22.f;
-                }
+                if (label != whole && !fromOpen) Windows::Tip(from.box, whole);
+                columnsButton.Render(LX + 792.f, BY + 26.f, 130.f, 30.f);
 
                 // The heads: a click sorts by the column (again: the other way round).
                 float colX[COLUMNS], colW[COLUMNS];
-                if (sizing >= 0)
-                {
-                    // (A column's edge held: its width follows the mouse; let go, the widths are kept.)
-                    if (Windows::Held(this))
-                    {
-                        const float moved = ((float)Windows::MouseX() - sizeFrom) * (sizingBack ? -1.f : 1.f);
-                        widths[sizing] = (float)(int)std::max(MIN_COLUMN, std::min(sizeStart + moved, MAX_COLUMN));
-                    }
-                    else
-                    {
-                        std::string kept;
-                        for (int c = 0; c < COLUMNS; ++c)
-                        {
-                            if (c == COMMENT || widths[c] == INFO[c].width) continue;
-                            kept += (kept.empty() ? "" : ",") + std::string(INFO[c].name) + "=" + std::to_string((int)widths[c]);
-                        }
-                        SetSetting("demos_columns", kept);
-                        Log("Browser: column %s is %d wide now (demos_columns \"%s\")", INFO[sizing].name, (int)widths[sizing], kept.c_str());
-                        sizing = -1;
-                    }
-                }
                 Layout(colX, colW);
                 for (int c = 0; c < COLUMNS; ++c)
                 {
                     // (The line at a column's right edge, between two heads: brighter under the mouse and while held.)
                     edges[c] = Style::Box();
                     if (colW[c] <= 0.f) continue;
-                    int after = c + 1;
-                    while (after < COLUMNS && colW[after] <= 0.f) ++after;
-                    if (c == COMMENT && after >= COLUMNS) continue;   // (nothing right of it to change)
+                    bool back = false;
+                    const int sized = Sized(c, colW, back);
+                    if (sized < 0) continue;   // (nothing right of it to change)
                     const float ex = LX + colX[c] + colW[c] - 4.f;
                     edges[c] = Style::Box(ex - 5.f, LIST_Y - 26.f, 10.f, 22.f);
-                    const bool lit = sizing >= 0 ? sizing == (c == COMMENT ? after : c) && sizingBack == (c == COMMENT) : Windows::Hover(edges[c]);
+                    const bool lit = sizing >= 0 ? sizing == sized && sizingBack == back : Windows::Hover(edges[c]);
                     CSurface::GL_DrawRect(ex - 1.f, LIST_Y - 24.f, lit ? 2.f : 1.f, 18.f, lit ? gold : Rgb(178, 186, 196, 0.35f));
                     Windows::Place(std::string("edge:") + INFO[c].name, edges[c]);
                 }
@@ -1752,7 +2857,7 @@ namespace Rewind
                     if (colW[c] <= 0.f) continue;
                     heads[c] = Style::Box(LX + colX[c] - 4.f, LIST_Y - 26.f, colW[c], 22.f);
                     std::string head = std::string(INFO[c].head) + (sortColumn == c ? (descending ? " v" : " ^") : "");
-                    Text(LX + colX[c], LIST_Y - 20.f, Fit(head, colW[c] - 6.f), sortColumn == c ? gold : Windows::Hover(heads[c]) ? white : soft);
+                    FitText(LX + colX[c], LIST_Y - 20.f, head, colW[c] - 6.f, sortColumn == c ? gold : Windows::Hover(heads[c]) ? white : soft);
                     Windows::Place(std::string("head:") + INFO[c].name, heads[c]);
                 }
 
@@ -1763,25 +2868,19 @@ namespace Rewind
                     for (int c = 0; c < COLUMNS; ++c)
                     {
                         if (colW[c] <= 0.f) continue;
-                        const std::string &cell = r.cells[c];
                         GL_Color color = !playable ? soft : c == RESULT && r.s.Meta("result") == "victory" ? green
                                        : c == RESULT && r.s.Meta("result") == "defeat" ? red : c == COMMENT ? light : white;
-                        if (c == SEED && playable && cell.size() > 7 && cell.compare(cell.size() - 7, 7, " picked") == 0)
-                        {
-                            // A handpicked seed: the number, and "picked" in gold.
-                            std::string number = cell.substr(0, cell.size() - 7);
-                            Text(LX + colX[c], ry + 5.f, number, color);
-                            Text(LX + colX[c] + (float)freetype::easy_measureWidth(FONT, number + " "), ry + 5.f, "picked", gold);
-                            continue;
-                        }
-                        Text(LX + colX[c], ry + 5.f, Fit(cell, colW[c] - 8.f), color);
+                        CSurface::GL_SetColor(color);
+                        // (The comment's cell has its first line: "..." where there are more, all of them at the mouse.)
+                        Windows::PrintFit(FONT, LX + colX[c], ry + 5.f, r.cells[c], colW[c] - 8.f,
+                                          c == COMMENT && r.longer ? r.s.Meta("comment") : std::string());
                     }
                     (void)rx;
                     (void)rw;
                     (void)rh;
                 });
 
-                // Under the list: how many; the picked demo's problem, if it has one; OPTIONS, CLOSE, VERIFY and WATCH.
+                // Under the list: how many; the picked demo's problem, if it has one; OPTIONS, DETAILS, VERIFY and WATCH.
                 float sy = LIST_Y + ROW_H * ROWS + 16.f;
                 static const char *const ONE[TABS] = {" demo.", " fragment.", " clip."};
                 const std::string things = std::string(" ") + Things() + ".";
@@ -1797,10 +2896,12 @@ namespace Rewind
                 std::string count = all.empty() ? none
                                   : shown.size() == all.size() ? std::to_string(all.size()) + (all.size() == 1 ? std::string(ONE[tab]) : things)
                                                                : std::to_string(shown.size()) + " of " + std::to_string(all.size()) + things;
-                Text(LX, sy, Fit(count, LW), light);
+                FitText(LX, sy, count, LW, light);
                 if (otherCount > 0)
                 {
-                    others.label = "Other game files' rules too (" + std::to_string(otherCount) + ")";
+                    // (The demos this game file doesn't play: a mod's, while the game plays vanilla rules.)
+                    others.label = std::string(std::strcmp(Data::Kind(), "vanilla") == 0 ? "Show demos with modded rules (" : "Show demos with other rules (") +
+                                   std::to_string(otherCount) + ")";
                     others.Render(LX + LW - Style::CHECK_SIZE - 10.f - (float)freetype::easy_measureWidth(12, others.label), sy - 4.f);
                 }
                 const Row *picked = Picked();
@@ -1813,9 +2914,9 @@ namespace Rewind
                                              : !status.empty()          ? status
                                                                         : "WATCH, a second click on it, or Enter watches it.")
                                  : key == "external" ? "Demos from elsewhere: " + ExternalPath() + " (subfolders too)."
-                                                     : "A click on a row picks it; a click on a column's head sorts by it; drag the line between two heads to resize.";
-                // (From the right: WATCH, VERIFY, HINDSIGHT where the build has it, DETAILS, CLOSE, OPTIONS; the note in
-                // what is left.)
+                                                     : "A click on a row picks it, a right click opens its menu; a click on a column's head sorts by it; drag the line between two heads to resize.";
+                // (From the right: WATCH, VERIFY, HINDSIGHT and REPORT where the build has them, DETAILS, OPTIONS; the note
+                // in what is left.)
                 float edge = BX + BW - 30.f;
                 auto place = [&edge, by](Windows::Button &button, float w) {
                     edge -= w;
@@ -1833,14 +2934,20 @@ namespace Rewind
                 // (HINDSIGHT: a demo's whole run, verified, into FTL Hindsight's database.)
                 hindsight.enabled = picked && picked->s.problem.empty() && tab == DEMOS_TAB;
                 place(hindsight, 128.f);
-                place(details, 104.f);
-                place(close, 96.f);
-                place(options, 110.f);
 #else
                 place(watch, 150.f);
                 place(verify, 120.f);
+#endif
+#ifdef REWIND_REPORTS
+                // (REPORT: a demo's run as a page, to open in a web browser or to pass on.)
+                report.enabled = picked && Report::Problem(picked->s).empty();
+                place(report, 104.f);
+#endif
+#ifdef REWIND_HINDSIGHT
+                place(details, 104.f);
+                place(options, 110.f);
+#else
                 place(details, 120.f);
-                place(close, 110.f);
                 place(options, 124.f);
 #endif
                 Note(LX, by + 17.f, sy + 20.f, edge - 14.f - LX, note, picked && !picked->s.problem.empty() ? red : soft);
@@ -1869,8 +2976,8 @@ namespace Rewind
                     bool hover = Windows::Hover(row);
                     if (hover) Style::CutRect(row.x, row.y, row.w, row.h, 2.f, Style::ButtonBody(Style::Look::Hover));
                     std::string text = sources[i].label + (i == activeSource ? "  (this profile)" : "");
-                    Text(row.x + 8.f, row.y + 7.f, Fit(text, row.w - 16.f),
-                         hover ? Style::ButtonText() : (int)i == source ? gold : i < activeSource ? soft : white);
+                    FitText(row.x + 8.f, row.y + 7.f, text, row.w - 16.f,
+                            hover ? Style::ButtonText() : (int)i == source ? gold : i < activeSource ? soft : white);
                     std::string name = i == 0 ? "all" : i == 1 ? "external" : i == activeSource ? "this" : std::to_string(i - activeSource);
                     Windows::Place("from:" + name, row);
                 }
@@ -1896,8 +3003,7 @@ namespace Rewind
                 if (to == source) return;
                 source = to;
                 g_source = sources[source].key;
-                if (!Mixed() && sortColumn == PROFILE) sortColumn = DATE;
-                if (!Mixed() && searchIn == PROFILE) searchIn = -1;
+                LeaveHidden();
                 Load(("from " + g_source).c_str());
             }
 
@@ -1998,6 +3104,59 @@ namespace Rewind
                                     });
             }
 
+            // The right click's menu of a demo, picked by it.
+            void RightClick(int x, int y) override
+            {
+                message.clear();
+                fromOpen = false;
+                if (!list.box.Contains(x, y) || list.bar.Contains(x, y) || list.Click(x, y) < 0 || !Picked()) return;
+                const Library::Summary &s = Picked()->s;
+                const std::string busy = Busy(s), stays = !busy.empty() ? busy : OtherProfiles(s).empty() ? "There is no other profile." : "";
+                std::vector<Windows::MenuItem> items = {
+                    {"menu:watch", "Watch", s.problem.empty() || s.otherData, s.problem},
+                    {"menu:details", "Details", s.error.empty() && !s.head.empty(), s.problem}};
+#ifdef REWIND_REPORTS
+                const std::string unreported = Report::Problem(s);
+                items.push_back(Windows::MenuItem("menu:report", "Report...", unreported.empty(), unreported));
+#endif
+                items.push_back(Windows::MenuItem("menu:folder", "Open folder"));
+                items.push_back(Windows::MenuItem("menu:move", "Move to profile...", stays.empty(), stays));
+                items.push_back(Windows::MenuItem("menu:delete", "Delete...", busy.empty(), busy));
+                Windows::ShowMenu(x, y, items, [this](const std::string &item) { MenuChoice(item); });
+            }
+
+            void MenuChoice(const std::string &item)
+            {
+                const Row *picked = Picked();
+                if (!picked) return;
+                const Library::Summary s = picked->s;
+                if (item == "menu:watch") Watch();
+                else if (item == "menu:details") OpenDetails();
+#ifdef REWIND_REPORTS
+                else if (item == "menu:report") OpenReport();
+#endif
+                else if (item == "menu:folder")
+                {
+                    Log("Browser: the folder of %s shown", s.path.c_str());
+                    Files::ShowFile(s.path);
+                }
+                else if (item == "menu:move")
+                    Windows::Open(new MoveDemo(s, [this, s](const std::string &profile) { Again("moved", "Moved to " + profile + ": " + s.file); }));
+                else if (item == "menu:delete")
+                    Windows::Open(new DeleteDemo(s, [this](const std::string &said) { Again("deleted", said); }));
+            }
+
+#ifdef REWIND_REPORTS
+            // REPORT: the picked demo's run as a page (ReportDemo: what goes into it, MAKE and SHOW).
+            void OpenReport()
+            {
+                const Row *picked = Picked();
+                if (!picked || !Report::Problem(picked->s).empty()) return;
+                Log("Browser: REPORT for %s", picked->s.file.c_str());
+                Windows::Open(new ReportDemo(picked->s, [this](const std::string &said) { message = said; }));
+            }
+#endif
+
             // DETAILS: what the picked demo says of its run.
             void OpenDetails()
             {
@@ -2087,44 +3246,30 @@ namespace Rewind
                 }
                 if (in.Hit(x, y))
                 {
-                    // All columns, then each column shown in turn.
-                    float colX[COLUMNS], colW[COLUMNS];
-                    Layout(colX, colW);
-                    do searchIn = searchIn + 1 >= COLUMNS ? -1 : searchIn + 1;
-                    while (searchIn >= 0 && colW[searchIn] <= 0.f);
+                    // All columns, then each column shown in turn, as they lie.
+                    const std::vector<int> &order = columns.order;
+                    size_t next = searchIn < 0 ? 0 : (size_t)(std::find(order.begin(), order.end(), searchIn) - order.begin()) + 1;
+                    while (next < order.size() && !On(order[next])) ++next;
+                    searchIn = next < order.size() ? order[next] : -1;
                     Update("search column");
                     return;
                 }
+                if (columnsButton.Hit(x, y)) return OpenColumns();
                 for (int c = 0; c < COLUMNS; ++c)
                 {
                     // (A column's edge: held, the mouse changes the width. Before the heads, which it lies on.)
                     if (!edges[c].Contains(x, y)) continue;
                     float colX[COLUMNS], colW[COLUMNS];
                     Layout(colX, colW);
-                    int target = c;
-                    if (c == COMMENT)
-                    {
-                        target = c + 1;
-                        while (target < COLUMNS && colW[target] <= 0.f) ++target;
-                        if (target >= COLUMNS) break;
-                    }
-                    sizing = target;
-                    sizingBack = c == COMMENT;
+                    sizing = Sized(c, colW, sizingBack);
+                    if (sizing < 0) return;
                     sizeFrom = (float)x;
-                    sizeStart = widths[target];
+                    sizeStart = columns.widths[sizing];
                     Windows::Hold(this);
                     return;
                 }
                 for (int c = 0; c < COLUMNS; ++c)
                 {
-                    if (INFO[c].optional && checks[c].box.Contains(x, y))
-                    {
-                        optional[c] = !optional[c];
-                        if (!optional[c] && sortColumn == c) sortColumn = DATE;
-                        if (!optional[c] && searchIn == c) searchIn = -1;
-                        Update((std::string("column ") + INFO[c].name + (optional[c] ? " shown" : " hidden")).c_str());
-                        return;
-                    }
                     if (heads[c].Contains(x, y))
                     {
                         if (sortColumn == c) descending = !descending;
@@ -2154,10 +3299,38 @@ namespace Rewind
 #ifdef REWIND_HINDSIGHT
                 else if (hindsight.Hit(x, y)) ExportPicked();
 #endif
+#ifdef REWIND_REPORTS
+                else if (report.Hit(x, y)) OpenReport();
+#endif
                 else if (details.Hit(x, y)) OpenDetails();
-                else if (close.Hit(x, y)) Close();
                 else if (options.Hit(x, y)) OpenOptions();
             }
+
+            // A column's edge held: its width goes with the mouse; let go, the widths are kept.
+            void Drag(int x, int y) override
+            {
+                (void)y;
+                if (sizing < 0) return;
+                const float moved = ((float)x - sizeFrom) * (sizingBack ? -1.f : 1.f);
+                columns.widths[sizing] = (float)(int)std::max(MIN_COLUMN, std::min(sizeStart + moved, MAX_COLUMN));
+            }
+
+            void Drop() override
+            {
+                if (sizing < 0) return;
+                columns.Keep();
+                Log("Browser: column %s is %d wide now (demos_columns \"%s\")", INFO[sizing].name, (int)columns.widths[sizing], columns.Text().c_str());
+                sizing = -1;
+            }
+
+            // (Escape or Enter while an edge is held: its width is kept as well.)
+            void Close()
+            {
+                Drop();
+                Windows::Window::Close();
+            }
+
+            void OpenColumns();
 
             void Wheel(int steps) override
             {
@@ -2179,6 +3352,154 @@ namespace Rewind
                 else list.Key(key);
             }
         };
+
+        // COLUMNS: the open tab's columns in their order, each with a tick; a row held and dragged moves its column. The list
+        // behind shows each change at once. RESET TO DEFAULT: the order, the ticks and the widths as they came.
+        // DEFAULTS asks first: the answer goes to the window that asked, if it is still the one on top.
+        template <class W> static void AskDefaults(const std::string &what, void (W::*set)())
+        {
+            Windows::ShowNotice("DEFAULTS", what, {"BACK", "SET DEFAULTS"}, [set](int choice) {
+                W *window = dynamic_cast<W *>(Windows::Top());
+                if (choice == 1 && window) (window->*set)();
+            });
+        }
+
+        struct ColumnsWindow : Windows::Window
+        {
+            static constexpr float ROW = 28.f;
+            Browser::Window &browser;
+            Windows::Button reset, ok;
+            Style::Box list, ticks[COLUMNS];   // as drawn: the rows; each column's tick with its label
+            int dragged = -1;                  // the column held
+            bool moved = false;                // ... and moved
+
+            explicit ColumnsWindow(Browser::Window &of) : browser(of)
+            {
+                reset.name = "reset";
+                reset.label = "RESET TO DEFAULT";
+                ok.name = "ok";
+                ok.label = "OK";
+            }
+
+            void Reset()
+            {
+                browser.columns.Reset();
+                browser.ColumnsChanged("columns as they came");
+            }
+
+            std::string Name() const override { return "columns"; }
+
+            std::vector<int> Rows() const
+            {
+                std::vector<int> rows;
+                for (int c : browser.columns.order)
+                {
+                    if (browser.InTab(c)) rows.push_back(c);
+                }
+                return rows;
+            }
+
+            static std::string Label(int c)
+            {
+                std::string label = INFO[c].head;
+                for (size_t i = 1; i < label.size(); ++i) label[i] = (char)std::tolower((unsigned char)label[i]);
+                return label + (c == SOURCE ? " (in ALL and EXTERNAL)" : c == COMMENT ? " (takes the room that is left)" : "");
+            }
+
+            void Render() override
+            {
+                const std::vector<int> rows = Rows();
+                const float w = 440.f, h = 58.f + ROW * (float)rows.size() + 76.f, x = std::floor((1280.f - w) / 2.f), y = std::floor((760.f - h) / 2.f);
+                Frame(x, y, w, h, "COLUMNS");
+                const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236);
+                Text(x + 30.f, y + 30.f, "Ticked: shown. Drag a row up or down to move its column.", soft);
+                list = Style::Box(x + 24.f, y + 54.f, w - 48.f, ROW * (float)rows.size());
+                for (Style::Box &tick : ticks) tick = Style::Box();
+                for (size_t i = 0; i < rows.size(); ++i)
+                {
+                    const int c = rows[i];
+                    const Style::Box row(list.x, list.y + ROW * (float)i, list.w, ROW);
+                    const bool fixed = ColumnSet::Fixed(c), held = dragged == c;
+                    if (held) CSurface::GL_DrawRect(row.x, row.y, row.w, row.h, GL_Color(1.f, 0.9f, 0.37f, 0.28f));
+                    else if (dragged < 0 && Windows::Hover(row)) CSurface::GL_DrawRect(row.x, row.y, row.w, row.h, GL_Color(1.f, 1.f, 1.f, 0.08f));
+                    const std::string label = Label(c);
+                    ticks[c] = Style::Box(row.x + 8.f, row.y + 3.f, Style::CHECK_SIZE + 10.f + (float)freetype::easy_measureWidth(12, label), Style::CHECK_SIZE);
+                    Style::CheckBox(ticks[c].x, ticks[c].y, browser.columns.shown[c], !fixed && dragged < 0 && Windows::Hover(ticks[c]), !fixed);
+                    CSurface::GL_SetColor(light);
+                    freetype::easy_print(12, ticks[c].x + Style::CHECK_SIZE + 10.f, ticks[c].y + 5.f, label);
+                    if (fixed) Windows::Tip(ticks[c], "Always shown.");
+                    // (What a row is held by: three short lines at its right end.)
+                    for (int line = 0; line < 3; ++line)
+                        CSurface::GL_DrawRect(row.x + row.w - 26.f, row.y + 8.f + 5.f * (float)line, 16.f, 2.f, held ? Style::ButtonBody(Style::Look::Hover) : soft);
+                    Windows::Place(std::string("row:") + INFO[c].name, Style::Box(row.x + row.w - 36.f, row.y, 36.f, row.h));
+                    Windows::Place(std::string("show:") + INFO[c].name, ticks[c]);
+                }
+                ok.Render(x + w - 30.f - 100.f, y + h - 56.f, 100.f, 34.f);
+                reset.Render(x + 30.f, y + h - 56.f, 200.f, 34.f);
+                CSurface::GL_SetColor(Rgb(255, 255, 255));
+            }
+
+            void Click(int x, int y) override
+            {
+                if (ok.Hit(x, y))
+                {
+                    Drop();
+                    Close();
+                    return;
+                }
+                if (reset.Hit(x, y))
+                {
+                    AskDefaults<ColumnsWindow>("Set the columns back to the default ones: their order, which are shown, and their widths?", &ColumnsWindow::Reset);
+                    return;
+                }
+                for (int c : Rows())
+                {
+                    if (!ticks[c].Contains(x, y) || ColumnSet::Fixed(c)) continue;
+                    browser.columns.shown[c] = !browser.columns.shown[c];
+                    browser.ColumnsChanged((std::string("column ") + INFO[c].name + (browser.columns.shown[c] ? " shown" : " hidden")).c_str());
+                    return;
+                }
+                if (!list.Contains(x, y)) return;
+                const std::vector<int> rows = Rows();
+                dragged = rows[std::min(rows.size() - 1, (size_t)(((float)y - list.y) / ROW))];
+                moved = false;
+                Windows::Hold(this);
+            }
+
+            // The row held goes where the mouse is: beside the column there, the others in the order they had (the other tabs'
+            // too).
+            void Drag(int x, int y) override
+            {
+                (void)x;
+                const std::vector<int> rows = Rows();
+                const auto at = std::find(rows.begin(), rows.end(), dragged);
+                if (at == rows.end()) return;
+                const int from = (int)(at - rows.begin());
+                const int to = std::max(0, std::min((int)std::floor(((float)y - list.y) / ROW), (int)rows.size() - 1));
+                if (to == from) return;
+                std::vector<int> &order = browser.columns.order;
+                order.erase(std::find(order.begin(), order.end(), dragged));
+                order.insert(std::find(order.begin(), order.end(), rows[to]) + (to > from ? 1 : 0), dragged);
+                moved = true;
+            }
+
+            void Drop() override
+            {
+                if (dragged < 0) return;
+                const std::string why = std::string("column ") + INFO[dragged].name + " moved";
+                dragged = -1;
+                if (moved) browser.ColumnsChanged(why.c_str());
+            }
+
+            void Key(int key) override
+            {
+                if (key != 27 && key != 13 && key != 271) return;
+                Drop();
+                Close();
+            }
+        };
+
+        void Window::OpenColumns() { Windows::Open(new ColumnsWindow(*this)); }
 
         void Open() { Windows::Open(new Window()); }
 
@@ -2202,7 +3523,7 @@ namespace Rewind
                 bool byDefault;
                 Section section;
             };
-            static const int COUNT = 19;
+            static const int COUNT = 20;
             const Option options[COUNT] = {
                 {"full_sensors", "Full sensors as a demo begins (F switches)", "Full sensors: the enemy ship's inside (F)", false, VIEW},
                 {"full_map", "The star map's full information as a demo begins (M switches)", "The star map's full information (M)", false, VIEW},
@@ -2216,9 +3537,11 @@ namespace Rewind
                 // (Off: no red notice while a playback is out of step; the log panel's line still says so.)
                 {"out_of_step_notice", "Out of step: a red notice while the game may differ from the run",
                  "Out of step: a red notice while it lasts", true, LOGGING},
-                {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens", nullptr, true, SEEKS},
+                {"prepare_demos", "Quick seeks anywhere: a demo runs through once as it opens", nullptr, false, SEEKS},
                 {"verify_report", "VERIFY: a report folder always (else only if not verified)", nullptr, false, SEEKS},
                 {"pause_frame", "A shimmering frame while you pause the demo", "A shimmering frame while you pause the demo", true, FLOW},
+                {"recorded_speed", "Recorded speed: as fast as the run was played (speed keys)",
+                 "Recorded speed: as fast as the run was played", false, FLOW},
                 {"skip_idle", "Idle stretches: 5 s with no key, click or hit on either ship",
                  "Idle stretches: 5 s with no key, click or hit on either ship", false, SKIPS},
                 {"skip_events", "Events: just before each choice", "Events: just before each choice", false, SKIPS},
@@ -2249,7 +3572,7 @@ namespace Rewind
                 {"step", "Step back and on (Left, Right):", "1"},
             };
             Windows::Choice choices[CHOICES];
-            Windows::Button defaults, close;
+            Windows::Button defaults, ok;
             const bool watching;
 
             explicit Options(bool whileWatching = false) : watching(whileWatching)
@@ -2259,8 +3582,13 @@ namespace Rewind
                     checks[i].name = std::string("option:") + options[i].key;
                     checks[i].label = watching && options[i].now ? options[i].now : options[i].label;
                     if (WebSeeks(i)) checks[i].label = "Quick seeks (from the next demo on; slow in the browser)";
+                    if (watching && std::strcmp(options[i].key, "recorded_speed") == 0 && Player::SpeedsUnsaid())
+                    {
+                        checks[i].label = "Recorded speed: this demo doesn't say it (before 0.72)";
+                        checks[i].enabled = false;
+                    }
                     std::string value = Setting(options[i].key);
-                    checks[i].on = value.empty() ? ByDefault(i) : value == "on";
+                    checks[i].on = value.empty() ? options[i].byDefault : value == "on";
                     bool now = false;
                     if (watching && options[i].now && Player::WatchOption(options[i].key, now)) checks[i].on = now;
                 }
@@ -2278,8 +3606,8 @@ namespace Rewind
                 }
                 defaults.name = "defaults";
                 defaults.label = "DEFAULTS";
-                close.name = "close";
-                close.label = "CLOSE";
+                ok.name = "ok";
+                ok.label = "OK";
             }
 
             // DEFAULTS: every option the window shows as it is by default, the profile's settings with them (and the
@@ -2289,8 +3617,8 @@ namespace Rewind
                 int changed = 0;
                 for (int i = 0; i < COUNT; ++i)
                 {
-                    if (!Shown(i) || checks[i].on == ByDefault(i)) continue;
-                    checks[i].on = ByDefault(i);
+                    if (!Shown(i) || !checks[i].enabled || checks[i].on == options[i].byDefault) continue;
+                    checks[i].on = options[i].byDefault;
                     SetSetting(options[i].key, checks[i].on ? "on" : "off");
                     if (watching) Player::SetWatchOption(options[i].key, checks[i].on);
                     ++changed;
@@ -2338,9 +3666,8 @@ namespace Rewind
             bool Shown(int i) const { return !watching || options[i].now || WebSeeks(i); }
 
             // The web player's watching OPTIONS (the only ones it has: the page keeps what they say for the next demo)
-            // have the quick seeks too, for the next demo; there they are off unless switched on (Player's QuickSeeks).
+            // have the quick seeks too, for the next demo.
             bool WebSeeks(int i) const { return watching && Web::ViewOnly() && std::strcmp(options[i].key, "prepare_demos") == 0; }
-            bool ByDefault(int i) const { return Web::ViewOnly() && std::strcmp(options[i].key, "prepare_demos") == 0 ? false : options[i].byDefault; }
 
             // A section's options, from `row` down (`pitch` px each); `row` after them.
             void RenderSection(Section section, float x, float &row, float pitch = 34.f)
@@ -2364,9 +3691,9 @@ namespace Rewind
                     // (Two columns: what is shown on the left, the flow on the right. The web player's a row taller,
                     // for its quick seeks under Seeks.)
                     const float extra = Web::ViewOnly() ? 31.f : 0.f;
-                    const float w = 1100.f, h = 520.f + extra, x = std::floor((1280.f - w) / 2.f), y = 90.f - std::floor(extra / 2.f),
+                    const float w = 1100.f, h = 551.f + extra, x = std::floor((1280.f - w) / 2.f), y = 90.f - std::floor(extra / 2.f),
                                 left = x + 30.f, right = x + 30.f + 520.f;
-                    Style::Dialog(x, y, w, h, "OPTIONS");
+                    Frame(x, y, w, h, "OPTIONS");
                     float row = y + 34.f;
                     Text(left, row, "For this demo now, and the next ones", soft);
                     row += 30.f;
@@ -2388,14 +3715,14 @@ namespace Rewind
                         if (s == SEEKS) RenderChoices(right + 10.f, row, STEP, CHOICES);
                         row += 6.f;
                     }
-                    defaults.Render(x + w - 30.f - 130.f - 14.f - 130.f, y + h - 56.f, 130.f, 34.f);
-                    close.Render(x + w - 30.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                    ok.Render(x + w - 30.f - 130.f, y + h - 56.f, 130.f, 34.f);
+                    defaults.Render(x + w - 30.f - 130.f - 12.f - 130.f, y + h - 56.f, 130.f, 34.f);
                     RenderChoiceLists();   // (over the rest)
                     CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
                     return;
                 }
                 const float column = 560.f, w = 1200.f, h = 646.f, x = std::floor((1280.f - w) / 2.f), y = 37.f;
-                Style::Dialog(x, y, w, h, "OPTIONS");
+                Frame(x, y, w, h, "OPTIONS");
                 const float left = x + 30.f, right = x + 30.f + column + 30.f;
                 float row = y + 34.f;
                 Style::SectionLabel(left, row, "WATCHING DEMOS");
@@ -2421,8 +3748,8 @@ namespace Rewind
                 Style::SectionLabel(right, row, "PLAYING");
                 row += 34.f;
                 RenderSection(PLAYING, right + 10.f, row);
-                defaults.Render(x + w - 30.f - 130.f - 14.f - 130.f, y + h - 64.f, 130.f, 34.f);
-                close.Render(x + w - 30.f - 130.f, y + h - 64.f, 130.f, 34.f);
+                ok.Render(x + w - 30.f - 130.f, y + h - 64.f, 130.f, 34.f);
+                defaults.Render(x + w - 30.f - 130.f - 12.f - 130.f, y + h - 64.f, 130.f, 34.f);
                 RenderChoiceLists();   // (over the rest)
                 CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             }
@@ -2438,14 +3765,15 @@ namespace Rewind
                     if (changed) Choose(i);
                     return;
                 }
-                if (close.Hit(x, y))
+                if (ok.Hit(x, y))
                 {
                     Close();
                     return;
                 }
                 if (defaults.Hit(x, y))
                 {
-                    Defaults();
+                    AskDefaults<Options>(watching ? "Set every option of this window back to its default? That changes this demo's view now, and the next ones'."
+                                                  : "Set every option of this window back to its default?", &Options::Defaults);
                     return;
                 }
                 for (int i = 0; i < COUNT; ++i)

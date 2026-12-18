@@ -10,6 +10,7 @@ run in progress, its own options and its own demos.
 - **IMPORT:** copies your FTL progress into a new profile. FTL's files are only read.
 - **EXPORT:** writes the active profile's progress as FTL's `ae_prof.sav`, into `exports\`.
 - **OPEN FOLDER:** opens the profile's folder.
+- **SHOW SAVE:** shows the picked profile's saved run, `continue.sav`: the file a [run tracker](trackers.md) needs.
 
 Profiles live in `Documents\My Games\FTL-Rewind` (on Linux `~/.local/share/FTL-Rewind`), not in the game's folder:
 they stay when you update or reinstall.

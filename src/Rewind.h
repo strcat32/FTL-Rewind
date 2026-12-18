@@ -18,7 +18,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.71";  // in demos' HEAD
+    constexpr const char *VERSION = "0.72";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -32,6 +32,9 @@ namespace Rewind
     std::string Setting(const std::string &key);
     void SetSetting(const std::string &key, const std::string &value);
     std::string PlayerName();   // the name entered last for a demo: the active profile's, else another profile's
+    // A setting that says something of the computer, not of the profile (where FTL Hindsight is): the active profile's,
+    // else another profile's.
+    std::string AnySetting(const std::string &key);
     bool MainThread();
     void *GameWindow();                              // the game's window (an HWND), or null
     // Points one import of `module` (an HMODULE: GetModuleHandleA(nullptr) for FTLGame.exe; on Linux a link_map, as
@@ -72,6 +75,9 @@ namespace Rewind
 
         bool Fixed();                    // on, unless rewind.cfg says "tick vanilla"
         uint32_t Count();                // ticks run since the game started
+        void Pass(uint32_t ticks);       // that many ticks gone by at once (Input's PlaceLost: the game's loop stood still)
+        void ClockFromHere();            // real time counts from now: what passed of this frame isn't anyone's (a run begins)
+        void Settle();                   // the real time since the last frame, if the game didn't run in it: Input's NoteLost
         bool InTick();                   // inside one tick's CApp::OnLoop
         bool InRender();
         void SetRate(double rate);       // game time per real time: a demo's speed while watching (0: paused)
@@ -133,6 +139,30 @@ namespace Rewind
         void AfterMap();                 // ...and the run's names, background and planet are put back
     }
 
+    // A quest's event across Rewind's own loads (RewindQuests.cpp, issue #31): made anew only at the player's own
+    // Continue, as plain FTL makes it anew; a checkpoint's load keeps it (the dice it was made with).
+    namespace Quests
+    {
+        std::string Block(StarMap *map);             // the quests' block a save gets (before the seeds' trailer)
+        // "" when a save's quests' block passes (`body`: without its size and mark; `beacons`: the sector's, -1 not known)
+        std::string CheckBlock(const std::string &body, int beacons);
+        // A save about to be loaded: its block (`trailer`: it has the seeds' trailer, the block before it), and
+        // whether the load is one of Rewind's own (Input::OwnLoad).
+        void BeforeLoad(const std::string &file, bool trailer, bool keep);
+        std::string List();                         // tests: the quests as they stand, a line
+    }
+
+    // What FTL's save leaves out, across Rewind's own loads (RewindUnsaved.cpp): the power last given to the systems,
+    // the asteroid field, the achievements' counts.
+    namespace Unsaved
+    {
+        std::string Block();                         // the block a save gets (before the quests' one)
+        std::string CheckBlock(const std::string &body);     // "" when it passes (`body`: without its size and mark)
+        void BeforeLoad(const std::string &file, bool trailer, bool keep);   // as Quests::BeforeLoad
+        void AfterLoad();
+        bool SomeoneDying();                         // a crew member with no health left who isn't dead yet: no checkpoint now
+    }
+
     // Recording and playback of the input (RewindInput.cpp).
     // The game's data, modded or not (RewindData.cpp): the game's own ftl.dat or a custom game file (a package in
     // Rewind's folder, chosen for this start); complete (every file of FTL's own data), and the fingerprint of what
@@ -170,7 +200,7 @@ namespace Rewind
             int files = 0, missing = 0;
             std::string fingerprint;     // its rules' (64 hex digits; what demos compare)
             std::string checksum;        // the file's SHA-256 (64 hex digits); "" until Checksum worked it out
-            std::string kind;            // in words: "FTL's own (1.6.22)", "modded rules", ...
+            std::string kind;            // in words: "FTL's own (1.6.22)", "vanilla rules, other looks", "modded rules", ...
             std::string unfit;           // why a start can't play it ("": it can)
             uint64_t size = 0, written = 0;
         };
@@ -203,6 +233,11 @@ namespace Rewind
             uint64_t size = 0, written = 0;
         };
         std::vector<Info> List();        // in their order (mods.ini); files new in the folder last, off
+        // Each mod's file is read once while it stays as it is: what it is, and, for one that is on, its checksum. How many
+        // of the folder's (`of`) aren't read yet, and the next one's name and size; ReadNext reads that one. List and
+        // SetName read what is left.
+        size_t Unread(size_t &of, std::string &next, uint64_t &size);
+        void ReadNext();
         bool Save(const std::vector<Info> &mods);   // their order, and which are on
         // The game's own ftl.dat with the mods that are on, in their order, written as the custom game file `name`
         // (a game file of that name is replaced; never the one in use). False: nothing changed, `error` says why.
@@ -233,7 +268,18 @@ namespace Rewind
         Mode GetMode();
         bool WorldFromPlayback();        // the world in memory is a watched demo's (until the next recording)
         void NoteFocusPause(bool paused, bool autoPause);   // a pause from the window's focus, while recording
+        bool CheckingFocus();            // ... in FTL's look at the window's focus, while recording
+        // Real time in which the game ran no tick while a run is recorded (its full screen left with Alt+Tab, the
+        // computer asleep, the window dragged, a frame of more than MAX_CATCH_UP ticks), in ticks: the run's time is
+        // real time, so it goes into the demo as a frozen stretch (PlaceLost, at a frame's start), or, where no tick
+        // can be put in any more (SettleLost: the timer stops, the session ends), as time away.
+        void NoteLost(uint32_t ticks, bool test = false);
+        void PlaceLost();
+        void SettleLost();
+        // A watched demo of before 0.72, whose timer ran on after a run was lost (Index).
+        bool LossStopsTimer();
         uint32_t RunTick();              // ticks since the recording (playback) began
+        std::string Utc();               // now, by the computer's clock, as META's times are written
         // `name`: the demo is named for its META when it is written (DemoFileName, in the folder of `path`): the
         // recorder's demos; otherwise written to `path` as it is.
         bool StartRecording(const std::string &path, bool name = false);
@@ -265,6 +311,11 @@ namespace Rewind
         // game crashed): the demo written, "" when it can't be (no note, or the run's save isn't that one anymore).
         std::string RecoverJournal(const std::string &journal);
         void NoteGameSave(bool closing);                 // FTL saved the run (`closing`: as the game closes)
+        // The recorded run is over (the game over screen opens): into the journal and its note at once, so that a game
+        // that dies from here on leaves the run's finished demo, with its result, and no save goes on in it. "": FTL's
+        // Restart begins a new run in the same demo.
+        void NoteRunOver(const std::string &result);
+        void NoteMeta();                 // that note again, with META as it stands now (the name and comment entered)
         std::string WaitingFor(const std::string &demo); // the CRC of the save that partial demo waits for
         bool OwnWaiting(const std::string &demo);        // ... and it is the one this profile wrote (its own list says)
         // A new demo for a run another version's demo held (ResumeRecording refused it): "continues" names that demo,
@@ -289,7 +340,12 @@ namespace Rewind
         std::vector<std::pair<uint32_t, size_t>> Checkpoints();
         void RestartPlaybackAt(size_t event);   // the playback from that load on (the game in the main menu)
         bool WorldCarried();             // the load about to come: a demo of before 0.71's, in line (FTL's world stays)
+        bool OwnLoad();                  // the load about to come is Rewind's own (a checkpoint): quests and the save stay
+        bool QuestBlock();               // saves get the quests' block (not a playback of a demo that has none)
+        bool UnsavedBlock();             // ...and the block of what FTL's save leaves out, likewise
+        bool KeepsUnsaved();             // the load about to come is Rewind's own and keeps that too
         bool CargoOverTwice();           // a demo of before 0.71 plays: its log has an over-capacity item twice
+        bool LogBefore(double version);  // a demo whose log was made by the rules of before that version plays, here
         void MouseAsRecorded(long event);       // the game's mouse where the recording's was at that load (-1: the first)
         void ReleaseHeldButtons();              // the buttons the demo holds down let go, for a look (its undo: held again)
         // FTL's hotkeys as keys alone, list by list in FTL's order: the watching player's own, which a playback keeps
@@ -554,7 +610,7 @@ namespace Rewind
     namespace Index
     {
         // (DIVE: the beacon just reached is rebel-controlled; it follows that beacon's BEACON.)
-        enum MarkKind { SECTOR, BEACON, FIGHT, STORE, EVENT, PAUSE, SESSION, OUTCOME, TIMER, RESTART, IDLE, DIVE, MARK_KINDS };
+        enum MarkKind { SECTOR, BEACON, FIGHT, STORE, EVENT, PAUSE, SESSION, OUTCOME, TIMER, RESTART, IDLE, DIVE, AWAY, MARK_KINDS };
         struct Mark
         {
             uint32_t tick;               // the ticks run when it was seen
@@ -567,25 +623,42 @@ namespace Rewind
         void NoteSession(int session, bool mark = true);   // Continue (a checkpoint's load: no mark)
         void NoteRestart();              // FTL's Restart: a new run in the same demo
         void StartTimer();               // a demo that begins where its run's time begins
+        // The run's time: real time from its start (TIMER 1) to its stop (TIMER 0: the flagship breaks apart, or the
+        // run is lost). It is the demo's ticks and the time away (AWAY, META timer_away): real time of the run that
+        // the demo has no ticks for, from a session's end to the next one's Continue.
+        bool TimerRuns();                // recording: started, not stopped
+        void NoteAway(uint32_t ticks);   // recording: that much time away, now
+        void NoteStill(uint32_t ticks);  // recording: a frozen stretch that long was just put in (Input's PlaceLost)
+        struct RunTimer
+        {
+            bool started = false, stopped = false;
+            uint32_t from = 0, stop = 0;     // the ticks of its start and stop
+            uint64_t ticks = 0;              // the run's time
+        };
+        RunTimer TimerAt(const std::vector<Mark> &marks, uint32_t tick);   // as a demo's markers have it at that tick
+        bool TimerRanOn(const std::vector<Demo::Chunk> &chunks);   // a run was lost in it and the timer didn't stop
         // Idle: ten seconds and more of a run without the player's input (the mouse's moves too) and
         // without a change in the game (the state hash without its generators: nothing moves, charges, burns, fights).
         // The recorder marks such a stretch (IDLE: its length so far, once it is seen; 0 where it ends) and leaves
-        // the state hashes out while it lasts; a player leaves it out of the time line, and SKIP skips it.
+        // the state hashes out while it lasts; the time line shows it grey, and SKIP skips it.
         constexpr uint32_t IDLE_TICKS = 600;
         constexpr uint32_t STILL_LEAD = 30;   // SKIP lands this many ticks before a pause's or an idle stretch's end
         void NoteInput();                // the recorder: one of the player's inputs, of any kind
         bool Idle();                     // the recorder: the run is in an idle stretch it has marked
         uint32_t IdleFor();              // ... and for how many ticks so far (0: not idle)
-        uint32_t DemoTicks();            // the demo's time so far: the run's ticks without its idle stretches
         // A demo note (the recorder's): a LOGS entry now, its value the tick its box opened; its text in META "notes".
         void AddNote(uint32_t opened, const std::string &text);
-        // (A speed line's value, since 0.71: a speed switched on or off, a held key pushed or let go. 0: 0.70's "used".)
+        // (A speed line's value, since 0.71: a speed switched on or off, a held key pushed or let go. 0: 0.70's "used". Its
+        // text, since 0.72: "<the key's speed> <its number, 0: speed up, speed down> <the game's speed from there on>".)
         enum SpeedLine { SPEED_USED, SPEED_ON, SPEED_OFF, SPEED_PUSH, SPEED_RELEASE };
-        void AddSpeed(int what);         // the speed keys used (Speed): a log line, and META speedhack while recording
+        void AddSpeed(int what, const std::string &text);   // the speed keys used (Speed): a log line, and META speedhack while recording
         std::vector<std::pair<uint32_t, std::string>> ReadNotes(const std::string &demo);   // (the ticks they opened)
         // The annotation log (LOGS): what the run did, for the player's log panel. Kinds as LOGS has them.
         // (LOG_SPEED, since 0.70: the speed keys were used from here on. The player's, as a note is: a replay has none.)
-        enum LogKind { LOG_CHOICE, LOG_BOUGHT, LOG_SOLD, LOG_GAINED, LOG_LOST, LOG_UPGRADED, LOG_NOTE, LOG_DIED, LOG_DISMISSED, LOG_CLONED, LOG_SPEED };
+        // (Since 0.72: LOG_RENAMED, a crew member's new name; LOG_LEFT, an item left behind for want of room; LOG_OFFERED, what
+        // a store had for sale; LOG_FOUGHT, a fight that ended.)
+        enum LogKind { LOG_CHOICE, LOG_BOUGHT, LOG_SOLD, LOG_GAINED, LOG_LOST, LOG_UPGRADED, LOG_NOTE, LOG_DIED, LOG_DISMISSED, LOG_CLONED, LOG_SPEED,
+                       LOG_RENAMED, LOG_LEFT, LOG_OFFERED, LOG_FOUGHT };
         struct LogLine
         {
             uint32_t tick;               // (a note's: when its box opened)
@@ -594,6 +667,7 @@ namespace Rewind
             std::string text;            // a choice's text, an item's blueprint, "crew <species> <name>", a system
         };
         std::vector<LogLine> ReadLog(const std::string &demo);
+        std::vector<LogLine> Shown(const std::vector<LogLine> &log);   // ... as it is shown: a demo's of before 0.72 with its renames
         void AfterTick();                // recording or playing: what changed
         // What a playback worked out again: its markers and log so far (the demo's INDX and LOGS, but for its idle
         // stretches and notes, which only a recording sees), and the pauses it counted (the player's, the game's).
@@ -663,7 +737,8 @@ namespace Rewind
         void Leave();
         void ShowNote(const std::string &text);   // a note just written while recording: shown where a watcher sees it
         void SeekTo(uint32_t tick);      // re-simulated: on from here, or from the demo's start
-        uint32_t LineNow();              // the time line's time now, in ticks (a link to a moment); NO_ACTION: no demo
+        uint32_t LineTick();             // the demo's tick now, or a seek's target (a link to a moment); NO_ACTION: no demo
+        uint32_t LineNow();              // the time line's time there, in ticks
         void SeekToLine(uint32_t time);  // a seek to a time of the time line
         void BackInStep();               // one of the demo's saves is loaded: out of step no longer (Input's)
         void Mouse(int x, int y);        // the watching player's mouse (game coordinates)
@@ -681,6 +756,7 @@ namespace Rewind
         // begins. SetWatchOption: changed for this watch at once.
         bool WatchOption(const std::string &key, bool &on);
         void SetWatchOption(const std::string &key, bool on);
+        bool SpeedsUnsaid();             // the demo says that the speed keys were used, but not how fast (before 0.72)
         // An option of several choices (OPTIONS' drop-down lists: ff_speed, ff_lead), as the demo has it now; set at once.
         bool WatchChoice(const std::string &key, std::string &value);
         void SetWatchChoice(const std::string &key, const std::string &value);
@@ -839,8 +915,66 @@ namespace Rewind
         std::vector<Summary> List();     // the demos folder's, from the cache where it is current
         std::vector<Summary> List(const std::string &folder);   // a folder's (its own cache)
         std::vector<std::string> Subfolders(const std::string &folder);   // its folders' names, sorted
+        // Where a demo's report (an HTML page) goes, whether it has one or not: Rewind's folder, stats/<its name>.html.
+        // (Not "reports": those are the folders a VERIFY that didn't verify writes.)
+        std::string ReportFolder();
+        std::string ReportPath(const std::string &demo);
         // A player ship's type from its blueprint (META's ship): "Kestrel A", "Lanius B"; another blueprint as it is.
         std::string ShipType(const std::string &blueprint);
+    }
+
+    // A run's report (RewindReport.cpp; not the web player's build): a demo's run as one HTML file, drawn as the demo
+    // site draws a run's page, to open in a web browser or to pass on. The demo browser's REPORT.
+    namespace Report
+    {
+        // What goes into it: the profile's choices.
+        struct Options
+        {
+            bool compare = true;     // other runs' numbers beside the run's: a file of the "means" folder (below)
+            bool demo = true;        // the demo itself, for the page's button that saves it again
+            bool log = true;         // the whole log
+            bool names = true;       // the player's and the ship's name, the comment, the notes, the run code
+            bool technical = false;  // version, game file, sizes and checksums
+            bool legacy = false;     // the run's tables as the demo site had them before 0.72: none of the above count
+            std::string numbers;     // the file compared with, by its name in the folder ("": the community's)
+        };
+        Options Saved();
+        void Save(const Options &options);
+        // The numbers a run is compared with: files of means (CSV) in Rewind's folder "means". The community's come with
+        // the game, which writes them there (COMMUNITY_NUMBERS); the player's own are made of their demos
+        // (OWN_NUMBERS); any other file put there is offered too. A player may change them all.
+        constexpr const char *COMMUNITY_NUMBERS = "community.csv", *OWN_NUMBERS = "own.csv";
+        constexpr int FEWEST = 3;        // fewer runs, or sectors of a kind, say nothing: a report doesn't use them
+        struct Numbers
+        {
+            std::string file;            // its name in the folder
+            std::string name, about;     // what it calls its numbers, and whose runs they are ("": it doesn't say)
+            std::vector<std::pair<std::string, std::string>> sources;   // where they come from: a name, and a link (Files::WebLink)
+            std::string Title() const;   // its numbers' name, or the file's
+        };
+        std::string NumbersFolder();
+        // A file's tables as its lines have them, for the windows that show them: each one's head (in small letters)
+        // and its rows' cells, as text.
+        struct Sheet
+        {
+            std::vector<std::string> head;
+            std::vector<std::vector<std::string>> rows;
+        };
+        std::vector<Sheet> NumbersTables(const std::string &file);
+        // The mean reward for a sector: what a medium scrap reward pays on average in a sector of that number (1 to 8)
+        // on that difficulty (0 Easy, 1 Normal, 2 Hard). A sector's scrap divided by it is its scrap in rewards. 0: no
+        // such sector.
+        double MeanReward(int difficulty, int sector);
+        std::vector<Numbers> NumbersFiles();   // the folder's: the community's first (written if it isn't there), then the player's own
+        // The player's own numbers: the means of every profile's demos' runs, written as OWN_NUMBERS. True: written, of
+        // `runs` runs. `said`: a line about it, or why not.
+        bool MakeOwnNumbers(int &runs, std::string &said);
+        std::string Problem(const Library::Summary &demo);   // why a demo has no report ("": it can have one)
+        // Where a demo's report goes with these choices: Library::ReportPath, or without the names a file named by
+        // the run's start and its ship, in the same folder.
+        std::string Path(const Library::Summary &demo, const Options &options);
+        // The report written; `path`: where. False: `error` says why.
+        bool Write(const Library::Summary &demo, const Options &options, std::string &path, std::string &error);
     }
 
     // Every run recorded (RewindRecorder.cpp): a demo per run, in the profile's demos folder.
@@ -849,6 +983,7 @@ namespace Rewind
         bool Enabled();                  // runs are recorded (unless recording is off)
         bool Reloading();                // a new run's start, or a checkpoint, saved and loaded again (not drawn, silent)
         bool CheckpointLoad();           // the load now is a checkpoint's
+        bool OwnReload();                // ... or a new run's start's: the run saved and loaded again by Rewind
         bool CheckpointPending();        // a checkpoint due or under way
         void NoteGameSave();             // FTL saved the run (WorldManager::SaveGame): a checkpoint may be due
         // What the browser shows of the run as it stands now (ship, sector, score, the summary): META entries.
@@ -1006,9 +1141,15 @@ namespace Rewind
             Pressed   // held down, or on
         };
         GL_Color ButtonBody(Look look);
-        // The text cut to fit a width with "..": the longest start of it, in whole UTF-8 characters, found by halving;
+        // The text cut to fit a width with "...": the longest start of it, in whole UTF-8 characters, found by halving;
         // never more than 400 bytes of it (a stranger's demo's text may be megabytes). The text itself when it fits.
+        // (In a window: Windows::PrintFit, which shows the whole of it under the mouse.)
         std::string Fit(int font, const std::string &text, float width);
+        // The text in lines of a width, broken at spaces, or inside a word longer than a line; at most `most` lines, the
+        // last of them cut with "..." when there is more (`cut`: whether it was).
+        std::vector<std::string> Wrap(int font, const std::string &text, float width, size_t most, bool *cut = nullptr);
+        float LinePitch(int font);       // from one line of a text of several to the next, as FTL prints them
+        void PrintLines(int font, float x, float y, const std::vector<std::string> &lines);
         GL_Color ButtonText();           // FTL's dark button letters
         GL_Color FrameLine();            // the dark line in FTL's button frames
         // A rectangle with its corners cut at 45 degrees, in steps of a pixel (FTL's buttons and windows).
@@ -1016,6 +1157,8 @@ namespace Rewind
         // A button in FTL's look (its glow, light border, dark line and body), x, y, w, h its outer edge; the label
         // (if any) in FTL's dark button letters.
         void Button(float x, float y, float w, float h, const std::string &label, int font, Look look);
+        const float CLOSE_SIZE = 24.f;
+        void CloseButton(float x, float y, Look look);   // the X of a window, CLOSE_SIZE square
         // A text on FTL's dark backing, as its other numbers have it, h high: returns its width.
         float Label(float x, float y, float h, const std::string &text, int font, const GL_Color &color);
         float LineHeight(int font);      // one line of a font, as FTL measures it
@@ -1086,7 +1229,7 @@ namespace Rewind
         {
             std::string name, label;
             Style::Box box;
-            bool on = false;
+            bool on = false, enabled = true;   // (off: greyed, a click does nothing)
             void Render(float x, float y);
             bool Toggle(int x, int y);   // a click on it or its label turns it on or off
         };
@@ -1121,6 +1264,7 @@ namespace Rewind
             bool multiline = false;
             bool newlines = true;        // several lines: Enter makes a new one (otherwise it is the window's)
             bool framed = true;          // FTL's field around it (otherwise the text alone, on what is under it)
+            bool counted = true;         // several lines: how many letters there are, shown as they near `max`
             Style::Box box;
             void Set(const std::string &utf8);
             std::string Get() const;     // UTF-8
@@ -1169,12 +1313,19 @@ namespace Rewind
             virtual std::string Name() const = 0;   // for the log
             virtual void Render() = 0;
             virtual void Click(int x, int y) { (void)x; (void)y; }
+            virtual void RightClick(int x, int y) { (void)x; (void)y; }
+            virtual void Drag(int x, int y) { (void)x; (void)y; }    // the mouse moved while it holds something (Hold)
+            virtual void Drop() {}                                   // ... and the button was let go
             virtual void Wheel(int steps) { (void)steps; }
             virtual void Key(int key) { if (key == 27) Close(); }   // keys its field didn't take
             virtual TextEdit *Focus() { return nullptr; }            // the field that has the keyboard
             void Close();
+            // The window's frame (Style::Dialog) with the X in its top right corner, for every window that asks nothing:
+            // a click on it does what Escape does. Its place is "close".
+            void Frame(float x, float y, float w, float h, const std::string &title, bool dim = true);
             bool Center(const std::string &name, int &x, int &y) const;   // a control's middle as last drawn
             std::vector<std::pair<std::string, Style::Box>> placed;
+            Style::Box closeBox;         // the X as last drawn (none: a window that asks something)
             bool closed = false;
         };
 
@@ -1185,11 +1336,30 @@ namespace Rewind
         bool CloseNamed(const std::string &name);   // the windows of this name closed, unanswered; whether any were
         int MouseX();
         int MouseY();
-        // The left button held on something of a window's (a column's edge dragged): until the button is let go.
-        void Hold(const void *what);
-        bool Held(const void *what);
+        // The left button held on something of a window's (a column's edge dragged): the window's Drag and Drop, until
+        // the button is let go.
+        void Hold(const Window *window);
+        bool Held(const Window *window);
         bool Hover(const Style::Box &box);
         void Place(const std::string &name, const Style::Box &box);   // a control drawn, and where (Window::Center)
+        // A line of text in the colour set, cut with "..." where it is wider than its room: the whole of it is shown at
+        // the mouse while it is over it (`whole`, where the line is only the start of a longer text: "..." then, too).
+        // Returns whether it was cut. PrintWrapped: in lines of that width instead, at most `most` of them; returns
+        // their height. Tip: a text to show at the mouse while it is over a place.
+        bool PrintFit(int font, float x, float y, const std::string &text, float width, const std::string &whole = std::string());
+        float PrintWrapped(int font, float x, float y, const std::string &text, float width, size_t most);
+        void Tip(const Style::Box &box, const std::string &text);
+        // A menu at the mouse (a right click's): `done` gets the name of the item clicked; a click beside it or Escape
+        // closes it. An item that can't be used is grey, `why` shown while the mouse is over it.
+        struct MenuItem
+        {
+            std::string name, label;
+            bool enabled;
+            std::string why;
+            MenuItem(const std::string &name_, const std::string &label_, bool enabled_ = true, const std::string &why_ = std::string())
+                : name(name_), label(label_), enabled(enabled_), why(why_) {}
+        };
+        void ShowMenu(int x, int y, const std::vector<MenuItem> &items, std::function<void(const std::string &)> done);
         void Render();                   // over the game, before its cursor
         void RenderPointer(GL_Texture *pointer);   // FTL's pointer where the mouse is, while a window is open
         // Input::Allow's: true when Rewind's windows took the input.
@@ -1251,11 +1421,17 @@ namespace Rewind
         // where FTL keeps FasterThanLight. Empty if it can't be found.
         std::string GamesFolder();
         std::string GameExecutable();    // FTLGame.exe's, FTL.amd64's path
-        bool Trash(const std::string &folder);   // a folder (with '/') to the Recycle Bin, Linux's Trash
+        bool Trash(const std::string &path);   // a file, or a folder (with '/'), to the Recycle Bin, Linux's Trash
         // Trash keeps it there: Windows has no Recycle Bin on some drives (a network drive), or one switched off or
-        // smaller than the folder, where it is deleted for good.
-        bool HasTrash(const std::string &folder);
+        // smaller than it, where it is deleted for good.
+        bool HasTrash(const std::string &path);
         void Explore(std::string path);  // a folder shown in the system's file manager
+        void ShowFile(const std::string &file);   // a file's folder, with the file marked (Linux: the folder)
+        // A link to the web: "http://" or "https://", and nothing in it but what an address is written with (no
+        // space, quote or backslash; a text from a file of anybody's is checked with this before it is shown as a
+        // link). OpenLink: it opened in the system's web browser; false for any other text, which is never opened.
+        bool WebLink(const std::string &link);
+        bool OpenLink(const std::string &link);
         bool StartGameAgain();           // the game started again as it was started (a profile switch)
     }
 
@@ -1284,6 +1460,7 @@ namespace Rewind
         // The active profile's mark on the runs it saves for Continue (a partial demo's META continue_owner): made
         // once, kept in its folder. Another's partial demo (a friend's, copied in) isn't one Continue goes on with.
         std::string Owner();
+        std::string OwnerOf(const std::string &id);   // ... another profile's ("": it has none yet)
         void OpenManager();              // the PROFILES window (from the main menu)
         void AfterExit();                // the game has closed: a switch of profiles starts it again
         void StartAgain(const std::string &why);   // the game closes and starts again (a test's: only said)
@@ -1372,6 +1549,7 @@ namespace Rewind
         void SetToggles(int slot, bool toggles);
         void Defaults();                 // every key's speed and kind as by default
         std::string Text(double value);  // "2", "2.5", "12.25"
+        double Parse(const std::string &text);   // ... read back (0: no number)
         bool Key(int key, bool down);    // Input::Allow's: one of the speed keys, taken, or not
         void LostFocus();                // (the held key's release won't come)
         void Frame();                    // each frame, before its ticks: the rate set
@@ -1396,6 +1574,7 @@ namespace Rewind
         // The end of a run (victory or defeat, the recorder's demo): the player's name (the last one entered comes
         // back) and a comment, into the demo's META.
         void OpenRunOver(bool victory);
+        bool RunOverOpen();              // ... open: the run's demo stands still meanwhile (Tick)
         // A run given up (a new one over it): its finished demo kept, with the player's name and a comment, or deleted.
         void OpenGivenUp(const std::string &demo);
         void OpenOptions();              // Rewind's options for watching (the browser's OPTIONS)

@@ -234,6 +234,12 @@ call :copyover
 set "FROM=%HERE%dbghelp.dll"
 set "TO=%TARGET%\dbghelp.dll"
 call :copyover
+rem (Not in FTL's folder: which FTL it is a copy of, for the game to see when a store changes that one.)
+if "%TARGET%"=="%SOURCE%\FTLRewind" goto :infolder
+setlocal EnableDelayedExpansion
+>"!TARGET!\installed_from.txt" echo(!SOURCE!
+endlocal
+:infolder
 for %%f in (README.md INSTALL.md CHANGELOG.md LICENSE LICENSE-AGPL-3.0 COPYRIGHT.md) do if exist "%HERE%%%f" (set "FROM=%HERE%%%f" & set "TO=%TARGET%\%%f" & call :copyover)
 rem (The guide: docs\usage.md lists its pages.)
 if not exist "%HERE%docs\" goto :nodocs
@@ -433,11 +439,12 @@ exit /b
 set SCHECK=In the Epic Games Launcher: FTL's "..." menu, Manage, Verify.
 exit /b
 
-rem WOK: the folder WDIR is there (made if need be) and can be written.
+rem WOK: the folder WDIR is there (made if need be) and can be written. (In brackets: a file that can't be made is
+rem cmd's own error, said before the command's 2>nul would hold.)
 :writable
 set "WOK="
 if not exist "%WDIR%\" mkdir "%WDIR%" >nul 2>&1
-type nul > "%WDIR%\install.check" 2>nul || exit /b
+(type nul > "%WDIR%\install.check") 2>nul || exit /b
 del "%WDIR%\install.check" >nul 2>&1
 set "WOK=1"
 exit /b

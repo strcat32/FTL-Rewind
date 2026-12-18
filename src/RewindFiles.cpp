@@ -414,10 +414,16 @@ namespace Rewind
 #endif
 
 #ifdef _WIN32
-        // What a folder (with '/') holds, in bytes; links and junctions aren't entered.
+        // What a folder (with '/') holds, or a file, in bytes; links and junctions aren't entered.
         static uint64_t TreeSize(const std::string &folder)
         {
             uint64_t bytes = 0;
+            if (!folder.empty() && folder.back() != '/')
+            {
+                WIN32_FILE_ATTRIBUTE_DATA data;
+                if (!GetFileAttributesExA(folder.c_str(), GetFileExInfoStandard, &data)) return 0;
+                return (uint64_t)data.nFileSizeHigh << 32 | data.nFileSizeLow;
+            }
             for (const Entry &e : List(folder)) bytes += e.folder ? TreeSize(folder + e.name + "/") : e.size;
             return bytes;
         }
@@ -426,7 +432,7 @@ namespace Rewind
         bool HasTrash(const std::string &folder)
         {
 #ifdef _WIN32
-            std::string path = folder;
+            std::string path = folder.substr(0, folder.rfind('/') + 1);   // (a file's: its folder)
             for (char &c : path)
             {
                 if (c == '/') c = '\\';
@@ -460,13 +466,18 @@ namespace Rewind
         bool Trash(const std::string &folder)
         {
             if (!Exists(folder)) return true;
-            std::string path = folder.substr(0, folder.size() - 1);
+            std::string path = folder;
+            if (path.back() == '/') path.pop_back();
 #ifdef _WIN32
             for (char &c : path)
             {
                 if (c == '/') c = '\\';
             }
-            std::string from = path + std::string(1, '\0');   // (SHFileOperation's list: double NUL at the end)
+            // (The whole path: SHFileOperation deletes one that isn't for good, whatever FOF_ALLOWUNDO says.)
+            char full[4 * MAX_PATH] = {};
+            const DWORD length = GetFullPathNameA(path.c_str(), sizeof(full), full, nullptr);
+            if (length == 0 || length >= sizeof(full)) return false;
+            std::string from = std::string(full) + std::string(1, '\0');   // (SHFileOperation's list: double NUL at the end)
             SHFILEOPSTRUCTA op = {};
             op.wFunc = FO_DELETE;
             op.pFrom = from.c_str();
@@ -475,7 +486,7 @@ namespace Rewind
             op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
             return SHFileOperationA(&op) == 0 && !op.fAnyOperationsAborted;
 #else
-            // The freedesktop trash in the data folder (the file managers' "Trash"): the folder moved into
+            // The freedesktop trash in the data folder (the file managers' "Trash"): it is moved into
             // Trash/files/, and a .trashinfo beside it in Trash/info/ saying where it was and when. A name taken there
             // gets a number.
             std::string trash = GamesFolder() + "/Trash/";
@@ -517,6 +528,40 @@ namespace Rewind
             ShellExecuteA(nullptr, "explore", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #else
             Spawn({"xdg-open", path});
+#endif
+        }
+
+        bool WebLink(const std::string &link)
+        {
+            const bool web = link.compare(0, 8, "https://") == 0 || link.compare(0, 7, "http://") == 0;
+            if (!web || link.size() < 12 || link.size() > 400) return false;
+            for (const char c : link)
+            {
+                if (c <= ' ' || c >= 0x7F || std::strchr("\"'<>^`{|}" "\\", c)) return false;
+            }
+            return true;
+        }
+
+        bool OpenLink(const std::string &link)
+        {
+            if (!WebLink(link)) return false;
+#ifdef _WIN32
+            return (INT_PTR)ShellExecuteA(nullptr, "open", link.c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+#else
+            return Spawn({"xdg-open", link});
+#endif
+        }
+
+        void ShowFile(const std::string &file)
+        {
+#ifdef _WIN32
+            // (Explorer takes a whole path only, with '\\'.)
+            char full[4 * MAX_PATH] = {};
+            const DWORD n = GetFullPathNameA(file.c_str(), sizeof(full), full, nullptr);
+            if (n == 0 || n >= sizeof(full)) return;
+            ShellExecuteA(nullptr, "open", "explorer.exe", ("/select,\"" + std::string(full) + "\"").c_str(), nullptr, SW_SHOWNORMAL);
+#else
+            Explore(file.substr(0, file.rfind('/') + 1));   // (no one way to mark a file in every desktop's)
 #endif
         }
 

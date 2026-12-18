@@ -1346,7 +1346,7 @@ namespace Rewind
         {
             std::string text = (why.empty() ? std::string() : why + "\n\n") +
                                "Where is FTL Hindsight? Its folder (with config.ini), its data folder, or its database file:";
-            Windows::ShowPrompt("FTL HINDSIGHT", text, Setting("hindsight_folder"), 260, [demo](const std::string &value) {
+            Windows::ShowPrompt("FTL HINDSIGHT", text, AnySetting("hindsight_folder"), 260, [demo](const std::string &value) {
                 const std::string given = Trim(value);
                 if (given.empty()) return;
                 SetSetting("hindsight_folder", given);
@@ -1464,7 +1464,8 @@ namespace Rewind
         void Ask(const std::string &demo)
         {
             if (Verify::Active() || g_state == State::Running) return;
-            const std::string folder = Setting("hindsight_folder");
+            // (Asked once: the folder is kept, and known in the player's other profiles too.)
+            const std::string folder = AnySetting("hindsight_folder");
             if (folder.empty()) AskFolder(demo, std::string());
             else Confirm(demo, folder);
         }

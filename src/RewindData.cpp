@@ -695,9 +695,93 @@ namespace Rewind
             return g_checksum;
         }
 
+        // The program of the FTL this game was copied from, as it is now ("": not found). The installers put the game into
+        // that FTL's folder, as FTLRewind, or somewhere else where Windows doesn't let them write there: then that FTL's
+        // folder is in installed_from.txt beside the game (since 0.72).
+        static std::string InstalledFrom()
+        {
+            std::string own = OwnFile();
+            std::replace(own.begin(), own.end(), '\\', '/');
+            const std::string here = own.substr(0, own.rfind('/') + 1);
+            std::vector<std::string> folders;
+            if (FILE *f = std::fopen((here + "installed_from.txt").c_str(), "rb"))
+            {
+                char line[1024] = {};
+                std::string from = std::fgets(line, sizeof(line), f) ? line : "";
+                std::fclose(f);
+                while (!from.empty() && (from.back() == '\n' || from.back() == '\r' || from.back() == ' ')) from.pop_back();
+                if (!from.empty()) folders.push_back(from);
+            }
+            if (here.size() > 11 && here.compare(here.size() - 11, 11, "/FTLRewind/") == 0) folders.push_back(here.substr(0, here.size() - 11));
+            for (const std::string &folder : folders)
+            {
+#ifdef _WIN32
+                const std::string program = folder + "/FTLGame.exe";
+#else
+                const std::string program = folder + "/data/FTL.amd64";
+#endif
+                if (Files::Exists(program)) return program;
+            }
+            return std::string();
+        }
+
+        // Two files that aren't the same, byte for byte (false too where one can't be read).
+        static bool Differ(const std::string &a, const std::string &b)
+        {
+            FILE *f = std::fopen(a.c_str(), "rb"), *g = f ? std::fopen(b.c_str(), "rb") : nullptr;
+            bool differ = false;
+            if (f && g)
+            {
+                static unsigned char first[1 << 16], second[1 << 16];
+                size_t n;
+                do
+                {
+                    n = std::fread(first, 1, sizeof(first), f);
+                    differ = std::fread(second, 1, sizeof(second), g) != n || std::memcmp(first, second, n) != 0;
+                } while (!differ && n == sizeof(first));
+            }
+            if (f) std::fclose(f);
+            if (g) std::fclose(g);
+            return differ;
+        }
+
+        // That FTL is another program than this game's now: its store has updated it (Steam does so by itself). The two
+        // are compared only where that file was written since the last look (ftl_changed.txt in Rewind's folder: a line
+        // "<when it was written> <its path>" for each): a change is said once, and a start needn't read them.
+        static std::string Changed()
+        {
+            const std::string theirs = InstalledFrom();
+            if (theirs.empty()) return std::string();
+            const std::string path = Profiles::Root() + "ftl_changed.txt";
+            const std::string now = std::to_string((unsigned long long)Files::Written(theirs)) + " " + theirs;
+            std::string others;
+            bool seen = false;
+            if (FILE *f = std::fopen(path.c_str(), "rb"))
+            {
+                char text[1200];
+                while (others.size() < 16384 && std::fgets(text, sizeof(text), f))
+                {
+                    std::string line = text;
+                    while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+                    const size_t space = line.find(' ');
+                    if (line == now) seen = true;
+                    else if (space != std::string::npos && line.compare(space + 1, std::string::npos, theirs) != 0) others += line + "\n";
+                }
+                std::fclose(f);
+            }
+            if (seen) return std::string();
+            const bool changed = Differ(theirs, Files::GameExecutable());
+            Log("Data: %s %s", theirs.c_str(), changed ? "isn't the program this game was copied from any more" : "is the program this game was copied from");
+            // (Where that can't be kept, it would be said at every start: not at all, then.)
+            if (!Files::Write(path, others + now + "\n") || !changed) return std::string();
+            return "The FTL that FTL: Rewind was installed from has changed since (an update by its store, or a mod): " + theirs +
+                   "\n\nFTL: Rewind has its own copy of the game, FTL " REWIND_FTL_VERSION ", and plays on as before. To play the changed FTL with it, run "
+                   "FTL: Rewind's installer again (it says if it can't run that one). Your profiles and demos stay.";
+        }
+
         // The first time the main menu opens: a game file that wasn't loaded, an incomplete ftl.dat or one with
-        // Hyperspace's data, said in a notice (the installers copy the game's ftl.dat as it is, modded or not). Not in
-        // the web player or a check from the command line: no one to read it.
+        // Hyperspace's data, said in a notice (the installers copy the game's ftl.dat as it is, modded or not), or an FTL
+        // that has changed since the install. Not in the web player or a check from the command line: no one to read it.
         void MenuOpened()
         {
             static bool said = false;
@@ -725,6 +809,11 @@ namespace Rewind
                         "Installed Files, Verify integrity) and run FTL: Rewind's installer again.";
             }
             if (!text.empty()) Windows::ShowNotice(g_fallback[0] ? "GAME FILE" : "GAME DATA", text, {"OK"});
+            else if (!g_watch[0])
+            {
+                const std::string changed = Changed();
+                if (!changed.empty()) Windows::ShowNotice("FTL HAS CHANGED", changed, {"OK"});
+            }
         }
 
         const char *Kind()
@@ -855,8 +944,8 @@ namespace Rewind
                       : file.missing ? "incomplete: " + std::to_string(file.missing) + (file.missing == 1 ? " file" : " files") + " missing"
                       : file.hyperspace ? "needs FTL: Hyperspace"
                       : !file.vanilla ? "modded rules"
-                      : file.checksum.empty() ? "FTL's rules"   // (the checksum says whether it is a file FTL ships)
-                                              : "FTL's rules, other looks";
+                      : file.checksum.empty() ? "vanilla rules"   // (the checksum says whether it is a file FTL ships)
+                                              : "vanilla rules, other looks";
             if (file.read && !file.missing && !file.hyperspace && file.vanilla)
             {
                 for (const auto &shipped : SHIPPED)

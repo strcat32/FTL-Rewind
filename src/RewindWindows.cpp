@@ -36,13 +36,16 @@ namespace Rewind
         static int g_mouseX = -1, g_mouseY = -1;
         // (A list's scroll bar held by its thumb: the list, only ever compared, and where in the thumb it was taken.)
         static const void *g_barHeld = nullptr;
-        static const void *g_held = nullptr;         // (Hold: what a window holds with the left button)
+        static const Window *g_held = nullptr;       // (Hold: the window that holds something with the left button)
         static float g_barGrab = 0.f;
         static bool g_quiet = false;                               // a window closed: the rest of this frame's input goes too
         static struct TextInput *g_typing = nullptr;               // FTL's text input, on while a field has the keyboard
         static bool g_typingOn = false;
         static bool g_shift = false, g_ctrl = false, g_alt = false;   // as the keys the windows took left them
         static int g_dropText = 0;                                 // the text event of a Ctrl key taken (its letter)
+        // A key pressed with no window open, which may open one (C: CLIP's question): its character, if it comes as text
+        // within these frames, isn't meant for the window's field.
+        static int g_openingKey = 0;
         // The key held down in a field, repeated while it stays down: an editing key, or the character it typed.
         static const double REPEAT_AFTER_MS = 400.0, REPEAT_EVERY_MS = 33.0;
         static int g_heldKey = 0;
@@ -53,6 +56,7 @@ namespace Rewind
         static struct TextEdit *g_dragging = nullptr;              // the field the mouse selects in, its button held
         static double g_clickAt = -1e9;                            // the last click in a field (a second one soon: a word)
         static int g_clickX = 0, g_clickY = 0;
+        static std::string g_tip;                                  // the text shown at the mouse this frame (Tip)
 
         static const int FONT = 12;
 
@@ -191,8 +195,18 @@ namespace Rewind
 
         // ---- The layer
 
-        void Hold(const void *what) { g_held = what; }
-        bool Held(const void *what) { return what && g_held == what; }
+        void Hold(const Window *window) { g_held = window; }
+        bool Held(const Window *window) { return window && g_held == window; }
+
+        // The window that holds something, while it is open.
+        static Window *Holder()
+        {
+            for (const auto &window : g_windows)
+            {
+                if (window.get() == g_held && !window->closed) return window.get();
+            }
+            return nullptr;
+        }
         int MouseX() { return g_mouseX; }
         int MouseY() { return g_mouseY; }
         bool Hover(const Style::Box &box) { return box.Contains(g_mouseX, g_mouseY); }
@@ -205,6 +219,71 @@ namespace Rewind
         void Window::Close()
         {
             closed = true;
+        }
+
+        void Window::Frame(float x, float y, float w, float h, const std::string &title, bool dim)
+        {
+            Style::Dialog(x, y, w, h, title, dim);
+            closeBox = Style::Box(x + w - 10.f - Style::CLOSE_SIZE, y + 10.f, Style::CLOSE_SIZE, Style::CLOSE_SIZE);
+            Style::CloseButton(closeBox.x, closeBox.y, Top() == this && Hover(closeBox) ? Style::Look::Hover : Style::Look::Idle);
+            Place("close", closeBox);
+        }
+
+        // ---- Texts too long for their room
+
+        void Tip(const Style::Box &box, const std::string &text)
+        {
+            if (g_drawing && g_drawing == Top() && Hover(box)) g_tip = text;
+        }
+
+        static void NoteCut(const std::string &text)
+        {
+            (void)text;
+        }
+
+        bool PrintFit(int font, float x, float y, const std::string &text, float width, const std::string &whole)
+        {
+            const bool more = !whole.empty() && whole != text;
+            const std::string shown = Style::Fit(font, more ? text + " ..." : text, width);
+            freetype::easy_print(font, x, y, shown);
+            if (shown == text) return false;
+            NoteCut(more ? whole : text);
+            Tip(Style::Box(x, y - 3.f, width, Style::LineHeight(font) + 6.f), more ? whole : text);
+            return true;
+        }
+
+        float PrintWrapped(int font, float x, float y, const std::string &text, float width, size_t most)
+        {
+            bool cut = false;
+            const std::vector<std::string> lines = Style::Wrap(font, text, width, most, &cut);
+            Style::PrintLines(font, x, y, lines);
+            const float height = lines.empty() ? 0.f : Style::LineHeight(font) + Style::LinePitch(font) * (float)(lines.size() - 1);
+            if (cut)
+            {
+                NoteCut(text);
+                Tip(Style::Box(x, y - 3.f, width, height + 6.f), text);
+            }
+            return height;
+        }
+
+        // The whole of a text that was cut, in a box beside the mouse (above it where the screen ends).
+        static void RenderTip()
+        {
+            if (g_tip.empty()) return;
+            const int font = 10;
+            const std::vector<std::string> lines = Style::Wrap(font, g_tip, 620.f, 36);
+            float w = 0.f;
+            for (const std::string &line : lines) w = std::max(w, (float)freetype::easy_measureWidth(font, line));
+            w = std::ceil(w) + 20.f;
+            const float h = Style::LineHeight(font) + Style::LinePitch(font) * (float)(std::max<size_t>(1, lines.size()) - 1) + 14.f;
+            const float x = std::max(4.f, std::min((float)g_mouseX + 12.f, 1276.f - w));
+            float y = (float)g_mouseY + 26.f;
+            if (y + h > 716.f) y = std::max(4.f, (float)g_mouseY - 8.f - h);
+            Style::CutRect(x, y, w, h, 3.f, Style::ButtonBody(Style::Look::Idle));
+            Style::CutRect(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 2.f, GL_Color(0.04f, 0.05f, 0.07f, 1.f));
+            CSurface::GL_SetColor(GL_Color(0.94f, 0.95f, 0.96f, 1.f));
+            Style::PrintLines(font, x + 10.f, y + 8.f, lines);
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
         bool Window::Center(const std::string &name, int &x, int &y) const
@@ -368,15 +447,19 @@ namespace Rewind
             Settle();
             g_closed.clear();
             g_quiet = false;
+            if (g_openingKey > 0) --g_openingKey;
             // (By index: a window may open another while it is drawn, which moves the list.)
+            g_tip.clear();
             for (size_t i = 0; i < g_windows.size(); ++i)
             {
                 Window *window = g_windows[i].get();
                 window->placed.clear();
+                window->closeBox = Style::Box();
                 g_drawing = window;
                 window->Render();
             }
             g_drawing = nullptr;
+            RenderTip();
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             Repeat();
         }
@@ -387,6 +470,7 @@ namespace Rewind
             g_mouseX = x;
             g_mouseY = y;
             if (g_dragging && Top() && Top()->Focus() == g_dragging) g_dragging->Drag(x, y);
+            if (Window *holder = Holder()) holder->Drag(x, y);
             return IsOpen() || g_quiet;
         }
 
@@ -395,9 +479,24 @@ namespace Rewind
             Window *top = Top();
             if (!right && !down) g_dragging = nullptr;
             if (!right && !down) g_barHeld = nullptr;
-            if (!right && !down) g_held = nullptr;
+            if (!right && !down)
+            {
+                Window *holder = Holder();
+                g_held = nullptr;
+                if (holder) holder->Drop();
+            }
             if (!top) return g_quiet;
-            if (down && !right)
+            if (down && right)
+            {
+                g_heldKey = 0;
+                top->RightClick(x, y);
+            }
+            else if (down && top->closeBox.Contains(x, y))
+            {
+                g_heldKey = 0;
+                top->Key(27);   // (the X: what Escape does)
+            }
+            else if (down)
             {
                 g_heldKey = 0;
                 top->Click(x, y);
@@ -425,8 +524,9 @@ namespace Rewind
             if (key == 305 || key == 306) g_ctrl = down;
             if (key == 307 || key == 308 || key == 313) g_alt = down;   // (Alt, the right one or AltGr, the left one)
             Window *top = Top();
-            if (!top) return g_quiet;
             bool modifier = key >= 300 && key <= 313;   // (Shift, Ctrl, Alt and the lock keys: they hold nothing up)
+            if (down && !modifier) g_openingKey = top ? 0 : 2;
+            if (!top) return g_quiet;
             if (!down && key == g_heldKey) g_heldKey = 0;
             if (!down && key == g_dropText) g_dropText = 0;   // (its text event comes with the press, if at all)
             if (down && !modifier)
@@ -476,11 +576,13 @@ namespace Rewind
         bool Text(int ch)
         {
             Window *top = Top();
+            const bool opening = g_openingKey > 0;
+            g_openingKey = 0;
             if (!top) return g_quiet;
             // (Control characters too, such as an Enter that also comes as text: the keys are taken as keys.)
-            // (Nor a Ctrl key's letter, if the platform sends one.)
+            // (Nor a Ctrl key's letter, if the platform sends one, nor the character of the key that opened the window.)
             TextEdit *field = top->Focus();
-            bool dropped = g_dropText && (ch == g_dropText || ch == g_dropText - 32);
+            bool dropped = opening || (g_dropText && (ch == g_dropText || ch == g_dropText - 32));
             g_dropText = 0;
             if (field && ch >= 32 && ch != 127 && !dropped)
             {
@@ -524,15 +626,15 @@ namespace Rewind
         {
             float textWidth = (float)freetype::easy_measureWidth(FONT, label);
             box = Style::Box(x, y, Style::CHECK_SIZE + 10.f + textWidth, Style::CHECK_SIZE);
-            Style::CheckBox(x, y, on, Hover(box));
-            CSurface::GL_SetColor(GL_Color(0.88f, 0.9f, 0.92f, 1.f));
+            Style::CheckBox(x, y, on && enabled, enabled && Hover(box));
+            CSurface::GL_SetColor(enabled ? GL_Color(0.88f, 0.9f, 0.92f, 1.f) : GL_Color(0.43f, 0.45f, 0.47f, 1.f));
             freetype::easy_print(FONT, x + Style::CHECK_SIZE + 10.f, y + 5.f, label);
             Place(name, box);
         }
 
         bool CheckBox::Toggle(int x, int y)
         {
-            if (!box.Contains(x, y)) return false;
+            if (!enabled || !box.Contains(x, y)) return false;
             on = !on;
             return true;
         }
@@ -558,7 +660,7 @@ namespace Rewind
             Style::CutRect(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 2.f, GL_Color(8.f / 255.f, 10.f / 255.f, 14.f / 255.f, 1.f));
             const std::string label = picked >= 0 && picked < (int)items.size() ? items[picked].second : std::string();
             CSurface::GL_SetColor(enabled ? GL_Color(1.f, 1.f, 1.f, 1.f) : GL_Color(0.45f, 0.47f, 0.5f, 1.f));
-            freetype::easy_print(FONT, x + 10.f, y + std::floor((h - Style::LineHeight(FONT)) / 2.f) + 3.f, Style::Fit(FONT, label, w - 40.f));
+            PrintFit(FONT, x + 10.f, y + std::floor((h - Style::LineHeight(FONT)) / 2.f) + 3.f, label, w - 40.f);
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             // (The arrow: a small triangle pointing down, at the right.)
             const float ax = x + w - 22.f, ay = y + std::floor(h / 2.f) - 3.f;
@@ -580,8 +682,7 @@ namespace Rewind
                 if (hover) CSurface::GL_DrawRect(row.x, row.y, row.w, row.h, GL_Color(0.25f, 0.3f, 0.38f, 1.f));
                 CSurface::GL_SetColor(greyed ? GL_Color(0.4f, 0.42f, 0.45f, 1.f)
                                       : (int)i == picked ? Style::ButtonBody(Style::Look::Hover) : GL_Color(0.88f, 0.9f, 0.92f, 1.f));
-                freetype::easy_print(FONT, row.x + 8.f, row.y + std::floor((CHOICE_ROW - Style::LineHeight(FONT)) / 2.f) + 3.f,
-                                     Style::Fit(FONT, items[i].second, row.w - 16.f));
+                PrintFit(FONT, row.x + 8.f, row.y + std::floor((CHOICE_ROW - Style::LineHeight(FONT)) / 2.f) + 3.f, items[i].second, row.w - 16.f);
                 Place(name + ":" + items[i].first, row);
             }
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
@@ -927,7 +1028,7 @@ namespace Rewind
                 if (blink && i == line) CSurface::GL_DrawRect(x + 10.f + Width(text, lines[i].first, caret) + 1.f, ly + 1.f, 1.f, lineHeight - 2.f, GL_Color(1.f, 1.f, 1.f, 1.f));
             }
             // How much there is (when it gets near the end).
-            if (text.size() * 10 >= max * 8)
+            if (counted && text.size() * 10 >= max * 8)
             {
                 std::string count = std::to_string(text.size()) + " / " + std::to_string(max);
                 CSurface::GL_SetColor(GL_Color(0.7f, 0.72f, 0.75f, 1.f));
@@ -1044,14 +1145,28 @@ namespace Rewind
                 if (done) done(index);
             }
 
+            // It only tells something (an OK, and no CANCEL beside it): it has the X. One that asks has its answers.
+            bool Tells() const
+            {
+                bool ok = false;
+                for (const Button &button : buttons)
+                {
+                    if (button.label == "CANCEL") return false;
+                    ok = ok || button.label == "OK";
+                }
+                return ok;
+            }
+
             void Render() override
             {
                 const float w = Style::DialogWidth(560.f, title), textW = w - 60.f;
-                float textH = freetype::easy_measurePrintLines(FONT, 0.f, 0.f, (int)textW, text).y;
+                const std::vector<std::string> lines = Style::Wrap(FONT, text, textW, 26);
+                const float textH = Style::LineHeight(FONT) + Style::LinePitch(FONT) * (float)(std::max<size_t>(1, lines.size()) - 1);
                 float h = 130.f + textH, x = std::floor((1280.f - w) / 2.f), y = std::max(60.f, (720.f - h) / 2.f);
-                Style::Dialog(x, y, w, h, title);
+                if (Tells()) Frame(x, y, w, h, title);
+                else Style::Dialog(x, y, w, h, title);
                 CSurface::GL_SetColor(GL_Color(0.92f, 0.94f, 0.95f, 1.f));
-                freetype::easy_printAutoNewlines(FONT, x + 30.f, y + 34.f, (int)textW, text);
+                Style::PrintLines(FONT, x + 30.f, y + 34.f, lines);
                 // The first button (Enter's) on the right, yellow while the mouse isn't on another one; the others to
                 // its left.
                 bool otherHovered = false;
@@ -1111,6 +1226,107 @@ namespace Rewind
             }
             notice->done = done;
             Open(notice);
+        }
+
+        // ---- A menu at the mouse: a right click's
+
+        struct MenuWindow : Window
+        {
+            static constexpr float ROW = 28.f;
+            int atX = 0, atY = 0, picked = -1;
+            bool byMouse = false;                // (picked by the mouse over it: no longer once it is elsewhere)
+            std::vector<MenuItem> items;
+            std::vector<Style::Box> rows;
+            std::function<void(const std::string &)> done;
+
+            std::string Name() const override { return "menu"; }
+
+            void Render() override
+            {
+                float w = 150.f;
+                for (const MenuItem &item : items) w = std::max(w, (float)freetype::easy_measureWidth(FONT, item.label) + 32.f);
+                w = std::ceil(w);
+                const float h = ROW * (float)items.size() + 10.f;
+                // (At the mouse: up or to the left of it where the screen ends.)
+                const float x = std::max(4.f, (float)atX + w > 1276.f ? (float)atX - w : (float)atX);
+                const float y = std::max(4.f, (float)atY + h > 716.f ? (float)atY - h : (float)atY);
+                Style::CutRect(x, y, w, h, 4.f, Style::ButtonBody(Style::Look::Idle));
+                Style::CutRect(x + 2.f, y + 2.f, w - 4.f, h - 4.f, 3.f, Style::FrameLine());
+                Style::CutRect(x + 3.f, y + 3.f, w - 6.f, h - 6.f, 2.f, GL_Color(0.04f, 0.05f, 0.07f, 1.f));
+                Place("menu", Style::Box(x, y, w, h));
+                rows.clear();
+                if (byMouse) picked = -1;
+                byMouse = false;
+                for (size_t i = 0; i < items.size(); ++i)
+                {
+                    const MenuItem &item = items[i];
+                    const Style::Box row(x + 5.f, y + 5.f + ROW * (float)i, w - 10.f, ROW);
+                    rows.push_back(row);
+                    if (Hover(row))
+                    {
+                        picked = (int)i;
+                        byMouse = true;
+                    }
+                    const bool lit = item.enabled && picked == (int)i;
+                    if (lit) CSurface::GL_DrawRect(row.x, row.y, row.w, row.h, Style::ButtonBody(Style::Look::Hover));
+                    CSurface::GL_SetColor(lit ? Style::ButtonText() : item.enabled ? GL_Color(0.9f, 0.92f, 0.94f, 1.f) : GL_Color(0.43f, 0.45f, 0.47f, 1.f));
+                    freetype::easy_print(FONT, row.x + 11.f, row.y + std::floor((ROW - Style::LineHeight(FONT)) / 2.f) + 3.f, item.label);
+                    if (!item.enabled && !item.why.empty()) Tip(row, item.why);
+                    Place(item.name, row);
+                }
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
+            void Choose(int index)
+            {
+                if (index < 0 || index >= (int)items.size() || !items[index].enabled) return;
+                const std::string name = items[index].name;
+                Log("Windows: menu: %s", items[index].label.c_str());
+                Close();
+                if (done) done(name);
+            }
+
+            void Click(int x, int y) override
+            {
+                for (size_t i = 0; i < rows.size(); ++i)
+                {
+                    if (rows[i].Contains(x, y)) return Choose((int)i);
+                }
+                Close();
+            }
+
+            // (Beside the menu: the window under it gets the click, and opens the menu of what is there.)
+            void RightClick(int x, int y) override
+            {
+                for (const Style::Box &row : rows)
+                {
+                    if (row.Contains(x, y)) return;
+                }
+                Close();
+                if (Window *below = Top()) below->RightClick(x, y);
+            }
+
+            void Key(int key) override
+            {
+                if (key == 27) return Close();
+                if (key == 13 || key == 271) return Choose(picked);
+                const int step = key == 273 ? -1 : key == 274 ? 1 : 0, n = (int)items.size();
+                for (int i = 0; step && i < n; ++i)
+                {
+                    picked = picked < 0 ? (step > 0 ? 0 : n - 1) : (picked + step + n) % n;
+                    if (items[picked].enabled) break;
+                }
+            }
+        };
+
+        void ShowMenu(int x, int y, const std::vector<MenuItem> &items, std::function<void(const std::string &)> done)
+        {
+            MenuWindow *menu = new MenuWindow();
+            menu->atX = x;
+            menu->atY = y;
+            menu->items = items;
+            menu->done = done;
+            Open(menu);
         }
 
         // ---- A run to start: a line, the run in bold, a note, perhaps a checkbox; START RUN and CANCEL
@@ -1214,12 +1430,15 @@ namespace Rewind
 
             void Render() override
             {
-                const float w = Style::DialogWidth(520.f, title, (float)freetype::easy_measureWidth(10, text)), h = 200.f;
+                // (The window as wide as its line; a long name's goes on under it.)
+                const float w = Style::DialogWidth(520.f, title, std::min(740.f, (float)freetype::easy_measureWidth(10, text)));
+                const std::vector<std::string> lines = Style::Wrap(10, text, w - 60.f, 6);
+                const float more = Style::LinePitch(10) * (float)(std::max<size_t>(1, lines.size()) - 1), h = 200.f + more;
                 const float x = std::floor((1280.f - w) / 2.f), y = 230.f;
                 Style::Dialog(x, y, w, h, title);
                 CSurface::GL_SetColor(GL_Color(0.88f, 0.9f, 0.92f, 1.f));
-                freetype::easy_print(10, x + 30.f, y + 30.f, text);
-                field.Render(x + 30.f, y + 52.f, w - 60.f, 34.f, true);
+                Style::PrintLines(10, x + 30.f, y + 30.f, lines);
+                field.Render(x + 30.f, y + 52.f + more, w - 60.f, 34.f, true);
                 if (pasting) paste.Render(x + 30.f, y + h - 64.f, 120.f, 34.f);
                 cancel.Render(x + w - 30.f - 130.f - 12.f - 120.f, y + h - 64.f, 120.f, 34.f);
                 ok.Render(x + w - 30.f - 130.f, y + h - 64.f, 130.f, 34.f);

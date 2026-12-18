@@ -1,6 +1,8 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -26,8 +28,8 @@ namespace Rewind
             y = 572.f - 30.f - height;
         }
 
-        // A line to type the note in, as a chat's: where the note shows when the demo is watched. Enter keeps it,
-        // Escape doesn't.
+        // A line to type the note in, as a chat's: where the note shows when the demo is watched. A long note goes on
+        // in the next line, the box growing upwards. Enter keeps it, Escape doesn't.
         struct NoteLine : Windows::Window
         {
             uint32_t tick;
@@ -38,6 +40,9 @@ namespace Rewind
                 text.name = "note";
                 text.max = 300;
                 text.framed = false;
+                text.multiline = true;
+                text.newlines = false;
+                text.counted = false;   // (under the hint instead)
             }
 
             std::string Name() const override { return "note"; }
@@ -45,18 +50,23 @@ namespace Rewind
 
             void Render() override
             {
-                const float h = 32.f;
-                float x, y, w;
-                Area(h, x, y, w);
                 const std::string hint = "Enter keeps it, Esc doesn't";
-                float hintW = (float)freetype::easy_measureWidth(10, hint);
+                const float hintW = (float)freetype::easy_measureWidth(10, hint), line = Style::LineHeight(12);
+                float x, y, w;
+                Area(0.f, x, y, w);
+                const float room = w - 46.f - hintW - 20.f;
+                text.Wrap(room - 20.f);   // (as it draws itself)
+                const float lines = (float)std::max<size_t>(1, text.lines.size()), h = 32.f + line * (lines - 1.f), field = 12.f + line * lines;
+                Area(h, x, y, w);
                 CSurface::GL_DrawRect(x, y, w, h, GL_Color(0.f, 0.f, 0.f, 0.8f));
                 CSurface::GL_DrawRect(x, y, 3.f, h, GL_Color(0.55f, 0.85f, 1.f, 1.f));
                 CSurface::GL_SetColor(GL_Color(0.55f, 0.85f, 1.f, 1.f));
                 freetype::easy_print(10, x + 12.f, y + 11.f, "NOTE");
                 CSurface::GL_SetColor(GL_Color(0.6f, 0.62f, 0.66f, 1.f));
                 freetype::easy_printRightAlign(10, x + w - 10.f, y + 11.f, hint);
-                text.Render(x + 46.f, y, w - 46.f - hintW - 20.f, h, true);
+                if (lines > 1.f && text.text.size() * 10 >= text.max * 8)
+                    freetype::easy_printRightAlign(10, x + w - 10.f, y + 25.f, std::to_string(text.text.size()) + " / " + std::to_string(text.max));
+                text.Render(x + 46.f, y + std::floor((h - field) / 2.f), room, field, true);
                 CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             }
 
@@ -93,6 +103,7 @@ namespace Rewind
             {
                 return false;
             }
+            Player::ShowNote(std::string());   // (the note before, if it still shows: its place is the line's now)
             Windows::Open(new NoteLine(Input::RunTick()));
             return true;
         }

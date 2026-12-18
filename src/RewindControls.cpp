@@ -1,9 +1,11 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 // Rewind's own keys, in one table: what they do, in which mode they act, their keys by default. The player sets
 // them on the REWIND page of FTL's Options > Controls (below); they are kept with the profile's settings
@@ -392,10 +394,16 @@ namespace Rewind
                     if (a >= close.x && a < close.x + close.w && b >= close.y && b < close.y + close.h) return false;   // (FTL closes the page)
                     if (a >= defaults.x && a < defaults.x + defaults.w && b >= defaults.y && b < defaults.y + defaults.h)
                     {
-                        Reset();
+                        // (Asked first, as FTL asks before its own pages' reset: set back only after a yes, and only
+                        // while one of Rewind's pages is still the one shown.)
                         g_waiting = NONE;
                         g_drag = -1;
-                        g_note = "Rewind's keys and speeds are the default ones again.";
+                        g_note.clear();
+                        Windows::ShowNotice("DEFAULTS", "Set FTL: Rewind's keys and speeds back to the default ones?", {"BACK", "SET DEFAULTS"}, [](int choice) {
+                            if (choice != 1 || g_page == FTLS) return;
+                            Reset();
+                            g_note = "Rewind's keys and speeds are the default ones again.";
+                        });
                         return true;
                     }
                 }
@@ -589,7 +597,8 @@ namespace Rewind
                 note = g_page == REWIND ? "Click a box, press a key. Right click: no key. Playing: FTL's keys stay FTL's."
                                         : "Click a box, press a key. Right click: no key. FTL's keys stay FTL's.";
             CSurface::GL_SetColor(color);
-            freetype::easy_print(12, 345.f, 625.f, Style::Fit(12, note, 1190.f - 345.f - 110.f));
+            const std::vector<std::string> lines = Style::Wrap(12, note, 1190.f - 345.f - 110.f, 2);
+            Style::PrintLines(12, 345.f, 625.f - std::floor(Style::LinePitch(12) * (float)(std::max<size_t>(1, lines.size()) - 1) / 2.f), lines);
             CSurface::GL_SetColor(white);
         }
 
@@ -660,8 +669,8 @@ namespace Rewind
     // control's ("key_speed_<n>"). 0.70 had one speed for two keys ("speed", key_speed_hold, key_speed_toggle): the
     // first two keys' until they are set here.
     // The speed is game time per real time (Tick::SetRate, as a watched demo's speeds are): more ticks a frame, each of
-    // them the same tick. So a demo is the same at any speed and plays at normal speed; it says only that the keys were
-    // used (Index::AddSpeed: a log line where they go on, META speedhack), never the factor.
+    // them the same tick. So a demo is the same at any speed and plays at normal speed, unless its watcher wants the
+    // run's own (OPTIONS, recorded_speed): each change is in its log (Index::AddSpeed), with the key and the speeds.
     // Never while a demo is watched: its player has its own speeds, and these keys are others' there (Up, Down).
     namespace Speed
     {
@@ -671,7 +680,15 @@ namespace Rewind
         static int g_held[4][2] = {};        // the held keys down, in the order pressed: key (0: none), slot
         static int g_taken[8] = {};          // the keys whose key-down was taken here and that are still down
         static double g_set = 1.0;           // the rate set here (1: none)
-        static bool g_wasOn = false, g_wasHeld = false;   // as the demo's log lines have it (NoteChanges)
+        // The keys as the demo's log has them (NoteChanges): the held ones' speeds, a key each (0: not held), and the
+        // speed switched on (0: none) with its key (-1: speed up's and down's).
+        struct Noted
+        {
+            double held[SLOTS] = {};
+            double on = 0.0;
+            int onSlot = -1;
+        };
+        static Noted g_noted;
 
         // (In quarters, written and read here: the C library's would follow a locale's decimal comma.)
         std::string Text(double value)
@@ -681,7 +698,7 @@ namespace Rewind
             return std::to_string(quarters / 4) + PARTS[quarters % 4];
         }
 
-        static double Parse(const std::string &text)
+        double Parse(const std::string &text)
         {
             double value = 0.0, place = 1.0;
             bool after = false;
@@ -865,15 +882,37 @@ namespace Rewind
             for (int &taken : g_taken) taken = 0;
         }
 
-        // The demo's lines (Index::AddSpeed): a speed switched on, off; a held key pushed, let go. As the keys' state
-        // stands each frame, whatever changed it (a key, the focus lost, REWIND's question, the run left).
+        // The demo's lines (Index::AddSpeed): each held key pushed and let go, a speed switched on (another one than
+        // before: a line of its own) and off, with the key and the speed it has, and the game's from there on. As the
+        // keys' state stands each frame, whatever changed it (a key, the focus lost, REWIND's question, the run left).
         static void NoteChanges(bool playing)
         {
-            const bool held = playing && Held() >= 0, on = playing && g_on;
-            if (on != g_wasOn) Index::AddSpeed(on ? Index::SPEED_ON : Index::SPEED_OFF);
-            if (held != g_wasHeld) Index::AddSpeed(held ? Index::SPEED_PUSH : Index::SPEED_RELEASE);
-            g_wasOn = on;
-            g_wasHeld = held;
+            Noted now;
+            if (playing)
+            {
+                for (const auto &held : g_held)
+                {
+                    if (held[0]) now.held[held[1]] = Value(held[1]);
+                }
+                if (g_on)
+                {
+                    now.onSlot = g_onSlot;
+                    now.on = g_onSlot >= 0 ? Value(g_onSlot) : g_walked;
+                }
+            }
+            const std::string speed = " " + Text(playing ? Wanted() : 1.0);
+            auto line = [&](int what, double value, int slot) { Index::AddSpeed(what, Text(value) + " " + std::to_string(slot + 1) + speed); };
+            for (int slot = 0; slot < SLOTS; ++slot)
+            {
+                if (g_noted.held[slot] > 0.0 && !(now.held[slot] > 0.0)) line(Index::SPEED_RELEASE, g_noted.held[slot], slot);
+            }
+            for (int slot = 0; slot < SLOTS; ++slot)
+            {
+                if (now.held[slot] > 0.0 && now.held[slot] != g_noted.held[slot]) line(Index::SPEED_PUSH, now.held[slot], slot);
+            }
+            if (now.on > 0.0 && (now.on != g_noted.on || now.onSlot != g_noted.onSlot)) line(Index::SPEED_ON, now.on, now.onSlot);
+            else if (g_noted.on > 0.0 && !(now.on > 0.0)) line(Index::SPEED_OFF, g_noted.on, g_noted.onSlot);
+            g_noted = now;
         }
 
         void Frame()

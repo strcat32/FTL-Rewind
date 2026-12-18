@@ -123,6 +123,15 @@ if(REWIND_WEB)
 else()
     list(APPEND REWIND_DEFINITIONS REWIND_MODS)
 endif()
+# REWIND_REPORTS (all but the web player's build): a run's report, one HTML file of a demo (src/RewindReport.cpp, the
+# demo browser's REPORT). Its template and the numbers a run is compared with come from the demo site's build
+# (src/RewindReportPage.inc, src/RewindReportMeans.inc), in src/ReportPage.cpp: no FTL in it, compiled once, outside
+# the copies' namespaces (src/Prelude.h includes its header first, so every copy has ::Rewind::ReportPage).
+if(REWIND_WEB)
+    list(FILTER REWIND_SOURCES EXCLUDE REGEX "/src/RewindReport\\.cpp$")
+else()
+    list(APPEND REWIND_DEFINITIONS REWIND_REPORTS)
+endif()
 foreach(feature REWIND_WEB REWIND_LAZY_IMAGES REWIND_PAGE_COMPARE)
     if(${feature})
         list(APPEND REWIND_DEFINITIONS ${feature})
@@ -225,12 +234,22 @@ if(NOT REWIND_WEB)
     set(REWIND_MODS_OBJECTS "$<TARGET_OBJECTS:rewind_modengine>")
 endif()
 
+set(REWIND_REPORT_OBJECTS)
+if(NOT REWIND_WEB)
+    add_library(rewind_reportpage OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/src/ReportPage.cpp")
+    set_target_properties(rewind_reportpage PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(rewind_reportpage PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_options(rewind_reportpage PRIVATE -msse -msse2 -mfpmath=sse -std=c++11 -Wall -Wextra)
+    set(REWIND_REPORT_OBJECTS "$<TARGET_OBJECTS:rewind_reportpage>")
+endif()
+
 add_library(FTLRewind SHARED
     ${REWIND_DEFINITION_OBJECTS}
     $<TARGET_OBJECTS:rewind_Start>
     ${REWIND_CODE_OBJECTS}
     ${REWIND_HINDSIGHT_OBJECTS}
     ${REWIND_MODS_OBJECTS}
+    ${REWIND_REPORT_OBJECTS}
     $<TARGET_OBJECTS:rewind_musl>
     $<TARGET_OBJECTS:rewind_End>
 )

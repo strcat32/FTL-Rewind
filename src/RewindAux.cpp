@@ -14,10 +14,12 @@
 //   crew suffocating), drawn with the ship (ShipManager::OnRender), only where FTL drew its rooms (not a neutral
 //   ship's, whose hull alone it shows). Not in a room blacked out, nor while the ship jumps.
 // - Weapon timing (travel_bars; Mike Hopley's earlier work, Zeso Dzleasa's idea): beside each enemy weapon's charge bar
-//   (on full sensors, or where the player's sensors show them), a second bar, after the weapon fired, for its shot's
-//   flight until it reaches the player's shields; the player's own shots the same way to the enemy's shields, in a
-//   flat bar over each of their weapons' boxes; a weapon's several shots on their way (a burst, flak's pieces) each
-//   its own fill in the bar, in a slightly different shade. FTL flies a shot in two legs (1.6.9's code): in the enemy's space
+//   (on full sensors, or where the player's sensors show them), after the weapon fired, two bars for its shot's flight:
+//   the left one until it reaches the player's shields (empty while none are up, or once it is past them), the right one
+//   until it reaches its target on the ship; a missile, which the shields don't stop, has the right one alone. The
+//   player's own shots the same way, in two flat bars over each of their weapons' boxes. A weapon's several shots on
+//   their way (a burst, flak's pieces) are each a fill of their own, in a slightly different shade; one stays until it
+//   hits, is stopped, or has missed. FTL flies a shot in two legs (1.6.9's code): in the enemy's space
 //   straight along its heading (Projectile::OnUpdate) until it is more than 800 px out on either axis
 //   (SpaceManager::OnLoop), then from a point on a circle round the player's space (600 px round 200,200, at its
 //   entryAngle in degrees, random as it enters unless the weapon set one: Projectile::EnterDestinationSpace) straight to
@@ -43,8 +45,10 @@ namespace Rewind
             int ship;                          // the firing ship's (0 the player's, 1 the enemy's)
             Pointf from;                       // where it left the weapon, in the firing ship's space
             uint32_t tick;                     // the tick it left at (a restore to before it: not this shot)
-            float secondGuess;                 // the second leg's length as the first leg showed it (-1: not seen)
+            float shieldGuess, hullGuess;      // the second leg's length to the shields, and to the target, as the first leg
+                                               // showed them (-1: not seen)
             float first;                       // the first leg's length, by the heading it left with (-1: none)
+            bool missile;                      // (the shields don't stop it)
         };
         // (A ring outside the game's memory: a restore leaves it as it is, and each entry is checked against the shots
         // the game has.)
@@ -52,6 +56,7 @@ namespace Rewind
         static Shot g_shots[SHOTS];
         static int g_nextShot = 0;
         static const ProjectileFactory *g_drawing = nullptr;   // the weapon whose charge bar FTL draws now
+        static const int MISSILE = 1;                          // (a weapon blueprint's type)
 
         // A shot's first leg: from where it left, along its heading, until it is 800 px out on either axis (-1: none).
         static float FirstLeg(const Pointf &from, float heading)
@@ -72,7 +77,7 @@ namespace Rewind
             if (type != 0 && type != 1 && type != 4) return;
             // (The first leg as it leaves: for a shot first drawn in its second leg, after a seek.)
             g_shots[g_nextShot] = Shot{weapon, projectile, projectile->selfId, projectile->ownerId, weapon->iShipId, projectile->position, Input::RunTick(), -1.f,
-                                       FirstLeg(projectile->position, projectile->heading)};
+                                       -1.f, FirstLeg(projectile->position, projectile->heading), type == MISSILE};
             g_nextShot = (g_nextShot + 1) % SHOTS;
         }
 
@@ -117,47 +122,67 @@ namespace Rewind
             return s >= 0.f && s <= 1.f ? s * whole : whole;
         }
 
-        // How far a shot is from its weapon to the other ship's shields, 0 to 1; -1: past them, or not to be shown.
-        // While the second leg's start is unknown its length is a guess (the mean over the circle). Where it enters, the
-        // guess becomes the exact length: the bar goes on from where the guess had it, so it doesn't jump there, and
-        // fills the rest over the exact second leg, full as the shot reaches the shields.
-        static float Progress(Shot &shot, const Projectile *p)
+        // How far a shot is on its way, each 0 to 1: to where it meets the other ship's shields (-1: none are up that
+        // stop it, a missile only a super shield, or it is past them), and to its target (-1: it has missed, or isn't to
+        // be shown).
+        struct Way
         {
+            float shields, hull;
+        };
+
+        // While the second leg's start is unknown its length is a guess (the mean over the circle). Where it enters, the
+        // guess becomes the exact length: a bar goes on from where the guess had it, so it doesn't jump there, and
+        // fills the rest over the exact second leg, full as the shot arrives.
+        static Way Progress(Shot &shot, const Projectile *p)
+        {
+            Way way = {-1.f, -1.f};
             ShipManager *target = G_->GetShipManager(1 - shot.ship);
             const Shields *shields = target ? target->shieldSystem : nullptr;
+            // (A missile passes the shields' layers; a super shield stops it as any shot.)
+            const bool up = shields && (shields->shields.power.super.first > 0 || (!shot.missile && shields->shields.power.first > 0));
             // (The first leg, by the heading the shot left with. As it enters the other ship's space its heading turns to
             // its target, so the length is kept from the first leg: worked out again from the new heading it came out
             // several times too long, and the bar jumped there, by a third of it for the player's shots.)
             if (p->currentSpace != p->destinationSpace) shot.first = FirstLeg(shot.from, p->heading);
             const float first = shot.first;
-            if (first <= 0.f) return -1.f;
-            float done, second;
-            if (p->currentSpace != p->destinationSpace)
+            if (first <= 0.f || p->passedTarget) return way;
+            const bool entered = p->currentSpace == p->destinationSpace;
+            float toShields = 0.f, toHull = 0.f;   // the second leg's lengths
+            if (entered || p->entryAngle != -1.f)
             {
-                done = std::min(Length(p->position, shot.from), first);
-                if (p->entryAngle != -1.f) second = SecondLeg(EntryPoint(p->entryAngle), p->target, shields);
-                else
-                {
-                    // (Where it will enter isn't drawn yet: the mean over the circle.)
-                    const int N = 24;
-                    float sum = 0.f;
-                    for (int i = 0; i < N; ++i) sum += SecondLeg(EntryPoint(360.f * (float)i / (float)N), p->target, shields);
-                    second = sum / (float)N;
-                }
-                shot.secondGuess = second;
-                const float whole = first + second;
-                return whole > 0.f ? done / whole : -1.f;
+                const Pointf entry = EntryPoint(p->entryAngle);
+                toShields = SecondLeg(entry, p->target, shields);
+                toHull = Length(entry, p->target);
             }
-            if (p->passedTarget) return -1.f;
-            const Pointf entry = EntryPoint(p->entryAngle);
-            second = SecondLeg(entry, p->target, shields);
-            // (The bar's share the first leg had, by the guess; not seen in the first leg (a seek landed after it): exact.)
-            const float guess = shot.secondGuess >= 0.f ? shot.secondGuess : second;
-            if (first + guess <= 0.f) return -1.f;
-            const float atEntry = first / (first + guess);
-            done = Length(p->position, entry);
-            const float flown = second > 0.f ? std::min(1.f, done / second) : 1.f;
-            return atEntry + (1.f - atEntry) * flown;
+            else
+            {
+                // (Where it will enter isn't drawn yet: the mean over the circle.)
+                const int N = 24;
+                for (int i = 0; i < N; ++i)
+                {
+                    const Pointf entry = EntryPoint(360.f * (float)i / (float)N);
+                    toShields += SecondLeg(entry, p->target, shields) / (float)N;
+                    toHull += Length(entry, p->target) / (float)N;
+                }
+            }
+            if (!entered)
+            {
+                shot.shieldGuess = toShields;
+                shot.hullGuess = toHull;
+                const float done = std::min(Length(p->position, shot.from), first);
+                if (up) way.shields = done / (first + toShields);
+                way.hull = done / (first + toHull);
+                return way;
+            }
+            const float done = Length(p->position, EntryPoint(p->entryAngle));
+            // (A bar's share the first leg had, by the guess; not seen in the first leg (a seek landed after it): exact.)
+            auto filled = [first, done](float guess, float exact) {
+                const float atEntry = first / (first + (guess >= 0.f ? guess : exact));
+                return atEntry + (1.f - atEntry) * (exact > 0.f ? std::min(1.f, done / exact) : 1.f);
+            };
+            if (up && done < toShields) way.shields = filled(shot.shieldGuess, toShields);
+            way.hull = filled(shot.hullGuess, toHull);
+            return way;
         }
 
         // A weapon's shots on their way (a burst's, a flak's pieces: several), each its own fill in the bar, in a
@@ -165,7 +190,7 @@ namespace Rewind
         // so each nearer one shows over it.
         struct Fill
         {
-            float progress;
+            Way way;
             int colour;
         };
         static const int FILLS = 8;
@@ -188,7 +213,7 @@ namespace Rewind
             {
                 uint32_t tick;
                 unsigned selfId;
-                float progress;
+                Way way;
             } flying[FILLS];
             int n = 0;
             for (Shot &shot : g_shots)
@@ -196,18 +221,28 @@ namespace Rewind
                 if (shot.weapon != weapon || n == FILLS) continue;
                 const Projectile *p = Live(shot);
                 if (!p) continue;
-                const float progress = Progress(shot, p);
-                if (progress >= 0.f && progress < 1.f) flying[n++] = Flying{shot.tick, shot.selfId, progress};
+                const Way way = Progress(shot, p);
+                if (way.hull >= 0.f) flying[n++] = Flying{shot.tick, shot.selfId, way};
             }
             // (Their colours by the order they left in; then the furthest first.)
             std::sort(flying, flying + n, [](const Flying &a, const Flying &b) { return a.tick != b.tick ? a.tick < b.tick : a.selfId < b.selfId; });
-            for (int i = 0; i < n; ++i) fills[i] = Fill{flying[i].progress, i};
-            std::stable_sort(fills, fills + n, [](const Fill &a, const Fill &b) { return a.progress > b.progress; });
+            for (int i = 0; i < n; ++i) fills[i] = Fill{flying[i].way, i};
+            std::stable_sort(fills, fills + n, [](const Fill &a, const Fill &b) { return a.way.hull > b.way.hull; });
             return n;
         }
 
+        // Whether a weapon has the bar to the shields: any but a missile's, and a missile's while a super shield stops
+        // one of its shots.
+        static bool ToShields(const ProjectileFactory *weapon, const Fill *fills, int n)
+        {
+            bool shown = !(weapon->blueprint && weapon->blueprint->type == MISSILE);
+            for (int i = 0; i < n; ++i) shown = shown || fills[i].way.shields >= 0.f;
+            return shown;
+        }
+
         // FTL has just drawn the weapon's charge box (WeaponAnimation::RenderChargeBar: from its corner, as it is
-        // placed and turned): the travel bar beside it, as large, filling from the bottom as the charge does.
+        // placed and turned): the two travel bars beside it, each as large, filling from the bottom as the charge does:
+        // to the shields (a missile's only where a super shield stops it), then to the hull.
         static void RenderTravelBar(const ProjectileFactory *weapon, const GL_Color &tint)
         {
             Fill fills[FILLS];
@@ -226,22 +261,26 @@ namespace Rewind
                 CSurface::GL_Rotate(box.rotation, 0.f, 0.f, 1.f);
                 CSurface::GL_Translate(-((float)box.x + w / 2.f), -((float)box.y + h / 2.f), 0.f);
             }
-            const float alpha = tint.a;
-            CSurface::GL_DrawRect(x, y, w, h, GL_Color(0.f, 0.f, 0.f, 0.85f * alpha));
-            CSurface::GL_DrawRect(x + 1.f, y + 1.f, w - 2.f, h - 2.f, GL_Color(0.18f, 0.45f, 0.55f, 0.9f * alpha));
-            CSurface::GL_DrawRect(x + 2.f, y + 2.f, w - 4.f, h - 4.f, GL_Color(0.f, 0.f, 0.f, 0.9f * alpha));
-            const float inner = h - 4.f;
-            for (int i = 0; i < n; ++i)
+            const float alpha = tint.a, inner = h - 4.f;
+            for (int hull = ToShields(weapon, fills, n) ? 0 : 1; hull < 2; ++hull)
             {
-                const float fill = std::ceil(inner * std::min(1.f, fills[i].progress));
-                if (fill > 0.f) CSurface::GL_DrawRect(x + 2.f, y + 2.f + inner - fill, w - 4.f, fill, FillColour(fills[i], alpha));
+                const float bx = x + (float)hull * (w - 1.f);   // (their edges on one another)
+                CSurface::GL_DrawRect(bx, y, w, h, GL_Color(0.f, 0.f, 0.f, 0.85f * alpha));
+                CSurface::GL_DrawRect(bx + 1.f, y + 1.f, w - 2.f, h - 2.f, GL_Color(0.18f, 0.45f, 0.55f, 0.9f * alpha));
+                CSurface::GL_DrawRect(bx + 2.f, y + 2.f, w - 4.f, h - 4.f, GL_Color(0.f, 0.f, 0.f, 0.9f * alpha));
+                for (int i = 0; i < n; ++i)
+                {
+                    const float fill = std::ceil(inner * std::min(1.f, hull ? fills[i].way.hull : fills[i].way.shields));
+                    if (fill > 0.f) CSurface::GL_DrawRect(bx + 2.f, y + 2.f + inner - fill, w - 4.f, fill, FillColour(fills[i], alpha));
+                }
             }
             if (turned) CSurface::GL_PopMatrix();
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
         // The player's weapons (the boxes at the bottom, WeaponControl): over each box whose weapon has a shot in flight,
-        // between it and the player bar, a flat bar as wide as the box, filling from the left. The boxes' place: the
+        // between it and the player bar, two flat bars as wide as the box together, filling from the left: the left one to
+        // the enemy's shields (a missile's only where a super shield stops it), the right one to its hull. The boxes' place: the
         // control's, then each box's own (ArmamentControl::OnRender); a box's width from the next one's place (the
         // last one's as the one before it).
         // (From a box's place, its frame's top: 12 px over it, in the gap to the player bar. 1.6.9 at 1280 x 720: the
@@ -262,14 +301,17 @@ namespace Rewind
                 if (i + 1 < boxes.size() && boxes[i + 1]) step = (float)(boxes[i + 1]->location.x - box->location.x);
                 else if (i > 0 && boxes[i - 1]) step = (float)(box->location.x - boxes[i - 1]->location.x);
                 const float x = (float)(control.location.x + box->location.x) + 2.f, w = std::max(20.f, step - 6.f);
-                const float y = (float)(control.location.y + box->location.y) + BAR_Y, h = 6.f;
-                CSurface::GL_DrawRect(x, y, w, h, GL_Color(0.f, 0.f, 0.f, 0.85f));
-                CSurface::GL_DrawRect(x + 1.f, y + 1.f, w - 2.f, h - 2.f, GL_Color(0.18f, 0.45f, 0.55f, 0.9f));
-                const float inner = w - 2.f;
-                for (int f = 0; f < n; ++f)
+                const float y = (float)(control.location.y + box->location.y) + BAR_Y, h = 6.f, half = std::floor((w - 2.f) / 2.f), inner = half - 2.f;
+                for (int hull = ToShields(box->pWeapon, fills, n) ? 0 : 1; hull < 2; ++hull)
                 {
-                    const float fill = std::ceil(inner * std::min(1.f, fills[f].progress));
-                    if (fill > 0.f) CSurface::GL_DrawRect(x + 1.f, y + 1.f, fill, h - 2.f, FillColour(fills[f], 1.f));
+                    const float bx = hull ? x + w - half : x;
+                    CSurface::GL_DrawRect(bx, y, half, h, GL_Color(0.f, 0.f, 0.f, 0.85f));
+                    CSurface::GL_DrawRect(bx + 1.f, y + 1.f, half - 2.f, h - 2.f, GL_Color(0.18f, 0.45f, 0.55f, 0.9f));
+                    for (int f = 0; f < n; ++f)
+                    {
+                        const float fill = std::ceil(inner * std::min(1.f, hull ? fills[f].way.hull : fills[f].way.shields));
+                        if (fill > 0.f) CSurface::GL_DrawRect(bx + 1.f, y + 1.f, fill, h - 2.f, FillColour(fills[f], 1.f));
+                    }
                 }
             }
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));

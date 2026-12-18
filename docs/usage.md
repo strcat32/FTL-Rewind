@@ -16,15 +16,18 @@ page with just the essentials:
 | [Mods](mods.md) | Playing with mods |
 | [Cycle and tournament runs](runs.md) | Runs by a code from ftlrewind.link |
 | [Sharing demos](sharing.md) | Sending, uploading, watching someone else's |
+| [A run's report](reports.md) | A demo's run as one HTML file, to open in a web browser or to pass on |
 | [Verifying a demo](verifying.md) | Checking that a demo is a real run; the command line |
 | [FTL Hindsight](hindsight.md) | A demo's run in FTL Hindsight's database |
+| [Run trackers](trackers.md) | Programs that follow your run while you play |
 | [Where things are](files.md) | The folders and files FTL: Rewind writes |
 
 On this page: [Installing](#installing) · [Recording](#recording) · [Keys](#keys) ·
 [The demo browser](#the-demo-browser) · [Watching a demo](#watching-a-demo) · [REWIND](#rewind) ·
 [Profiles](#profiles) · [Game files](#game-files) · [Mods](#mods) ·
 [Cycle and tournament runs](#cycle-and-tournament-runs) · [Sharing demos](#sharing-demos) ·
-[Verifying a demo](#verifying-a-demo) · [Exporting a run to FTL Hindsight](#exporting-a-run-to-ftl-hindsight) ·
+[A run's report](#a-runs-report) · [Verifying a demo](#verifying-a-demo) ·
+[Exporting a run to FTL Hindsight](#exporting-a-run-to-ftl-hindsight) · [Run trackers](#run-trackers) ·
 [Where things are](#where-things-are)
 
 On Linux, FTL: Rewind's folder is `~/.local/share/FTL-Rewind/` (or under `$XDG_DATA_HOME`): read it for
@@ -70,8 +73,9 @@ What the installer does:
 - **On Windows, the first install takes FTL's settings along** (`settings.ini`: the screen, the sound and your key
   bindings).
 
-**Updating:** run a newer version's installer; it keeps FTL: Rewind's settings as they are. Run it again too after
-you switch FTL to another version in Steam (the beta): FTL: Rewind plays its own copy of the game.
+**Updating:** run a newer version's installer; it keeps FTL: Rewind's settings as they are. Run it again too when
+your FTL has changed to another version (an update by its store, Steam's beta): FTL: Rewind plays its own copy of the
+game, and says so once at the main menu when the FTL it was copied from has changed.
 
 **The first start** plays your FTL profile (ships, achievements, scores, a run in progress) where FTL keeps it,
 after a backup; a welcome lets you make a new profile of FTL: Rewind's instead. See [Profiles](#profiles).
@@ -114,26 +118,31 @@ Every run is recorded on its own. You don't need to start or stop anything.
   If you give up a run by starting a new one, you're asked whether to keep its demo, with a name and a comment, or
   delete it (asked again first: a deleted demo is gone).
 - **Notes:** press **F11** while you play to write a note into the demo, such as "should have bought the defense
-  drone here". A line opens at the bottom of the screen: type the note and press Enter to keep it, or Escape to drop
-  it. The game doesn't pause for it, so pause first if you want to. Each note shows at its moment when the demo is
-  watched (also when you seek into the few seconds it shows for), is marked on the time line, and can be searched
-  for in the demo browser. The key can be changed (see [Keys](#keys)).
+  drone here". A line opens at the bottom of the screen: type the note (up to 300 characters, on as many lines as it
+  needs) and press Enter to keep it, or Escape to drop it. The game doesn't pause for it, so pause first if you want
+  to. Each note shows whole at its moment when the demo is watched, longer the more there is to read (also when you
+  seek into the seconds it shows for), is marked on the time line, and can be searched for in the demo browser. The
+  key can be changed (see [Keys](#keys)).
 - **Speed keys:** they make the game run faster while you play. There are eight, each with its own key, its own
   speed (1.25x to 32x in steps of 0.25) and one of two kinds: HOLD runs at its speed for as long as you hold the key,
   TOGGLE switches its speed on with one press and off with the next. At first **Tab** is a HOLD key at 2x and
   **Backspace** a TOGGLE key at 2x; the other six have no key yet. Set them on the SPEED tab (see [Keys](#keys)): for
   example one key as HOLD at 2.5x and another as HOLD at 5x. A held key goes before a speed that is switched on; of two held keys
   the one pressed last counts. **Up** and **Down** double and halve the speed that is on (Up from normal speed: 2x;
-  Down below 1.25x: normal speed again); the keys' own speeds stay as you set them. The demo's log says where a
-  speed was switched on and off and where a held key was pushed and let go (not the speed).
-  SPEED and the factor show at the top right while it is on. The demo is the same at any speed: it
-  plays at normal speed when watched, and the run's time is the game's own. It only says that the keys were used: a
-  line in its log where they went on, and a mark in its summary. The speed keys don't work while a demo is watched
-  (the demo's player has its own speeds); they do after REWIND.
+  Down below 1.25x: normal speed again); the keys' own speeds stay as you set them.
+  SPEED and the factor show at the top right while it is on. The demo is the same at any speed, and the run's time is
+  the game's own. The demo plays at normal speed when watched, or as fast as you played it (**Recorded speed** in
+  [OPTIONS](#options)): its log says which key was used when, and how fast. The speed keys don't work while a demo is
+  watched (the demo's player has its own speeds); they do after REWIND.
 - **The run timer:** OPTIONS in the demo browser can show the run's time at the top of the screen, to the
   millisecond, for speedruns, in steady digits that don't shift as they count. It counts the same way while you play
   and while you watch. While you play, the pause menu (Escape) has HIDE TIMER or SHOW TIMER under its buttons, to
   switch it without leaving the run. While you watch, T shows or hides it, and so does OPTIONS in the menu (Escape).
+- **What the run's time is:** real time, from Continue in the mission briefing until the flagship breaks apart or the
+  run is lost. Everything in between counts: pauses, menus, Alt+Tab, a sleeping computer, and the time from Save +
+  Quit to Continue. Speed keys don't shorten it. The **demo's length** is another number: how long the demo plays, from
+  its first moment to its last. It is a little longer than the run's time (the explosion, the game over screen), or
+  shorter if you saved the run and went away in between.
 - **Cheat Engine's speedhack** is fine: it only changes how fast the game runs. The demo replays and verifies
   exactly, and the run's time is the game's own, not shortened by the speedhack. Changing the game's values with it
   (scrap, hull, crew) is another matter: a demo can't replay that, and it fails VERIFY.
@@ -148,7 +157,7 @@ them as it goes. After a crash, Continue goes on from FTL's last save in the sam
 FTL: Rewind's own keys are on a page of their own in FTL's Options > Controls: the **REWIND** tab, left of FTL's
 pages 1 to 4. The controls are in groups, each under its heading: WATCHING A DEMO, PLAYING, MAIN MENU. Click a
 control's box and press its new key; a right click leaves it without a key. DEFAULTS, on this page, sets FTL: Rewind's
-keys back (not FTL's). The page is there in the main menu's options and in a run's, not while a demo is watched.
+keys back (not FTL's), after asking. The page is there in the main menu's options and in a run's, not while a demo is watched.
 
 - **Watching:** the keys that steer a demo (see [Watching a demo](#watching-a-demo)). FTL's own controls don't act while
   a demo plays, so these may be the same keys as FTL's: M shows the whole map here and powers mind control in a game.
@@ -182,21 +191,31 @@ Ctrl+C copies the seed, and after Ctrl+A the next digit or Backspace replaces al
 
 ## The demo browser
 
-**DEMOS** in the main menu opens the browser. **F9** in the main menu watches your newest demo at once.
+**DEMOS** in the main menu opens the browser. **F9** in the main menu watches your newest demo at once. Like every
+window of FTL: Rewind's, it closes with the X at its top right, or Escape. Where a text is too long for its place, it
+ends in "..." and shows whole under the mouse.
 
 - **The list:** each demo shows its date, play time, length, player, comment, the ship's name and type, score, result,
-  status (whether the demo holds the whole run), sector reached and whether the run was paused. Click a column's heading
-  to sort by it, and click again to reverse the order. The checkboxes add more columns: the difficulty, the run's seed
-  and the demo's file name. Drag the line between two headings to make a column wider or narrower.
+  status (whether the demo holds the whole run), sector reached, rules (Vanilla, or Modded for a run played with a mod
+  that changes the game's rules) and whether the run was paused. Click a column's heading to sort by it, and click
+  again to reverse the order. Drag the line between two headings to make a column wider or narrower.
+- **COLUMNS** lists all columns: a tick shows a column (the difficulty, the run's seed and the demo's file name are
+  off at first; the date and the ship always show), and dragging one up or down moves it. RESET TO DEFAULT puts the
+  columns, their order and their widths back, after asking. OK closes the window.
 - **Searching:** the search field finds text in one column or in all of them. That includes each demo's whole
   comment, its notes and its file name.
 - **Watching:** click a row to pick it, then click WATCH, click the row again, or press Enter. A demo that can't be
   watched here is grey and says why when you pick it: for example, one recorded with another version of FTL: Rewind.
+- **Right-click a demo** for a menu: **Watch**, **Details**, **Report...**, **Open folder** (with the file marked),
+  **Move to profile...** and **Delete...**. Delete asks first and puts the file into the Recycle Bin (on Linux the
+  desktop's trash); where there is none, it says that the file is then gone for good. A demo that is still being
+  recorded, or whose run waits for Continue, can't be moved or deleted.
 - **FROM:** a list that drops down: all demos (ALL), the demos from elsewhere (EXTERNAL), this profile's, then the
-  other profiles'. When the list mixes them, a PROFILE column says where each demo is from.
+  other profiles'. With ALL and EXTERNAL, a SOURCE column says where each demo is from: `Profile: Ace`, `External:
+  friend`. Sorted by it, the demos of one source are together, the newest first.
 - **Demos from elsewhere:** put demos you download, or a friend's, into `Documents\My Games\FTL-Rewind\external`.
-  Subfolders work too, for example one per player: the PROFILE column then shows `External/<subfolder>`. These demos
-  belong to no profile, and any profile can watch them.
+  Subfolders work too, for example one per player: the SOURCE column then shows the subfolder. These demos belong to no
+  profile, and any profile can watch them.
 - **FRAGMENTS** and **CLIPS:** the second tab (Tab switches) lists the fragments you kept from REWIND, the third the
   clips you kept with CLIP, as ftlrewind.link lists them apart too: with the name and comment you gave them, the demo
   they came from, where in its run they begin, and how long they play.
@@ -204,12 +223,15 @@ Ctrl+C copies the seed, and after Ctrl+A the next digit or Backspace replaces al
 - **VERIFY:** checks the picked demo (see [Verifying a demo](#verifying-a-demo)). Escape stops the check.
 - **HINDSIGHT:** puts the picked demo's run into FTL Hindsight's database (see
   [Exporting a run to FTL Hindsight](#exporting-a-run-to-ftl-hindsight)). Windows and Linux; not in the web player.
+- **REPORT:** writes the picked demo's run as one HTML file, a page to open in a web browser or to pass on (see
+  [A run's report](#a-runs-report)). Windows and Linux; not in the web player.
 - **DETAILS:** what the picked demo says of its run, from the summary Rewind wrote into it, on four pages. **The run:**
-  ship, difficulty, result, score, times, seed, whether the speed keys were used, the run's counters (ships defeated,
-  jumps, fights, scrap spent, ...), and the demo's file, version, game file, rules (FTL's own, or a mod's with its
-  fingerprint) and mods. **Sectors:** each sector's type, when it was reached, the time in it, scrap, jumps, fights and
-  hull. **The ship:** what it had at the end (hull, supplies, systems, weapons, drones, augments, crew), everything it
-  held during the run, and the upgrades. **Came and went:** everything bought, sold, gained and lost, in order. A demo
+  ship, difficulty, result, score, times, the whole comment, seed, whether the speed keys were used, the run's counters
+  (ships defeated, jumps, fights, scrap spent and what it went into, ...), and the demo's file, version, game file,
+  rules (Vanilla, or Modded with their fingerprint) and mods. **Sectors:** each sector's type (the first is the Starting
+  sector, the eighth the Last Stand), when it was reached, the time in it, scrap, jumps, fights and hull. **The ship:**
+  what it had at the end (hull, supplies, systems, weapons, drones, augments, crew), everything it held during the run,
+  and the upgrades. **Came and went:** everything bought, sold, gained and lost, in order, and the crew renamed. A demo
   of an unfinished run, or of an older FTL: Rewind, has less to show. Names are the ones your game's data has for them.
 
 A finished demo is never changed: nothing in the browser edits or rewrites it.
@@ -217,8 +239,8 @@ A finished demo is never changed: nothing in the browser edits or rewrites it.
 ### OPTIONS
 
 OPTIONS in the demo browser has two parts, **Watching demos** and **Playing**. **DEFAULTS** at the bottom puts every
-option back as it was at first. Most of the watching options can be changed while watching too, from the menu
-(Escape).
+option back as it was at first, after asking; **OK** closes the window. Most of the watching options can be changed
+while watching too, from the menu (Escape).
 
 **View**
 
@@ -229,13 +251,14 @@ option back as it was at first. Most of the watching options can be changed whil
 
 **Logs**
 
-- **Log panel:** the run's choices, store visits, equipment, crew, upgrades and notes (on at first).
+- **Log panel:** the run's choices, store visits, fights, equipment, crew, upgrades, speed keys and notes (on at
+  first).
 - **Input log:** every key, click and wheel turn of the demo as it plays.
 - **Clicks:** a ring where each click lands, blue for the left button, orange for the right (on at first).
 
 **Seeks and VERIFY**
 
-- **Quick seeks anywhere:** a demo runs through once as it opens, and then every seek is quick (on at first).
+- **Quick seeks anywhere:** a demo runs through once as it opens, and then every seek is quick (off at first).
 - **Step back and on** is how far Left and Right and the player bar's two step buttons go: 1 frame, 10 frames,
   1 second (at first), 2 or 5 seconds. The buttons' labels say which (-1F, -10F, -1S, -2S, -5S).
 - **VERIFY: a report folder always** (else only for a demo that isn't verified).
@@ -243,6 +266,9 @@ option back as it was at first. Most of the watching options can be changed whil
 **Flow and pauses**
 
 - **A shimmering frame** round the screen while you pause the demo (on at first).
+- **Recorded speed:** the demo plays as fast as its player played it with the speed keys (off at first: it plays at
+  normal speed). The speed you pick yourself counts until the player's next change. A demo recorded before 0.72 with
+  the speed keys doesn't say how fast it was, so the option is grey there.
 
 **Autoskip and fast forward** (what a demo skips or fast forwards by itself as it comes to it; S skips by hand)
 
@@ -277,10 +303,13 @@ Two lists under the skips set how the fast forward goes:
 
 **Auxiliary info** (both on at first)
 
-- **Weapon timing: shot flight progress.** Beside each enemy weapon's charge bar, a second bar fills as its shot
-  flies, until it reaches your shields. For your own shots, a flat bar over each of your weapon boxes. A weapon that
-  fires several shots, a burst laser or a flak, fills the bar once for each shot in flight, each in a slightly
-  different colour.
+- **Weapon timing: shot flight progress.** Two bars, side by side, fill as a shot flies: the left one until it
+  reaches the shields, the right one until it hits the hull. For the enemy's shots they stand beside each weapon's
+  charge bar; for your own they lie over each of your weapon boxes. A shot shows until it hits the hull, misses or is
+  stopped. With no shields up the left bar stays empty, and a missile, which passes shields, has only the right one
+  (both where a Zoltan shield is up, which stops it). A
+  weapon that fires several shots, a burst laser or a flak, fills the bars once for each shot in flight, each in a
+  slightly different colour.
 - **Oxygen:** the oxygen of each room below full, in percent at its bottom right, wherever a ship's rooms are shown:
   green, through orange, to red where the crew lose health (O switches). It needs no full sensors, and it shows in
   rooms the run's sensors left dark too.
@@ -318,12 +347,12 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
 - **The controls** sit along the bottom of the screen: the previous beacon, play/pause, the next beacon, a step
   back and a step on (-1S and +1S; with another step in OPTIONS, -1F and +1F, -10F and +10F, -2S and +2S, -5S and
   +5S), the speed, SKIP, and the **time line**, with CLIP above them (see "Clips" below). Click anywhere on the time
-  line to go to that moment. Stretches where
-  nothing happened for ten seconds or more take almost no room on it; a thin mark stands for each. It also marks
+  line to go to that moment. Its clock is the demo's: it runs from 0:00 to the demo's length and never stands still.
+  Stretches where nothing happened for ten seconds or more are grey. It also marks
   the beacons (white), stores (green), fights (a red band along the top), dives (red) and notes.
 - **Seeking** runs the game ahead without drawing it, as fast as it goes, and shows how far it has got. It's silent
   meanwhile. Seeking back starts from the nearest saved moment before the target, so it usually takes a moment, not
-  the whole run. With "Quick seeks" in OPTIONS (on unless you switch it off), a demo runs through once as it opens
+  the whole run. With "Quick seeks" in OPTIONS (off unless you switch it on), a demo runs through once as it opens
   (about a minute per hour of play), and then every seek is quick; the controls show once it is done. Escape, a
   click or Space stops that pass early.
 - **Clicks:** where the demo's player clicks, a ring springs out and fades: blue for the left button, orange for the
@@ -369,13 +398,12 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
   pointer (the dot over the controls). The log panel lists the run's choices, store visits, equipment, crew,
   upgrades and notes. With "Input log" in OPTIONS, it also lists every key, click and wheel turn as the demo plays
   them, those in what OPTIONS skip too. Its lines stay while the demo is paused, and windows opened over them cover
-  them. The times on the controls and in the logs are the time line's: the run's
-  time without the stretches where nothing happened.
+  them. The times on the controls and in the logs are the time line's.
 - **The end:** at its last tick the demo stops, paused. Seek back, or leave with the menu's MAIN MENU.
 - **Out of step:** every two seconds, the game being watched is checked against the demo. If they ever differ, the
   player goes there again by itself, from the demo's save before. If they differ again, it plays on, and a red OUT OF
   STEP notice says so: what you see may differ from the run until the demo's next checkpoint puts it back in step (the
-  notice says when). REWIND waits until then; CLOSE puts the notice away, and OPTIONS can switch the notice off for
+  notice says when). REWIND waits until then; the X puts the notice away, and OPTIONS can switch the notice off for
   good (**Out of step: a red notice**; the log panel's line still says so). If the ship is lost meanwhile, the player
   goes on from that checkpoint at once. A seek that meets this on its way starts over from further back, to show the
   run exactly: its bar begins anew and says so. This shouldn't happen, so FTL: Rewind writes a report for its developers into the
@@ -457,6 +485,8 @@ SWITCH plays it.
   a folder of its own in `Documents\My Games\FTL-Rewind\exports\`. To play with it in FTL: close FTL, copy FTL's
   own `ae_prof.sav` (in `Documents\My Games\FasterThanLight\`) aside, then copy the export over it.
 - **OPEN FOLDER:** opens the profile's folder.
+- **SHOW SAVE:** opens the folder where the game keeps the picked profile's saved run, with `continue.sav` marked
+  while there is one: the file a [run tracker](#run-trackers) needs.
 
 Your profiles live in your Documents folder (on Linux, in `~/.local/share`), not in the game's: if you install FTL:
 Rewind for another FTL build (say Steam updates you from 1.6.9 to 1.6.22), you go on with the same profiles and demos,
@@ -469,7 +499,7 @@ and the rest of the run gets a demo of its own.
 The **GAME FILES** tab of the PROFILES window lists the game data the game can play: its own `ftl.dat` (the one
 the installer took from your FTL, never changed) and every `<name>.dat` you put into the `custom_gamefiles`
 folder (OPEN FOLDER). A game file is a complete `ftl.dat`: FTL's own of another version, or one a mod manager
-patched. The list says what each is: one FTL ships, FTL's rules with other looks (images, sounds, translations),
+patched. The list says what each is: one FTL ships, vanilla rules with other looks (images, sounds, translations),
 modded rules, incomplete (it lacks files FTL needs) or made for FTL: Hyperspace; the last two can't be played. RULES
 is the short form of the rules' fingerprint, which demos compare; CHECKSUM that of the whole file.
 To play mods, see [Mods](#mods): the game makes their game file itself.
@@ -491,8 +521,9 @@ folder any more, SWITCH says so before it switches: SWITCH ANYWAY starts the gam
 game file, CANCEL changes nothing. Put the file back and the profile plays with it again.
 
 **Demos and game files.** A demo plays where the rules are the ones it was recorded with, and says the custom game file
-it was recorded with (its name and checksum). The demo browser leaves demos of other rules out of its list; **Other game
-files' rules too**, under the list, shows them. WATCH on such a demo looks for a game file that has its rules, among
+it was recorded with (its name and checksum). The demo browser leaves demos of other rules out of its list; **Show
+demos with modded rules**, under the list, shows them and says how many there are (**Show demos with other rules**
+while the game itself plays modded rules). WATCH on such a demo looks for a game file that has its rules, among
 your custom game files and the game's own: the game starts again with it and offers the demo, and when you leave the
 demo it starts again with the game file of before. If the demo was recorded with mods and they are all in your mods
 folder, **WATCH WITH ITS MODS** offers MAKE: their game file is made (or found, if you made it before) and the demo is
@@ -571,7 +602,116 @@ version than yours shows in the browser as one you can't watch until you update.
 mod's images, sounds, music, fonts and translations are simply used, and such data plays everyone's demos. A mod that
 changes the game's rules (the files in `data/`: blueprints, events, sectors, ships) plays by other rules: its demos play
 only where the rules are the same mod's, and [ftlrewind.link](https://ftlrewind.link) doesn't take them: the site takes
-demos of FTL's own rules only. Modded data needn't replace the game's own: see [Game files](#game-files).
+demos of vanilla rules only. Modded data needn't replace the game's own: see [Game files](#game-files).
+
+## A run's report
+
+**REPORT** in the demo browser writes the picked demo's run as one HTML file: a page like the run's page on
+[ftlrewind.link](https://ftlrewind.link), to open in any web browser or to pass on. It shows the run's numbers, each
+sector (scrap, what it was spent on, hull, time), the systems and when they were bought, where the scrap came from and
+went, the fights, the stores, the milestones and the log. Any demo of a run has one, also of a run that isn't over; a
+fragment or a clip has none. Right-click a demo and choose **Report...** for the same window.
+
+The window asks what goes into the file. The choices are kept for the next report:
+
+| Choice | At first | What it does |
+|---|---|---|
+| Compare with | Community numbers | A list: **Community numbers**, **My own numbers** (once made), any other file of numbers, or **No comparison**. Compared, the page has the means of other runs with the same ship and difficulty that ended the same way, and of every ship's, beside the run's numbers; sector by sector, the means of the runs that got as far. They show in tables and on the charts, and the line charts say at each sector how far the run is ahead of (+) or behind (-) each mean. See [The numbers to compare with](#the-numbers-to-compare-with). A run that isn't over is compared with none |
+| Embed the demo | on | The demo itself is in the file, and the page's **Save the demo** button gives it back: whoever has the report can watch the run in the game |
+| Full log | on | Everything that came and went, each line with its time; buttons hide kinds of line |
+| Names | on | Off: the report says nothing of who played. The player's name, the ship's name, the comment, the notes and the run code are left out, the demo isn't embedded (it holds them all), and the file is named by the run's start and its ship |
+| Technical details | off | The version and build, the game file, sizes and checksums, folded away under the first table |
+| Legacy report | off | The run as FTL: Rewind showed it before 0.72: its facts, its summary and its tables, compared with nothing. It overrides the other choices, which are greyed: the names are in it, the demo isn't |
+
+**MAKE** writes the file into `Documents\My Games\FTL-Rewind\stats`, named like the demo, and opens the folder with
+the file marked. Where a report is there already, the window says so: **SHOW** opens the folder without writing it
+again.
+
+- **Footnotes:** wherever the page compares, a small **[1]** leads to its last box, "Compared with": whose numbers
+  they are, of how many runs, the links to where they come from, and how they are read.
+- **Size:** about 0.2 MB, and the demo on top where it is embedded (a third more than the demo's own size).
+- **Nothing is loaded:** the file holds its own style and script and allows nothing else, so it works without internet
+  and looks the same anywhere. It has no pictures of FTL's.
+- **Someone else's demo** makes a report too. Its names and texts are a stranger's: the page shows them as text,
+  whatever they hold.
+- **Older demos** have less to show: the systems sector by sector, the fights and what the stores offered are in demos
+  of 0.72 and later.
+- Deleting a demo in the browser offers to delete its report with it.
+
+Windows and Linux; not in the web player.
+
+### The numbers to compare with
+
+The numbers are CSV files in `Documents\My Games\FTL-Rewind\means`. The window lists them after **Compare with**,
+and **No comparison** last. Below the list it says whose runs the picked numbers are and where they come from: each
+source is a link, and a click opens its page in your web browser. The report holds the file it was made with.
+
+- **VIEW** shows the picked numbers as tables, as far as this run's report uses them: the means of the runs that
+  ended like it on its difficulty, sector by sector with the mean rewards, and the kinds of sector. **OPEN FOLDER**
+  there shows the file itself, which has every ship and difficulty.
+- **Too few runs:** where the picked numbers have fewer than 3 runs like this one, a yellow line under the list
+  says so, and what the report will still compare. Your own numbers need 3 wins (or 3 losses) on a difficulty
+  before a run is compared with them.
+
+| File | What it is |
+|---|---|
+| `community.csv` | **Community numbers**, picked at first: the means of 131 runs on Hard with every ship (118 wins, 13 losses), played and written down by MxSadie4 of r/ftlgame. Its sources are the Reddit thread "Sector data from 100+ Hard wins" and the thread's spreadsheet. FTL: Rewind writes the file when it is missing. A newer FTL: Rewind may bring newer numbers and writes them over the file, unless you changed it: your changes are kept |
+| `own.csv` | **My own numbers**: **MAKE MY OWN** in the window makes them of your demos and picks them. Every profile's demos count that hold a whole run which was won or lost by vanilla rules; demos from elsewhere (`external`), fragments and clips don't. Click it again after more runs. A file you changed by hand is kept as `own-before-<date>.csv` first |
+| any other `.csv` | A file you put there, a friend's numbers for one: it is listed by the name it gives itself |
+
+- **Fewer than 3 runs say nothing:** a mean of fewer isn't used. With too few runs of the run's ship, the report
+  compares with every ship's alone.
+- **Only the run's own difficulty counts:** Easy with Easy, Hard with Hard. The community's numbers are all of Hard:
+  a run on Easy or Normal has no runs to be compared with there, and its report shows its sectors in rewards alone.
+  Your own numbers compare a run with your runs of the same difficulty.
+- **A sector's scrap is compared in rewards, with sectors of the same kind.** Deeper sectors pay more, so plain
+  scrap doesn't compare them across depths. The report's **In rewards** tab divides each sector's scrap by the mean
+  reward for its sector: what a medium scrap reward pays on average in a sector of that number and difficulty. 189
+  scrap in sector 4 on Hard, where a medium reward pays 21 to 35, is 189 / 28 = 6.75 rewards. Beside it stands the
+  same kind of sector in the numbers (Engi with Engi, Rock Homeworlds with Rock Homeworlds): the median of those
+  sectors, counted the same way. The sector a run was lost in isn't counted. The mean rewards are used with any
+  numbers and with none; the page's last footnote has them, with their source (Mike Hopley's FTL rewards page,
+  based on Hexagon's findings).
+- **The Scrap tab** compares plain scrap with the same sector number, of any kind. Scrap collected is what fights
+  and events gave; scrap from selling isn't counted.
+- **A number the file doesn't have isn't compared.** The community's hold scores, ships defeated, beacons explored and
+  scrap, but no hull and no times: your own numbers have those too.
+
+**Changing a file:** open it in a spreadsheet program or a text editor. Lines that begin with `#` are notes. Before
+the table, three kinds of line say what the numbers are:
+
+    name,Community numbers
+    about,"Whose runs they are, in a sentence."
+    source,A name for the link,https://...
+
+Then the table: its head, and a row for each set of runs.
+
+    what,ship,difficulty,sector,runs,score,ships defeated,beacons explored,scrap collected
+    wins,all,Hard,,118,5927.93,47.75,104.19,1955.36
+    wins,Kestrel A,Hard,,3,6231.67,49.67,105,2111.33
+    sector,all,Hard,1,125,,,,132.31
+
+A second table has the kinds of sector, under its own head:
+
+    what,difficulty,kind,sectors,in rewards
+    kind,Hard,Engi,92,6.38
+    kind,Hard,Rebel Stronghold,27,9.26
+
+- **kind:** the kind of sector by its name (`Starting sector` and `The Last Stand` for the first and the eighth).
+  **sectors:** how many sectors the row is of (fewer than 3 aren't used). **in rewards:** the median of their scrap in
+  rewards.
+- **what:** `wins` or `losses`, for the means of the runs that ended so; `sector`, for the means of one sector, of
+  the runs that got past it or won.
+- **ship:** a ship's name as the hangar has it (`Kestrel A`, `Engi B`), or `all` for every ship's.
+- **difficulty:** `Easy`, `Normal` or `Hard`. **sector:** 1 to 8, in a `sector` row. **runs:** how many runs the row
+  is the mean of.
+- **The numbers:** a column each, in any order, and only the ones you have: `score`, `ships defeated`,
+  `beacons explored`, `scrap collected`, `jumps`, `fights`, `stores`, `events`, `dives`, `spent in stores`,
+  `scrap spent`, `scrap from sales`, `crew gained`, `crew lost`, `hull lost`, `hull repaired`, `lowest hull`,
+  `hull left`, `paused in fights`, `paused outside` and `time`. A `sector` row uses `scrap collected`, `hull left`,
+  `hull lost` and `time`. An empty cell is no number. Times are written as `h:mm:ss`.
+- A spreadsheet program may save the file with semicolons or tabs between the cells, and with a decimal comma: both
+  are read. A source's link must begin with `http://` or `https://`.
 
 ## Verifying a demo
 
@@ -639,7 +779,8 @@ run into that database, as if Hindsight had followed it while it was played.
 
 **From the demo browser:** pick a whole run's demo (not a fragment or a clip) and click HINDSIGHT. The first time, it
 asks where FTL Hindsight is: its folder (the one with `config.ini`), its `data` folder, or the database file itself.
-PASTE (or Ctrl+V) pastes a path you copied. The answer is kept, and FOLDER in the next box changes it. Before anything
+PASTE (or Ctrl+V) pastes a path you copied. The answer is kept, for your other profiles too, and FOLDER in the next
+box changes it. Before anything
 starts, a box names the database and says whether this demo's run is in it already, or whether a run there looks like
 this one (the same ship, with the same seed or started within half an hour): a run Hindsight followed itself while you
 played it would then be there twice. EXPORT starts.
@@ -691,6 +832,24 @@ its number in the database, how many beacons and sectors it has, and the backup'
 not written, and `hindsight.problem` says why. Add `-hindsight-force` to export the run of a demo that isn't verified
 too: the exit code is then 5 (not verified, written) and the run's comment says `(not verified)`.
 
+## Run trackers
+
+A run tracker, such as FTL Hindsight, follows your run by reading FTL's saved run, `continue.sav`, while you play. It
+does so beside FTL: Rewind as beside FTL itself, as long as it is pointed to the save of the profile you play:
+
+| You play | The saved run |
+|---|---|
+| FTL's own profile (the first start's) | `Documents\My Games\FasterThanLight\continue.sav`: where a tracker looks anyway |
+| A profile of FTL: Rewind's | `Documents\My Games\FTL-Rewind\profiles\<profile>\continue.sav` |
+
+On Linux: `~/.local/share/FasterThanLight/continue.sav` and
+`~/.local/share/FTL-Rewind/profiles/<profile>/continue.sav`.
+
+**SHOW SAVE** in PROFILES opens the picked profile's folder, with the file marked while a run is saved there. After
+SWITCH, point the tracker to the other profile's save. FTL Hindsight 4.0 was tested beside FTL: Rewind over whole runs;
+other trackers read the same file, but weren't tested. Watching a demo never touches these files, so a tracker doesn't
+take a demo for a run.
+
 ## Where things are
 
 FTL: Rewind keeps its files in `Documents\My Games\FTL-Rewind\` (on Linux: `~/.local/share/FTL-Rewind/`):
@@ -705,7 +864,9 @@ FTL: Rewind keeps its files in `Documents\My Games\FTL-Rewind\` (on Linux: `~/.l
 | `custom_gamefiles\` | Your own game files (`<name>.dat`), listed in PROFILES, GAME FILES |
 | `gamefiles.ini` | The default game file |
 | `mods\` | Mods (`.ftl`, `.zip`), listed in PROFILES, MODS; `mods.ini` keeps their order and which are on |
-| `reports\` | Out-of-step reports to send in (the demo, the log and where it went out of step) |
+| `stats\` | Runs' reports (REPORT in the demo browser), one `.html` file each |
+| `means\` | The numbers a report compares a run with, as CSV files: the community's, your own, and any you put there |
+| `reports\` | Out-of-step reports to send in, a folder each (the demo, the log and where it went out of step) |
 | `profiles.ini` | The active profile, each profile's name and its FTL: Rewind options |
 
 FTL's own folder (`Documents\My Games\FasterThanLight`, on Linux `~/.local/share/FasterThanLight`) is written only

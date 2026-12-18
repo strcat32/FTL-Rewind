@@ -33,6 +33,9 @@ if", just for learning, which never counts toward your saves, scores, achievemen
   it goes out of step.
 - **Export to FTL Hindsight:** HINDSIGHT in the demo browser adds a demo's run to
   [FTL Hindsight](https://codeberg.org/jicka/FTL-Hindsight)'s database, after a backup.
+- **A run's report:** REPORT in the demo browser writes a demo's run as one HTML file: its numbers, sectors, systems,
+  fights, stores and log on one page that opens in any web browser, without internet, and can be passed on. Other
+  players' numbers beside the run's, and the demo itself in the file, as you choose.
 - **A run timer** for speedruns, to the millisecond, the same while playing and while watching.
 - **Cycle and tournament runs:** RUN CODE in the hangar takes a run's code from the demo server (ftlrewind.link),
   a cycle's or the weekly tournament's, and sets the run up as it says: the ship, the difficulty, Advanced Edition
@@ -79,8 +82,9 @@ hooks FTL's functions with FTL: Hyperspace's hook runtime (`base/`), compiled on
 - **Short pages,** one per topic: [installing](installer/INSTALL.md), [recording](docs/recording.md),
   [keys](docs/keys.md), [the demo browser](docs/demo-browser.md), [watching](docs/watching.md),
   [REWIND](docs/rewind.md), [profiles](docs/profiles.md), [game files](docs/gamefiles.md), [mods](docs/mods.md),
-  [cycle and tournament runs](docs/runs.md), [sharing](docs/sharing.md), [verifying](docs/verifying.md),
-  [FTL Hindsight](docs/hindsight.md), [where things are](docs/files.md)
+  [cycle and tournament runs](docs/runs.md), [sharing](docs/sharing.md), [reports](docs/reports.md),
+  [verifying](docs/verifying.md),
+  [FTL Hindsight](docs/hindsight.md), [run trackers](docs/trackers.md), [where things are](docs/files.md)
 - [Changelog](CHANGELOG.md)
 - [The demo file format](docs/demo-format.md)
 
@@ -105,6 +109,13 @@ The weekly tournament's T-Score (tournament score) is adapted from **Crow Revell
 [FTL Tournament Rating Formula Explained](https://www.youtube.com/watch?v=9Dw9QkA6fWE).
 
 The weapon timing bars while watching build on **Mike Hopley**'s earlier work.
+
+The community numbers a run's report compares with are **MxSadie4**'s: 131 runs on Hard with every ship, from the
+r/ftlgame thread [Sector data from 100+ Hard
+wins](https://www.reddit.com/r/ftlgame/comments/111n928/sector_data_from_100_hard_wins_scrap_rewards_drop/) and its
+[spreadsheet](https://docs.google.com/spreadsheets/d/1y40TrpSDvdHL5MQi2qZzJGhtNxPaAbOMcLbnlHaHoNY/edit?gid=0#gid=0).
+The mean rewards a report counts a sector's scrap in are from **Mike Hopley**'s [FTL
+rewards](https://mikehopley.github.io/ftl-scrap/) page, based on **Hexagon**'s findings in the game's code.
 
 Mods are applied the way [ftlman](https://github.com/afishhh/ftlman) by **afishhh** applies them, in the mod format
 of [Slipstream Mod Manager](https://github.com/Vhati/Slipstream-Mod-Manager) by **Vhati**: a game file built in

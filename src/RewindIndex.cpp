@@ -27,10 +27,14 @@ namespace Rewind
     namespace Index
     {
         // The run's timer starts when the player takes Continue in the run's first box (the mission briefing, at the
-        // first beacon): the time in the hangar doesn't count. It stops when the flagship starts breaking apart.
+        // first beacon): the time in the hangar doesn't count. It stops when the flagship starts breaking apart, or
+        // where the run is lost (the game over screen). In between it is real time: see Rewind.h.
         // (DIED, DISMISSED, CLONED: the crew's, since 0.55. Before, a crew member gone was LOST whatever took it, and
         // one back from the clone bay, or from boarding the enemy's ship, GAINED.)
-        enum Log { CHOICE, BOUGHT, SOLD, GAINED, LOST, UPGRADED, NOTE, DIED, DISMISSED, CLONED, SPEED, LOG_COUNT };
+        // (RENAMED, LEFT, OFFERED, FOUGHT: since 0.72. Before, a crew member renamed was one GAINED and one DISMISSED, one
+        // sent away DIED, and an item left behind for want of room LOST.)
+        enum Log { CHOICE, BOUGHT, SOLD, GAINED, LOST, UPGRADED, NOTE, DIED, DISMISSED, CLONED, SPEED, RENAMED, LEFT, OFFERED, FOUGHT, LOG_COUNT };
+        static const double LOG_FOLLOWS = 0.72;      // (the version these rules begin with: Input::LogBefore)
 
         struct Entry
         {
@@ -50,7 +54,8 @@ namespace Rewind
             int pause = 0;                       // 1 the player's, 2 the game's own (bAutoPaused)
             int eventChoices = 0;
             std::vector<std::string> items;      // weapons, drones, augments and cargo, "<type> <blueprint>", sorted
-            std::vector<std::string> crew;       // "<species> <name>", sorted: the player's crew alive, on either ship
+            std::vector<std::string> waiting;    // ... those of them over capacity, with no room in the hold yet
+            std::vector<std::string> crew;       // each a Member, sorted: the player's crew alive, on either ship
             std::vector<std::string> away;       // ... those of them on the enemy's ship (boarding)
             std::vector<std::string> dead;       // ... and those dead, still in a ship's list (dying, or waiting for the clone bay)
             std::map<int, int> systems;          // system id: its power capacity
@@ -66,22 +71,35 @@ namespace Rewind
         static bool g_timerStopped = false;
         static int g_settle = 0;                     // ticks to leave alone after a load
         // Idle (TrackIdle): since which tick nothing has happened (the player's last input, the last change seen in the
-        // game's state), that state as last seen, and whether the stretch is marked; the demo's time so far without
-        // its idle stretches (META demo_ticks).
+        // game's state), that state as last seen, and whether the stretch is marked.
         static uint32_t g_quietSince = 0;
         static uint64_t g_settled = 0;
         static bool g_idle = false;
-        static uint32_t g_demoTicks = 0;
         static const uint32_t SETTLED_EVERY = 30;    // ticks between looks at the game's state
         static std::vector<std::pair<int, std::string>> g_choices;   // taken during the tick (ChoiceBox::GetChoice)
         static std::vector<std::string> g_cloning;   // crew who died with a clone bay aboard: back, they are CLONED
         static std::vector<std::string> g_missing;   // boarders gone from the enemy's list alive, its ship still there
+        static std::map<const CrewMember *, int> g_members;   // the player's crew seen, numbered (Member)
+        static int g_memberNext = 0;
         static int g_pauses = 0, g_autoPauses = 0;
+
+        // The fight under way, for its line where it ends (FOUGHT).
+        struct Battle
+        {
+            bool on = false;
+            uint32_t from = 0;
+            int hull = 0;                        // the player's hull lost in it
+            std::string enemy;                   // the enemy ship's blueprint
+            bool destroyed = false, crewDead = false;   // the enemy beaten, by its hull or by its crew
+        };
+        static Battle g_battle;
+        static int g_offerSector = 0, g_offerBeacon = -1;   // the beacon whose store's things are in the log already (OFFERED)
 
         // What the ship holds, in its slots' order.
         struct Held
         {
             std::vector<std::string> weapons, drones, augments, cargo;
+            std::vector<std::string> waiting;    // those of the cargo over capacity
         };
 
         // The run as its last tick showed it, for the summary: by the time the summary is written the run has been
@@ -100,18 +118,20 @@ namespace Rewind
         static Last g_last;
         // Seen as the run goes, for the summary (and kept in META across sessions): each sector's blueprint name, its
         // numbers (the scrap collected in it, what scrap went on, the hull when it was left, the hull lost and the hull
-        // repaired in it), the flagship's highest phase fought, the enemy ships beaten by their hull or their crew, and
+        // repaired in it, the lowest hull), the flagship's highest phase fought, the enemy ships beaten by their hull or their crew, and
         // how a lost run ended.
         enum SectorList
         {
             SCRAP, SPENT_UPGRADES, SPENT_REACTOR, SPENT_SYSTEMS, SPENT_EQUIPMENT, SPENT_CREW, SPENT_SUPPLIES, SPENT_REPAIR,
-            SPENT_EVENTS, SALES, HULL, DAMAGE, REPAIRED, SECTOR_LISTS
+            SPENT_EVENTS, SALES, HULL, DAMAGE, REPAIRED, HULL_LOW, SECTOR_LISTS
         };
         static const char *const SECTOR_KEYS[SECTOR_LISTS] = {
             "sector_scrap", "sector_spent_upgrades", "sector_spent_reactor", "sector_spent_systems",
             "sector_spent_equipment", "sector_spent_crew", "sector_spent_supplies", "sector_spent_repair",
-            "sector_spent_events", "sector_sold", "sector_hull", "sector_damage", "sector_repaired"};
+            "sector_spent_events", "sector_sold", "sector_hull", "sector_damage", "sector_repaired", "sector_hull_low"};
         static std::vector<std::string> g_sectorTypes;
+        static std::string g_systemsStart;                // the systems' levels as the demo's run began (SystemsText)
+        static std::vector<std::pair<uint32_t, std::string>> g_levels;   // ... and each change of one since: its tick, "shields=4"
         static std::vector<int> g_sector[SECTOR_LISTS];   // -1: not seen (missing from a continued run's META)
         static int g_sectorSeen = 0;            // the sector the lists are at
         // The upgrade screen takes the scrap as levels are clicked, and gives it back for those undone: what it took
@@ -156,6 +176,8 @@ namespace Rewind
         static void ClearSectors()
         {
             g_sectorTypes.clear();
+            g_systemsStart.clear();
+            g_levels.clear();
             for (std::vector<int> &numbers : g_sector) numbers.clear();
             g_sectorSeen = 0;
             g_upgradesTaken = g_reactorTaken = 0;
@@ -183,10 +205,21 @@ namespace Rewind
             Input::SetMeta("paused", g_pauses > 0 ? "1" : "0");
         }
 
-        void Reset()
+        // What a new session of the run forgets (a recording's: Reset; a playback's: NoteSession).
+        static void ForgetPending()
         {
             g_cloning.clear();
             g_missing.clear();
+            g_members.clear();
+            g_memberNext = 0;
+            g_battle = Battle();
+            g_offerSector = 0;
+            g_offerBeacon = -1;
+        }
+
+        void Reset()
+        {
+            ForgetPending();
             g_markers.clear();
             g_log.clear();
             g_markersTaken = g_logTaken = 0;
@@ -195,7 +228,6 @@ namespace Rewind
             std::string started = Input::GetMeta("timer_start");
             g_timerStarted = !started.empty();
             g_timerStopped = !Input::GetMeta("timer_stop").empty();
-            g_demoTicks = (uint32_t)std::strtoul(Input::GetMeta("demo_ticks").c_str(), nullptr, 10);
             g_idle = false;
             g_quietSince = Input::RunTick();
             g_settled = 0;
@@ -214,16 +246,31 @@ namespace Rewind
             if (!Recording()) return;
             // (A list META lacks, or has in part: the sectors before not seen, the one the run is in from here.)
             g_sectorTypes = Split(Input::GetMeta("sector_types"));
+            g_systemsStart = Input::GetMeta("systems_start");
+            for (const std::string &change : Split(Input::GetMeta("levels")))
+            {
+                const size_t space = std::min(change.find(' '), change.size());
+                g_levels.emplace_back((uint32_t)(std::strtoul(started.c_str(), nullptr, 10) + std::strtoul(change.c_str(), nullptr, 10)),
+                                      change.substr(std::min(space + 1, change.size())));
+            }
             for (int list = 0; list < SECTOR_LISTS; ++list)
             {
                 std::vector<int> &numbers = g_sector[list];
                 for (const std::string &n : Split(Input::GetMeta(SECTOR_KEYS[list]))) numbers.push_back(n.empty() ? -1 : std::atoi(n.c_str()));
                 if (numbers.size() < g_sectorTypes.size()) numbers.insert(numbers.begin(), g_sectorTypes.size() - numbers.size(), -1);
-                if (!numbers.empty() && numbers.back() < 0) numbers.back() = 0;
+                if (!numbers.empty() && numbers.back() < 0 && list != HULL_LOW) numbers.back() = 0;
             }
             g_flagship = std::atoi(Input::GetMeta("flagship_phase").c_str());
             g_killsHull = std::atoi(Input::GetMeta("kills_hull").c_str());
             g_killsCrew = std::atoi(Input::GetMeta("kills_crew").c_str());
+        }
+
+        // META for the timer's start or stop: the tick, and the time by the computer's clock. (The run's time is real
+        // time: the two say the same span, unless the clock was set anew between sessions, whose time away goes by it.)
+        static void NoteTimer(const char *tick, const char *clock)
+        {
+            Input::SetMeta(tick, std::to_string(Input::RunTick()));
+            Input::SetMeta(clock, Input::Utc());
         }
 
         // A demo that begins where the run's time begins (the recorder's start, the first message answered): its
@@ -233,7 +280,55 @@ namespace Rewind
             if (g_timerStarted || Input::GetMode() == Input::Mode::Off) return;
             g_timerStarted = true;
             AddMark(TIMER, 1);
-            if (Recording()) Input::SetMeta("timer_start", std::to_string(Input::RunTick()));
+            if (Recording()) NoteTimer("timer_start", "timer_started");
+        }
+
+        static void StopTimer()
+        {
+            if (Recording()) Input::SettleLost();   // (time the demo has no ticks for yet: before the stop)
+            g_timerStopped = true;
+            AddMark(TIMER, 0);
+            if (Recording()) NoteTimer("timer_stop", "timer_stopped");
+        }
+
+        bool TimerRuns() { return Recording() && g_timerStarted && !g_timerStopped; }
+
+        void NoteAway(uint32_t ticks)
+        {
+            if (!TimerRuns() || ticks == 0) return;
+            ticks = std::min<uint32_t>(ticks, 0x7FFFFFFF);
+            AddMark(AWAY, (int)ticks);
+            Input::SetMeta("timer_away", std::to_string(std::strtoull(Input::GetMeta("timer_away").c_str(), nullptr, 10) + ticks));
+        }
+
+        RunTimer TimerAt(const std::vector<Mark> &marks, uint32_t tick)
+        {
+            RunTimer t;
+            uint64_t away = 0;
+            for (const Mark &m : marks)
+            {
+                if (m.tick > tick) break;
+                if (m.kind == RESTART)
+                {
+                    t = RunTimer();   // (a new run, its time from its own briefing)
+                    away = 0;
+                }
+                else if (m.kind == TIMER && m.value == 1 && !t.started)
+                {
+                    t.started = true;
+                    t.from = m.tick;
+                }
+                else if (!t.started || t.stopped) continue;
+                else if (m.kind == AWAY && m.value > 0) away += (uint64_t)m.value;
+                // (A lost run: a demo of before 0.72 doesn't stop its timer there.)
+                else if ((m.kind == TIMER && m.value == 0) || (m.kind == OUTCOME && m.value == 0))
+                {
+                    t.stopped = true;
+                    t.stop = m.tick;
+                }
+            }
+            if (t.started) t.ticks = (t.stopped ? t.stop : tick) - t.from + away;
+            return t;
         }
 
         // FTL's Restart (WorldManager::Restart): a new run with the same ship, in the same demo. Its speedrun timer
@@ -244,6 +339,9 @@ namespace Rewind
             int restarts = std::atoi(Input::GetMeta("restarts").c_str()) + 1;
             AddMark(RESTART, restarts);
             g_seen.valid = false;
+            g_battle = Battle();
+            g_offerSector = 0;
+            g_offerBeacon = -1;
             g_timerStarted = false;
             g_timerStopped = false;
             g_last = Last();
@@ -256,12 +354,11 @@ namespace Rewind
             if (Recording())
             {
                 Input::SetMeta("restarts", std::to_string(restarts));
-                Input::SetMeta("timer_start", "");
-                Input::SetMeta("timer_stop", "");
+                for (const char *key : {"timer_start", "timer_started", "timer_stop", "timer_stopped", "timer_away", "timer_before", "clock_back"})
+                    Input::SetMeta(key, "");
             }
         }
 
-        uint32_t DemoTicks() { return g_demoTicks; }
         bool Idle() { return g_idle; }
         uint32_t IdleFor() { return g_idle && Input::RunTick() > g_quietSince ? Input::RunTick() - g_quietSince : 0; }
 
@@ -282,7 +379,7 @@ namespace Rewind
         // Idle stretches (IDLE_TICKS): no input of the player's, and the game's state (without its
         // generators) the same at every look, every SETTLED_EVERY ticks. Marked once seen, with its length so far
         // (IDLE, from the tick it began), and where it ends (IDLE 0: the input, or the look that saw the change); a
-        // session's end ends it too. The run's ticks out of idle stretches are the demo's time (META demo_ticks).
+        // session's end ends it too.
         static void TrackIdle()
         {
             if (!Recording()) return;
@@ -311,12 +408,38 @@ namespace Rewind
             }
             else if (!g_idle && quiet)
             {
-                uint32_t idleFor = tick - g_quietSince;
-                AddMark(IDLE, (int)idleFor);
+                AddMark(IDLE, (int)(tick - g_quietSince));
                 g_idle = true;
-                g_demoTicks -= std::min(g_demoTicks, idleFor);   // (those were counted already)
             }
-            if (!g_idle) ++g_demoTicks;
+        }
+
+        // (Marked whole, at its end: TrackIdle sees none of its ticks. In an idle stretch it is part of that one, and
+        // in FTL's pause menu TrackIdle's, which counts the menu's time from before.)
+        void NoteStill(uint32_t ticks)
+        {
+            if (!Recording() || g_idle || InMenu() || ticks < IDLE_TICKS) return;
+            AddMark(IDLE, (int)ticks);
+            AddMark(IDLE, 0);
+        }
+
+        // An event's text as its log line has it: its first 160 bytes. A longer one ends with the last whole word in
+        // them and "..." (since 0.72; before, it was cut where the 160 bytes ended, inside a word or a character).
+        static std::string EventText(const std::string &text)
+        {
+            static const size_t MOST = 160;
+            if (text.size() <= MOST || Input::LogBefore(LOG_FOLLOWS)) return text.substr(0, MOST);
+            auto blank = [&text](size_t at) { return text[at] == ' ' || text[at] == '\n' || text[at] == '\t' || text[at] == '\r'; };
+            size_t end = MOST - 3;   // (the first byte left out)
+            while (end > 0 && ((unsigned char)text[end] & 0xC0) == 0x80) --end;   // (whole characters)
+            // (Whole words: back to the last blank, unless that is in the text's first half, a word without end.)
+            if (!blank(end))
+            {
+                size_t last = end;
+                while (last > 0 && !blank(last - 1)) --last;
+                if (last >= MOST / 2) end = last;
+            }
+            while (end > 0 && blank(end - 1)) --end;
+            return text.substr(0, end) + "...";
         }
 
         // CommandGui::OnLoop asks the event box for the player's choice every tick (ChoiceBox::GetChoice's hook).
@@ -324,7 +447,7 @@ namespace Rewind
         {
             CommandGui *gui = G_->GetCApp()->gui;
             if (Input::GetMode() == Input::Mode::Off || !Enabled() || !gui || box != &gui->choiceBox) return;
-            std::string text = box->mainText.substr(0, 160);
+            std::string text = EventText(box->mainText);
             if (choice < (int)box->choices.size()) text += "\n" + box->choices[choice].text;
             g_choices.emplace_back(choice + 1, text);
         }
@@ -335,18 +458,19 @@ namespace Rewind
             g_seen.valid = false;   // the loaded state is the next baseline...
             g_settle = 1;           // ...once a whole tick has run on it (WorldManager::LoadGame leaves links to update)
             // A session after Save and Quit: the recording went on in its demo resumed (Reset, then Prior), which
-            // forgets what was pending (a crew member in the clone bay, boarders gone, the enemy beaten, the scrap
-            // seen, a game over's cause). A playback forgets the same there, so its log is the recording's.
+            // forgets what was pending (a crew member in the clone bay, boarders gone, a fight under way, the enemy beaten,
+            // the scrap seen, a game over's cause). A playback forgets the same there, so its log is the recording's.
             if (mark && Input::GetMode() == Input::Mode::Play)
             {
-                g_cloning.clear();
-                g_missing.clear();
+                ForgetPending();
                 g_enemyBeaten = false;
                 g_scrapSeen = -1;
                 g_death.clear();
                 g_killer.clear();
             }
         }
+
+        static const char *TypeOf(const std::string &blueprint);
 
         static Held Holds(ShipManager *ship, CommandGui *gui)
         {
@@ -378,19 +502,18 @@ namespace Rewind
             // the cargo's (Equipment::OnInit), which the list walks to the end, and are added once more after that.
             // So the log said "gained" twice, and "lost" twice where the player left it behind. Once, since 0.71; a
             // demo of before is played as it was recorded (its log is compared).
-            if (!Input::CargoOverTwice())
+            Equipment &screen = gui->equipScreen;
+            for (EquipmentBox *over : {screen.overcapacityBox, static_cast<EquipmentBox *>(screen.overAugBox)})
             {
-                Equipment &screen = gui->equipScreen;
-                for (EquipmentBox *over : {screen.overcapacityBox, static_cast<EquipmentBox *>(screen.overAugBox)})
-                {
-                    if (!over || std::find(screen.vEquipmentBoxes.begin(), screen.vEquipmentBoxes.end(), over) == screen.vEquipmentBoxes.end()) continue;
-                    const EquipmentBoxItem &item = over->item;
-                    const std::string name = item.pWeapon && item.pWeapon->blueprint ? item.pWeapon->blueprint->name
-                                           : item.pDrone && item.pDrone->blueprint   ? item.pDrone->blueprint->name
-                                           : item.augment                            ? item.augment->name : std::string();
-                    if (name.empty() || std::count(held.cargo.begin(), held.cargo.end(), name) < 2) continue;
-                    held.cargo.erase(std::find(held.cargo.begin(), held.cargo.end(), name));
-                }
+                if (!over || std::find(screen.vEquipmentBoxes.begin(), screen.vEquipmentBoxes.end(), over) == screen.vEquipmentBoxes.end()) continue;
+                const EquipmentBoxItem &item = over->item;
+                const std::string name = item.pWeapon && item.pWeapon->blueprint ? item.pWeapon->blueprint->name
+                                       : item.pDrone && item.pDrone->blueprint   ? item.pDrone->blueprint->name
+                                       : item.augment                            ? item.augment->name : std::string();
+                if (name.empty()) continue;
+                held.waiting.push_back(std::string(TypeOf(name)) + " " + name);
+                if (Input::CargoOverTwice() || std::count(held.cargo.begin(), held.cargo.end(), name) < 2) continue;
+                held.cargo.erase(std::find(held.cargo.begin(), held.cargo.end(), name));
             }
             return held;
         }
@@ -428,7 +551,28 @@ namespace Rewind
             return item;
         }
 
-        // The player's crew, each "<species> <name>", sorted: alive (on their ship, and on the enemy's, boarding: a
+        // A crew member, followed by its object: "<species> <name>", then a mark and its number, which stays with it
+        // through a rename and tells two of one name apart (0.72 on; before, the log went by the name alone: Names).
+        static const char MEMBER = '\x01';
+        static std::string Member(CrewMember *member)
+        {
+            const auto known = g_members.emplace(member, g_memberNext);
+            if (known.second) ++g_memberNext;
+            return member->species + " " + member->GetName() + MEMBER + std::to_string(known.first->second);
+        }
+        static std::string Called(const std::string &member) { return member.substr(0, member.find(MEMBER)); }
+
+        // The names alone, sorted, each once: what the log of before 0.72 compared.
+        static std::vector<std::string> Names(const std::vector<std::string> &members)
+        {
+            std::vector<std::string> names;
+            for (const std::string &member : members) names.push_back(Called(member));
+            std::sort(names.begin(), names.end());
+            names.erase(std::unique(names.begin(), names.end()), names.end());
+            return names;
+        }
+
+        // The player's crew, each a Member, sorted: alive (on their ship, and on the enemy's, boarding: a
         // teleport there and back is no loss and no gain), those of them away, and the dead still listed (dying; with a
         // clone bay, until the clone is made). `species`: the living, in the ships' order.
         static void Crew(ShipManager *ship, ShipManager *enemy, Seen &now, std::vector<std::string> &species)
@@ -439,7 +583,7 @@ namespace Rewind
                 for (CrewMember *member : aboard->vCrewList)
                 {
                     if (!member || member->iShipId != 0 || member->IsDrone()) continue;
-                    std::string name = member->species + " " + member->GetName();
+                    std::string name = Member(member);
                     if (member->bDead)
                     {
                         now.dead.push_back(name);
@@ -498,6 +642,69 @@ namespace Rewind
             return out;
         }
 
+        // The same member under another name (the crew screen's rename): a line of its own, and `was` has it by its new
+        // name from here on, so nobody came or went.
+        static void Renames(Seen &was, const Seen &now)
+        {
+            for (const std::string &member : Minus(now.crew, was.crew))
+            {
+                const std::string to = Called(member), number = member.substr(to.size());
+                const auto before = std::find_if(was.crew.begin(), was.crew.end(), [&](const std::string &m) {
+                    return m.size() > number.size() && m.compare(m.size() - number.size(), number.size(), number) == 0;
+                });
+                if (before == was.crew.end()) continue;
+                const std::string old = *before, from = Called(old);
+                const size_t species = from.find(' ') + 1;
+                if (from.compare(0, species, to, 0, species) != 0) continue;   // (another species: another member)
+                Note(RENAMED, 0, "crew " + from + "\n" + to.substr(species));
+                for (std::vector<std::string> *members : {&was.crew, &was.away, &was.dead})
+                {
+                    std::replace(members->begin(), members->end(), old, member);
+                    std::sort(members->begin(), members->end());
+                }
+            }
+        }
+
+        // The systems' levels and the reactor's, "shields=2,engines=2,...,reactor=8", as the last tick had them.
+        static std::string SystemsText()
+        {
+            std::string text;
+            for (const auto &s : g_last.systems) text += ShipSystem::SystemIdToName(s.first) + "=" + std::to_string(s.second) + ",";
+            return text + "reactor=" + std::to_string(g_last.reactor);
+        }
+
+        static void NoteLevel(const std::string &system, int level)
+        {
+            g_levels.emplace_back(Input::RunTick(), system + "=" + std::to_string(level));
+        }
+
+        // What a store has for sale as it is first opened at a beacon: its value how many things, its text a line each,
+        // "<what it is> <blueprint> <price>" (fuel, missiles, drone parts and repairs left out: every store has them). A
+        // crew member by the species: the name is drawn anew at a load.
+        static void Offers(CommandGui *gui, int beacon, int sector, bool note)
+        {
+            if (sector == g_offerSector && beacon == g_offerBeacon) return;
+            g_offerSector = sector;
+            g_offerBeacon = beacon;
+            if (!note || gui->storeScreens.windows.empty() || !gui->storeScreens.windows[0] ||
+                gui->storeScreens.windows[0] == (FocusWindow *)&gui->equipScreen)
+                return;
+            BlueprintManager *blueprints = G_->GetBlueprints();
+            const Store *store = (const Store *)gui->storeScreens.windows[0];
+            std::string text;
+            int things = 0;
+            for (const StoreBox *box : store->vStoreBoxes)
+            {
+                const struct Blueprint *blueprint = box ? box->pBlueprint : nullptr;
+                if (!blueprint || blueprint->name.empty()) continue;
+                std::string type = TypeOf(blueprint->name);
+                if (type == "item" && blueprints->crewBlueprints.count(blueprint->name)) type = "crew";
+                else if (type == "item" && blueprints->systemBlueprints.count(blueprint->name)) type = "system";
+                text += (things++ ? "\n" : "") + type + " " + blueprint->name + " " + std::to_string(blueprint->desc.cost);
+            }
+            if (things) Note(OFFERED, things, text);
+        }
+
         void AfterTick()
         {
             if (Input::GetMode() == Input::Mode::Off) return;
@@ -536,6 +743,7 @@ namespace Rewind
             now.eventChoices = now.event ? (int)gui->choiceBox.choices.size() : 0;
             Held held = Holds(ship, gui);
             now.items = Items(held);
+            now.waiting = held.waiting;
             std::vector<std::string> species;
             Crew(ship, enemy, now, species);
             std::vector<std::pair<int, int>> systems;   // (in the ship's order, for the summary)
@@ -574,29 +782,46 @@ namespace Rewind
                 g_sectorSeen = now.sector;
                 g_sectorTypes.push_back(map->currentSector ? map->currentSector->description.type : std::string());
                 for (std::vector<int> &numbers : g_sector) numbers.push_back(0);
+                g_sector[HULL_LOW].back() = now.hull;
             }
+            if (g_systemsStart.empty()) g_systemsStart = SystemsText();
             int collected = g_last.stats[2];
-            if (g_scrapSeen >= 0) AddToSector(SCRAP, collected - g_scrapSeen);
+            const int found = g_scrapSeen >= 0 ? collected - g_scrapSeen : 0;   // what the run found in this tick
+            if (g_scrapSeen >= 0) AddToSector(SCRAP, found);
             g_scrapSeen = collected;
-            if (!g_sector[HULL].empty()) g_sector[HULL].back() = now.hull;   // (until the sector is left)
+            if (!g_sector[HULL].empty())
+            {
+                int &low = g_sector[HULL_LOW].back();
+                g_sector[HULL].back() = now.hull;   // (until the sector is left)
+                low = low < 0 ? now.hull : std::min(low, std::max(0, now.hull));
+            }
             if (now.fight && world->bossShip && enemyShip == (CompleteShip *)world->bossShip)
             {
                 g_flagship = std::max(g_flagship, world->bossShip->currentStage);
             }
 
             const Seen &was = g_seen;
+            const bool byName = Input::LogBefore(LOG_FOLLOWS);   // (a demo of before plays: its log is made as it was)
+            const int beaconNow = now.beacon ? (int)(std::find(map->locations.begin(), map->locations.end(), now.beacon) - map->locations.begin()) : -1;
+            auto battle = [&]() {
+                g_battle = Battle();
+                g_battle.on = true;
+                g_battle.from = Input::RunTick();
+                if (enemy) g_battle.enemy = enemy->myBlueprint.blueprintName;
+            };
             if (!was.valid)
             {
+                if (now.fight && !now.over) battle();   // (one that goes on from the run's save: from here)
                 // A run (or a session of one) begins here: where it is, no differences.
                 AddMark(SECTOR, now.sector);
-                AddMark(BEACON, now.beacon ? (int)(std::find(map->locations.begin(), map->locations.end(), now.beacon) - map->locations.begin()) : -1);
+                AddMark(BEACON, beaconNow);
                 g_seen = now;
                 return;
             }
             if (now.sector != was.sector) AddMark(SECTOR, now.sector);
             if (now.beacon != was.beacon && now.beacon)
             {
-                AddMark(BEACON, (int)(std::find(map->locations.begin(), map->locations.end(), now.beacon) - map->locations.begin()));
+                AddMark(BEACON, beaconNow);
                 // A dive: the beacon is the rebels' as the ship arrives (StarMap::GetNewLocation moved the fleet on
                 // first, so a beacon taken in this jump is one too). Caught by the fleet while waiting isn't a dive,
                 // nor is following the flagship in the last sector: a jump to the beacon it holds (its place on its
@@ -608,6 +833,7 @@ namespace Rewind
             if (now.fight != was.fight) AddMark(FIGHT, now.fight ? 1 : 0);
             // The hull lost and repaired, each sector's.
             if (now.hull < was.hull) AddToSector(DAMAGE, was.hull - now.hull);
+            if (now.hull < was.hull && g_battle.on) g_battle.hull += was.hull - now.hull;
             if (now.hull > was.hull) AddToSector(REPAIRED, now.hull - was.hull);
             // An enemy beaten: its hull destroyed or its crew dead, whichever comes first, once (the next ship, alive,
             // can be another).
@@ -620,9 +846,23 @@ namespace Rewind
                 {
                     g_enemyBeaten = true;
                     ++(hull ? g_killsHull : g_killsCrew);
+                    (hull ? g_battle.destroyed : g_battle.crewDead) = true;
                 }
             }
+            else if (enemy && enemy->ship.hullIntegrity.first <= 0) g_battle.destroyed = true;   // (the flagship, each of its fights)
+            // A fight's line, where it ends: how (the enemy destroyed, its crew killed, gone by itself, no enemy any more;
+            // the player gone, or lost) and how many ticks it took. A jump from one fight into the next: two.
+            const bool jumped = now.beacon != was.beacon;
+            if (g_battle.on && (!now.fight || jumped || (now.over && !was.over)))
+            {
+                const char *how = g_battle.destroyed ? "destroyed" : g_battle.crewDead ? "crew" : now.over && !gui->gameOverScreen.bVictory ? "lost"
+                                : jumped ? "fled" : !enemy ? "escaped" : "peace";
+                if (!byName) Note(FOUGHT, g_battle.hull, g_battle.enemy + "\n" + how + " " + std::to_string(Input::RunTick() - g_battle.from));
+                g_battle = Battle();
+            }
+            if (now.fight && !now.over && !g_battle.on && (!was.fight || jumped)) battle();
             if (now.store != was.store) AddMark(STORE, now.store ? 1 : 0);
+            if (now.store && !was.store) Offers(gui, beaconNow, now.sector, !byName);
             if (now.event && !was.event) AddMark(EVENT, now.eventChoices);
             if (now.pause != was.pause)
             {
@@ -635,6 +875,7 @@ namespace Rewind
             {
                 AddMark(OUTCOME, gui->gameOverScreen.bVictory ? 1 : 0);
                 if (!gui->gameOverScreen.bVictory) NoteLoss(gui->gameOverScreen, ship, enemy, was.fight);
+                if (!gui->gameOverScreen.bVictory && g_timerStarted && !g_timerStopped && Input::LossStopsTimer()) StopTimer();
             }
 
             // The event choices taken in this tick: the choice's number from 1, the box's text and the choice's.
@@ -645,59 +886,76 @@ namespace Rewind
                 {
                     g_timerStarted = true;
                     AddMark(TIMER, 1);
-                    if (Recording()) Input::SetMeta("timer_start", std::to_string(Input::RunTick()));
+                    if (Recording()) NoteTimer("timer_start", "timer_started");
                 }
             }
             g_choices.clear();
-            if (now.bossDying && !was.bossDying)
-            {
-                g_timerStopped = true;
-                AddMark(TIMER, 0);
-                if (Recording()) Input::SetMeta("timer_stop", std::to_string(Input::RunTick()));
-            }
+            if (now.bossDying && !was.bossDying && !(g_timerStopped && Input::LossStopsTimer())) StopTimer();
 
             // What came and went: in a store bought or sold (with the scrap it cost or brought), elsewhere gained or lost.
             int scrap = now.scrap - was.scrap;
             for (const std::string &item : Minus(now.items, was.items)) Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, item);
-            for (const std::string &item : Minus(was.items, now.items)) Note(now.store ? SOLD : LOST, now.store ? scrap : 0, item);
+            for (const std::string &item : Minus(was.items, now.items))
+            {
+                // (Left behind: it waited over capacity, and nothing was paid for it.)
+                if (!byName && scrap <= 0 && std::find(was.waiting.begin(), was.waiting.end(), item) != was.waiting.end()) Note(LEFT, 0, item);
+                else Note(now.store ? SOLD : LOST, now.store ? scrap : 0, item);
+            }
             // The crew: hired in a store or gained (an event's); back from the clone bay (CLONED: one who died with a
             // clone bay aboard). Gone: dead (DIED: dead in a ship's list, or gone with the enemy's ship while boarding
             // it), sent away in the crew screen (DISMISSED), or otherwise (LOST: an event's). A boarder who drops out
             // of the enemy's list alive, its ship still there (FTL takes them out when that ship's own crew is dead,
             // until they are beamed back), is only missing: back, nothing is said; not back by the next beacon, dead.
-            auto died = [&](const std::string &member) {
-                if (ship->cloneSystem) g_cloning.push_back(member);
-                Note(DIED, 0, "crew " + member);
+            // (Each member followed by its object, a renamed one a line of its own; in a demo of before 0.72 by the name.)
+            if (!byName && (was.shipScreens || now.shipScreens)) Renames(g_seen, now);
+            std::vector<std::string> came, went;
+            if (now.crew != was.crew)
+            {
+                came = byName ? Minus(Names(now.crew), Names(was.crew)) : Minus(now.crew, was.crew);
+                went = byName ? Minus(Names(was.crew), Names(now.crew)) : Minus(was.crew, now.crew);
+            }
+            auto among = [&](const std::vector<std::string> &members, const std::string &member) {
+                const std::vector<std::string> list = byName ? Names(members) : members;
+                return std::binary_search(list.begin(), list.end(), member);
+            };
+            auto died = [&](const std::string &name) {
+                if (ship->cloneSystem) g_cloning.push_back(name);
+                Note(DIED, 0, "crew " + name);
             };
             if (now.beacon != was.beacon)
             {
                 for (const std::string &member : g_missing) died(member);
                 g_missing.clear();
             }
-            for (const std::string &member : Minus(now.crew, was.crew))
+            for (const std::string &member : came)
             {
-                auto missing = std::find(g_missing.begin(), g_missing.end(), member);
-                auto cloning = std::find(g_cloning.begin(), g_cloning.end(), member);
+                const std::string name = Called(member);
+                auto missing = std::find(g_missing.begin(), g_missing.end(), name);
+                auto cloning = std::find(g_cloning.begin(), g_cloning.end(), name);
                 if (missing != g_missing.end()) g_missing.erase(missing);
                 else if (cloning != g_cloning.end())
                 {
                     g_cloning.erase(cloning);
-                    Note(CLONED, 0, "crew " + member);
+                    Note(CLONED, 0, "crew " + name);
                 }
-                else Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, "crew " + member);
+                else Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, "crew " + name);
             }
-            for (const std::string &member : Minus(was.crew, now.crew))
+            for (const std::string &member : went)
             {
-                bool away = std::binary_search(was.away.begin(), was.away.end(), member);
-                if (std::binary_search(now.dead.begin(), now.dead.end(), member)) died(member);
-                else if (away && enemy && !enemy->bDestroyed) g_missing.push_back(member);
-                else if (away) died(member);   // (with the enemy's ship)
-                else Note(was.shipScreens || now.shipScreens ? DISMISSED : LOST, 0, "crew " + member);
+                const std::string name = Called(member);
+                bool away = among(was.away, member);
+                // (The ship's screens stop the game: nobody dies while they are open. FTL kills a crew member sent away.)
+                if (!byName && !away && was.shipScreens && now.shipScreens) Note(DISMISSED, 0, "crew " + name);
+                else if (among(now.dead, member)) died(name);
+                else if (away && enemy && !enemy->bDestroyed) g_missing.push_back(name);
+                else if (away) died(name);   // (with the enemy's ship)
+                else Note(was.shipScreens || now.shipScreens ? DISMISSED : LOST, 0, "crew " + name);
             }
             // (Missing, then dead in a list after all.)
+            const std::vector<std::string> dead = g_missing.empty() ? std::vector<std::string>() : Names(now.dead);
             for (auto missing = g_missing.begin(); missing != g_missing.end();)
             {
-                if (!std::binary_search(now.dead.begin(), now.dead.end(), *missing))
+                if (!std::binary_search(dead.begin(), dead.end(), *missing))
                 {
                     ++missing;
                     continue;
@@ -711,8 +969,14 @@ namespace Rewind
                 std::string name = ShipSystem::SystemIdToName(system.first);
                 if (before == was.systems.end()) Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, "system " + name);
                 else if (system.second > before->second) Note(UPGRADED, system.second, name);
+                if (before == was.systems.end() || system.second != before->second) NoteLevel(name, system.second);
+            }
+            for (const auto &system : was.systems)   // (a clone bay takes the medbay's place)
+            {
+                if (!now.systems.count(system.first)) NoteLevel(ShipSystem::SystemIdToName(system.first), 0);
             }
             if (now.reactor > was.reactor) Note(UPGRADED, now.reactor, "reactor");
+            if (now.reactor != was.reactor) NoteLevel("reactor", now.reactor);
             if (now.store && scrap < 0)
             {
                 auto supplies = [&](int more, const char *what) {
@@ -757,13 +1021,19 @@ namespace Rewind
             }
             else if (now.store && paid > 0)
             {
-                bool system = false, crew = !Minus(now.crew, was.crew).empty(), items = !Minus(now.items, was.items).empty();
+                bool system = false, crew = !came.empty(), items = !Minus(now.items, was.items).empty();
                 for (const auto &s : now.systems) system = system || !was.systems.count(s.first);
                 AddToSector(system ? SPENT_SYSTEMS : crew ? SPENT_CREW : items ? SPENT_EQUIPMENT : now.hull > was.hull ? SPENT_REPAIR
                             : now.fuel > was.fuel || now.missiles > was.missiles || now.droneParts > was.droneParts ? SPENT_SUPPLIES
                             : SECTOR_LISTS, paid);
             }
-            else if (now.store && paid < 0) AddToSector(SALES, -paid);
+            else if (now.store && paid < 0)
+            {
+                // What the store paid: the scrap that came, less what the run found in this tick. (An event's reward, in
+                // the tick its store opens, is no sale. Since 0.72; a demo of before counts it as it did.)
+                const int sold = -paid - (byName ? 0 : std::max(found, 0));
+                if (sold > 0) AddToSector(SALES, sold);
+            }
             else if ((now.event || was.event) && paid > 0) AddToSector(SPENT_EVENTS, paid);
             g_seen = now;
         }
@@ -876,21 +1146,44 @@ namespace Rewind
         }
 
         // The speed keys used (Speed): a line in the log where a speed is switched on or off and where a held key is
-        // pushed or let go (its value: SPEED_ON to SPEED_RELEASE; 0.70's one line a stretch, "used", had 0), and the
-        // summary says that they were used. Not the factor: the demo is its ticks, at any speed. REWIND's play: the
-        // fragment's line (the playback's log goes on through it), its summary's by Input.
-        void AddSpeed(int what)
+        // pushed or let go (its value: SPEED_ON to SPEED_RELEASE; 0.70's one line a stretch, "used", had 0), with the
+        // key and the speeds (since 0.72, `text`: Speed's NoteChanges), and the summary says that they were used. The run
+        // is the same at any speed: no playback goes by it, unless its watcher wants the speed it was played at. REWIND's
+        // play: the fragment's line (the playback's log goes on through it), its summary's by Input.
+        void AddSpeed(int what, const std::string &text)
         {
             if (Recording())
             {
-                Note(SPEED, what, "");
+                Note(SPEED, what, text);
                 Input::SetMeta("speedhack", "1");
             }
             else if (Input::TakenOver())
             {
-                Note(SPEED, what, "");
+                Note(SPEED, what, text);
                 Input::NoteTakenSpeed();
             }
+        }
+
+        // (A crew member who came and one who went in the same tick, of the same species: one renamed. 0.72 and later
+        // say so; the lines of a demo of before are put together here, for who reads them.)
+        std::vector<LogLine> Shown(const std::vector<LogLine> &log)
+        {
+            std::vector<LogLine> lines = log;
+            auto species = [](const std::string &text) { return text.compare(0, 5, "crew ") == 0 ? text.substr(0, text.find(' ', 5)) : std::string(); };
+            for (size_t i = 0; i < lines.size(); ++i)
+            {
+                const std::string kind = species(lines[i].text);
+                if (kind.empty() || !(lines[i].kind == GAINED || (lines[i].kind == BOUGHT && lines[i].value == 0))) continue;
+                for (size_t j = i + 1; j < lines.size() && lines[j].tick == lines[i].tick; ++j)
+                {
+                    if ((lines[j].kind != DISMISSED && lines[j].kind != LOST) || species(lines[j].text) != kind) continue;
+                    const std::string to = lines[i].text.size() > kind.size() ? lines[i].text.substr(kind.size() + 1) : std::string();
+                    lines[i] = LogLine{lines[i].tick, RENAMED, 0, lines[j].text + "\n" + to};
+                    lines.erase(lines.begin() + (long)j);
+                    break;
+                }
+            }
+            return lines;
         }
 
         std::vector<LogLine> ReadLog(const std::string &demo)
@@ -975,6 +1268,25 @@ namespace Rewind
                 out.push_back(Entry{tick, kind, (int)value, text ? data.substr(at, (size_t)std::min<uint64_t>(length, MAX_TEXT)) : std::string()});
                 at += (size_t)length;
             }
+        }
+
+        bool TimerRanOn(const std::vector<Demo::Chunk> &chunks)
+        {
+            std::vector<Entry> marks;
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                if (chunk.tag == "INDX") Decode(chunk.data, false, marks);
+            }
+            bool running = false;
+            for (size_t i = 0; i < marks.size(); ++i)
+            {
+                const Entry &m = marks[i];
+                if (m.kind == RESTART) running = false;
+                else if (m.kind == TIMER) running = m.value == 1;
+                else if (m.kind == OUTCOME && m.value == 0 && running)
+                    return !(i + 1 < marks.size() && marks[i + 1].kind == TIMER && marks[i + 1].value == 0 && marks[i + 1].tick == m.tick);
+            }
+            return false;
         }
 
         void Prior(const std::vector<Demo::Chunk> &chunks)
@@ -1125,7 +1437,25 @@ namespace Rewind
                 return n;
             };
 
-            static const char *const KINDS[LOG_COUNT] = {"", "bought", "sold", "gained", "lost", "", "", "died", "dismissed", "cloned", ""};
+            // The time the player had the game paused, in fights and outside them (up to the last marker).
+            uint64_t pausedFight = 0, pausedCalm = 0;
+            uint32_t pausedFrom = 0;
+            int pause = 0;
+            fight = 0;
+            for (const Entry *m : marks)
+            {
+                if (m->kind != PAUSE && m->kind != FIGHT && m->kind != SESSION) continue;
+                if (pause == 1) (fight ? pausedFight : pausedCalm) += m->tick - pausedFrom;
+                pausedFrom = m->tick;
+                if (m->kind == PAUSE) pause = m->value;
+                else if (m->kind == FIGHT) fight = m->value;
+                else pause = 0;
+            }
+
+            static const char *const KINDS[LOG_COUNT] = {"", "bought", "sold", "gained", "lost", "", "", "died", "dismissed", "cloned", "",
+                                                         "renamed", "left", "", ""};
+            std::vector<std::string> offers, enemies;
+            std::set<std::pair<int, int>> offersAt;   // (sector, beacon: a store opened again in another session is one)
             int choices = 0, crewGained = 0, crewLost = 0;
             std::map<std::string, int> upgrades;
             std::map<uint32_t, int> spentAt, soldAt;   // (things bought in one tick share its scrap: counted once)
@@ -1136,9 +1466,32 @@ namespace Rewind
                 if (e.tick < from) continue;
                 if (e.kind == CHOICE) ++choices;
                 else if (e.kind == UPGRADED) upgrades[e.text] = std::max(upgrades[e.text], e.value);
-                else if ((e.kind >= BOUGHT && e.kind <= LOST) || (e.kind >= DIED && e.kind <= CLONED))
+                else if (e.kind == OFFERED)
+                {
+                    int at = -1;   // (the beacon it was opened at)
+                    for (const Entry *m : marks)
+                    {
+                        if (m->tick > e.tick) break;
+                        if (m->kind == BEACON) at = m->value;
+                    }
+                    if (!offersAt.insert({sectorOf(e.tick), at}).second) continue;
+                    std::string things = e.text;
+                    std::replace(things.begin(), things.end(), '\n', ';');
+                    offers.push_back(std::to_string(sectorOf(e.tick)) + " " + things);
+                }
+                else if (e.kind == FOUGHT)
+                {
+                    const size_t line = std::min(e.text.find('\n'), e.text.size());
+                    const std::string how = line < e.text.size() ? e.text.substr(line + 1) : std::string();
+                    const size_t space = std::min(how.find(' '), how.size());
+                    enemies.push_back(std::to_string(sectorOf(e.tick)) + " " + how.substr(0, space) + " " + std::to_string(e.value) +
+                                      how.substr(space) + " " + e.text.substr(0, line));
+                }
+                else if ((e.kind >= BOUGHT && e.kind <= LOST) || (e.kind >= DIED && e.kind <= CLONED) || e.kind == RENAMED || e.kind == LEFT)
                 {
                     std::string name = e.text;
+                    const size_t renamed = e.kind == RENAMED ? name.find('\n') : std::string::npos;
+                    if (renamed != std::string::npos) name.replace(renamed, 1, " -> ");
                     std::replace(name.begin(), name.end(), '\n', ' ');
                     items.push_back(std::to_string(sectorOf(e.tick)) + " " + KINDS[e.kind] + " " + std::to_string(e.value) + " " + name);
                     bool crew = name.compare(0, 5, "crew ") == 0;
@@ -1193,6 +1546,8 @@ namespace Rewind
             number("stores", stores);
             number("events", events);
             number("choices", choices);
+            number("paused_fight", (long long)pausedFight);
+            number("paused_calm", (long long)pausedCalm);
             number("scrap_spent", spent);
             number("scrap_sold", sold);
             number("crew_gained", crewGained);
@@ -1206,6 +1561,11 @@ namespace Rewind
             put(SECTOR_KEYS[HULL], Join(numbers[HULL]));
             put(SECTOR_KEYS[DAMAGE], Join(numbers[DAMAGE]));
             put(SECTOR_KEYS[REPAIRED], Join(numbers[REPAIRED]));
+            put(SECTOR_KEYS[HULL_LOW], Join(numbers[HULL_LOW]));
+            put("systems_start", g_systemsStart);
+            std::vector<std::string> changes;   // (as the sectors' times: from where the run's time begins)
+            for (const auto &change : g_levels) changes.push_back(std::to_string(change.first > timer ? change.first - timer : 0) + " " + change.second);
+            put("levels", Join(changes));
             number("kills_hull", g_killsHull);
             number("kills_crew", g_killsCrew);
             if (l.valid)
@@ -1232,6 +1592,8 @@ namespace Rewind
                 put("equipment", Join(std::vector<std::string>(equipment.begin(), equipment.end())));
             }
             put("items", Join(items, '\n'));
+            put("offers", Join(offers, '\n'));
+            put("enemies", Join(enemies, '\n'));
             std::vector<std::string> levels;
             for (const auto &u : upgrades) levels.push_back(u.first + "=" + std::to_string(u.second));
             put("upgrades", Join(levels));

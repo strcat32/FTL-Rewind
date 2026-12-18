@@ -202,26 +202,110 @@ namespace Rewind
             else mod.kind = rules ? "changes rules" : "looks and sound";
         }
 
-        std::vector<Info> List()
+        // What was read of each mod's file, kept while its size and time are the same.
+        struct Known
         {
-            std::vector<Info> mods;
+            std::string path;
+            uint64_t size, written;
+            bool described, summed;
+            Info mod;                    // (Describe's)
+            std::string sha;
+        };
+        static std::vector<Known> g_known;
+
+        static Known &KnownOf(const std::string &path, uint64_t size, uint64_t written)
+        {
+            size_t i = 0;
+            while (i < g_known.size() && g_known[i].path != path) ++i;
+            if (i == g_known.size()) g_known.push_back(Known());
+            else if (g_known[i].size == size && g_known[i].written == written) return g_known[i];
+            Known &known = g_known[i];
+            known.path = path;
+            known.size = size;
+            known.written = written;
+            known.described = known.summed = false;
+            known.sha.clear();
+            return known;
+        }
+
+        static const Info &Described(Known &known)
+        {
+            if (known.described) return known.mod;
+            known.described = true;
+            known.mod = Info();
+            known.mod.path = known.path;
+            Describe(known.mod);
+            return known.mod;
+        }
+
+        static const std::string &Summed(Known &known)
+        {
+            if (known.summed) return known.sha;
+            known.summed = true;
+            known.sha = Sha(known.path);
+            return known.sha;
+        }
+
+        static std::string ShaOf(const Info &mod) { return Summed(KnownOf(mod.path, mod.size, mod.written)); }
+
+        // The mods folder's files, by name.
+        static std::vector<Files::Entry> Found()
+        {
             std::vector<Files::Entry> found;
             for (const Files::Entry &e : Files::List(Folder(), "*"))
             {
                 if (!e.folder && IsName(e.name)) found.push_back(e);
             }
             std::sort(found.begin(), found.end(), [](const Files::Entry &a, const Files::Entry &b) { return a.name < b.name; });
+            return found;
+        }
+
+        // The files not read yet: not known, or on in mods.ini without their checksum.
+        static std::vector<Files::Entry> Unknown(const std::vector<Files::Entry> &found)
+        {
+            const std::vector<std::string> lines = Lines(ReadAll(IniPath(), 1u << 20));
+            std::vector<Files::Entry> unknown;
+            for (const Files::Entry &e : found)
+            {
+                const Known &known = KnownOf(Folder() + e.name, e.size, e.written);
+                const bool on = std::find(lines.begin(), lines.end(), "on " + e.name) != lines.end();
+                if (!known.described || (on && !known.summed && known.mod.unfit.empty())) unknown.push_back(e);
+            }
+            return unknown;
+        }
+
+        size_t Unread(size_t &of, std::string &next, uint64_t &size)
+        {
+            const std::vector<Files::Entry> found = Found(), unknown = Unknown(found);
+            of = found.size();
+            next = unknown.empty() ? std::string() : unknown[0].name;
+            size = unknown.empty() ? 0 : unknown[0].size;
+            return unknown.size();
+        }
+
+        void ReadNext()
+        {
+            const std::vector<Files::Entry> unknown = Unknown(Found());
+            if (unknown.empty()) return;
+            Known &known = KnownOf(Folder() + unknown[0].name, unknown[0].size, unknown[0].written);
+            if (!known.described) Described(known);
+            else Summed(known);
+        }
+
+        std::vector<Info> List()
+        {
+            std::vector<Info> mods;
+            const std::vector<Files::Entry> found = Found();
             std::vector<bool> taken(found.size(), false);
             auto add = [&](size_t index, bool on) {
                 taken[index] = true;
-                Info mod;
+                const std::string path = Folder() + found[index].name;
+                Info mod = Described(KnownOf(path, found[index].size, found[index].written));
                 mod.file = found[index].name;
-                mod.path = Folder() + mod.file;
-                mod.on = on;
+                mod.path = path;
+                mod.on = on && mod.unfit.empty();
                 mod.size = found[index].size;
                 mod.written = found[index].written;
-                Describe(mod);
-                if (!mod.unfit.empty()) mod.on = false;
                 mods.push_back(mod);
             };
             for (const std::string &line : Lines(ReadAll(IniPath(), 1u << 20)))
@@ -284,7 +368,7 @@ namespace Rewind
         static std::string SetLines(const std::vector<Info> &set)
         {
             std::string lines = "engine " + std::to_string(Engine::VERSION) + "\nbase " + BaseSum() + "\n";
-            for (const Info &mod : set) lines += "mod " + Sha(mod.path) + "\n";
+            for (const Info &mod : set) lines += "mod " + ShaOf(mod) + "\n";
             return lines;
         }
 
@@ -298,11 +382,7 @@ namespace Rewind
             return std::string("mods-") + hex + ".dat";
         }
 
-        std::string SetName(const std::vector<Info> &set)
-        {
-            Memory::OutsideArena outside;
-            return set.empty() ? std::string() : NameOf(SetLines(set));
-        }
+        std::string SetName(const std::vector<Info> &set) { return set.empty() ? std::string() : NameOf(SetLines(set)); }
 
         bool Apply(const std::vector<Info> &set, std::string &name, bool &made, std::string &error, std::vector<std::string> &warnings)
         {
@@ -311,11 +391,7 @@ namespace Rewind
             made = false;
             name.clear();
             if (set.empty()) return true;   // (the game's own ftl.dat)
-            std::string lines;
-            {
-                Memory::OutsideArena outside;
-                lines = SetLines(set);
-            }
+            const std::string lines = SetLines(set);
             name = NameOf(lines);
             // Made here before? Its note says the same engine, ftl.dat and mods, and the file is the one it says.
             std::string noted, file;
@@ -367,11 +443,7 @@ namespace Rewind
                 {
                     if (mod.file == file && mod.unfit.empty()) found = &mod;
                 }
-                if (!found) return false;
-                {
-                    Memory::OutsideArena outside;
-                    if (Sha(found->path).compare(0, 8, sum) != 0) return false;
-                }
+                if (!found || ShaOf(*found).compare(0, 8, sum) != 0) return false;
                 set.push_back(*found);
             }
             return !set.empty();

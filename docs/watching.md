@@ -4,7 +4,7 @@ A demo plays exactly as the run was played. Your own mouse and keys don't reach 
 of yours is changed.
 
 - **The controls** are along the bottom: previous beacon, play/pause, next beacon, a step back and on, the speed,
-  SKIP and the time line. Click the time line to go to any moment.
+  SKIP and the time line. Click the time line to go to any moment. Where nothing happened for a while it is grey.
 - **The main keys:** Space pauses, Left and Right step, Ctrl+Left and Ctrl+Right jump by beacon, + and - change the
   speed. [All keys](keys.md).
 - **Paused, you can look around:** open the ship's screens and the star map, read tooltips. It is all undone when
@@ -14,6 +14,9 @@ of yours is changed.
   any sector to see its beacons.
 - **Skips:** S skips a store, an event box, a pause or an idle stretch. OPTIONS can skip or fast forward them by
   itself.
+- **Recorded speed** in OPTIONS plays the demo as fast as its player played it with the speed keys.
+- **Shots:** two bars fill as a shot flies: the left one until it reaches the shields, the right one until it hits the
+  hull. A missile has only the right one, unless a Zoltan shield stops it.
 - **The menu (Escape):** CONTINUE WATCHING, OPTIONS (changed on the spot), MAIN MENU.
 - **REWIND (Enter):** take over and play on yourself. See [REWIND](rewind.md).
 
@@ -26,8 +29,8 @@ The clip is listed under CLIPS in the demo browser.
 
 ## Out of step
 
-If the game ever differs from the demo, a red OUT OF STEP notice says so. This shouldn't happen: REPORT in the
-notice opens a folder you can zip and post under
+If the game ever differs from the demo, a red OUT OF STEP notice says so (the X puts it away). This shouldn't happen:
+REPORT in the notice opens a folder you can zip and post under
 [Client bug reports](https://github.com/strcat32/FTL-Rewind/discussions/categories/client-bug-reports). The folder
 holds the demo and the game's log; what you post there is public.
 

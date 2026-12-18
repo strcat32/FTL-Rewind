@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.72 (2026-12-18)
+
+### Enhancements and new features
+
+- **Run reports:** REPORT in the demo browser writes a run as one HTML file: its numbers, sectors, systems, fights,
+  stores and log, with the demo inside the file if you choose.
+- **Compare a run:** the report sets the run beside community numbers or beside your own, made from your demos.
+  Sectors are compared with the same kind of sector, in rewards. The numbers are CSV files you can change.
+- **Demo browser:** COLUMNS shows, hides and orders the columns, with a new RULES column. Right-click a demo for its
+  report, its folder, to move it to another profile or to delete it.
+- **Watch at the speed it was played:** an option for demos of 0.72 and later. The log says which speed key was used
+  and how fast it was.
+- **The run's time is real time:** Alt+Tab, a sleeping computer and the time between Save + Quit and Continue
+  count. The timer stops where the run is lost.
+- **The player's bar** shows the demo's whole length, idle stretches in grey.
+- **Impact bars:** one to the shields, one to the hull.
+
+### Bugfixes
+
+- A quest beacon's event or store could change at a checkpoint.
+- A checkpoint could change the power of damaged systems, asteroids and dying crew.
+- Renamed crew counted as dismissed and gained.
+- "Scrap spent" counted store purchases only.
+- A long note was cut off while watching.
+
+Demos and fragments of 0.6 and later play in 0.72 as they were recorded.
+
 ## 0.71 (2026-12-12)
 
 ### Hotfix

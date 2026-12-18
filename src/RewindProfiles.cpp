@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -78,22 +79,29 @@ namespace Rewind
         std::string DemosFolderOf(const std::string &id) { return g_root + "demos/" + id + "/"; }
         std::string ExternalFolder() { return g_root + "external/"; }
 
-        std::string Owner()
+        // (In the profile's own folder, not its demos': a friend's demos copied in don't bring theirs along.)
+        static std::string OwnerFile(const std::string &id) { return Folder(id) + "rewind_owner.txt"; }
+
+        std::string OwnerOf(const std::string &id)
         {
-            // (In the profile's own folder, not its demos': a friend's demos copied in don't bring theirs along.
-            // Read once a game: the browser asks every frame.)
-            static std::string known;
-            if (!known.empty()) return known;
-            const std::string path = Folder(g_active) + "rewind_owner.txt";
             std::string owner;
-            if (FILE *f = std::fopen(path.c_str(), "rb"))
+            if (FILE *f = std::fopen(OwnerFile(id).c_str(), "rb"))
             {
                 char text[32] = {};
                 size_t n = std::fread(text, 1, 16, f);
                 std::fclose(f);
                 owner.assign(text, n);
             }
-            if (owner.size() == 16 && owner.find_first_not_of("0123456789abcdef") == std::string::npos) return known = owner;
+            return owner.size() == 16 && owner.find_first_not_of("0123456789abcdef") == std::string::npos ? owner : std::string();
+        }
+
+        std::string Owner()
+        {
+            // (Read once a game: the browser asks every frame.)
+            static std::string known;
+            if (!known.empty()) return known;
+            const std::string path = OwnerFile(g_active), owner = OwnerOf(g_active);
+            if (!owner.empty()) return known = owner;
             // (From the clock and the process: making a mark draws no seed.)
             char made[24];
             std::snprintf(made, sizeof(made), "%016llx", (unsigned long long)Random::Entropy());
@@ -432,8 +440,16 @@ namespace Rewind
             const std::time_t now = std::time(nullptr);
             std::strftime(date, sizeof(date), "%Y-%m-%d %H-%M-%S", std::localtime(&now));
             where = std::string("backups/FTL ") + date + "/";
-            if (!MakeFolder(g_root + where)) return false;
             int files = 0, copied = 0;
+            for (const Files::Entry &e : Files::List(g_ftlFolder)) files += e.folder ? 0 : 1;
+            // (A new FTL's folder has no file yet: nothing to keep, and no empty folder for it.)
+            if (files == 0)
+            {
+                Log("Profiles: FTL's own profile has no file yet (%s): nothing to back up before it is played", g_ftlFolder.c_str());
+                return true;
+            }
+            if (!MakeFolder(g_root + where)) return false;
+            files = 0;
             for (const Files::Entry &e : Files::List(g_ftlFolder))
             {
                 if (e.folder) continue;
@@ -771,6 +787,21 @@ namespace Rewind
             if (!folder.empty()) OpenPath(folder);
         }
 
+        // SHOW SAVE: the folder where the game keeps a profile's saved run, with continue.sav marked; false: none is there
+        // now (the folder alone). A run tracker is pointed to that file (docs/trackers.md).
+        static bool ShowSave(const std::string &id)
+        {
+            const std::string file = GameFolder(id) + "continue.sav";
+            if (!Files::Exists(file))
+            {
+                OpenFolder(id);
+                return false;
+            }
+            Log("Profiles: %s shown in its folder", file.c_str());
+            Files::ShowFile(file);
+            return true;
+        }
+
         static bool g_restart = false;
 
         void Switch(const std::string &id)
@@ -926,7 +957,7 @@ namespace Rewind
         {
             std::vector<Info> profiles;
             Windows::List list;
-            Windows::Button create, rename, duplicate, remove, folder, import, exporting, close, change;
+            Windows::Button create, rename, duplicate, remove, folder, import, exporting, saveFolder, change;
             std::string message;
             // The GAME FILES tab: the packages the game can play (RewindData.cpp).
             // The MODS tab: the mods of the mods folder, and a game file made of them (RewindMods.cpp).
@@ -938,6 +969,8 @@ namespace Rewind
             int building = 0;            // frames until the game file is made (the note says so first)
             std::string setName;         // the game file of the mods that are on ("": none on, the game's own ftl.dat)
             std::string usedLine;        // what the game plays now, in a line
+            std::string reading;         // the mods' files are still being read: how far ("": all are, the list is whole)
+            std::string toPick;          // ... and the mod to pick then
 #else
             enum { TAB_PROFILES, TAB_FILES, TABS };
 #endif
@@ -966,8 +999,8 @@ namespace Rewind
                 import.label = "IMPORT";
                 exporting.name = "export";
                 exporting.label = "EXPORT";
-                close.name = "close";
-                close.label = "CLOSE";
+                saveFolder.name = "savefolder";
+                saveFolder.label = "SHOW SAVE";
                 change.name = "switch";
                 change.label = "SWITCH";
                 fileList.name = "gamefile";
@@ -1051,7 +1084,34 @@ namespace Rewind
 #ifdef REWIND_MODS
             const Mods::Info *PickedMod() const { return modList.picked >= 0 && modList.picked < (int)mods.size() ? &mods[modList.picked] : nullptr; }
 
+            // The list made anew, `pick` picked. Mods not read yet (new files; one switched on for the first time) are read
+            // before that, for a few hundredths of a second a frame, and a line says how far it is: a mod may be
+            // hundreds of megabytes.
             void RefreshMods(const std::string &pick)
+            {
+                toPick = pick;
+                ReadMods();
+            }
+
+            void ReadMods()
+            {
+                const double began = RealMs();
+                size_t of = 0;
+                uint64_t size = 0;
+                std::string next;
+                for (size_t left; (left = Mods::Unread(of, next, size)) > 0; Mods::ReadNext())
+                {
+                    // (A big one only once its line has been drawn.)
+                    const std::string line = "Reading mod " + std::to_string(of - left + 1) + " of " + std::to_string(of) + ": " + next + " ...";
+                    if (RealMs() - began < 50.0 && (size < (16u << 20) || reading == line)) continue;
+                    reading = line;
+                    return;
+                }
+                reading.clear();
+                ListMods(toPick);
+            }
+
+            void ListMods(const std::string &pick)
             {
                 mods = Mods::List();
                 modList.count = (int)mods.size();
@@ -1123,12 +1183,12 @@ namespace Rewind
                     CSurface::GL_SetColor(m.on ? gold : soft);
                     freetype::easy_print(10, lx + cols[0], ry + 9.f, m.on ? std::to_string(places[index]) : std::string("-"));
                     CSurface::GL_SetColor(m.on ? gold : white);
-                    freetype::easy_print(12, lx + cols[1], ry + 8.f, Style::Fit(12, m.title.empty() ? m.file : m.title, cols[2] - cols[1] - 10.f));
+                    Windows::PrintFit(12, lx + cols[1], ry + 8.f, m.title.empty() ? m.file : m.title, cols[2] - cols[1] - 10.f);
                     CSurface::GL_SetColor(white);
-                    freetype::easy_print(10, lx + cols[2], ry + 9.f, Style::Fit(10, m.version, cols[3] - cols[2] - 10.f));
-                    freetype::easy_print(10, lx + cols[3], ry + 9.f, Style::Fit(10, m.author, cols[4] - cols[3] - 10.f));
+                    Windows::PrintFit(10, lx + cols[2], ry + 9.f, m.version, cols[3] - cols[2] - 10.f);
+                    Windows::PrintFit(10, lx + cols[3], ry + 9.f, m.author, cols[4] - cols[3] - 10.f);
                     CSurface::GL_SetColor(m.unfit.empty() ? white : red);
-                    freetype::easy_print(10, lx + cols[4], ry + 9.f, Style::Fit(10, m.kind, cols[5] - cols[4] - 10.f));
+                    Windows::PrintFit(10, lx + cols[4], ry + 9.f, m.kind, cols[5] - cols[4] - 10.f);
                     CSurface::GL_SetColor(white);
                     const unsigned long long kb = (unsigned long long)((m.size + 1023) >> 10);
                     freetype::easy_print(10, lx + cols[5], ry + 9.f, kb < 10240 ? std::to_string(kb) + " KB" : std::to_string((kb + 512) >> 10) + " MB");
@@ -1139,27 +1199,27 @@ namespace Rewind
                 const Mods::Info *picked = PickedMod();
                 const int on = ModsOn();
                 float by = y + h - 112.f;
+                const bool busy = building || !reading.empty();
                 modSwitch.label = picked && picked->on ? "SWITCH OFF" : "SWITCH ON";
-                modSwitch.enabled = picked && picked->unfit.empty() && !building;
-                modUp.enabled = picked && modList.picked > 0 && !building;
-                modDown.enabled = picked && modList.picked + 1 < (int)mods.size() && !building;
-                build.enabled = !building && !SetInUse();
+                modSwitch.enabled = picked && picked->unfit.empty() && !busy;
+                modUp.enabled = picked && modList.picked > 0 && !busy;
+                modDown.enabled = picked && modList.picked + 1 < (int)mods.size() && !busy;
+                build.enabled = !busy && !SetInUse();
                 CSurface::GL_SetColor(gold);
-                freetype::easy_print(10, lx, by - 48.f, Style::Fit(10, usedLine, lw));
+                Windows::PrintFit(10, lx, by - 48.f, usedLine, lw);
                 // (Switched on here and played are two things until APPLY: said in red while they differ.)
-                if (setName != Data::InUse())
+                if (reading.empty() && setName != Data::InUse())
                 {
                     CSurface::GL_SetColor(red);
-                    freetype::easy_print(10, lx, by - 30.f,
-                                         Style::Fit(10, std::string("NOT APPLIED YET: the game doesn't play the mods switched on here. APPLY plays them."), lw));
+                    freetype::easy_print(10, lx, by - 30.f, "NOT APPLIED YET: the game doesn't play the mods switched on here. APPLY plays them.");
                 }
                 modSwitch.Render(lx, by, 140.f, 34.f);
                 modUp.Render(lx + 152.f, by, 70.f, 34.f);
                 modDown.Render(lx + 234.f, by, 90.f, 34.f);
                 build.Render(lx + 336.f, by, 120.f, 34.f);
                 modsFolder.Render(lx + 468.f, by, 150.f, 34.f);
-                float bottom = y + h - 60.f;
-                std::string note = !message.empty() ? message
+                std::string note = !reading.empty() ? reading
+                                 : !message.empty() ? message
                                  : mods.empty() ? "Mods are .ftl or .zip files: put yours into the folder, and open this tab again."
                                  : !picked && SetInUse() ? (on ? "These mods are in use. A click on a mod picks it."
                                                                : "A click on a mod picks it. SWITCH ON those you want, then APPLY.")
@@ -1168,12 +1228,10 @@ namespace Rewind
                                  : !picked->unfit.empty() ? "It can't be applied: " + picked->unfit + "."
                                  : picked->on ? picked->file + ": on. Mods are applied from the top down: a later one goes over an earlier one."
                                               : picked->file + ": off. " + std::to_string(picked->files) + (picked->files == 1 ? " file" : " files") + " of the game's would be written or changed.";
-                CSurface::GL_SetColor(soft);
-                freetype::easy_print(10, lx, bottom + 12.f, Style::Fit(10, note, w - 60.f - 150.f));
-                close.Render(x + w - 30.f - 130.f, bottom, 130.f, 34.f);
-                CSurface::GL_SetColor(white);
+                Note(lx, y + h - 60.f, lw, note);
                 // (The note is drawn once before the work begins: it takes a second or two.)
                 if (building && --building == 0) FinishApply();
+                else if (!reading.empty()) ReadMods();
             }
 
             // APPLY: the game file of the mods that are on, found or made (none on: the game's own ftl.dat), is every
@@ -1323,7 +1381,7 @@ namespace Rewind
 
             void ClickMods(int x, int y)
             {
-                if (building) return;
+                if (building || !reading.empty()) return;
                 const float lx = (1280.f - 940.f) / 2.f + 30.f;
                 const int row = modList.Click(x, y);
                 const Mods::Info *picked = PickedMod();
@@ -1343,7 +1401,6 @@ namespace Rewind
                     std::swap(mods[modList.picked], mods[other]);
                     SaveMods(file);
                 }
-                else if (close.Hit(x, y)) Close();
                 else if (modsFolder.Hit(x, y))
                 {
                     MakeFolder(Mods::Folder());
@@ -1354,7 +1411,7 @@ namespace Rewind
                     // (The work two frames on: the note says so first, it takes a second or two.)
                     const int on = ModsOn();
                     building = 2;
-                    message = on ? "The game file of the " + std::to_string(on) + (on == 1 ? " mod ..." : " mods ...") : std::string("Without mods ...");
+                    message = on ? "Making the game file of the " + std::to_string(on) + (on == 1 ? " mod that is on ..." : " mods that are on ...") : std::string("Without mods ...");
                 }
             }
 #endif
@@ -1388,11 +1445,11 @@ namespace Rewind
                 fileList.Render(lx, ly, lw, 30.f * 9 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
                     const Data::FileInfo &f = files[index];
                     CSurface::GL_SetColor(f.inUse ? gold : white);
-                    freetype::easy_print(12, lx + cols[0], ry + 8.f, Style::Fit(12, Shown(f), cols[1] - cols[0] - 6.f));
+                    Windows::PrintFit(12, lx + cols[0], ry + 8.f, Shown(f), cols[1] - cols[0] - 6.f);
                     CSurface::GL_SetColor(white);
                     freetype::easy_print(10, lx + cols[1], ry + 9.f, f.inUse && f.isDefault ? "in use, default" : f.inUse ? "in use" : f.isDefault ? "default" : "");
                     CSurface::GL_SetColor(f.unfit.empty() ? white : red);
-                    freetype::easy_print(10, lx + cols[2], ry + 9.f, Style::Fit(10, f.kind, cols[3] - cols[2] - 10.f));
+                    Windows::PrintFit(10, lx + cols[2], ry + 9.f, f.kind, cols[3] - cols[2] - 10.f);
                     CSurface::GL_SetColor(white);
                     freetype::easy_print(10, lx + cols[3], ry + 9.f, f.fingerprint.empty() ? std::string("-") : f.fingerprint.substr(0, 8));
                     freetype::easy_print(10, lx + cols[4], ry + 9.f, !f.read ? std::string("-") : f.checksum.empty() ? std::string("...") : f.checksum.substr(0, 8));
@@ -1415,7 +1472,7 @@ namespace Rewind
                 if (!madeOf.empty())
                 {
                     CSurface::GL_SetColor(soft);
-                    freetype::easy_print(10, lx, ly + 30.f * 9 + 20.f, Style::Fit(10, "Made here of the game's own ftl.dat and: " + madeOf, lw));
+                    Windows::PrintFit(10, lx, ly + 30.f * 9 + 20.f, "Made here of the game's own ftl.dat and: " + madeOf, lw);
                 }
 #endif
                 load.enabled = picked && picked->unfit.empty() && !picked->inUse;
@@ -1423,7 +1480,6 @@ namespace Rewind
                 load.Render(lx, by, 110.f, 34.f);
                 makeDefault.Render(lx + 122.f, by, 150.f, 34.f);
                 filesFolder.Render(lx + 284.f, by, 150.f, 34.f);
-                float bottom = y + h - 60.f;
                 std::string note = !message.empty() ? message
                                  : !picked ? "A game file is a complete ftl.dat, FTL's own or modded: put yours (<name>.dat) into the folder."
                                  : !picked->unfit.empty() ? "It can't be played: " + picked->unfit + "."
@@ -1432,10 +1488,7 @@ namespace Rewind
                                  : picked->inUse ? "The game plays this file now. The next start plays the default again."
                                  : picked->isDefault ? "The default: every start plays it. LOAD starts the game again with it now."
                                                      : "LOAD starts the game again with it, for this once. SET DEFAULT: every start plays it.";
-                CSurface::GL_SetColor(soft);
-                freetype::easy_print(10, lx, bottom + 12.f, Style::Fit(10, note, w - 60.f - 150.f));
-                close.Render(x + w - 30.f - 130.f, bottom, 130.f, 34.f);
-                CSurface::GL_SetColor(white);
+                Note(lx, y + h - 60.f, lw, note);
             }
 
             void ClickFiles(int x, int y)
@@ -1444,8 +1497,7 @@ namespace Rewind
                 const Data::FileInfo *picked = PickedFile();
                 const std::string name = picked && !picked->own ? picked->name : std::string();   // ("": the game's own)
                 const std::string shown = picked ? Shown(*picked) : std::string(), row = picked ? Key(*picked) : std::string();
-                if (close.Hit(x, y)) Close();
-                else if (filesFolder.Hit(x, y))
+                if (filesFolder.Hit(x, y))
                 {
                     MakeFolder(Data::Folder());
                     OpenPath(Data::Folder());
@@ -1508,6 +1560,15 @@ namespace Rewind
 
             std::string Name() const override { return "profiles"; }
 
+            // The line at the bottom: on two or three where it needs them, around the buttons' middle.
+            static void Note(float x, float bottom, float width, const std::string &note)
+            {
+                CSurface::GL_SetColor(GL_Color(0.7f, 0.73f, 0.77f, 1.f));
+                const size_t lines = std::max<size_t>(1, Style::Wrap(10, note, width, 3).size());
+                Windows::PrintWrapped(10, x, bottom + 12.f - std::floor(Style::LinePitch(10) * (float)(lines - 1) / 2.f), note, width, 3);
+                CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+            }
+
             const Info *Picked() const { return list.picked >= 0 && list.picked < (int)profiles.size() ? &profiles[list.picked] : nullptr; }
 
             void Refresh(const std::string &pick)
@@ -1533,7 +1594,7 @@ namespace Rewind
             {
                 const float w = 940.f, h = 520.f, x = (1280.f - w) / 2.f, y = 110.f;
                 const float lx = x + 30.f, lw = w - 60.f, ly = y + 64.f;
-                Style::Dialog(x, y, w, h, "");
+                Frame(x, y, w, h, "");
                 // The tabs, the open one over the others (as the demo browser's).
 #ifdef REWIND_MODS
                 static const char *const TITLES[TABS] = {"PROFILES", "GAME FILES", "MODS"};
@@ -1572,12 +1633,13 @@ namespace Rewind
                     CSurface::GL_SetColor(i.active ? gold : white);
                     const std::string playing = i.active ? "   (playing now)" : "";
                     const float room = cols[1] - cols[0] - 14.f - (float)freetype::easy_measureWidth(12, playing);
-                    freetype::easy_print(12, lx + cols[0], ry + 8.f, Style::Fit(12, i.name, room) + playing);
+                    Windows::PrintFit(12, lx + cols[0], ry + 8.f, i.name, room);
+                    if (i.active) freetype::easy_print(12, lx + cols[0] + (float)freetype::easy_measureWidth(12, Style::Fit(12, i.name, room)), ry + 8.f, playing);
                     CSurface::GL_SetColor(white);
                     freetype::easy_print(10, lx + cols[1], ry + 9.f, i.lastPlay);
                     freetype::easy_print(10, lx + cols[2], ry + 9.f, i.ships < 0 ? std::string("-") : std::to_string(i.ships));
                     freetype::easy_print(10, lx + cols[3], ry + 9.f, i.runSaved ? "yes" : "");
-                    freetype::easy_print(10, lx + cols[4], ry + 9.f, Style::Fit(10, i.gameFile.empty() ? std::string("ftl.dat (the game's own)") : i.gameFile, lw - cols[4] - 12.f));
+                    Windows::PrintFit(10, lx + cols[4], ry + 9.f, i.gameFile.empty() ? std::string("ftl.dat (the game's own)") : i.gameFile, lw - cols[4] - 12.f);
                     (void)rx;
                     (void)rw;
                     (void)rh;
@@ -1585,7 +1647,7 @@ namespace Rewind
                 const Info *picked = Picked();
                 float by = y + h - 112.f;
                 create.Render(lx, by, 90.f, 34.f);
-                duplicate.enabled = folder.enabled = picked && picked->playable;
+                duplicate.enabled = folder.enabled = saveFolder.enabled = picked && picked->playable;
                 rename.enabled = picked && !picked->ftls;   // (FTL's own profile: neither renamed, nor deleted, nor exported:
                 remove.enabled = picked && !picked->active && !picked->ftls;   // it is vanilla FTL's own)
                 exporting.enabled = picked && picked->active && !picked->ftls;   // (the game holds only the active one's progress)
@@ -1601,11 +1663,10 @@ namespace Rewind
                                  : picked->ftls && !picked->playable ? "FTL's own profile: vanilla FTL's files. Not offered in this game."
                                  : picked->ftls && picked->active ? "The game plays FTL's own profile now: vanilla FTL's files, in FTL's folder."
                                  : picked->ftls ? "FTL's own profile: vanilla FTL's files. SWITCH starts the game again with it."
-                                 : picked->active ? "The game plays this profile now. EXPORT writes its progress for vanilla FTL."
-                                                  : "SWITCH starts the game again with this profile.";
-                CSurface::GL_SetColor(soft);
-                freetype::easy_print(10, lx, bottom + 12.f, note);
-                close.Render(x + w - 30.f - 160.f - 12.f - 130.f, bottom, 130.f, 34.f);
+                                 : picked->active ? "The game plays this profile now. EXPORT writes its progress for vanilla FTL. SHOW SAVE: where its saved run is (for a run tracker)."
+                                                  : "SWITCH starts the game again with this profile. SHOW SAVE: where its saved run is (for a run tracker).";
+                Note(lx, bottom, lw - 160.f - 12.f - 130.f - 16.f, note);
+                saveFolder.Render(x + w - 30.f - 160.f - 12.f - 130.f, bottom, 130.f, 34.f);
                 change.enabled = picked && !picked->active && picked->playable;
                 change.Render(x + w - 30.f - 160.f, bottom, 160.f, 34.f);
                 CSurface::GL_SetColor(white);
@@ -1670,6 +1731,10 @@ namespace Rewind
                                         });
                 }
                 else if (folder.Hit(x, y)) OpenFolder(id);
+                else if (saveFolder.Hit(x, y))
+                {
+                    if (!ShowSave(id)) message = "No run of \"" + name + "\" is saved now: continue.sav is in that folder while one is.";
+                }
                 else if (import.Hit(x, y)) Import::Open([this]() { Refresh(g_active); });
                 else if (exporting.Hit(x, y))
                 {
@@ -1697,7 +1762,6 @@ namespace Rewind
                                             if (choice == 0) OpenPath(folder);
                                         });
                 }
-                else if (close.Hit(x, y)) Close();
                 else if (change.Hit(x, y))
                 {
                     // The profile is played with a game file of its own (other rules: mods, another ftl.dat) that
@@ -1773,6 +1837,19 @@ namespace Rewind
             }
         }
         return name;
+    }
+
+    std::string AnySetting(const std::string &key)
+    {
+        std::string value = Setting(key);
+        for (const Profiles::Profile &p : Profiles::g_profiles)
+        {
+            for (const auto &s : p.settings)
+            {
+                if (value.empty() && s.first == key) value = s.second;
+            }
+        }
+        return value;
     }
 
     void SetSetting(const std::string &key, const std::string &value)

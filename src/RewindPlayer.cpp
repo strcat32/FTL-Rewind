@@ -70,6 +70,14 @@ namespace Rewind
         static bool g_leaving = false;
         static bool g_paused = false;
         static int g_speed = NORMAL_SPEED;
+        // The speed the run was played at (OPTIONS' recorded_speed): its changes by tick, from the log's speed lines, which
+        // say it since 0.72 (Index::AddSpeed). The watcher's own speed goes before it up to the demo's next change: in
+        // the stretch it was set in, from g_ownFrom to before g_ownTo.
+        static bool g_recordedSpeed = false;
+        static std::vector<std::pair<uint32_t, double>> g_speeds;
+        static bool g_speedsUnsaid = false;         // (the speed keys were used, at speeds its log doesn't say)
+        static uint32_t g_ownFrom = 0, g_ownTo = 0;
+        static double g_rateSet = 1.0;              // the speed last set (ApplyRate)
         static std::vector<Index::Mark> g_marks;    // the demo's time line
 
         enum class Seek { None, Leaving, Running, ToRun };   // (ToRun: through the hangar, to the run's beginning)
@@ -316,7 +324,7 @@ namespace Rewind
         static uint32_t g_routeLoad = 0;                // the checkpoint the playback's state was loaded from by a seek (0: the start)
         static uint32_t g_routePending = 0;             // (the one a seek under way goes to)
         static bool g_forceBack = false;                // (a seek again: not on from here)
-        // The prepared pass (OPTIONS' "prepare_demos", on unless switched off; rewind.cfg "prepare_demos on|off" goes
+        // The prepared pass (OPTIONS' "prepare_demos", off unless switched on; rewind.cfg "prepare_demos on|off" goes
         // before it, QuickSeeks): as the run begins, the demo is run through to its end, fast and unseen, a keyframe every
         // so often (PrepareSpacing), then back to the run's start through them, where watching begins: every seek after
         // it goes from a keyframe. Escape, a click or Space stops it where it has got to, back to the start with what it
@@ -361,8 +369,10 @@ namespace Rewind
         static size_t g_noteNext = 0;                   // the next one to come
         static std::string g_noteShown;
         static double g_noteSince = -1e9;
-        static double g_noteFor = 0.0;                  // how long it shows: a demo's, NOTE_MS; one just written, longer
-        static const double NOTE_MS = 6000.0, NOTE_WRITTEN_MS = 9000.0;
+        static double g_noteFor = 0.0;                  // how long it shows (NoteTime)
+        static const double NOTE_MS = 6000.0, NOTE_WRITTEN_MS = 9000.0;   // at least: a demo's; one just written
+        // (A long note longer, as long as it takes to read it: 60 ms a letter.)
+        static double NoteTime(const std::string &text, double least) { return std::max(least, 1500.0 + 60.0 * (double)text.size()); }
 
         // The log panel: what the run did, as it plays (the demo's annotation log: event choices, the store, equipment
         // and crew gained and lost, upgrades, the notes), and, an option, its keys, clicks and wheel: a console at the
@@ -378,10 +388,11 @@ namespace Rewind
         static bool g_inputLog = false, g_runLogShown = true;
         static bool g_logDrawn = false;                 // (this frame, under FTL's windows: RenderLogUnder)
         static std::vector<Logged> g_logged;
-        static std::vector<Index::LogLine> g_runLog;
-        static size_t g_runLogNext = 0;                 // the next one to come
+        static std::vector<Index::LogLine> g_runLog;    // the demo's, as it is (a fragment or a clip goes on from it)
+        static std::vector<Index::LogLine> g_shownLog;  // ... as it is shown (Index::Shown)
+        static size_t g_runLogNext = 0;                 // the next one to come (g_shownLog's)
         static const double LOGGED_MS = 10000.0;     // a line stays this long (the last 2 s fading)
-        static const size_t LOGGED_SHOWN = 6;
+        static const size_t LOGGED_SHOWN = 6, LOGGED_ROWS = 12;   // lines at most, and rows (a long line takes several)
 
         bool Watching() { return g_watching; }
         bool Seeking() { return g_seek != Seek::None; }
@@ -545,20 +556,24 @@ namespace Rewind
         // An idle stretch as far as the run has it (none of it before the run's beginning).
         static Stretch InRun(const Stretch &s) { return Stretch{std::max(s.from, g_runStart), std::max(s.to, g_runStart)}; }
 
-        // A tick's place on the time line: the run's time without the idle stretches up to it.
-        static uint32_t LineTime(uint32_t tick)
+        // Where the line's time begins: the demo's first tick (a cut's: where its watch begins). The run is there a
+        // tick later, once its save is loaded; a test's recording has the hangar before it.
+        static uint32_t LineStart()
         {
-            uint32_t idle = 0;
-            for (const Stretch &stretch : g_idle)
-            {
-                Stretch s = InRun(stretch);
-                if (s.from >= tick) break;
-                idle += std::min(tick, s.to) - s.from;
-            }
-            return RunTime(tick) - idle;
+            const uint32_t start = Input::PlaybackStartsAt();
+            return g_runStart > start + 2 ? g_runStart : start;
         }
 
-        // The time line: from the run's beginning to the demo's end, the idle stretches left out.
+        // A tick's time on the time line, the demo's time: every tick of it, the idle ones too, so its clock never
+        // stands still. At its end the demo's whole length, as the browser and the site have it (META ticks).
+        static uint32_t LineTime(uint32_t tick)
+        {
+            const uint32_t start = LineStart(), length = Input::PlaybackLength();
+            if (tick >= LastTick() && length > start) return length - start;
+            return tick > start ? tick - start : 0;
+        }
+
+        // The time line: from the run's beginning to the demo's end.
         static float BarX(uint32_t tick)
         {
             uint32_t span = LineTime(LastTick());
@@ -566,20 +581,12 @@ namespace Rewind
             return g_line.x + LINE_INSET + (span ? track * std::min(1.f, (float)LineTime(tick) / (float)span) : 0.f);
         }
 
-        // (A click on an idle stretch's mark goes to its end.)
         static uint32_t BarTick(int x)
         {
             float f = (x - g_line.x - LINE_INSET) / std::max(1.f, g_line.w - 2.f * LINE_INSET);
             if (f < 0.f) f = 0.f;
             if (f > 1.f) f = 1.f;
-            uint32_t tick = g_runStart + (uint32_t)(f * LineTime(LastTick()) + 0.5f);
-            for (const Stretch &stretch : g_idle)
-            {
-                Stretch s = InRun(stretch);
-                if (s.from > tick) break;
-                tick += s.to - s.from;
-            }
-            return std::min(tick, LastTick());
+            return std::max(g_runStart, std::min(LineStart() + (uint32_t)(f * LineTime(LastTick()) + 0.5f), LastTick()));
         }
 
         // The demo's pauses (its markers) and idle stretches: those the recorder marked, and the pauses without input
@@ -664,11 +671,11 @@ namespace Rewind
             }
             if (open) g_stores.push_back(Stretch{from, length});
             g_decisions.clear();
-            for (const Index::LogLine &line : g_runLog)
+            for (const Index::LogLine &line : g_shownLog)
             {
                 const int k = line.kind;
                 if (k == Index::LOG_CHOICE || k == Index::LOG_BOUGHT || k == Index::LOG_SOLD || k == Index::LOG_UPGRADED || k == Index::LOG_GAINED ||
-                    k == Index::LOG_LOST || k == Index::LOG_DISMISSED)
+                    k == Index::LOG_LOST || k == Index::LOG_DISMISSED || k == Index::LOG_LEFT)
                     g_decisions.push_back(line.tick);
             }
             // (And each jump: the beacon picked on the star map, or the next sector's. Its marker comes with the
@@ -688,7 +695,7 @@ namespace Rewind
             std::sort(g_decisions.begin(), g_decisions.end());
             size_t next = 0;
             uint32_t box = Input::NO_ACTION;   // where the box open at a choice began
-            for (const Index::LogLine &line : g_runLog)
+            for (const Index::LogLine &line : g_shownLog)
             {
                 if (line.kind != Index::LOG_CHOICE) continue;
                 for (; next < g_marks.size() && g_marks[next].tick <= line.tick; ++next)
@@ -899,7 +906,7 @@ namespace Rewind
         {
             if (speed == 0.25) return "1/4x";
             if (speed == 0.5) return "1/2x";
-            return std::to_string((int)speed) + "x";
+            return Speed::Text(speed) + "x";   // (the run's own may be 2.5x: OPTIONS' recorded_speed)
         }
 
         // The sector a tick of the demo is in (0 before the first marker).
@@ -1222,14 +1229,16 @@ namespace Rewind
                 }
             }
             for (const auto &note : g_notes) Rect(BarX(note.first) - 1.f, top, 3.f, 6.f, GL_Color(0.55f, 0.85f, 1.f, 1.f));
-            // An idle stretch, which the line leaves out: a thin grey mark across it.
-            for (const Stretch &s : g_idle)
-            {
-                if (s.to > g_runStart) Rect(BarX(s.from) - 1.f, top, 2.f, bottom - top, GL_Color(0.62f, 0.62f, 0.62f, 0.9f));
-            }
             float track = x + LINE_INSET;
             float at = BarX(now);
             Rect(track, g_barY + 10.f, at - track, H - 20.f, GL_Color(1.f, 0.84f, 0.3f, 0.95f));
+            // An idle stretch, where nothing happens: grey, over the part played too.
+            for (const Stretch &s : g_idle)
+            {
+                if (s.to <= g_runStart) continue;
+                const float from = BarX(s.from);
+                Rect(from, g_barY + 10.f, std::max(2.f, BarX(s.to) - from), H - 20.f, GL_Color(0.62f, 0.62f, 0.62f, 0.9f));
+            }
             if (g_seek != Seek::None)
             {
                 float played = BarX(Input::RunTick());
@@ -1309,8 +1318,15 @@ namespace Rewind
                 hint = (sector > 0 ? "Sector " + std::to_string(sector) + "   " : std::string()) + Clock(LineTime(to));
                 for (const Stretch &s : g_idle)
                 {
-                    if (s.to <= g_runStart || std::fabs(BarX(s.from) - (float)g_pointerX) > 2.f) continue;
-                    hint = "Nothing happened here for " + Clock(InRun(s).to - InRun(s).from) + ": left out of the line and the time";
+                    if (s.to <= g_runStart || (float)g_pointerX < BarX(s.from) - 1.f || (float)g_pointerX > std::max(BarX(s.to), BarX(s.from) + 2.f)) continue;
+                    hint += "   Nothing happens here for " + Clock(InRun(s).to - InRun(s).from);
+                    break;
+                }
+                for (const Index::Mark &mark : g_marks)
+                {
+                    if (mark.kind != Index::AWAY || mark.value < Tick::RATE || std::fabs(BarX(mark.tick) - (float)g_pointerX) > 3.f) continue;
+                    hint = mark.tick <= g_runStart ? "The run was " + Clock((uint32_t)mark.value) + " old where this demo begins: the run's time has that too"
+                                                   : "The run was left here for " + Clock((uint32_t)mark.value) + ": in the run's time, not in the demo's";
                 }
                 for (const auto &note : g_notes)
                 {
@@ -1318,12 +1334,24 @@ namespace Rewind
                 }
             }
             if (hint.empty()) return;
-            hint = Style::Fit(10, hint, 700.f);
-            float w = (float)freetype::easy_measureWidth(10, hint) + 12.f;
+            const std::vector<std::string> lines = Style::Wrap(10, hint, 700.f, 12);   // (a long note's: several)
+            float w = 0.f;
+            for (const std::string &line : lines) w = std::max(w, (float)freetype::easy_measureWidth(10, line) + 12.f);
             // (In CLIP's row, over the controls: right of it.)
             const float leftmost = g_clipButton.w > 0.f && hy == g_barY - 22.f ? g_clipRight + 6.f : BAR_X;
             hx = std::max(leftmost, std::min(hx - w / 2.f, 1268.f - w));
-            Style::Label(hx, hy, 18.f, hint, 10, GL_Color(1.f, 0.9f, 0.4f, 1.f));
+            const GL_Color yellow(1.f, 0.9f, 0.4f, 1.f);
+            if (lines.size() == 1)
+            {
+                Style::Label(hx, hy, 18.f, lines[0], 10, yellow);
+                return;
+            }
+            const float h = 18.f + Style::LinePitch(10) * (float)(lines.size() - 1);
+            if (hy < g_barY) hy -= h - 18.f;   // (over the controls: upwards)
+            CSurface::GL_DrawRect(hx, hy, w, h, GL_Color(0.f, 0.f, 0.f, 0.85f));
+            CSurface::GL_SetColor(yellow);
+            Style::PrintLines(10, hx + 6.f, hy + std::floor((18.f - Style::LineHeight(10)) / 2.f) + 1.f, lines);
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
         // One of FTL's windows open (CommandGui's focus windows: the store, the map, an event, the ship's screens, the
@@ -1921,7 +1949,7 @@ namespace Rewind
         }
 
         // Out of step (OutOfStep), while it lasts: a red notice over the note's place (the log panel goes above it),
-        // with REPORT, which shows the report's folder (WriteReport), and CLOSE, which puts the notice away for
+        // with REPORT, which shows the report's folder (WriteReport), and an X, which puts the notice away for
         // this stretch (the log's line and REWIND's hint still say so). Returns its top.
         static float RenderOutOfStep(float bottom, bool draw = true)
         {
@@ -1945,8 +1973,8 @@ namespace Rewind
                                                           : std::string("to the demo's end."));
             text += " REWIND waits until then.";
             if (report) text += " A report is ready to send in: REPORT shows its folder.";
-            const float textW = width - 24.f - buttonW - 8.f;
-            const float buttonsH = report ? 2.f * H + 4.f : H;   // (REPORT over CLOSE, or CLOSE alone)
+            const float closeW = Style::CLOSE_SIZE, textW = width - 24.f - (report ? buttonW : closeW) - 8.f;
+            const float buttonsH = closeW + (report ? 6.f + H : 0.f);   // (the X, REPORT under it)
             const float h = std::max(buttonsH + 12.f, freetype::easy_measurePrintLines(10, 0.f, 0.f, (int)textW, text).y + 30.f);
             const float y = bottom - h - 6.f;
             if (!draw) return y;   // (where it will be)
@@ -1956,17 +1984,14 @@ namespace Rewind
             freetype::easy_print(12, x + 12.f, y + 6.f, "OUT OF STEP");
             CSurface::GL_SetColor(GL_Color(1.f, 0.85f, 0.82f, 1.f));
             freetype::easy_printAutoNewlines(10, x + 12.f, y + 24.f, (int)textW, text);
-            float buttonY = y + std::floor((h - buttonsH) / 2.f);
             if (report)
             {
-                g_reportButton = Style::Box{x + width - buttonW - 8.f, buttonY, buttonW, H};
+                g_reportButton = Style::Box{x + width - buttonW - 8.f, y + 6.f + closeW + 6.f, buttonW, H};
                 const Style::Box &b = g_reportButton;
                 Style::Button(b.x, b.y, b.w, b.h, "REPORT", 12, b.Contains(g_pointerX, g_pointerY) ? Style::Look::Hover : Style::Look::Idle);
-                buttonY += H + 4.f;
             }
-            g_outOfStepClose = Style::Box{x + width - buttonW - 8.f, buttonY, buttonW, H};
-            Style::Button(g_outOfStepClose.x, g_outOfStepClose.y, g_outOfStepClose.w, g_outOfStepClose.h, "CLOSE", 12,
-                          g_outOfStepClose.Contains(g_pointerX, g_pointerY) ? Style::Look::Hover : Style::Look::Idle);
+            g_outOfStepClose = Style::Box{x + width - closeW - 8.f, y + 6.f, closeW, closeW};
+            Style::CloseButton(g_outOfStepClose.x, g_outOfStepClose.y, g_outOfStepClose.Contains(g_pointerX, g_pointerY) ? Style::Look::Hover : Style::Look::Idle);
             CSurface::GL_SetColor(white);
             return y;
         }
@@ -2299,8 +2324,7 @@ namespace Rewind
             g_skipPlace = Style::Box{x, g_barY, skipW, H};
             Button(g_skipButton, x, skipW, LABELS[canSkip ? (int)what : 0], canSkip);
             x += skipW + GAP;
-            // The demo's time and its length right of the line, as wide as the length makes them (the line stays put): the
-            // run's time without the idle stretches, as the line has it (and the browser's DEMO column, META demo_ticks).
+            // The demo's time and its length right of the line, as wide as the length makes them (the line stays put).
             std::string time = Clock(LineTime(now)) + " / " + Clock(LineTime(length));
             float timeW = (float)freetype::easy_measureWidth(12, Clock(LineTime(length)) + " / " + Clock(LineTime(length))) + 16.f;
             float lineW = std::max(120.f, lineEnd - x - GAP - timeW);
@@ -2313,19 +2337,18 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
+        // The note shown now, on as many lines as it needs in a box that wide, and the box's height for that many.
+        static std::vector<std::string> NoteLines(float width) { return Style::Wrap(12, g_noteShown, width - 70.f, 24); }
+        static float NoteHeight(size_t lines) { return Style::LineHeight(12) + Style::LinePitch(12) * (float)(std::max<size_t>(1, lines) - 1) + 16.f; }
+
         // Where the note shown now begins (the input log goes above it), or where one would.
         static float NoteTop()
         {
             float x, y, width;
             double age = RealMs() - g_noteSince;
-            if (age >= g_noteFor || g_noteShown.empty())
-            {
-                Notes::Area(0.f, x, y, width);
-                return y;
-            }
             Notes::Area(0.f, x, y, width);
-            float h = freetype::easy_measurePrintLines(12, 0.f, 0.f, (int)width - 70, g_noteShown).y + 16.f;
-            Notes::Area(h, x, y, width);
+            if (age >= g_noteFor || g_noteShown.empty()) return y;
+            Notes::Area(NoteHeight(NoteLines(width).size()), x, y, width);
             return y - 6.f;
         }
 
@@ -2411,6 +2434,32 @@ namespace Rewind
             return "";
         }
 
+        // A speed line ("<the key's speed> <its number> <the game's speed>", key 0: speed up and down; a demo of before
+        // 0.72 says only what happened).
+        static std::string SpeedLine(const Index::LogLine &line)
+        {
+            const size_t first = line.text.find(' '), second = first == std::string::npos ? first : line.text.find(' ', first + 1);
+            if (second == std::string::npos)
+                return line.value == Index::SPEED_ON ? "Speed toggled on" : line.value == Index::SPEED_OFF ? "Speed toggled off"
+                       : line.value == Index::SPEED_PUSH ? "Speed key pushed" : line.value == Index::SPEED_RELEASE ? "Speed key released"
+                                                                                                                : "Speed keys used";
+            const std::string speed = line.text.substr(0, first) + "x", key = line.text.substr(first + 1, second - first - 1);
+            const bool hold = line.value == Index::SPEED_PUSH || line.value == Index::SPEED_RELEASE;
+            const std::string name = key == "0" ? "Speed up, down" : "Speed key " + key + (hold ? " (hold)" : " (toggle)");
+            return name + ": " + (line.value == Index::SPEED_PUSH ? speed + " pressed" : line.value == Index::SPEED_RELEASE ? speed + " released"
+                                  : line.value == Index::SPEED_ON ? speed + " on" : speed + " off");
+        }
+
+        // How a fight ended, from its log line ("<the enemy's blueprint>", then "<how> <ticks>").
+        static std::string FightLine(const Index::LogLine &line)
+        {
+            const size_t end = std::min(line.text.find('\n'), line.text.size());
+            const std::string how = end < line.text.size() ? line.text.substr(end + 1, line.text.find(' ', end) - end - 1) : std::string();
+            const char *const said = how == "destroyed" ? "the enemy destroyed" : how == "crew" ? "the enemy's crew killed" : how == "fled" ? "left by a jump"
+                                     : how == "escaped" ? "the enemy got away" : how == "lost" ? "lost" : "ended in peace";
+            return "Fight: " + std::string(said) + (line.value > 0 ? ", " + std::to_string(line.value) + " hull lost" : ", no hull lost");
+        }
+
         // A line of the run's log, as the panel shows it.
         static void NoteRunLog(const Index::LogLine &line)
         {
@@ -2432,7 +2481,12 @@ namespace Rewind
                 AddLogged("Choice: " + chosen, blue, line.tick);
                 break;
             }
-            case Index::LOG_BOUGHT: AddLogged("Bought " + what + (line.value ? ", " + scrap + " scrap" : ""), gold, line.tick); break;
+            case Index::LOG_BOUGHT:
+                // ("hull 5": the store's repairs.)
+                AddLogged((line.text.compare(0, 5, "hull ") == 0 ? "Repaired " + line.text.substr(5) + " hull" : "Bought " + what) +
+                              (line.value ? ", " + scrap + " scrap" : ""),
+                          gold, line.tick);
+                break;
             case Index::LOG_SOLD: AddLogged("Sold " + what + (line.value ? ", " + scrap + " scrap" : ""), gold, line.tick); break;
             case Index::LOG_GAINED: AddLogged("Got " + what, green, line.tick); break;
             case Index::LOG_LOST: AddLogged("Lost " + what, red, line.tick); break;
@@ -2440,14 +2494,18 @@ namespace Rewind
             case Index::LOG_DISMISSED: AddLogged("Dismissed " + what, red, line.tick); break;
             case Index::LOG_CLONED: AddLogged("Cloned " + what, green, line.tick); break;
             case Index::LOG_UPGRADED: AddLogged(Title(line.text) + " upgraded to " + std::to_string(line.value), cyan, line.tick); break;
-            case Index::LOG_NOTE: AddLogged("Note: " + line.text.substr(0, line.text.find('\n')), blue); break;
-            case Index::LOG_SPEED:
-                AddLogged(line.value == Index::SPEED_ON ? "Speed toggled on" : line.value == Index::SPEED_OFF ? "Speed toggled off"
-                          : line.value == Index::SPEED_PUSH ? "Speed key pushed" : line.value == Index::SPEED_RELEASE ? "Speed key released"
-                                                                                                                   : "Speed keys used",
-                          gold, line.tick);
+            case Index::LOG_NOTE: AddLogged("Note: " + line.text, blue); break;
+            case Index::LOG_SPEED: AddLogged(SpeedLine(line), gold, line.tick); break;
+            case Index::LOG_RENAMED:
+            {
+                const size_t end = std::min(line.text.find('\n'), line.text.size());
+                AddLogged(Title(line.text.substr(0, end)) + " is now called " + (end < line.text.size() ? line.text.substr(end + 1) : std::string()),
+                          cyan, line.tick);
                 break;
-            default: break;
+            }
+            case Index::LOG_LEFT: AddLogged("Left behind, no room: " + what, red, line.tick); break;
+            case Index::LOG_FOUGHT: AddLogged(FightLine(line), line.value > 0 ? red : green, line.tick); break;
+            default: break;   // (what a store had for sale: the store is there to see)
             }
         }
 
@@ -2455,40 +2513,60 @@ namespace Rewind
         static void RunLogFrom(uint32_t tick, bool keep = false)
         {
             g_runLogNext = 0;
-            while (g_runLogNext < g_runLog.size() && g_runLog[g_runLogNext].tick < tick) ++g_runLogNext;
+            while (g_runLogNext < g_shownLog.size() && g_shownLog[g_runLogNext].tick < tick) ++g_runLogNext;
             if (!keep) g_logged.clear();
         }
 
-        // The input log's lines, the newest at the bottom (`bottom`), on a dark backdrop as wide as the longest.
+        // The input log's lines, the newest at the bottom (`bottom`), on a dark backdrop as wide as the longest; one that
+        // is wider than the panel goes on below, under its text (a note, a choice).
         static float RenderInputLog(float bottom)
         {
             if (g_logged.empty() || SeekScreen()) return bottom;
             const int font = 10;
-            const float x = 12.f, lineHeight = 14.f, maxWidth = 420.f;
+            const float x = 12.f, rowHeight = 14.f, maxWidth = 420.f;
             double now = LogNow();
-            std::vector<const Logged *> shown;
+            struct Line
+            {
+                const Logged *logged;
+                std::string clock;                // its time, then its text's rows beside it
+                float clockW;
+                std::vector<std::string> rows;
+            };
+            std::vector<Line> shown;
+            size_t rows = 0;
+            float width = 0.f;
             for (auto it = g_logged.rbegin(); it != g_logged.rend() && shown.size() < LOGGED_SHOWN; ++it)
             {
                 if (now - it->at > LOGGED_MS) break;
-                shown.push_back(&*it);
+                Line line;
+                line.logged = &*it;
+                const size_t text = std::min(it->text.size(), it->text.find("  ") == std::string::npos ? 0 : it->text.find("  ") + 2);
+                line.clock = it->text.substr(0, text);
+                line.clockW = (float)freetype::easy_measureWidth(font, line.clock);
+                line.rows = Style::Wrap(font, it->text.substr(text), maxWidth - line.clockW, LOGGED_ROWS);
+                if (!shown.empty() && rows + line.rows.size() > LOGGED_ROWS) break;
+                rows += line.rows.size();
+                for (const std::string &row : line.rows) width = std::max(width, line.clockW + (float)freetype::easy_measureWidth(font, row));
+                shown.push_back(line);
             }
             if (shown.empty()) return bottom;
-            float width = 0.f;
-            for (const Logged *line : shown) width = std::max(width, (float)freetype::easy_measureWidth(font, Style::Fit(font, line->text, maxWidth)));
             width = std::min(width, maxWidth) + 12.f;
-            float top = bottom - (float)shown.size() * lineHeight - 6.f;
-            float newest = (float)std::min(1.0, std::max(0.0, (LOGGED_MS - (now - shown.front()->at)) / 2000.0));
+            float top = bottom - (float)rows * rowHeight - 6.f;
+            float newest = (float)std::min(1.0, std::max(0.0, (LOGGED_MS - (now - shown.front().logged->at)) / 2000.0));
             CSurface::GL_DrawRect(x, top, width, bottom - top, GL_Color(0.f, 0.f, 0.f, 0.6f * newest));
             float y = top + 3.f;
             for (auto it = shown.rbegin(); it != shown.rend(); ++it)
             {
-                float alpha = (float)std::min(1.0, std::max(0.0, (LOGGED_MS - (now - (*it)->at)) / 2000.0));
-                std::string text = Style::Fit(font, (*it)->text, maxWidth);
-                GL_Color color = (*it)->color;
+                float alpha = (float)std::min(1.0, std::max(0.0, (LOGGED_MS - (now - it->logged->at)) / 2000.0));
+                GL_Color color = it->logged->color;
                 color.a = alpha;
                 CSurface::GL_SetColor(color);
-                freetype::easy_print(font, x + 6.f, y, text);
-                y += lineHeight;
+                freetype::easy_print(font, x + 6.f, y, it->clock);
+                for (const std::string &row : it->rows)
+                {
+                    freetype::easy_print(font, x + 6.f + it->clockW, y, row);
+                    y += rowHeight;
+                }
             }
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             return top;
@@ -2545,7 +2623,8 @@ namespace Rewind
         }
 
         // The run's timer (an option, off by default; for speedruns): hh:mm:ss.mmm of the run's
-        // time, from the briefing's Continue (timer_start) to the flagship breaking apart (timer_stop), in ticks; the
+        // time, from the briefing's Continue (timer_start) to the flagship breaking apart or the run's loss (timer_stop),
+        // real time (Index::RunTimer); the
         // same while the run is played (recorded) and while its demo is watched (T shows or hides it then, and the
         // watching OPTIONS). At the top, between the frame of a
         // paused demo (to y 6) and the jump button's "FTL Drive" (from y 20): the top right is the enemy window's. Its
@@ -2557,28 +2636,21 @@ namespace Rewind
             const bool shown = g_watching ? g_runTimer : Setting("run_timer") == "on";
             if (!shown || Input::GetMode() == Input::Mode::Off || SeekScreen() || (g_watching && g_rewound)) return 0.f;
             // (Recorded: the recording's META as it stands; watched: the demo's TIMER markers, as META isn't read.)
-            bool started = false, stopped = false;
-            uint32_t from = 0, to = 0, now = Input::RunTick();
+            Index::RunTimer timer;
+            const uint32_t now = Input::RunTick();
             if (Input::GetMode() == Input::Mode::Record)
             {
                 std::string start = Input::GetMeta("timer_start"), stop = Input::GetMeta("timer_stop");
-                started = !start.empty();
-                stopped = !stop.empty();
-                from = (uint32_t)std::strtoul(start.c_str(), nullptr, 10);
-                to = (uint32_t)std::strtoul(stop.c_str(), nullptr, 10);
+                timer.started = !start.empty();
+                timer.stopped = !stop.empty();
+                timer.from = (uint32_t)std::strtoul(start.c_str(), nullptr, 10);
+                timer.stop = (uint32_t)std::strtoul(stop.c_str(), nullptr, 10);
+                const uint32_t to = timer.stopped ? timer.stop : now;
+                timer.ticks = (to > timer.from ? to - timer.from : 0) + std::strtoull(Input::GetMeta("timer_away").c_str(), nullptr, 10);
             }
-            else
-            {
-                for (const Index::Mark &mark : g_marks)
-                {
-                    if (mark.kind != Index::TIMER) continue;
-                    if (mark.value == 1 && !started) started = true, from = mark.tick;
-                    if (mark.value == 0 && mark.tick <= now) stopped = true, to = mark.tick;
-                }
-            }
-            if (!started || now < from) return 0.f;
-            if (stopped) now = std::min(now, to);
-            uint64_t ms = now > from ? (uint64_t)(now - from) * 1000 / Tick::RATE : 0;
+            else timer = Index::TimerAt(g_marks, now);
+            if (!timer.started) return 0.f;
+            uint64_t ms = timer.ticks * 1000 / Tick::RATE;
             char text[32];
             std::snprintf(text, sizeof(text), "%02u:%02u:%02u.%03u", (unsigned)(ms / 3600000), (unsigned)(ms / 60000 % 60),
                           (unsigned)(ms / 1000 % 60), (unsigned)(ms % 1000));
@@ -2597,7 +2669,7 @@ namespace Rewind
             for (const char *c = text; *c; ++c) w += width(*c);
             const float x = std::floor(640.f - (w + 10.f) / 2.f);
             CSurface::GL_DrawRect(x, top, w + 10.f, h, GL_Color(0.f, 0.f, 0.f, 0.65f));
-            CSurface::GL_SetColor(stopped ? GL_Color(1.f, 0.84f, 0.3f, 1.f) : GL_Color(1.f, 1.f, 1.f, 1.f));
+            CSurface::GL_SetColor(timer.stopped ? GL_Color(1.f, 0.84f, 0.3f, 1.f) : GL_Color(1.f, 1.f, 1.f, 1.f));
             const float y = top + std::floor((h - Style::LineHeight(font)) / 2.f) + 1.f;
             float at = x + 5.f;
             for (const char *c = text; *c; ++c)
@@ -2615,7 +2687,7 @@ namespace Rewind
         {
             g_noteShown = text;
             g_noteSince = RealMs();
-            g_noteFor = NOTE_WRITTEN_MS;
+            g_noteFor = NoteTime(text, NOTE_WRITTEN_MS);
         }
 
         // A note whose moment came: for a few seconds over the controls, on FTL's dark backing, fading at the end.
@@ -2626,14 +2698,15 @@ namespace Rewind
             float alpha = (float)std::min(1.0, (g_noteFor - age) / 800.0);
             float x, y, width;
             Notes::Area(0.f, x, y, width);
-            float h = freetype::easy_measurePrintLines(12, 0.f, 0.f, (int)width - 70, g_noteShown).y + 16.f;
+            const std::vector<std::string> lines = NoteLines(width);
+            const float h = NoteHeight(lines.size());
             Notes::Area(h, x, y, width);   // (where it was typed)
             CSurface::GL_DrawRect(x, y, width, h, GL_Color(0.f, 0.f, 0.f, 0.75f * alpha));
             CSurface::GL_DrawRect(x, y, 3.f, h, GL_Color(0.55f, 0.85f, 1.f, alpha));
             CSurface::GL_SetColor(GL_Color(0.55f, 0.85f, 1.f, alpha));
             freetype::easy_print(10, x + 12.f, y + 11.f, "NOTE");
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, alpha));
-            freetype::easy_printAutoNewlines(12, x + 56.f, y + 10.f, (int)width - 70, g_noteShown);   // (as it was typed)
+            Style::PrintLines(12, x + 56.f, y + 10.f, lines);
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
@@ -2909,9 +2982,69 @@ namespace Rewind
         }
 
         // The demo's speed playing: the viewer's, or a fast forward's while it runs (the faster of the two).
-        static double PlayRate() { return g_ffUntil != Input::NO_ACTION ? std::max(g_ffSpeed, SPEEDS[g_speed]) : SPEEDS[g_speed]; }
+        // The speeds the run was played at, as the demo opens (g_marks and g_runLog read).
+        static void FindSpeeds()
+        {
+            g_speeds.clear();
+            g_speedsUnsaid = false;
+            g_ownFrom = g_ownTo = 0;
+            for (const Index::LogLine &line : g_runLog)
+            {
+                if (line.kind != Index::LOG_SPEED) continue;
+                const size_t last = line.text.rfind(' ');
+                const double speed = last == std::string::npos ? 0.0 : Speed::Parse(line.text.substr(last + 1));
+                if (speed >= 1.0 && speed <= Speed::MOST) g_speeds.emplace_back(line.tick, speed);
+                else g_speedsUnsaid = true;
+            }
+            if (g_speeds.empty()) return;
+            // (Each session begins at 1x: a speed that was on as the one before ended has no line of its end.)
+            for (const Index::Mark &m : g_marks)
+            {
+                if (m.kind == Index::SESSION) g_speeds.emplace_back(m.tick, 1.0);
+            }
+            std::stable_sort(g_speeds.begin(), g_speeds.end(),
+                             [](const std::pair<uint32_t, double> &a, const std::pair<uint32_t, double> &b) { return a.first < b.first; });
+        }
 
-        static void ApplyRate() { Tick::SetRate(g_paused ? 0.0 : PlayRate()); }
+        bool SpeedsUnsaid() { return g_watching && g_speedsUnsaid && g_speeds.empty(); }
+
+        // The speed the run was played at at a tick, and the stretch it goes for (from a tick to before another).
+        static double RecordedSpeed(uint32_t tick, uint32_t &from, uint32_t &to)
+        {
+            auto next = std::upper_bound(g_speeds.begin(), g_speeds.end(), tick,
+                                         [](uint32_t t, const std::pair<uint32_t, double> &s) { return t < s.first; });
+            from = next == g_speeds.begin() ? 0 : (next - 1)->first;
+            to = next == g_speeds.end() ? Input::NO_ACTION : next->first;
+            return next == g_speeds.begin() ? 1.0 : (next - 1)->second;
+        }
+
+        // The watch goes by the run's own speed (its option on, its speeds known; not REWIND's play, not VERIFY).
+        static bool AsRecorded() { return g_recordedSpeed && !g_speeds.empty() && !g_rewound && !g_verifying; }
+
+        // The speed without a fast forward: the watcher's, or the run's own.
+        static double BaseRate()
+        {
+            const uint32_t tick = Input::RunTick();
+            if (!AsRecorded() || (tick >= g_ownFrom && tick < g_ownTo)) return SPEEDS[g_speed];
+            uint32_t from, to;
+            return RecordedSpeed(tick, from, to);
+        }
+
+        static double PlayRate() { return g_ffUntil != Input::NO_ACTION ? std::max(g_ffSpeed, BaseRate()) : BaseRate(); }
+
+        static void ApplyRate()
+        {
+            g_rateSet = PlayRate();
+            Tick::SetRate(g_paused ? 0.0 : g_rateSet);
+        }
+
+        // After a tick: the run's speed changed there.
+        static void FollowSpeed()
+        {
+            if (!AsRecorded() || g_paused || g_rateSet == PlayRate()) return;
+            ApplyRate();
+            Log("Player: at the recorded speed, %gx from tick %u", g_rateSet, Input::RunTick());
+        }
 
         // A fast forward at a speed over (its tick come, or stopped: a pause, a seek, the viewer's own speed).
         static void StopFastForward(const char *why)
@@ -2924,14 +3057,12 @@ namespace Rewind
         }
 
         // Whether a demo opened now gets the prepared pass: rewind.cfg's "prepare_demos on|off", else the profile's
-        // option, on unless switched off (in the web player off unless switched on).
+        // option, off unless switched on.
         static bool QuickSeeks()
         {
             std::string config = Config("prepare_demos");
             if (config == "on" || config == "off") return config == "on";
-            std::string option = Setting("prepare_demos");
-            if (Web::ViewOnly()) return option == "on";   // (the web player's: off unless the viewer's options say on)
-            return option != "off";
+            return Setting("prepare_demos") == "on";
         }
 
         bool Open(const std::string &path)
@@ -3014,8 +3145,11 @@ namespace Rewind
             g_rings.clear();
             g_logged.clear();
             g_runLog = Index::ReadLog(path);
+            g_shownLog = Index::Shown(g_runLog);
             g_runLogNext = 0;
             FindVisits();
+            FindSpeeds();
+            g_recordedSpeed = Setting("recorded_speed") == "on";
             g_skipFrom = g_skipTo = Input::NO_ACTION;
             g_playOnOutOfStep = g_backPending = false;
             g_outOfStepClosed = Input::NO_ACTION;
@@ -3085,35 +3219,35 @@ namespace Rewind
             while (g_noteNext < g_notes.size() && g_notes[g_noteNext].first < tick) ++g_noteNext;
             if (!arrived) return;
             while (g_noteNext < g_notes.size() && g_notes[g_noteNext].first <= tick) ++g_noteNext;
-            const double shownTicks = NOTE_MS * Tick::RATE / 1000.0;
-            if (g_noteNext == 0 || tick - g_notes[g_noteNext - 1].first >= shownTicks) return;
+            if (g_noteNext == 0) return;
+            const double shownFor = NoteTime(g_notes[g_noteNext - 1].second, NOTE_MS);
             const double since = (tick - g_notes[g_noteNext - 1].first) * 1000.0 / Tick::RATE;
+            if (since >= shownFor) return;
             g_noteShown = g_notes[g_noteNext - 1].second;
-            g_noteSince = RealMs() - std::min(since, NOTE_MS - 3000.0);
-            g_noteFor = NOTE_MS;
+            g_noteSince = RealMs() - std::min(since, shownFor - 3000.0);
+            g_noteFor = shownFor;
             Log("Player: the seek came to tick %u, where the note of tick %u still shows: \"%s\"", tick, g_notes[g_noteNext - 1].first,
                 g_noteShown.c_str());
         }
 
-        // The time line's time now, in ticks, as the controls show it (the idle stretches left out): what a link to a
-        // moment of the demo holds (the web page's). NO_ACTION when no demo is watched.
-        uint32_t LineNow()
+        // The demo's tick now, or the one a seek goes to: what a link to a moment of the demo holds (the web page's);
+        // and the time line's time there, as the controls show it. NO_ACTION when no demo is watched.
+        uint32_t LineTick()
         {
             if (!g_watching || g_leaving) return Input::NO_ACTION;
-            return LineTime(std::min(g_seek != Seek::None ? g_seekTarget : Input::RunTick(), LastTick()));
+            return std::min(g_seek != Seek::None ? g_seekTarget : Input::RunTick(), LastTick());
+        }
+        uint32_t LineNow()
+        {
+            const uint32_t tick = LineTick();
+            return tick == Input::NO_ACTION ? tick : LineTime(tick);
         }
 
-        // A seek to a time of the time line: the first tick that has it.
+        // A seek to a time of the time line.
         void SeekToLine(uint32_t time)
         {
-            uint32_t tick = g_runStart + time;
-            for (const Stretch &stretch : g_idle)
-            {
-                Stretch s = InRun(stretch);
-                if (s.from >= tick) break;
-                tick += s.to - s.from;
-            }
-            SeekTo(std::min(tick, LastTick()));
+            const uint32_t start = LineStart(), last = LastTick();
+            SeekTo(std::max(g_runStart, time < last - std::min(start, last) ? start + time : last));
         }
 
         // Where a seek can go from. The demo's checkpoints (its loads, the run saved and loaded again in place) hold
@@ -3447,14 +3581,29 @@ namespace Rewind
             // (No tick runs while paused, so SoundControl::OnLoop doesn't pause the game's sound loops: as FTL's pause
             // does. The next tick sets them as the game has them.)
             if (g_paused) PauseSoundLoops();
-            Log("Player: %s at %gx, tick %u", g_paused ? "paused" : "playing", SPEEDS[g_speed], Input::RunTick());
+            Log("Player: %s at %gx, tick %u", g_paused ? "paused" : "playing", BaseRate(), Input::RunTick());
         }
 
         // One speed faster (1) or slower (-1); the speed button (0): faster, from the fastest back to the slowest.
         static void ChangeSpeed(int step)
         {
-            if (step == 0) g_speed = (g_speed + 1) % SPEED_COUNT;
-            else g_speed = std::max(0, std::min(SPEED_COUNT - 1, g_speed + step));
+            // (From the speed it plays at, which may be the run's own, between two of these or above them all.)
+            const double now = BaseRate();
+            int next = step < 0 ? SPEED_COUNT - 1 : 0;
+            if (step < 0)
+            {
+                while (next > 0 && SPEEDS[next] >= now) --next;
+            }
+            else
+            {
+                while (next < SPEED_COUNT && SPEEDS[next] <= now) ++next;
+                if (next == SPEED_COUNT) next = step == 0 ? 0 : SPEED_COUNT - 1;
+            }
+            if (step <= 0 || SPEEDS[next] >= now)
+            {
+                g_speed = next;
+                if (AsRecorded()) RecordedSpeed(Input::RunTick(), g_ownFrom, g_ownTo);
+            }
             if (g_ffUntil != Input::NO_ACTION)
             {
                 // (The viewer's own speed for what the fast forward went through: it goes on at that.)
@@ -3463,7 +3612,7 @@ namespace Rewind
                 StopFastForward("the viewer's speed");
             }
             ApplyRate();
-            Log("Player: %s at %gx, tick %u", g_paused ? "paused" : "playing", SPEEDS[g_speed], Input::RunTick());
+            Log("Player: %s at %gx, tick %u", g_paused ? "paused" : "playing", BaseRate(), Input::RunTick());
         }
 
         static GL_Color ClipText() { return GL_Color(1.f, 0.55f, 0.5f, 1.f); }   // (what CLIP says in the log panel)
@@ -3678,7 +3827,7 @@ namespace Rewind
                          {"skip_events", &g_skipEvents}, {"skip_screens", &g_skipScreens}, {"skip_pauses", &g_skipPauses},
                          {"skip_jumps", &g_skipJumps},
                          {"travel_bars", &g_travelBars}, {"room_oxygen", &g_roomOxygen}, {"run_timer", &g_runTimer},
-                         {"out_of_step_notice", &g_stepNotice}};
+                         {"out_of_step_notice", &g_stepNotice}, {"recorded_speed", &g_recordedSpeed}};
             for (const auto &f : flags)
             {
                 if (key == f.key) return f.flag;
@@ -3700,6 +3849,11 @@ namespace Rewind
             if (key == "full_sensors") SetFullSensors(on);
             else if (key == "full_map") SetFullMap(on);
             else *flag = on;
+            if (key == "recorded_speed")
+            {
+                g_ownFrom = g_ownTo = 0;
+                ApplyRate();
+            }
             Log("Player: %s %s while watching, tick %u", key.c_str(), on ? "on" : "off", Input::RunTick());
         }
 
@@ -3836,7 +3990,7 @@ namespace Rewind
                     if (button && in(button->hitbox)) return true;
                 }
                 if (in(tabs->doneButton.hitbox)) return !DemosWindow(gui, tabs);
-                if (tabs == &gui->storeScreens && tabs->currentTab < tabs->windows.size() &&
+                if (tabs == &gui->storeScreens && tabs->currentTab < tabs->windows.size() && tabs->windows[tabs->currentTab] &&
                     tabs->windows[tabs->currentTab] != &gui->equipScreen)
                 {
                     Store *store = (Store *)tabs->windows[tabs->currentTab];
@@ -4567,16 +4721,17 @@ namespace Rewind
         static void RunTicked()
         {
             uint32_t tick = Input::RunTick();
-            while (g_runLogNext < g_runLog.size() && g_runLog[g_runLogNext].tick <= tick) NoteRunLog(g_runLog[g_runLogNext++]);
+            while (g_runLogNext < g_shownLog.size() && g_shownLog[g_runLogNext].tick <= tick) NoteRunLog(g_shownLog[g_runLogNext++]);
             while (g_noteNext < g_notes.size() && g_notes[g_noteNext].first <= tick)
             {
                 g_noteShown = g_notes[g_noteNext++].second;
                 g_noteSince = RealMs();
-                g_noteFor = NOTE_MS;
+                g_noteFor = NoteTime(g_noteShown, NOTE_MS);
                 Log("Player: a note at tick %u: \"%s\"", tick, g_noteShown.c_str());
             }
             StopAtEnd(false);
             AutoSkip();
+            FollowSpeed();
         }
 
         // At the demo's last tick: stopped there, paused (played to it, or `sought` to it, maybe paused already).
@@ -4957,9 +5112,9 @@ namespace Rewind
             if (skipped)
             {
                 std::string shown;
-                while (g_runLogNext < g_runLog.size() && g_runLog[g_runLogNext].tick <= Input::RunTick())
+                while (g_runLogNext < g_shownLog.size() && g_shownLog[g_runLogNext].tick <= Input::RunTick())
                 {
-                    const Index::LogLine &line = g_runLog[g_runLogNext++];
+                    const Index::LogLine &line = g_shownLog[g_runLogNext++];
                     unsigned before = g_loggedCount;
                     NoteRunLog(line);
                     if (g_loggedCount != before) shown += (shown.empty() ? "" : "; ") + g_logged.back().text;
@@ -5034,6 +5189,9 @@ namespace Rewind
             double heldSince, heldLast;
             uint32_t settingsChanges;   // (the profile's settings changed since the keyframe: read again, Profiles)
             unsigned skipDrew;
+            bool stepNotice;
+            bool recordedSpeed;
+            uint32_t ownFrom, ownTo;
         };
 
         static Keep Kept()
@@ -5050,7 +5208,7 @@ namespace Rewind
                         g_ffSpeed, g_ffLead, g_ffUntil, g_ffScreens, g_ffWhole, g_hits, g_skipToHit, g_prepareFurthest,
                         g_travelBars, g_roomOxygen, g_skipMenu, g_menuKept, g_skipOpen, g_skipJumps, g_jumpKept, g_skipJump,
                         g_ffAll, g_ffJump, g_jumpOver, g_arrivals, g_runTimer, g_stepTicks, g_heldKey, g_heldSince, g_heldLast,
-                        Profiles::SettingsChanges(), g_skipDrew};
+                        Profiles::SettingsChanges(), g_skipDrew, g_stepNotice, g_recordedSpeed, g_ownFrom, g_ownTo};
         }
 
         static void ApplyViewerOptions();
@@ -5088,6 +5246,9 @@ namespace Rewind
             g_lookTick = k.lookTick;
             g_jumpTo = k.jumpTo;
             g_speed = k.speed;
+            g_recordedSpeed = k.recordedSpeed;
+            g_ownFrom = k.ownFrom;
+            g_ownTo = k.ownTo;
             g_pointerX = k.pointerX;
             g_pointerY = k.pointerY;
             g_seek = k.seek;
@@ -5166,6 +5327,7 @@ namespace Rewind
             g_heldKey = k.heldKey;
             g_heldSince = k.heldSince;
             g_heldLast = k.heldLast;
+            g_stepNotice = k.stepNotice;
             Profiles::SettingsAfterRestore(k.settingsChanges);   // (what the watching OPTIONS changed in a look, as the file has it)
         }
 

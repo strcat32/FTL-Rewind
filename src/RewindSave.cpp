@@ -637,13 +637,50 @@ namespace Rewind
                         return;
                     }
                 }
-                // The file ends here, or with the seeds Rewind adds (RewindSeeds.cpp: eight numbers, their size, RWSD).
+                // The file ends here, or with the seeds Rewind adds (RewindSeeds.cpp: eight numbers, their size, RWSD),
+                // and before them maybe the quests' dice (RewindQuests.cpp: a block, its size, RWQS) and before those
+                // what FTL's save leaves out (RewindUnsaved.cpp: the same, RWUS).
                 size_t rest = r.b.size() - r.at;
                 if (rest == 0) return;
-                if (rest != 40 || std::memcmp(r.b.data() + r.at + 36, "RWSD", 4) != 0)
+                if (rest < 40 || std::memcmp(r.b.data() + r.b.size() - 4, "RWSD", 4) != 0)
                 {
                     r.Fail("there is more after the save");
                     return;
+                }
+                if (rest > 40)
+                {
+                    size_t left = rest - 40;   // the blocks, each with its size and its mark: from the last one on
+                    const uint8_t *p = (const uint8_t *)r.b.data() + r.at;
+                    for (const char *mark : {"RWQS", "RWUS"})
+                    {
+                        const bool quests = mark[2] == 'Q';
+                        if (!quests && left == 0) break;   // (the quests' alone)
+                        if (left < 8 || std::memcmp(p + left - 4, mark, 4) != 0)
+                        {
+                            r.Fail("there is more after the save");
+                            return;
+                        }
+                        const uint32_t size = (uint32_t)p[left - 8] | (uint32_t)p[left - 7] << 8 | (uint32_t)p[left - 6] << 16 | (uint32_t)p[left - 5] << 24;
+                        if (size > left - 8)
+                        {
+                            r.Fail("a block after the save isn't the size it says");
+                            return;
+                        }
+                        left -= 8 + size;
+                        const std::string body((const char *)p + left, size);
+                        const std::string problem = quests ? Quests::CheckBlock(body, beacons) : Unsaved::CheckBlock(body);
+                        if (!problem.empty())
+                        {
+                            r.Fail(problem);
+                            return;
+                        }
+                    }
+                    if (left != 0)
+                    {
+                        r.Fail("there is more after the save");
+                        return;
+                    }
+                    r.at += rest - 40;
                 }
                 r.Int(1, 1, "the seeds' version");
                 r.Any();

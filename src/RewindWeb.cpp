@@ -99,8 +99,9 @@ namespace Rewind
         // After each frame: at the main menu, a moment after it opened, the demo opens (once); then, as the run's start
         // loads, how far it has got, and "open" once the demo is there to watch.
         static bool g_told = false;
-        // Once the demo is open: where the time line is, told each time its second changes ("rewind-web: at 9138"),
-        // for the page's link to this moment.
+        // Once the demo is open: where the time line is, told each time its second changes ("rewind-web: at 9138
+        // 548280": the second, and the demo's tick), for the page's link to this moment. (The link names the tick: what
+        // the time line counts has changed before.)
         static bool g_isOpen = false;
         static void TellTime()
         {
@@ -110,7 +111,7 @@ namespace Rewind
             if (seconds == g_toldAt) return;
             g_toldAt = seconds;
             char text[32];
-            snprintf(text, sizeof(text), "at %u", seconds);
+            snprintf(text, sizeof(text), "at %u %u", seconds, Player::LineTick());
             Tell(text);
         }
 

@@ -13,6 +13,9 @@ How to tell which:
 - **`<active>`:** the `active <folder>` line in `<Rewind folder>/profiles.ini`. That profile's section `[<folder>]`
   has the line `ftl_own on` when it is FTL's own profile. Switching profiles restarts the game, so the path can
   change: tools should read `profiles.ini` again when it changes.
-- 40 bytes of Rewind's seeds follow the save at the end of the file; a reader can ignore them.
+- Rewind's own bytes (its seeds, the quests' dice and a few numbers FTL's save leaves out) follow the save at the end
+  of the file; a reader can ignore them.
+- Continue deletes `continue.sav`, as in vanilla FTL, until the game saves again. Rewind's own checkpoints (about every
+  two minutes, the run saved and loaded again in place) keep it, since 0.72.
 - Watching a demo never writes `continue.sav`: a playback saves to `rewind_playback.sav` in
   `<Rewind folder>/profiles/<active>/`.

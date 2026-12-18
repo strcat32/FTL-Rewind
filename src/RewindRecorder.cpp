@@ -26,7 +26,8 @@
 // the run's save isn't the one it noted last). (A demo that begins with the hangar carries the profile, and plays so.)
 //
 // A run ends with victory or defeat, or is given up (a new hangar opens over it); its demo is finished then (a given-up
-// run's demo is kept with a name and a comment, or deleted: the player is asked). A run left with its save (the Main
+// run's demo is kept with a name and a comment, or deleted: the player is asked). Won or lost, it is over from the tick
+// the game over screen opens: a game closed or killed there leaves the finished demo all the same (Input::NoteRunOver). A run left with its save (the Main
 // Menu, Save and Quit, the game closed) goes on later with Continue: its demo is written as a partial one, to watch or
 // give away, and waits until the save it waits for is loaded; then it takes the next session. A hangar left without a
 // run leaves no demo; a save Continue loads with no journal waiting for it begins a demo of its own.
@@ -44,6 +45,7 @@ namespace Rewind
         // main menu (Leaving: FTL's Main Menu command saves it), loaded again (Loading: Continue), recorded.
         enum class Start { None, Hangar, Run, Briefed, Leaving, Loading };
         static Start g_start = Start::None;
+        static bool g_startLoad = false;   // the run's start, loaded again: the load under way (a load of Rewind's own)
         static uint32_t g_startTick = 0;
         static bool g_choiceTaken = false;      // the event box's choice, this tick (ChoiceBox::GetChoice's hook)
         static const uint32_t START_WAIT = 600; // a run without a first message: loaded again after this long anyway
@@ -73,6 +75,7 @@ namespace Rewind
         }
 
         bool CheckpointLoad() { return g_checkpoint == Checkpoint::Loading; }
+        bool OwnReload() { return g_checkpoint == Checkpoint::Loading || g_start == Start::Loading || g_startLoad; }
         bool CheckpointPending() { return g_checkpoint != Checkpoint::None; }
 
         // How often (in the demo's ticks): two minutes (rewind.cfg "checkpoint_minutes": another; 0: none).
@@ -142,7 +145,6 @@ namespace Rewind
             std::vector<std::pair<std::string, std::string>> out = Index::Summary();
             SettingValues *settings = G_->GetSettings();
             out.emplace_back("score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
-            out.emplace_back("demo_ticks", std::to_string(Index::DemoTicks()));
             out.emplace_back("difficulty", std::to_string(settings->difficulty));
             out.emplace_back("advanced_edition", settings->bDlcEnabled ? "1" : "0");
             if (world->playerShip && world->playerShip->shipManager)
@@ -163,7 +165,6 @@ namespace Rewind
             WorldManager *world = G_->GetWorld();
             SettingValues *settings = G_->GetSettings();
             Input::SetMeta("score", std::to_string(G_->GetScoreKeeper()->CalculateScore()));
-            Input::SetMeta("demo_ticks", std::to_string(Index::DemoTicks()));
             Input::SetMeta("difficulty", std::to_string(settings->difficulty));
             Input::SetMeta("advanced_edition", settings->bDlcEnabled ? "1" : "0");
             if (world && world->playerShip && world->playerShip->shipManager)
@@ -274,6 +275,7 @@ namespace Rewind
             {
                 // The run's start, loaded again: its demo begins here, with the run's time.
                 g_start = Start::None;
+                g_startLoad = true;
                 if (!Input::StartRecording(NewDemo(), true)) return;
                 g_active = true;
                 g_runBegun = true;
@@ -305,6 +307,7 @@ namespace Rewind
             if (!Input::StartRecording(NewDemo(), true)) return;
             g_active = true;
             Input::SetMeta("begins", "save");
+            Index::StartTimer();   // (the run goes on at once: its time from here, and CarryOn's from before)
             if (!resume.empty()) Input::CarryOn(resume);   // (its demo, another version's: finished as "split")
         }
 
@@ -440,7 +443,7 @@ namespace Rewind
         }
 
         // A checkpoint's step, after each tick. Calm: no window of FTL's or Rewind's open, no message, no enemy, not
-        // paused (a load would unpause it), not jumping, the main menu closed.
+        // paused (a load would unpause it), not jumping, the main menu closed, nobody of the crew dying.
         static void StepCheckpoint()
         {
             if (g_checkpoint == Checkpoint::None) return;
@@ -469,7 +472,7 @@ namespace Rewind
                             !Windows::IsOpen() && world->playerShip && world->playerShip->shipManager &&
                             !world->playerShip->shipManager->bJumping && !gui->combatControl.currentTarget;
                 for (FocusWindow *window : gui->focusWindows) calm = calm && !(window && window->bOpen);
-                if (!calm)
+                if (!calm || Unsaved::SomeoneDying())
                 {
                     if (waited > CALM_WAIT) g_checkpoint = Checkpoint::None;   // (the next save of the run's)
                     return;
@@ -508,6 +511,13 @@ namespace Rewind
 
         void AfterLoad()
         {
+            // (A run's time begins once its start is loaded again, for its demo: that load isn't the player's.)
+            if (g_startLoad)
+            {
+                Tick::ClockFromHere();
+                Log("Recorder: the run's start is loaded: its time begins");
+            }
+            g_startLoad = false;
             if (!g_inLoad) return;
             g_inLoad = false;
             if (g_checkpoint != Checkpoint::Loading) return;
@@ -563,6 +573,7 @@ namespace Rewind
             if (gui && gui->gameOverScreen.bOpen && g_outcome.empty())
             {
                 g_outcome = gui->gameOverScreen.bVictory ? "victory" : "defeat";
+                Input::NoteRunOver(g_outcome);   // (whatever becomes of the game now, its demo has this result)
                 Browser::OpenRunOver(gui->gameOverScreen.bVictory);   // the player's name and a comment, for the demo
             }
             if (app->menu.bOpen && g_checkpoint == Checkpoint::None) Leave(false);   // the main menu again (not a checkpoint's)
@@ -588,6 +599,7 @@ HOOK_METHOD_PRIORITY(ShipBuilder, Open, -9000, () -> void)
 HOOK_METHOD_PRIORITY(WorldManager, Restart, -9000, () -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::Restart -> Begin (RewindRecorder.cpp)\n")
+    Rewind::Input::NoteRunOver("");   // (the run before isn't the recording's to finish anymore: a new one begins in it)
     super();
     Rewind::Index::NoteRestart();
     Rewind::Cycle::Restarted();
@@ -613,6 +625,19 @@ HOOK_METHOD_PRIORITY(WorldManager, SaveGame, -9000, () -> void)
     std::fwrite(bytes.data(), 1, bytes.size(), out);
     std::fclose(out);
     Rewind::Log("Recorder: save %d copied (%u bytes, tick %u)", copies - 1, (unsigned)bytes.size(), Rewind::Input::RunTick());
+}
+
+// FTL deletes the save it loads (WorldManager::LoadGame's last step), and the run has none until FTL saves again. After
+// the player's Continue that is so here too. A load of Rewind's own (a checkpoint, a run's start) keeps the save: plain
+// FTL has no such load, and the run's last save stays there until the next one. Deleted, a run tracker that looks once
+// a second (FTL Hindsight) missed beacons whose save was gone before it looked, and a game that crashed before FTL's
+// next save left no run to continue. A playback keeps its own file where the recording's LOAD says the same: at a crash
+// recorded there (LEAVE 2), it goes on from that save. A demo of before (no such LOAD) loses it, as its recording did.
+HOOK_STATIC_PRIORITY(FileHelper, deleteFile, -9000, (const std::string &fileName) -> void)
+{
+    LOG_HOOK("HOOK_STATIC_PRIORITY -> FileHelper::deleteFile -> Begin (RewindRecorder.cpp)\n")
+    if (Rewind::Input::OwnLoad() && fileName == FileHelper::getSaveFile()) return;
+    super(fileName);
 }
 
 // A load's map (above): the sector's beacons before and after.

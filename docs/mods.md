@@ -27,7 +27,7 @@ To play without mods again, switch them all off and click **APPLY**.
   without a question.
 - **Demos.** A demo says which mods it was recorded with. It plays wherever the rules are the same. WATCH on a demo
   whose mods are in your mods folder offers to make their game file and watch the demo with it.
-- **ftlrewind.link** takes demos of FTL's own rules only. A mod that changes only pictures or sounds is fine.
+- **ftlrewind.link** takes demos of vanilla rules only. A mod that changes only pictures or sounds is fine.
 - **ftlman.** Mods are applied exactly as [ftlman](https://github.com/afishhh/ftlman) 0.7.4 applies them: the game
   file is the same, byte for byte. A file ftlman patched works too: put it into `custom_gamefiles`
   (see [Game files](gamefiles.md)).

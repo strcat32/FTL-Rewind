@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -146,8 +147,13 @@ namespace Rewind
         // beside the journal that says so (NoteJournal), so the next start goes on with the demo (RecoverJournal).
         static std::string g_lastSaveCrc;
         static bool g_closingSave = false;          // (that save was made as the game closed)
+        static std::string g_over;                  // the run is over (NoteRunOver): its result, victory or defeat
         static void NoteJournal();
         static void DropNote();
+
+        // Real time the recorded run has no ticks for yet (NoteLost), in ticks.
+        static const uint32_t LOST_LEAST = 60;   // a second of it goes into the demo at once, less waits for more
+        static uint32_t g_lost = 0;
 
         // REWIND: a playback taken over at the branch tick; the player's input since (TakeOver).
         static bool g_takenOver = false;
@@ -175,6 +181,15 @@ namespace Rewind
         static std::vector<std::string> g_saves;     // a playback's: the demo's saves
         static std::string g_lastSave;               // a recording's: its last save (the next one's dictionary)
         static uint32_t g_loadSeed = 0;              // a playback's: the seed of the LOAD under way
+        // A LOAD's third number (since issue #31's fix): 1 where the load is Rewind's own (a checkpoint, a new run's
+        // start), whose quests keep their events (RewindQuests.cpp). A demo of before has two: its quests are made
+        // anew at every load, and its playback's saves get no quests' block (they are compared with the demo's).
+        // The number's bits: 1, Rewind's own; 2, the recording's saves have the block of what FTL's save leaves out, and
+        // a load of Rewind's own keeps that too (RewindUnsaved.cpp).
+        static const int LOAD_OWN = 1, LOAD_UNSAVED = 2;
+        static bool g_loadKeep = false;              // a playback's: the LOAD under way is Rewind's own
+        static bool g_questsKept = false;            // a playback's demo says it of its loads
+        static bool g_unsavedKept = false;           // ...and has the block of what FTL's save leaves out
         static bool g_demoPlayed = false;            // a playback's: of a demo file (not a test's text recording)
         static int g_lastLoaded = -1;                // a playback being verified: the last save it loaded
         static bool g_keepSave = false;              // a playback after LEAVE 2: its game's own last save, which its Continue loads
@@ -472,6 +487,8 @@ namespace Rewind
             return text;
         }
 
+        std::string Utc() { return UtcNow(); }
+
         // UtcNow's text back as a time (now, if it isn't one). (Days from the civil date: H. Hinnant's.)
         static std::time_t FromUtc(const std::string &text)
         {
@@ -647,13 +664,27 @@ namespace Rewind
         // (FTL's world made anew before every load, CarryOver::FreshWorld: since 0.71.)
         static const double WORLD_FRESH = 0.71;
         static bool g_worldCarried = false;          // a demo of before: its loads in line went on in the run's world
-        // Since 0.71 the run's log counts an item waiting over capacity once (Index: Holds). A demo of before has it
-        // twice, as FTL's cargo list does, and its playback's log is made the same way: the two are compared.
-        static const double OVER_ONCE = 0.71;
-        static bool g_overTwice = false;
+        // What the run's log says has changed with Rewind's versions, and a playback makes its demo's log anew: by the
+        // rules the demo's was made by, since the two are compared. They are its version's (HEAD's rewind). A fragment or
+        // a clip cut from an older demo has that demo's log up to where its own play ends, and says so: META log_rules,
+        // "<version> <until>", the tick up to which that version's rules hold in it.
+        // Since 0.71 the log counts an item waiting over capacity once (Index: Holds; before, twice, as FTL's cargo list
+        // does). Since 0.72 it follows a crew member through a rename, and has the fights and the stores (Index: byName).
+        static const double OVER_ONCE = 0.71, LOG_RULES = 0.72;   // (LOG_RULES: the last change's)
+        static std::string g_logVersion;             // the demo's log: the version whose rules it follows
+        static uint32_t g_logUntil = NO_ACTION;      // ... up to this tick
+        static double VersionNumber(const std::string &version);
+        bool LogBefore(double version)
+        {
+            return g_mode == Mode::Play && !g_takenOver && RunTick() <= g_logUntil && VersionNumber(g_logVersion) < version - 1e-9;
+        }
+        // Since 0.72 the run's timer stops where the run is lost. In a demo of before it ran on to the demo's end, and
+        // its playback's markers are made the same way. (By the demo's own markers: a fragment of such a demo too.)
+        static bool g_timerRanOn = false;
+        bool LossStopsTimer() { return !(g_mode == Mode::Play && !g_takenOver && g_timerRanOn); }
         bool CargoOverTwice()
         {
-            return g_mode == Mode::Play && !g_takenOver && g_overTwice;
+            return LogBefore(OVER_ONCE);
         }
 
         bool PlaysVersion(const std::string &rewind)
@@ -839,10 +870,55 @@ namespace Rewind
             return true;
         }
 
+        bool CheckingFocus() { return g_focusCheckDepth > 0 && g_mode == Mode::Record; }
+
         // One the game takes while recording: it is part of the run (FOCUS_PAUSE, played back as the same call).
         void NoteFocusPause(bool paused, bool autoPause)
         {
             if (g_focusCheckDepth > 0 && (g_mode == Mode::Record || g_takenOver)) Record(FOCUS_PAUSE, {paused ? 1 : 0, autoPause ? 1 : 0});
+        }
+
+        void NoteLost(uint32_t ticks, bool test)
+        {
+            (void)test;
+            if (g_mode != Mode::Record || !g_demo || !Index::TimerRuns()) return;
+            g_lost = std::min(g_lost, 0x7FFFFFFFu - std::min(ticks, 0x7FFFFFFFu)) + std::min(ticks, 0x7FFFFFFFu);
+        }
+
+        void SettleLost()
+        {
+            if (g_lost) Index::NoteAway(g_lost);
+            g_lost = 0;
+        }
+
+        // Between two ticks: a frozen stretch (FREEZE), gone by at once, and the modifiers as they are, which as the
+        // player's input end it. A playback's loop stands still there as the recording's did. (Frozen already, an idle
+        // stretch: it only gets longer. With a checkpoint under way, or in the main menu: later.)
+        void PlaceLost()
+        {
+            if (g_lost == 0) return;
+            if (!Index::TimerRuns())
+            {
+                g_lost = 0;
+                return;
+            }
+            CApp *app = G_->GetCApp();
+            if (g_lost < LOST_LEAST || Recorder::CheckpointPending() || Reloading() || !app->Running || app->menu.bOpen ||
+                !app->world || !app->world->bStartedGame)
+                return;
+            // (A demo is played up to MAX_DEMO_TICKS: what would make one too long for that is time away.)
+            if (g_lost > MAX_DEMO_TICKS / 2 || RunTick() > MAX_DEMO_TICKS / 2)
+            {
+                SettleLost();
+                return;
+            }
+            const uint32_t from = RunTick(), ticks = g_lost;
+            g_lost = 0;
+            if (!g_frozen) Add(FREEZE, {});
+            Tick::Pass(ticks);
+            Index::NoteStill(ticks);
+            if (!g_frozen) Record(MODIFIERS, {g_shift ? 1 : 0, g_ctrl ? 1 : 0});
+            Log("Input: the game didn't run for %.1f s: frozen from tick %u to %u", ticks / (double)Tick::RATE, from, RunTick());
         }
 
         void NoteMouse(int x, int y)
@@ -934,6 +1010,7 @@ namespace Rewind
             g_journaledAt = 0;
             g_lastSaveCrc.clear();   // (until the first load)
             g_closingSave = false;
+            g_over.clear();
             g_startUtc = UtcNow();
             g_meta.clear();
             // (A custom game file: its name and checksum, for the record. None: the game's own ftl.dat. What a demo
@@ -951,6 +1028,7 @@ namespace Rewind
             g_saveCount = 0;
             g_sessions = 1;
             g_seed = 0;
+            g_lost = 0;
             Index::Reset();
             g_demo = path.size() > 4 && path.compare(path.size() - 4, 4, ".dem") == 0;
             if (g_demo)
@@ -1381,6 +1459,7 @@ namespace Rewind
         void StopRecording()
         {
             if (g_mode != Mode::Record) return;
+            SettleLost();
             // The demo's end, where its playback ends: the ticks after the last input (a game over screen) play too.
             if (g_events.empty() || g_events.back().kind != END) Add(END, {});
             if (g_demo)
@@ -1428,6 +1507,7 @@ namespace Rewind
             bool ok = false;
             uint32_t tick = 0;
             std::string save, start, end, owner;
+            int64_t left = 0;            // when the run was left (continue_left: ms since 1970), 0: it doesn't say
             uint32_t seed = 0;
             int saves = 0, sessions = 1;
             PairList meta;               // the rest of META: the run as the recorder saw it
@@ -1453,12 +1533,50 @@ namespace Rewind
                     else if (p.first == "saves") w.saves = std::atoi(p.second.c_str());
                     else if (p.first == "sessions") w.sessions = std::atoi(p.second.c_str());
                     else if (p.first == "continue_owner") w.owner = p.second;
+                    else if (p.first == "continue_left") w.left = std::strtoll(p.second.c_str(), nullptr, 10);
                     else if (p.first != "result") w.meta.push_back(p);
                 }
                 w.ok = !w.save.empty();
             }
             return w;
         }
+
+        static int64_t UnixMs()
+        {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        }
+
+        // The time from a waiting run's end (Save and Quit, the Main Menu, a crash) to now, in ticks: the run's timer
+        // counts it. (A demo of before 0.72 says its end to the second.) None where the computer's clock says a time
+        // before the run was left: it was set back since, by `back` ms at least (a few seconds: the clock's own
+        // corrections), which META says (clock_back, added up: NoteClock).
+        static uint32_t AwayTicks(const Waiting &w, int64_t &back)
+        {
+            const int64_t left = w.left > 0 ? w.left : w.end.empty() ? 0 : (int64_t)FromUtc(w.end) * 1000;
+            const int64_t ms = left > 0 ? UnixMs() - left : 0;
+            back = ms < -5000 ? -ms : 0;
+            if (back) Log("Input: the clock says %.0f s before the run was left: it was set back; no time away is counted", back / 1000.0);
+            return ms > 0 ? (uint32_t)std::min<int64_t>(ms * Tick::RATE / 1000, 0x7FFFFFFF) : 0;
+        }
+
+        static void NoteClock(int64_t back)
+        {
+            if (back > 0) SetMeta("clock_back", std::to_string(std::strtoll(GetMeta("clock_back").c_str(), nullptr, 10) + back));
+        }
+
+        // A run's time at its waiting demo's end, in ticks (Index::RunTimer).
+        static uint64_t TimeOf(const Waiting &w)
+        {
+            uint64_t start = 0, away = 0;
+            for (const auto &p : w.meta)
+            {
+                if (p.first == "timer_start") start = std::strtoull(p.second.c_str(), nullptr, 10);
+                else if (p.first == "timer_away") away = std::strtoull(p.second.c_str(), nullptr, 10);
+            }
+            return (w.tick > start ? w.tick - start : 0) + away;
+        }
+        static uint32_t g_carried = 0;           // such a run going on in a demo of its own: its time until then (CarryOn)
+        static int64_t g_carriedBack = 0;        // ... and its clock's setting back
 
         // INPT with the END event alone, at a tick: where the playback of a partial demo ends.
         static Demo::Chunk EndChunk(uint32_t tick)
@@ -1519,22 +1637,27 @@ namespace Rewind
         // there (LEAVE 2: the game crashed) and loads the run's last save, which its own game made too (the input up to
         // that save is in the journal: each save flushes it). The note beside the journal (written again at every
         // flush) says how far it was written, the save, and META as it stood: META isn't in a journal.
+        //
+        // A run that was over when the game died (the game over screen had opened: NoteRunOver) is finished: the next
+        // start writes its demo with its result, and no Continue goes on in it, whatever save is there by then.
 
         static std::string NoteFile() { return g_path + ".part.save"; }
 
         static void NoteJournal()
         {
-            if (g_mode != Mode::Record || !g_demo || g_lastSaveCrc.empty() || !g_journal.file) return;
+            if (g_mode != Mode::Record || !g_demo || (g_lastSaveCrc.empty() && g_over.empty()) || !g_journal.file) return;
             PairList pairs = {{"journal", std::to_string(g_journal.size)},
                               {"tick", std::to_string(g_journaledAt)},
                               {"save", g_lastSaveCrc},
                               {"closing", g_closingSave ? "1" : "0"},
                               {"start", g_startUtc},
                               {"end", UtcNow()},
+                              {"left", std::to_string(UnixMs())},
                               {"seed", std::to_string(g_seed)},
                               {"sessions", std::to_string(g_sessions)},
                               {"saves", std::to_string(g_saveCount)},
                               {"named", g_name ? "1" : "0"}};
+            if (!g_over.empty()) pairs.emplace_back("over", g_over);
             PairList meta = g_meta;
             for (const auto &entry : Recorder::Description())
             {
@@ -1556,8 +1679,25 @@ namespace Rewind
         static void DropNote()
         {
             g_lastSaveCrc.clear();
+            g_over.clear();
             if (g_demo) std::remove(NoteFile().c_str());
         }
+
+        void NoteRunOver(const std::string &result)
+        {
+            if (g_mode != Mode::Record || !g_demo) return;
+            g_over = result;
+            if (!result.empty())
+            {
+                Journal();   // (at once: the box that asks for the name may stay open for long, and no tick runs then)
+                Log("Input: the run is over (%s) at tick %u: its demo is finished with that from here on", result.c_str(), RunTick());
+            }
+            // (FTL's Restart: the new run has no save yet. The note of before stays until it has one: a crash until
+            // then leaves the demo to the end of the run before.)
+            else g_lastSaveCrc.clear();
+        }
+
+        void NoteMeta() { NoteJournal(); }
 
         void NoteGameSave(bool closing)
         {
@@ -1594,7 +1734,8 @@ namespace Rewind
                 }
                 return std::string();
             };
-            const std::string save = get("save"), now = FileCrc(FileHelper::getSaveFile());
+            const std::string save = get("save"), now = FileCrc(FileHelper::getSaveFile()), over = get("over");
+            const bool finished = over == "victory" || over == "defeat";   // (the run was over: no save of it counts)
             const uint64_t size = std::strtoull(get("journal").c_str(), nullptr, 10);
             uint64_t length = 0;
             if (FILE *f = std::fopen(journal.c_str(), "rb"))
@@ -1602,8 +1743,9 @@ namespace Rewind
                 if (std::fseek(f, 0, SEEK_END) == 0 && std::ftell(f) > 0) length = (uint64_t)std::ftell(f);
                 std::fclose(f);
             }
-            const char *why = !read ? "no note of the run's last save" : save.empty() || size < 10 ? "its note is no note"
-                            : length < size ? "it is shorter than its note says" : save != now ? "the run's save isn't the one it noted" : nullptr;
+            const char *why = !read ? "no note of the run's last save" : (save.empty() && !finished) || size < 10 ? "its note is no note"
+                            : length < size ? "it is shorter than its note says"
+                            : !finished && save != now ? "the run's save isn't the one it noted" : nullptr;
             if (why)
             {
                 if (read) Log("Input: the journal %s can't go on in the next session: %s", journal.c_str(), why);
@@ -1618,8 +1760,27 @@ namespace Rewind
             {
                 if (p.first.compare(0, 5, "meta.") == 0) meta.emplace_back(p.first.substr(5), p.second);
             }
+            if (finished)
+            {
+                // (As StopRecording would have written it then: to the note's tick, with its name if one was entered.)
+                const Demo::Chunk chunk = MetaChunk(get("start"), get("end"), (uint32_t)std::strtoul(get("seed").c_str(), nullptr, 10), tick,
+                                                    std::atoi(get("sessions").c_str()), over, meta);
+                std::string error, target = get("named") == "1" ? Named(demo, chunk) : demo;
+                if (!Demo::Finish(journal, target, chunk, error, {EndChunk(tick)}, (size_t)size))
+                {
+                    Log("Input: the journal %s of a run that was over is NOT written as its demo (%s)", journal.c_str(), error.c_str());
+                    return std::string();
+                }
+                std::remove(journal.c_str());
+                std::remove(note.c_str());
+                if (target != demo) std::remove(demo.c_str());   // (the partial demo of its sessions before)
+                Log("Input: the journal %s is the demo %s of a run that was over (%s), to tick %u", journal.c_str(), target.c_str(),
+                    over.c_str(), tick);
+                return target;
+            }
             meta.emplace_back("continue_save", save);
             meta.emplace_back("continue_owner", Profiles::Owner());
+            if (!get("left").empty()) meta.emplace_back("continue_left", get("left"));
             meta.emplace_back("saves", get("saves"));
             Demo::Chunk chunk = MetaChunk(get("start"), get("end"), (uint32_t)std::strtoul(get("seed").c_str(), nullptr, 10), ticks,
                                           std::atoi(get("sessions").c_str()), "partial", meta);
@@ -1648,12 +1809,14 @@ namespace Rewind
             if (g_mode != Mode::Record || !g_demo) return false;
             DropNote();   // (first: see StopRecording)
             if (closing) Add(LEAVE, {});
+            SettleLost();
             g_lastSave.clear();   // (a session after this one begins with its save whole)
             Journal();
             g_journal.Close();
             PairList meta = g_meta;
             meta.emplace_back("continue_save", saveCrc);
             meta.emplace_back("continue_owner", Profiles::Owner());
+            meta.emplace_back("continue_left", std::to_string(UnixMs()));
             meta.emplace_back("saves", std::to_string(g_saveCount));
             Demo::Chunk chunk = MetaChunk(g_startUtc, UtcNow(), g_seed, RunTick(), g_sessions, "partial", meta);
             std::string error, target = g_name ? Named(g_path, chunk) : g_path;
@@ -1678,9 +1841,16 @@ namespace Rewind
             std::vector<Demo::Chunk> chunks;
             bool complete = false;
             std::string error;
+            // (Where the run can't go on in this demo it goes on in one of its own, CarryOn, with its time until then,
+            // and this one is finished as it stands.)
+            int64_t back = 0;
+            const uint32_t away = w.ok ? AwayTicks(w, back) : 0;
+            g_carried = w.ok ? (uint32_t)std::min<uint64_t>(TimeOf(w) + away, 0x7FFFFFFF) : 0;
+            g_carriedBack = back;
             if (!w.ok || !Demo::Read(demo, chunks, complete, error) || !complete)
             {
                 Log("Input: %s is no partial demo to go on with (%s)", demo.c_str(), w.ok ? error.c_str() : "no continue_save");
+                if (w.ok) FinishWaiting(demo, "split");
                 return false;
             }
             // (A demo another version of Rewind began, or a game of other rules, can't go on in this one: it plays
@@ -1713,8 +1883,11 @@ namespace Rewind
             if (!g_journal.Open(demo + ".part"))
             {
                 Log("Input: can't write the journal of %s", demo.c_str());
+                FinishWaiting(demo, "split");
                 return false;
             }
+            g_carried = 0;
+            g_carriedBack = 0;
             for (const Demo::Chunk &chunk : chunks)
             {
                 if (chunk.tag == "META") continue;
@@ -1736,6 +1909,7 @@ namespace Rewind
             g_journaledAt = RunTick();
             g_lastSaveCrc.clear();   // (until the session's load: the partial demo waits until then)
             g_closingSave = false;
+            g_over.clear();
             g_startUtc = w.start;
             g_seed = w.seed;
             g_saveCount = w.saves;
@@ -1743,6 +1917,10 @@ namespace Rewind
             g_meta = w.meta;
             Index::Reset();
             Index::Prior(chunks);   // (the summary is the whole run's)
+            g_lost = 0;
+            Index::NoteAway(away);   // (up to now, by the computer's clock; the load that follows is the session's)
+            NoteClock(back);
+            Tick::ClockFromHere();
             RecordSettings();
             Log("Input: recording to %s resumed at tick %u (session %d)", demo.c_str(), RunTick(), g_sessions);
             return true;
@@ -1769,6 +1947,12 @@ namespace Rewind
             {
                 if (p.first == "cycle_code") SetMeta(p.first, p.second);
             }
+            // (The run's time goes on too: all of it until now is time this demo has no ticks for.)
+            if (g_carried) SetMeta("timer_before", std::to_string(g_carried));
+            Index::NoteAway(g_carried);
+            NoteClock(g_carriedBack);
+            g_carried = 0;
+            g_carriedBack = 0;
             Log("Input: the run goes on from %s%s", demo.c_str(), meta.empty() ? " (its META can't be read)" : "");
         }
 
@@ -2459,7 +2643,10 @@ namespace Rewind
 
         std::string TrialShip() { return g_unlocks.trial >= 0 ? std::string(ShipName(g_unlocks.trial)) : std::string(); }
 
-        bool LowEnd() { return g_mode == Mode::Play && g_demoPlayed && g_unlocks.lowEnd; }
+        bool LowEnd()
+        {
+            return g_mode == Mode::Play && g_demoPlayed && g_unlocks.lowEnd;
+        }
         bool LowEndChanged() { return g_lowEndChanged; }
         bool SideChanged() { return g_sideChanged; }
 
@@ -2486,7 +2673,7 @@ namespace Rewind
                 else if (!Save::Problem(save).empty()) Log("Input: SAVE CHECK: the game's own save doesn't pass the check: %s", Save::Problem(save).c_str());
                 int index = g_saveCount++;
                 if (!g_seed) g_seed = seed;   // (a demo that begins with this load: its seed)
-                Add(LOAD, {index, (int)seed});
+                Add(LOAD, {index, (int)seed, LOAD_UNSAVED | (OwnLoad() ? LOAD_OWN : 0)});
                 if (g_demo)
                 {
                     // A save after another in this recording (a checkpoint's, mostly): zlib with the one before as its
@@ -2601,9 +2788,25 @@ namespace Rewind
             return g_mode == Mode::Play && !g_takenOver && g_demoPlayed && g_worldCarried && g_loadIndex > 0 && !g_directLoad && !g_gameClosed;
         }
 
+        // The load about to come is Rewind's own: the recorder's checkpoint or a new run's start, saved and loaded
+        // again; in a playback, as its LOAD says (a seek's load of that save too). The player's own Continue is not:
+        // there plain FTL makes a quest's event anew (RewindQuests.cpp) and deletes the save (FileHelper::deleteFile's hook,
+        // RewindRecorder.cpp), and so does Rewind.
+        bool OwnLoad()
+        {
+            if (g_mode == Mode::Record) return Recorder::OwnReload();
+            if (g_mode == Mode::Play) return !g_takenOver && g_loadKeep;
+            return false;
+        }
+
+        bool QuestBlock() { return g_mode != Mode::Play || g_takenOver || g_questsKept; }
+        bool UnsavedBlock() { return g_mode != Mode::Play || g_takenOver || g_unsavedKept; }
+        bool KeepsUnsaved() { return OwnLoad() && UnsavedBlock(); }
+
         void AfterLoad()
         {
             g_reloading = false;
+            g_loadKeep = false;
             if (g_mode == Mode::Play && !g_takenOver) PutGameOverAway();
             if (g_mode == Mode::Play && !g_takenOver && g_loadIndex == 0) Verify::FirstSaveLoaded();
             if (g_mode == Mode::Play && !g_takenOver) Player::BackInStep();
@@ -2749,7 +2952,9 @@ namespace Rewind
                 events[(size_t)options].count = 6;
             }
             events.push_back(Event{0, MODIFIERS, {shift ? 1 : 0, ctrl ? 1 : 0}, 2});
-            events.push_back(Event{0, LOAD, {0, from.args[1]}, 2});
+            // (A load of Rewind's own keeps its quests' events: the cut's first load too, LOAD's third number.)
+            if (from.count > 2) events.push_back(Event{0, LOAD, {0, from.args[1], from.args[2]}, 3});
+            else events.push_back(Event{0, LOAD, {0, from.args[1]}, 2});
             int sessions = 1;
             bool checkpoint = false;   // (a load after a checkpoint's LEAVE 1 is no new session)
             for (size_t i = load + 1; i < end && i < g_events.size(); ++i)
@@ -2792,8 +2997,12 @@ namespace Rewind
             }
             // Its markers, as a playback of it works them out: the timer and the session from its first tick, then the
             // demo's after that load (a later session by the fragment's number of its save; the demo's own timer start
-            // left out). A fight that goes on across that load is the fragment's from its start.
+            // left out, but a restarted run's). A fight that goes on across that load is the fragment's from its start.
             std::vector<Index::Mark> ownMarks = {{0, Index::TIMER, 1}, {0, Index::SESSION, 0}};
+            // (And its META's timer by them: the last run's, after FTL's Restart.)
+            int restarts = 0;
+            uint64_t timerAway = 0;
+            std::string timerStart = "0", timerStop;
             bool fight = false;
             for (const Index::Mark &m : marks)
             {
@@ -2806,8 +3015,21 @@ namespace Rewind
             {
                 if (m.tick <= base) continue;
                 if (m.tick > last) break;
-                if (m.kind == Index::TIMER && m.value == 1) continue;
+                if (m.kind == Index::TIMER && m.value == 1 && !restarts) continue;
                 Index::Mark own = {m.tick - base, m.kind, m.value};
+                if (m.kind == Index::RESTART)
+                {
+                    ++restarts;
+                    timerStart.clear();
+                    timerStop.clear();
+                    timerAway = 0;
+                }
+                else if (m.kind == Index::AWAY && m.value > 0) timerAway += (uint64_t)m.value;
+                else if (m.kind == Index::TIMER)
+                {
+                    std::string &key = m.value == 1 ? timerStart : timerStop;
+                    if (key.empty()) key = std::to_string(own.tick);
+                }
                 if (m.kind == Index::SESSION)
                 {
                     auto save = std::find(saves.begin(), saves.end(), m.value);
@@ -2876,7 +3098,12 @@ namespace Rewind
             PairList pairs = meta;
             pairs.emplace_back("fragment_from", std::to_string(offset + base));
             pairs.emplace_back("fragment_branch", std::to_string(branch - base));
-            pairs.emplace_back("timer_start", "0");
+            if (restarts) pairs.emplace_back("restarts", std::to_string(restarts));
+            if (!timerStart.empty()) pairs.emplace_back("timer_start", timerStart);
+            if (!timerStop.empty()) pairs.emplace_back("timer_stop", timerStop);
+            if (timerAway) pairs.emplace_back("timer_away", std::to_string(timerAway));
+            if (VersionNumber(g_logVersion) >= 0. && VersionNumber(g_logVersion) < LOG_RULES - 1e-9 && base <= g_logUntil)
+                pairs.emplace_back("log_rules", g_logVersion + " " + std::to_string(std::min(g_logUntil, syncTo) - base));
             // FTL's counters at its first load, where the demo went on counting there ("FTL's counters at a cut's
             // start"): a fragment's as this game had them at that load, which the player's own play came from; a
             // clip's as the recording had them, where this playback knows (it came there in line, or the recording's
@@ -3068,7 +3295,7 @@ namespace Rewind
 
         // A playback's Continue: the save where its game loads from, and the main menu's choice (9), which CApp::OnLoop
         // takes in this tick, as it does a player's click.
-        static void Load(int index, uint32_t seed)
+        static void Load(int index, uint32_t seed, bool keep)
         {
             CApp *app = G_->GetCApp();
             bool useOwn = false;
@@ -3113,6 +3340,7 @@ namespace Rewind
             }
             g_loadSeed = seed;
             g_loadIndex = index;
+            g_loadKeep = keep;
             app->menu.finalChoice = 9;
             Log("Input: Continue at tick %u: save %d", RunTick(), index);
         }
@@ -3202,7 +3430,10 @@ namespace Rewind
             g_sync.clear();
             g_lowEndMayBe = false;
             g_countersWentOn = g_cut = g_countersGiven = false;
-            g_worldCarried = g_overTwice = false;
+            g_worldCarried = false;
+            g_logVersion = VERSION;
+            g_logUntil = NO_ACTION;
+            g_timerRanOn = Index::TimerRanOn(chunks);
             g_countersUntil = NO_ACTION;
             g_countersSet.clear();
             g_guessAt = -1;
@@ -3225,7 +3456,7 @@ namespace Rewind
                         if (p.first == "rewind" && VersionNumber(p.second) < LOW_END_FIXED - 1e-9) g_lowEndMayBe = true;
                         if (p.first == "rewind" && VersionNumber(p.second) < COUNTERS_FIXED - 1e-9) g_countersWentOn = true;
                         if (p.first == "rewind" && VersionNumber(p.second) < WORLD_FRESH - 1e-9) g_worldCarried = true;
-                        if (p.first == "rewind" && VersionNumber(p.second) < OVER_ONCE - 1e-9) g_overTwice = true;
+                        if (p.first == "rewind") g_logVersion = p.second;
                     }
                 }
                 else if (chunk.tag == "META" && (ok = Demo::ParsePairs(chunk.data, pairs)))
@@ -3235,6 +3466,16 @@ namespace Rewind
                     for (const auto &p : pairs)
                     {
                         g_timerAtStart = g_timerAtStart || (p.first == "timer_start" && p.second == "0");
+                        if (p.first == "log_rules")
+                        {
+                            char version[12] = "";
+                            unsigned until = 0;
+                            if (std::sscanf(p.second.c_str(), "%11s %u", version, &until) == 2 && VersionNumber(version) >= 0.)
+                            {
+                                g_logVersion = version;
+                                g_logUntil = until;
+                            }
+                        }
                         fragment = fragment || (p.first == "result" && p.second == "fragment");
                         if (p.first == "counters")
                         {
@@ -3379,6 +3620,14 @@ namespace Rewind
         {
             g_events.swap(events);
             g_next = 0;
+            g_loadKeep = false;
+            g_questsKept = g_unsavedKept = false;
+            for (const Event &e : g_events)
+            {
+                if (e.kind != LOAD || e.count < 3) continue;
+                g_questsKept = true;
+                g_unsavedKept = g_unsavedKept || (e.args[2] & LOAD_UNSAVED);
+            }
             LogWindowTranslation();
             g_playersShips = g_demoPlayed ? ShipsNow() : -1;
             g_mode = Mode::Play;
@@ -3695,7 +3944,7 @@ namespace Rewind
             case HANGAR: app->menu.shipBuilder.Open(); break;
             case START_RUN: app->menu.shipBuilder.Finish(); break;
             case END: g_ended = true; break;
-            case LOAD: Load(a[0], (uint32_t)a[1]); break;
+            case LOAD: Load(a[0], (uint32_t)a[1], event.count > 2 && (a[2] & LOAD_OWN)); break;
             case LEAVE: Leave(event.count > 0 ? a[0] : 0); break;
             case OPTIONS:
             {
@@ -3866,7 +4115,8 @@ using Rewind::Input::Handler;
 // of CEvent::OnEvent. A hook on CApp::OnEvent never sees an event, the one on CEvent::OnEvent sees them all.
 //
 // The mouse wheel: FTL has no use for it (it never calls CApp::OnMouseWheel for it). Only Rewind's windows take it,
-// and the event goes on into the game without it (its position still moves the mouse). Demos hold no SCROLL.
+// and Rewind's pages of FTL's controls; the event goes on into the game without it (its position still moves the
+// mouse). Demos hold no SCROLL.
 HOOK_METHOD_PRIORITY(CEvent, OnEvent, -9000, (const InputEvent *event) -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CEvent::OnEvent -> Begin (RewindInput.cpp)\n")
@@ -3875,7 +4125,8 @@ HOOK_METHOD_PRIORITY(CEvent, OnEvent, -9000, (const InputEvent *event) -> void)
     {
         float scroll = ((const MouseInputEvent *)&event->event)->scroll;
         const int steps[] = {scroll < 0.f ? -1000 : 1000};
-        Rewind::Input::TakenByWindows(Rewind::Input::SCROLL, steps);
+        if (!Rewind::Input::TakenByWindows(Rewind::Input::SCROLL, steps))
+            Rewind::Controls::PageInput(Rewind::Controls::PAGE_WHEEL, scroll < 0.f ? 1 : -1, 0);   // (up: less than 0)
         InputEvent without = *event;
         ((MouseInputEvent *)&without.event)->scroll = 0.f;
         super(&without);
@@ -4066,6 +4317,8 @@ HOOK_METHOD_PRIORITY(CommandGui, SetPaused, -9000, (bool val, bool isAutoPause) 
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> CommandGui::SetPaused -> Begin (RewindInput.cpp)\n")
     if (Rewind::Input::IgnoreFocusPause()) return;
+    // (Back from full screen left with Alt+Tab, where the game ran no tick: that time first, still paused.)
+    if (Rewind::Input::CheckingFocus()) Rewind::Tick::Settle();
     Rewind::Input::NoteFocusPause(val, isAutoPause);
     super(val, isAutoPause);
 }

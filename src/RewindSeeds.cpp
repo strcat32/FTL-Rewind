@@ -162,6 +162,19 @@ namespace
             return;
         }
         const uint32_t length = (uint32_t)sizeof(t);
+        // (Before it, what FTL's save leaves out (RewindUnsaved.cpp) and the quests' dice (RewindQuests.cpp): each a block
+        // with its size and mark, which a reader of the seeds, from the end, passes by.)
+        if (Rewind::Input::UnsavedBlock())
+        {
+            const std::string unsaved = Rewind::Unsaved::Block();
+            if (!unsaved.empty()) fwrite(unsaved.data(), 1, unsaved.size(), f);
+        }
+        if (Rewind::Input::QuestBlock())
+        {
+            WorldManager *world = G_->GetWorld();
+            const std::string quests = Rewind::Quests::Block(world && world->commandGui ? world->commandGui->starMap : nullptr);
+            if (!quests.empty()) fwrite(quests.data(), 1, quests.size(), f);
+        }
         fwrite(&t, sizeof(t), 1, f);
         fwrite(&length, sizeof(length), 1, f);
         fwrite(TRAILER_MARK, sizeof(TRAILER_MARK), 1, f);
@@ -485,7 +498,11 @@ HOOK_METHOD_PRIORITY(WorldManager, LoadGame, -100, (const std::string &fileName)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::LoadGame -> Begin (RewindSeeds.cpp)\n")
     Trailer t;
-    if (ReadTrailer(fileName, t))
+    const bool trailer = ReadTrailer(fileName, t);
+    // (The quests' dice, before the trailer: a load of Rewind's own makes the quests' events again from them.)
+    Rewind::Quests::BeforeLoad(fileName, trailer, Rewind::Input::OwnLoad());
+    Rewind::Unsaved::BeforeLoad(fileName, trailer, Rewind::Input::KeepsUnsaved());
+    if (trailer)
     {
         Global::currentSeed = t.currentSeed;
         Global::isCustomSeed = t.isCustomSeed != 0;
@@ -506,6 +523,7 @@ HOOK_METHOD_PRIORITY(WorldManager, LoadGame, -100, (const std::string &fileName)
                     fileName.c_str(), seed);
     }
     super(fileName);
+    Rewind::Unsaved::AfterLoad();
 }
 
 HOOK_METHOD(StarMap, LoadGame, (int fh) -> Location *)

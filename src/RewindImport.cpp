@@ -437,21 +437,23 @@ namespace Rewind
                 std::string first = sets.empty() ? "Nothing to import was found in FTL's folder:"
                                   : welcome ? "Welcome to FTL: Rewind. Your progress can go into a profile of Rewind's, to play on with it."
                                             : "Your progress, to copy into a new profile of Rewind's:";
-                std::string folder = FtlFolder();
+                const std::string whole = FtlFolder();
+                std::string folder = whole;
                 while (folder.size() > 8 && (float)freetype::easy_measureWidth(10, "In " + folder + " (only read: it stays as it is).") > lw)
                 {
                     folder = "..." + folder.substr(4);
                 }
                 freetype::easy_print(10, lx, y + 22.f, first);
                 freetype::easy_print(10, lx, y + 38.f, "In " + folder + " (only read: it stays as it is).");
+                if (folder != whole) Windows::Tip(Style::Box(lx, y + 35.f, lw, 16.f), whole);
                 list.Render(lx, y + 60.f, lw, 46.f * 5 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
                     const Set &s = sets[index];
                     CSurface::GL_SetColor(s.importable ? white : grey);
-                    freetype::easy_print(12, rx + 10.f, ry + 6.f, Style::Fit(12, s.kind == "FTL" ? std::string("FTL (vanilla)") : s.kind, 310.f));
+                    Windows::PrintFit(12, rx + 10.f, ry + 6.f, s.kind == "FTL" ? std::string("FTL (vanilla)") : s.kind, 310.f);
                     freetype::easy_print(10, rx + 330.f, ry + 8.f, "last played " + s.lastPlay);
                     freetype::easy_print(10, rx + 560.f, ry + 8.f, s.run ? "a run in progress" : "no run in progress");
                     CSurface::GL_SetColor(s.importable && s.note.empty() ? soft : GL_Color(1.f, 0.8f, 0.45f, 1.f));
-                    freetype::easy_print(10, rx + 10.f, ry + 26.f, Style::Fit(10, !s.note.empty() ? s.note : "Copied into a new profile, as it is.", rw - 20.f));
+                    Windows::PrintFit(10, rx + 10.f, ry + 26.f, !s.note.empty() ? s.note : std::string("Copied into a new profile, as it is."), rw - 20.f);
                     (void)rh;
                 });
                 const Set *picked = list.picked >= 0 && list.picked < (int)sets.size() ? &sets[list.picked] : nullptr;

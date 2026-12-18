@@ -9,7 +9,7 @@ A game file is a complete `ftl.dat`: FTL's own, another version's, or one a mod 
    - **LOAD** starts the game again with it, this once.
    - **SET DEFAULT** makes every start play it.
 
-Your FTL's own `ftl.dat` is never changed. The list says what each file is: FTL's own, FTL's rules with other looks,
+Your FTL's own `ftl.dat` is never changed. The list says what each file is: FTL's own, vanilla rules with other looks,
 modded rules, or one that can't be played (incomplete, or made for FTL: Hyperspace).
 
 ## Good to know

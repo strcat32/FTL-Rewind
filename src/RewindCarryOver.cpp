@@ -389,6 +389,26 @@ HOOK_METHOD_PRIORITY(CApp, OnLoop, 9000, () -> void)
     super();
 }
 
+// The stores a run has shown are the screens' to delete (CommandGui::storeTrash: every store is made by
+// CommandGui::CreateNewStore), and FTL deletes them where a run is left: its Main Menu and Hangar commands and its
+// exit (CommandGui::OnCleanup). The store's tab of the store screens goes on pointing at the last one. Whatever walks
+// the tabs after that calls into freed memory, and CommandGui::OnLanguageChange does (its last line, the store
+// screens' SetPosition): plain FTL after the language is changed in the main menu's options, and here a demo left by
+// a player whose language isn't the demo's, where the player's comes back (a game with no language set plays FTL's
+// English texts, and a demo says "en": the game stopped as such a player left any demo that had been in a store since
+// its last load). So the tab is emptied with the stores, as FTL empties it itself where the screens start over
+// (CommandGui::Restart) and where the ship leaves a store's beacon: TabbedWindow::SetNewWindow with no window, which
+// SetPosition and the rest skip.
+HOOK_METHOD(CommandGui, OnCleanup, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD -> CommandGui::OnCleanup -> Begin (RewindCarryOver.cpp)\n")
+    const bool store = !storeScreens.windows.empty() && storeScreens.windows[0] != nullptr;
+    super();
+    if (!store) return;
+    storeScreens.SetNewWindow(nullptr, 0);
+    Rewind::Log("World: the store screens let go of their store, which FTL's clean-up deleted");
+}
+
 // (A load that found the world of a run before, where it should have been made anew: the log says so.)
 HOOK_METHOD_PRIORITY(WorldManager, LoadGame, -9500, (const std::string &fileName) -> void)
 {

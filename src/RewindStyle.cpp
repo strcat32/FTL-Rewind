@@ -103,6 +103,19 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
+        void CloseButton(float x, float y, Look look)
+        {
+            Button(x, y, CLOSE_SIZE, CLOSE_SIZE, "", 12, look);
+            // The X in the buttons' dark letter colour: two strokes of 2 px, 8 px high, in steps of a pixel.
+            const int size = 8;
+            const float cx = x + (CLOSE_SIZE - (float)size) / 2.f, cy = y + (CLOSE_SIZE - (float)size) / 2.f + (look == Look::Pressed ? 1.f : 0.f);
+            for (int i = 0; i < size; ++i)
+            {
+                CSurface::GL_DrawRect(cx + (float)i - 0.5f, cy + (float)i, 2.f, 1.f, ButtonText());
+                CSurface::GL_DrawRect(cx + (float)(size - 1 - i) - 0.5f, cy + (float)i, 2.f, 1.f, ButtonText());
+            }
+        }
+
         float Label(float x, float y, float h, const std::string &text, int font, const GL_Color &color)
         {
             float w = (float)freetype::easy_measureWidth(font, text) + 12.f;
@@ -178,13 +191,15 @@ namespace Rewind
             if (!title.empty()) TitleTab(x, y, title);
         }
 
-        std::string Fit(int font, const std::string &text, float width)
+        static const size_t LONGEST = 400;   // bytes of a line (no line of Rewind's takes more)
+        static const char *const CUT = "...";
+
+        // How far a text fits a width with `after` behind it, from `from` up to `to`: in whole UTF-8 characters, found by
+        // halving, LONGEST bytes at most.
+        static size_t Fits(int font, const std::string &text, size_t from, size_t to, float width, const char *after)
         {
-            if (width <= 0.f) return std::string();
-            const size_t LONGEST = 400;   // (no line of Rewind's takes more)
-            if (text.size() <= LONGEST && (float)freetype::easy_measureWidth(font, text) <= width) return text;
-            std::vector<size_t> ends;   // where each character ends, up to LONGEST
-            for (size_t i = 1; i <= std::min(text.size(), LONGEST); ++i)
+            std::vector<size_t> ends;   // where each character ends
+            for (size_t i = from + 1; i <= std::min(to, from + LONGEST); ++i)
             {
                 if (i == text.size() || ((unsigned char)text[i] & 0xC0) != 0x80) ends.push_back(i);
             }
@@ -192,10 +207,67 @@ namespace Rewind
             while (fits < high)
             {
                 const int mid = (fits + high + 1) / 2;
-                if ((float)freetype::easy_measureWidth(font, text.substr(0, ends[mid]) + "..") <= width) fits = mid;
+                if ((float)freetype::easy_measureWidth(font, text.substr(from, ends[mid] - from) + after) <= width) fits = mid;
                 else high = mid - 1;
             }
-            return (fits < 0 ? std::string() : text.substr(0, ends[fits])) + "..";
+            return fits < 0 ? from : ends[fits];
+        }
+
+        std::string Fit(int font, const std::string &text, float width)
+        {
+            if (width <= 0.f) return std::string();
+            if (text.size() <= LONGEST && (float)freetype::easy_measureWidth(font, text) <= width) return text;
+            return text.substr(0, Fits(font, text, 0, text.size(), width, CUT)) + CUT;
+        }
+
+        std::vector<std::string> Wrap(int font, const std::string &text, float width, size_t most, bool *cut)
+        {
+            std::vector<std::string> lines;
+            if (cut) *cut = false;
+            size_t end = text.size();   // (without the line breaks and spaces at its end)
+            while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\n' || text[end - 1] == '\r')) --end;
+            size_t at = 0;
+            while (at < end && lines.size() < most)
+            {
+                size_t stop = std::min(end, text.find('\n', at)), next = stop + 1;
+                if (stop > at && text[stop - 1] == '\r') --stop;
+                size_t to = Fits(font, text, at, stop, width, "");
+                if (to < stop)
+                {
+                    const size_t space = text.rfind(' ', to);
+                    if (space != std::string::npos && space > at) next = (to = space) + 1;
+                    else
+                    {
+                        // (A word longer than the line: inside it. At least one character, or it would never end.)
+                        for (to += to == at ? 1 : 0; to < stop && ((unsigned char)text[to] & 0xC0) == 0x80;) ++to;
+                        next = to;
+                    }
+                }
+                if (lines.size() + 1 == most && next < end)
+                {
+                    lines.push_back(text.substr(at, Fits(font, text, at, stop, width, CUT) - at) + CUT);
+                    if (cut) *cut = true;
+                    break;
+                }
+                lines.push_back(text.substr(at, to - at));
+                at = next;
+            }
+            return lines;
+        }
+
+        float LinePitch(int font)
+        {
+            static std::map<int, float> pitches;
+            auto at = pitches.find(font);
+            if (at != pitches.end()) return at->second;
+            const float two = freetype::easy_measurePrintLines(font, 0.f, 0.f, 9999, "A\nA").y;
+            return pitches[font] = std::max(1.f, two - LineHeight(font));
+        }
+
+        void PrintLines(int font, float x, float y, const std::vector<std::string> &lines)
+        {
+            const float pitch = LinePitch(font);
+            for (size_t i = 0; i < lines.size(); ++i) freetype::easy_print(font, x, y + pitch * (float)i, lines[i]);
         }
 
         float DialogWidth(float least, const std::string &title, float content)

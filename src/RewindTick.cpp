@@ -11,6 +11,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <time.h>
 #endif
 
 // The fixed tick. Vanilla FTL advances its world by each frame's measured time, so the simulation differs with the
@@ -47,6 +49,7 @@ namespace Rewind
         static int g_drawEvery = 0;
         static bool g_renderIsolation = true;
         static double g_lastFrameMs = -1.0;
+        static double g_lastSleepMs = 0.0;           // ... by a clock the computer's sleep doesn't stop (SleepMs)
         static double g_accumulated = 0.0;           // real time not yet run as ticks, in [-TICK_MS/2, TICK_MS/2)
         static double g_rate = 1.0;                  // game time per real time (watching a demo: its speed, 0 paused)
 
@@ -162,6 +165,7 @@ namespace Rewind
         }
 
         uint32_t Count() { return g_count; }
+        void Pass(uint32_t ticks) { g_count += ticks; }
 
         Keep Kept()
         {
@@ -216,6 +220,59 @@ namespace Rewind
             g_accumulated = 0.0;
         }
 
+        // Real time the game ran no ticks for (more than a frame can catch up on), in ticks.
+        static void Lost(double ticks)
+        {
+            if (ticks >= 1.0) Input::NoteLost((uint32_t)std::min(ticks, 2e9));
+        }
+
+        // A clock that goes on while the computer is asleep, in ms. (RealMs' may stand still then: Linux's does.)
+        static double SleepMs()
+        {
+#if defined(REWIND_WEB)
+            return 0.0;
+#elif defined(_WIN32)
+            return (double)GetTickCount64();
+#else
+            timespec now{};
+            clock_gettime(CLOCK_BOOTTIME, &now);
+            return (double)now.tv_sec * 1000.0 + (double)now.tv_nsec / 1e6;
+#endif
+        }
+
+        // The frame's time, and the real time since the one before, the computer's sleep in between with it. (A second
+        // and more of it: the two clocks differ by some milliseconds.)
+        static void FrameAt(double now)
+        {
+            g_lastFrameMs = now;
+            g_lastSleepMs = SleepMs();
+        }
+
+        static double SinceFrame(double now)
+        {
+            const double passed = now - g_lastFrameMs, slept = SleepMs() - g_lastSleepMs - passed;
+            return slept >= 1000.0 ? passed + slept : passed;
+        }
+
+        void ClockFromHere()
+        {
+            if (g_fast) return;
+            FrameAt(RealMs());
+            g_accumulated = 0.0;
+            g_slowed = true;   // (the frame's other ticks, due for the time before: not run)
+        }
+
+        void Settle()
+        {
+            if (g_fast || g_lastFrameMs < 0.0) return;
+            const double now = RealMs(), ticks = std::floor(SinceFrame(now) / TICK_MS);
+            if (ticks <= MAX_CATCH_UP) return;   // (an ordinary frame's: its ticks run)
+            FrameAt(now);
+            g_accumulated = 0.0;
+            Lost(ticks);
+            Input::PlaceLost();
+        }
+
         // Ticks due this frame in real time. Rounding (not flooring) keeps the ticks' phase in the middle of a frame:
         // at 60 frames a second, jitter of up to 8 ms still gives exactly one tick per frame. The remainder carries
         // over, so the long-run rate is exactly 60 a second.
@@ -225,18 +282,21 @@ namespace Rewind
             {
                 // (The first frame after a seek or a fast stretch: one tick; paused, none, or a seek that lands paused
                 // would show the tick after the one asked for, and a step of a frame back would land where it began.)
-                g_lastFrameMs = now;
+                FrameAt(now);
                 return g_rate > 0.0 ? 1 : 0;
             }
-            g_accumulated += (now - g_lastFrameMs) * g_rate;
-            g_lastFrameMs = now;
-            int due = (int)std::floor(g_accumulated / TICK_MS + 0.5);
-            g_accumulated -= due * TICK_MS;
+            const double passed = SinceFrame(now);
+            g_accumulated += passed * g_rate;
+            FrameAt(now);
             int catchUp = (int)(MAX_CATCH_UP * (g_rate > 1.0 ? g_rate : 1.0));
-            if (due > catchUp)
+            const double owed = std::floor(g_accumulated / TICK_MS + 0.5);
+            int due = owed > catchUp ? catchUp : (int)owed;
+            g_accumulated -= due * TICK_MS;
+            if (owed > catchUp)
             {
-                due = catchUp;
                 g_accumulated = 0.0;
+                // (Real time, not the speed keys': they run more ticks than it has, so it has fewer to make up for.)
+                Lost(std::floor(passed / TICK_MS + 0.5) - catchUp);
             }
             due += g_steps;
             g_frameSteps = g_steps;
@@ -364,6 +424,9 @@ namespace Rewind
             double frameStart = RealMs();
             bool fastFrame = g_fast;   // (a fast frame ends by its budget, even if fast mode ends during it)
             int due = fastFrame ? (g_drawEvery > 0 ? g_drawEvery : INT_MAX) : TicksDue(frameStart);
+            Input::PlaceLost();
+            // (The run over, its demo's name and comment asked for: the demo stands still until the window closes.)
+            if (!fastFrame && Browser::RunOverOpen()) due = 0;
             int ran = 0;
             double budget = fastFrame && Player::SeekScreen() ? SeekBudgetMs() : FAST_BUDGET_MS;
             g_slowed = false;
@@ -412,6 +475,7 @@ namespace Rewind
                 // Paused during this frame (a watched demo): no tick after this one, but the single steps.
                 if (!fastFrame && g_rate == 0.0 && ran >= g_frameSteps) break;
                 if (!fastFrame && g_slowed) break;   // (slowed down: the next frame's ticks at the new rate)
+                if (!fastFrame && Browser::RunOverOpen()) break;   // (the run just ended: as above)
                 bool budgetSpent = g_drawEvery == 0 && RealMs() - frameStart >= budget;
                 if (fastFrame && (!g_fast || budgetSpent || Input::PlaybackEnded())) break;
             }

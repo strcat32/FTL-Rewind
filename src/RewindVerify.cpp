@@ -486,15 +486,15 @@ namespace Rewind
             std::vector<Index::Mark> out;
             for (const Index::Mark &m : marks)
             {
-                if (m.kind != Index::IDLE && m.kind != Index::SESSION) out.push_back(m);   // (the recording's alone)
+                if (m.kind != Index::IDLE && m.kind != Index::SESSION && m.kind != Index::AWAY) out.push_back(m);   // (the recording's alone)
             }
             return out;
         }
 
         static const char *const MARK_NAMES[] = {"sector", "beacon", "fight", "store", "event", "pause", "session", "outcome", "timer",
-                                                 "restart", "idle", "dive"};
+                                                 "restart", "idle", "dive", "away"};
         static const char *const LOG_NAMES[] = {"choice", "bought", "sold", "gained", "lost", "upgraded", "note", "died",
-                                                "dismissed", "cloned", "speed"};
+                                                "dismissed", "cloned", "speed", "renamed", "left", "offered", "fought"};
 
         static std::string MarkText(const Index::Mark &m)
         {
@@ -507,7 +507,7 @@ namespace Rewind
             std::string text = l.text;
             std::replace(text.begin(), text.end(), '\n', ' ');
             if (text.size() > 80) text = text.substr(0, 80) + "...";
-            return std::string(l.kind >= 0 && l.kind <= Index::LOG_SPEED ? LOG_NAMES[l.kind] : "?") + " " + std::to_string(l.value) +
+            return std::string(l.kind >= 0 && l.kind <= Index::LOG_FOUGHT ? LOG_NAMES[l.kind] : "?") + " " + std::to_string(l.value) +
                    " \"" + text + "\" at tick " + std::to_string(l.tick);
         }
 
@@ -586,21 +586,26 @@ namespace Rewind
             }
             // The result: won or lost as the game over screen said; any other (partial, abandoned, left, ...) is a run
             // that wasn't over.
+            // A fragment (a clip, REWIND's play) is one whether or not a run ends in it.
             std::string result = Find(g_meta, "result");
+            const bool fragment = result == "fragment";
             bool over = result == "victory" || result == "defeat";
-            std::string replayedResult = !outcome.empty() ? outcome : over ? std::string("not over") : result;
+            std::string replayedResult = fragment ? result : !outcome.empty() ? outcome : over ? std::string("not over") : result;
             values.push_back(Value{"result", result, replayedResult, result == replayedResult});
             // (The demo's length is its END event's tick, which the replay ran to: it ends after that tick.)
             uint32_t length = Input::PlaybackLength();
             Compare(values, "ticks", std::to_string(Input::RunTick() >= length ? length : Input::RunTick()));
             Compare(values, "seed", std::to_string(Input::PlaybackSeed()));
             Compare(values, "sessions", std::to_string(Input::PlaybackSessions()));
+            // (A fragment of before 0.72 says nothing of a Restart, a timer stopped or time away in it: compared where it does.)
+            auto says = [&](const char *key) { return !fragment || HasKey(g_meta, key); };
             std::string claimedRestarts = Find(g_meta, "restarts");
-            values.push_back(Value{"restarts", claimedRestarts, restarts ? std::to_string(restarts) : std::string(),
-                                   (claimedRestarts.empty() ? 0 : std::atoi(claimedRestarts.c_str())) == restarts});
+            if (says("restarts"))
+                values.push_back(Value{"restarts", claimedRestarts, restarts ? std::to_string(restarts) : std::string(),
+                                       (claimedRestarts.empty() ? 0 : std::atoi(claimedRestarts.c_str())) == restarts});
             int pauses = 0, autoPauses = 0;
             Index::PauseCounts(pauses, autoPauses);
-            if (result != "fragment")
+            if (!fragment)
             {
                 Compare(values, "pauses", std::to_string(pauses));
                 Compare(values, "auto_pauses", std::to_string(autoPauses));
@@ -610,7 +615,7 @@ namespace Rewind
             // A demo of a run from its start (not begun with a save, nor REWIND's fragment) begins with the run's
             // first beacon, and the run's time begins at its first tick (the recorder's start; only a Restart moves it
             // on, to the new run's first answer). The demo's META isn't taken for it.
-            if (Find(g_meta, "begins") != "save" && Find(g_meta, "result") != "fragment")
+            if (Find(g_meta, "begins") != "save" && !fragment)
             {
                 std::string first = g_firstLevel < 0 ? std::string("no save loaded")
                                                      : "sector " + std::to_string(g_firstLevel + 1) + ", " +
@@ -618,8 +623,16 @@ namespace Rewind
                 values.push_back(Value{"begins", "the run's start", first, g_firstLevel == 0 && g_firstVisited <= 1});
                 if (restarts == 0) timerStart = "0";
             }
-            Compare(values, "timer_start", timerStart);
-            Compare(values, "timer_stop", timerStop);
+            if (!fragment || !restarts || says("restarts")) Compare(values, "timer_start", timerStart);
+            if (says("timer_stop")) Compare(values, "timer_stop", timerStop);
+            // (The time away is real time, which no replay has: META's total against the demo's own markers.)
+            uint64_t away = 0;
+            for (const Index::Mark &m : Index::ReadMarks(g_demo))
+            {
+                if (m.kind == Index::RESTART) away = 0;
+                else if (m.kind == Index::AWAY) away += (uint64_t)std::max(0, m.value);
+            }
+            if (says("timer_away")) Compare(values, "timer_away", away ? std::to_string(away) : std::string());
 
             // The game as the run's end left it.
             WorldManager *world = G_->GetWorld();
@@ -659,8 +672,10 @@ namespace Rewind
             // The run's summary (summary=1): the playback works it out as the recording did.
             if (Find(g_meta, "summary") == "1")
             {
-                // (Keys newer than the demo's FTL: Rewind, which its META doesn't have: 0.58's hull and kills.)
-                static const std::set<std::string> NEWER = {"sector_damage", "sector_repaired", "kills_hull", "kills_crew"};
+                // (Keys newer than the demo's FTL: Rewind, which its META doesn't have: 0.58's hull and kills, 0.72's fights,
+                // stores, pauses and levels.)
+                static const std::set<std::string> NEWER = {"sector_damage", "sector_repaired", "kills_hull", "kills_crew", "paused_fight",
+                                                            "paused_calm", "sector_hull_low", "systems_start", "levels", "offers", "enemies"};
                 for (const auto &pair : Index::Summary())
                 {
                     if (NEWER.count(pair.first) && !HasKey(g_meta, pair.first)) continue;

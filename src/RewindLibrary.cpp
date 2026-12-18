@@ -265,6 +265,15 @@ namespace Rewind
             return shown;
         }
 
+        std::string ReportFolder() { return Profiles::Root() + "stats/"; }
+
+        std::string ReportPath(const std::string &demo)
+        {
+            std::string name = demo.substr(demo.find_last_of("/\\") + 1);
+            if (EndsWith(name, ".dem")) name.resize(name.size() - 4);
+            return ReportFolder() + name + ".html";
+        }
+
         std::vector<std::string> Subfolders(const std::string &folder)
         {
             std::vector<std::string> names;
