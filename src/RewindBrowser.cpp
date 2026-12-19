@@ -1873,9 +1873,8 @@ namespace Rewind
             return path;
         }
 
-        static const char *const NO_NUMBERS = "none";   // the list's last choice in REPORT's window: no comparison
-
-        // ---- The numbers a report compares a run with, as REPORT's windows read them (a file's tables: Report::NumbersTables)
+        // ---- The player's own other runs a report compares a run with, as REPORT's windows read them (their text's
+        // tables: Report::NumbersTables)
 
         static std::string Low(std::string text)
         {
@@ -1964,20 +1963,20 @@ namespace Rewind
         static std::string TooFew(const std::vector<Report::Sheet> &sheets, const Library::Summary &demo)
         {
             const RunOf run(demo);
-            if (run.ended.empty() || run.difficulty < 0) return "This run was neither won nor lost: a report compares it with nothing.";
+            if (run.ended.empty() || run.difficulty < 0) return std::string();
             const int runs = RunsOf(sheets, run, run.ended, "", 0);
             if (runs >= Report::FEWEST) return std::string();
             int kinds = 0;
             for (const std::vector<std::string> &kind : KindsOf(sheets, run)) kinds += std::atoi(kind[1].c_str()) >= Report::FEWEST ? 1 : 0;
             const std::string have = (runs == 0 ? "no " : std::to_string(runs) + " ") + (runs == 1 ? run.ended.substr(0, run.ended.size() - (run.ended == "wins" ? 1 : 2)) : run.ended) + " on " + run.level;
             const std::string needed = std::to_string(Report::FEWEST) + " are needed";
-            return kinds > 0 ? "Too few runs: these numbers have " + have + " (" + needed + "). Only the sectors' scrap is compared."
-                             : "Too few runs: these numbers have " + have + " (" + needed + "). The report will compare nothing.";
+            return kinds > 0 ? "Too few runs: your other runs have " + have + " (" + needed + "). Only the sectors' scrap is compared with them."
+                             : "Too few runs: your other runs have " + have + " (" + needed + "). The report will compare nothing with them.";
         }
 
-        // VIEW in REPORT's window: the picked numbers as tables, as far as a report of the picked demo's run uses them
-        // (its difficulty, the runs that ended as it did, its ship's and every ship's), on three pages: the runs, sector
-        // by sector, the kinds of sector. OPEN FOLDER shows the file itself, which has every row.
+        // VIEW in REPORT's window: the player's other runs as tables, as far as a report of the picked demo's run uses
+        // them (the runs that ended as it did, its ship's and every ship's), on three pages: the runs, sector by
+        // sector, the kinds of sector.
         struct ViewNumbers : Windows::Window
         {
             enum { RUNS, SECTORS, KINDS, PAGES };
@@ -1990,10 +1989,10 @@ namespace Rewind
                 size_t more = 0;                               // rows left out
                 std::string none;                              // why it has no rows
             };
-            const Report::Numbers file;
+            const Report::Own own;
             const RunOf run;
             Table tables[PAGES];
-            Windows::Button tabs[PAGES], folder, ok;
+            Windows::Button tabs[PAGES], ok;
             int page = RUNS;
 
             static std::string Counted(int runs, const char *one, const char *many)
@@ -2001,7 +2000,7 @@ namespace Rewind
                 return std::to_string(runs) + " " + (runs == 1 ? one : many) + (runs < Report::FEWEST ? " (too few: not used)" : "");
             }
 
-            ViewNumbers(const Report::Numbers &numbers, const Library::Summary &demo) : file(numbers), run(demo)
+            ViewNumbers(const Report::Own &runs, const Library::Summary &demo) : own(runs), run(demo)
             {
                 static const char *const TABS[PAGES] = {"RUNS", "SECTORS", "KINDS OF SECTOR"};
                 static const char *const NAMES_OF[PAGES] = {"view:runs", "view:sectors", "view:kinds"};
@@ -2011,11 +2010,9 @@ namespace Rewind
                     tabs[i].label = TABS[i];
                     tabs[i].font = 10;
                 }
-                folder.name = "view:folder";
-                folder.label = "OPEN FOLDER";
                 ok.name = "ok";
                 ok.label = "OK";
-                const std::vector<Report::Sheet> sheets = Report::NumbersTables(file.file);
+                const std::vector<Report::Sheet> sheets = Report::NumbersTables(own.csv);
                 const std::string ended = run.ended.empty() ? "wins" : run.ended, level = run.level.empty() ? "this difficulty" : run.level;
                 const std::string ship = run.ship.empty() ? "This ship" : run.ship;
 
@@ -2038,7 +2035,7 @@ namespace Rewind
                         title[0] = (char)std::toupper((unsigned char)title[0]);
                         t.rows.push_back({title, a.empty() ? "-" : a, b.empty() ? "-" : b});
                     }
-                    t.none = "These numbers have no " + ended + " on " + level + ".";
+                    t.none = "Your other runs have no " + ended + " on " + level + ".";
                 }
                 // Sector by sector: the mean reward, and the means of the runs that got past the sector.
                 {
@@ -2095,7 +2092,7 @@ namespace Rewind
                         }
                         t.rows.push_back(row);
                     }
-                    if (!any) t.none = "These numbers have no sectors' means on " + level + ": only the mean rewards are used.";
+                    if (!any) t.none = "Your other runs have no sectors' means on " + level + ": only the mean rewards are used.";
                 }
                 // The kinds of sector: what a sector's scrap in rewards is compared with.
                 {
@@ -2107,7 +2104,7 @@ namespace Rewind
                         const int sectors = std::atoi(kind[1].c_str());
                         t.rows.push_back({kind[0], kind[1] + (sectors < Report::FEWEST ? " (too few: not used)" : ""), kind[2]});
                     }
-                    t.none = "These numbers have no kinds of sector on " + level + ".";
+                    t.none = "Your other runs have no kinds of sector on " + level + ".";
                 }
                 for (Table &t : tables)
                 {
@@ -2115,7 +2112,7 @@ namespace Rewind
                     t.more = t.rows.size() - MOST_ROWS;
                     t.rows.resize(MOST_ROWS);
                 }
-                Log("Browser: numbers shown: %s for %s on %s (%s): %u numbers, %u kinds of sector", file.file.c_str(), ship.c_str(), level.c_str(), ended.c_str(),
+                Log("Browser: numbers shown: %d own runs for %s on %s (%s): %u numbers, %u kinds of sector", own.runs, ship.c_str(), level.c_str(), ended.c_str(),
                     (unsigned)tables[RUNS].rows.size(), (unsigned)tables[KINDS].rows.size());
             }
 
@@ -2125,10 +2122,10 @@ namespace Rewind
             {
                 const float w = 1040.f, h = 660.f, x = std::floor((1280.f - w) / 2.f), y = std::floor((720.f - h) / 2.f), textW = w - 60.f;
                 const float pitch = Style::LinePitch(FONT);
-                Frame(x, y, w, h, "NUMBERS");
+                Frame(x, y, w, h, "MY OWN RUNS");
                 const GL_Color light = Rgb(226, 230, 236), soft = Rgb(178, 186, 196), yellow = Rgb(255, 230, 94);
                 float at = y + 30.f;
-                FitText(x + 30.f, at, file.Title() + (file.about.empty() ? "" : ": " + file.about), textW, light);
+                FitText(x + 30.f, at, own.said + " This run itself isn't among them.", textW, light);
                 at += pitch + 10.f;
                 float tabX = x + 30.f;
                 for (int i = 0; i < PAGES; ++i)
@@ -2159,25 +2156,18 @@ namespace Rewind
                     at += pitch + 2.f;
                 }
                 if (!t.rows.empty() && !t.none.empty() && page == SECTORS) Text(x + 30.f, at + 4.f, t.none, yellow);
-                if (t.more > 0) Text(x + 30.f, at + 4.f, "and " + std::to_string(t.more) + " more: the file has them all", soft);
+                if (t.more > 0) Text(x + 30.f, at + 4.f, "and " + std::to_string(t.more) + " more", soft);
                 const float by = y + h - 56.f;
-                FitText(x + 30.f, by - pitch - 10.f, "Fewer than " + std::to_string(Report::FEWEST) + " runs or sectors aren't used. The file has every ship and difficulty: " + file.file + " in " +
-                        ReportDemoShown(Report::NumbersFolder()), textW, soft);
-                ok.marked = !Windows::Hover(folder.box);
+                FitText(x + 30.f, by - pitch - 10.f, "Fewer than " + std::to_string(Report::FEWEST) + " runs or sectors aren't used. Counted: whole runs that were won or lost, by vanilla rules.",
+                        textW, soft);
+                ok.marked = true;
                 ok.Render(x + w - 30.f - 120.f, by, 120.f, 34.f);
-                folder.Render(x + w - 30.f - 120.f - 12.f - 180.f, by, 180.f, 34.f);
                 CSurface::GL_SetColor(Rgb(255, 255, 255));
             }
 
             void Click(int x, int y) override
             {
                 if (ok.Hit(x, y)) return Close();
-                if (folder.Hit(x, y))
-                {
-                    const std::string path = Report::NumbersFolder() + file.file;
-                    Log("Browser: the numbers %s shown in their folder", path.c_str());
-                    return Files::ShowFile(path);
-                }
                 for (int i = 0; i < PAGES; ++i)
                 {
                     if (!tabs[i].Hit(x, y)) continue;
@@ -2193,48 +2183,50 @@ namespace Rewind
         };
 
         // REPORT: the picked demo's run as a page (RewindReport.cpp). What goes into it (the profile's choices, changed
-        // here), where it goes, and whether one is there already. What it is compared with is picked from a list: the
-        // community's numbers at first, the player's own (MAKE MY OWN makes them of their demos), any other file of
-        // Rewind's "means" folder, or nothing. While it is compared, the window says whose numbers they are, with their
-        // sources' links, which a click opens in the web browser, and where the numbers have too few runs like this
-        // one; VIEW shows them as tables. The legacy report is the run's tables as the demo site had them before 0.72:
-        // the other choices don't count for it. MAKE writes the report and shows it in its folder; SHOW shows the one
-        // that is there. Enter is SHOW where there is one, else MAKE.
+        // here), where it goes, and whether one is there already. FTL's own sector yardsticks are in every report, and
+        // its reader switches them on: the window only says so. The player's own other runs are in it where they tick
+        // that: whose demos count (every profile's or one's) and since when is chosen here, the window says how many
+        // runs that makes and where they are too few, and VIEW shows them as tables. The legacy report is the run's
+        // tables as the demo site had them before 0.72: the other choices don't count for it. MAKE writes the report
+        // and shows it in its folder; SHOW shows the one that is there. Enter is SHOW where there is one, else MAKE.
         struct ReportDemo : Windows::Window
         {
-            enum { COMPARE, DEMO, LOG, NAMES, TECHNICAL, LEGACY, CHOICES };
-            enum { LINKS = 4 };              // the most sources shown
+            enum { OWN, DEMO, LOG, NAMES, TECHNICAL, LEGACY, CHOICES };
             const Library::Summary demo;
             std::function<void(const std::string &)> done;   // what came of it
-            Windows::CheckBox checks[CHOICES];   // (COMPARE's isn't drawn: the list's "No comparison" is its off)
-            Windows::Choice numbers;         // what the run is compared with: a file of numbers, or none
-            Windows::Button own, view, make, show, cancel;
-            std::vector<Report::Numbers> files;   // the folder's, as the list has them
-            Style::Box links[LINKS];         // the sources' lines as drawn
-            std::string problem, note;       // why not; what MAKE MY OWN did
-            std::string few, fewOf;          // what the picked numbers lack for this run, and of which file that is
+            Windows::CheckBox checks[CHOICES];
+            Windows::Choice from, played;    // the own runs: whose demos count, and since when
+            Windows::Button view, make, show, cancel;
+            Report::Own own;                 // the own runs as chosen, and by which choices they were counted
+            std::string ownBy, few;          // ... and what they lack for this run
+            std::string problem;             // why not
             std::string looked;              // the place last looked at, and whether a report was there
             bool there = false;
             int frames = 0;
-            
+
             ReportDemo(const Library::Summary &s, const std::function<void(const std::string &)> &then) : demo(s), done(then)
             {
-                static const char *const NAMES_OF[CHOICES] = {"report:compare", "report:demo", "report:log", "report:names", "report:technical", "report:legacy"};
+                static const char *const NAMES_OF[CHOICES] = {"report:own", "report:demo", "report:log", "report:names", "report:technical", "report:legacy"};
+                Report::RemoveOldNumbers();
                 const Report::Options o = Report::Saved();
-                const bool on[CHOICES] = {o.compare, o.demo, o.log, o.names, o.technical, o.legacy};
+                const bool on[CHOICES] = {o.own, o.demo, o.log, o.names, o.technical, o.legacy};
                 for (int i = 0; i < CHOICES; ++i)
                 {
                     checks[i].name = NAMES_OF[i];
                     checks[i].on = on[i];
                 }
+                checks[OWN].label = "Compare with my own runs: the other runs in my demos";
                 checks[LOG].label = "Full log: everything that came and went, with its time";
                 checks[NAMES].label = "Names: the player's and the ship's, the comment, the notes";
                 checks[TECHNICAL].label = "Technical details: version, game file, checksums";
                 checks[LEGACY].label = "Legacy report: the run's tables as before 0.72, and nothing else";
-                numbers.name = "report:numbers";
-                own.name = "report:own";
-                own.label = "MAKE MY OWN";
-                own.font = 10;
+                from.name = "report:from";
+                from.items.push_back({"", "Every profile"});
+                for (const auto &profile : Profiles::All()) from.items.push_back({profile.first, profile.second});
+                from.Set(o.ownProfile);
+                played.name = "report:played";
+                for (const int days : Report::OWN_DAYS) played.items.push_back({std::to_string(days), days == 0 ? std::string("Any time") : "The last " + std::to_string(days) + " days"});
+                played.Set(std::to_string(o.ownDays));
                 view.name = "report:view";
                 view.label = "VIEW";
                 view.font = 10;
@@ -2244,42 +2236,24 @@ namespace Rewind
                 show.label = "SHOW";
                 cancel.name = "cancel";
                 cancel.label = "CANCEL";
-                ReadFiles(o.compare ? o.numbers : std::string(NO_NUMBERS));
             }
 
             std::string Name() const override { return "report"; }
 
-            // The folder's files into the list, and "No comparison" after them; the one of that name picked (the
-            // community's, if it isn't there).
-            void ReadFiles(const std::string &picked)
-            {
-                files = Report::NumbersFiles();
-                numbers.items.clear();
-                for (const Report::Numbers &file : files) numbers.items.push_back({file.file, file.Title()});
-                numbers.items.push_back({NO_NUMBERS, "No comparison"});
-                numbers.open = false;
-                numbers.picked = 0;
-                numbers.Set(picked.empty() ? std::string(Report::COMMUNITY_NUMBERS) : picked);
-                fewOf.clear();
-            }
-
-            const Report::Numbers *Picked() const { return numbers.picked >= 0 && numbers.picked < (int)files.size() ? &files[numbers.picked] : nullptr; }
-
-            // The run is compared: numbers are picked, and the report isn't the legacy one.
-            bool Comparing() const { return !checks[LEGACY].on && Picked(); }
+            // The run is compared with the player's own: ticked, and the report isn't the legacy one.
+            bool Comparing() const { return checks[OWN].on && !checks[LEGACY].on; }
 
             Report::Options Chosen() const
             {
                 Report::Options o;
-                const Report::Numbers *with = Picked();
-                o.compare = with != nullptr;
+                o.own = checks[OWN].on;
                 o.demo = checks[DEMO].on;
                 o.log = checks[LOG].on;
                 o.names = checks[NAMES].on;
                 o.technical = checks[TECHNICAL].on;
                 o.legacy = checks[LEGACY].on;
-                // (The community's is the choice of none: it is the one a profile begins with.)
-                if (with && with->file != Report::COMMUNITY_NUMBERS) o.numbers = with->file;
+                o.ownProfile = from.Value();
+                o.ownDays = std::atoi(played.Value().c_str());
                 return o;
             }
 
@@ -2294,36 +2268,36 @@ namespace Rewind
                     there = Files::Exists(path);
                     frames = 0;
                 }
-                const Report::Numbers *with = Picked();
                 const bool legacy = o.legacy, comparing = Comparing();
-                // (What the picked numbers lack for this run: read once for each file picked.)
-                if (comparing && fewOf != with->file)
+                // (The own runs: counted once for each choice of whose and since when.)
+                const std::string by = o.ownProfile + " " + std::to_string(o.ownDays) + (o.names ? " named" : "");
+                if (comparing && ownBy != by)
                 {
-                    fewOf = with->file;
-                    few = TooFew(Report::NumbersTables(with->file), demo);
-                    if (!few.empty()) Log("Browser: report: %s: %s", with->file.c_str(), few.c_str());
+                    ownBy = by;
+                    own = Report::OwnRuns(demo, o);
+                    few = own.csv.empty() ? std::string() : TooFew(Report::NumbersTables(own.csv), demo);
+                    Log("Browser: report: own runs: %s%s%s", own.said.c_str(), few.empty() ? "" : " ", few.c_str());
                 }
                 checks[DEMO].enabled = o.names && !legacy;
                 checks[DEMO].label = o.names || legacy ? "Embed the demo: the page can save it again (" + FileSize(demo.size) + ")"
                                                        : "Embed the demo: not without the names, which the demo holds";
-                for (int i : {LOG, NAMES, TECHNICAL}) checks[i].enabled = !legacy;
-                numbers.enabled = !legacy;
-                own.enabled = !legacy;
-                view.enabled = comparing;
-                const float w = 700.f, textW = w - 60.f, pitch = Style::LinePitch(FONT), inset = Style::CHECK_SIZE + 10.f, inner = textW - inset;
+                for (int i : {OWN, LOG, NAMES, TECHNICAL}) checks[i].enabled = !legacy;
+                from.enabled = played.enabled = comparing;
+                view.enabled = comparing && !own.csv.empty();
+                const float w = 760.f, textW = w - 60.f, pitch = Style::LinePitch(FONT), inset = Style::CHECK_SIZE + 10.f, inner = textW - inset;
                 const std::vector<std::string> name = Style::Wrap(FONT, demo.file, textW, 2);
                 // (The place on the lines it needs: room for two, so the window doesn't jump with the choice of names.)
                 const std::vector<std::string> place = Style::Wrap(FONT, "It goes to " + ReportDemoShown(path), textW, 3);
-                // (Under the list while the run is compared: whose runs the numbers are, what they lack for this run, and
-                // where they come from.)
-                const std::vector<std::string> about = comparing && !with->about.empty() ? Style::Wrap(FONT, with->about, inner, 2) : std::vector<std::string>();
+                const std::vector<std::string> yards = Style::Wrap(
+                    FONT, "Every report has FTL's own sector yardsticks: the mean shortest route, the mean best route and the mean ceiling. Its \"Compare with\" switches show them.", textW, 2);
+                // (Under the tick while the run is compared with the own runs: whose and since when, how many that
+                // makes, and what they lack for this run.)
+                const std::vector<std::string> said = comparing ? Style::Wrap(FONT, own.said, inner, 2) : std::vector<std::string>();
                 const std::vector<std::string> lack = comparing && !few.empty() ? Style::Wrap(FONT, few, inner, 2) : std::vector<std::string>();
-                const size_t sources = comparing ? with->sources.size() : 0, shown = std::min<size_t>(sources, LINKS);
-                const float aboutH = about.empty() ? 0.f : pitch * (float)about.size() + 6.f, lackH = lack.empty() ? 0.f : pitch * (float)lack.size() + 6.f;
-                const float sourcesH = shown == 0 ? 0.f : pitch + 4.f + (pitch + 4.f) * (float)(shown + (sources > shown ? 1 : 0)) + 2.f;
-                const float compareH = 40.f + (comparing ? aboutH + lackH + sourcesH + 4.f : 0.f);
-                const float nameH = pitch * (float)name.size(), placeH = pitch * (float)std::max<size_t>(2, place.size());
-                const float h = 30.f + 22.f + nameH + 14.f + 34.f * (float)(CHOICES - 1) + compareH + 6.f + placeH + 6.f + 22.f + 70.f;
+                const float saidH = said.empty() ? 0.f : pitch * (float)said.size() + 6.f, lackH = lack.empty() ? 0.f : pitch * (float)lack.size() + 6.f;
+                const float ownH = 34.f + (comparing ? 40.f + saidH + lackH + 4.f : 0.f);
+                const float nameH = pitch * (float)name.size(), placeH = pitch * (float)std::max<size_t>(2, place.size()), yardsH = legacy ? 0.f : pitch * (float)yards.size() + 12.f;
+                const float h = 30.f + 22.f + nameH + 14.f + yardsH + 34.f * (float)(CHOICES - 1) + ownH + 6.f + placeH + 6.f + 22.f + 70.f;
                 const float x = std::floor((1280.f - w) / 2.f), y = std::floor((720.f - h) / 2.f);
                 Style::Dialog(x, y, w, h, "REPORT");
                 const GL_Color light = Rgb(226, 230, 236), soft = Rgb(178, 186, 196), yellow = Rgb(255, 230, 94);
@@ -2333,58 +2307,40 @@ namespace Rewind
                 CSurface::GL_SetColor(Rgb(255, 255, 255));
                 Style::PrintLines(FONT, x + 30.f, at, name);
                 at += nameH + 14.f;
+                if (!legacy)
+                {
+                    CSurface::GL_SetColor(soft);
+                    Style::PrintLines(FONT, x + 30.f, at, yards);
+                    at += yardsH;
+                }
                 for (int i = 0; i < CHOICES; ++i)
                 {
-                    if (i != COMPARE)
-                    {
-                        checks[i].Render(x + 30.f, at);
-                        at += 34.f;
-                        continue;
-                    }
-                    // What it is compared with: the list, VIEW and MAKE MY OWN.
+                    checks[i].Render(x + 30.f, at);
+                    at += 34.f;
+                    if (i != OWN || !comparing) continue;
+                    // Whose demos count and since when, and VIEW.
                     const float left = x + 30.f + inset;
-                    Text(x + 30.f, at + 7.f, "Compare with", legacy ? soft : light);
-                    const float listX = x + 30.f + (float)freetype::easy_measureWidth(FONT, "Compare with") + 12.f;
-                    own.Render(x + w - 30.f - 150.f, at, 150.f, 30.f);
-                    view.Render(own.box.x - 8.f - 80.f, at, 80.f, 30.f);
-                    numbers.Render(listX, at, view.box.x - 12.f - listX);
+                    Text(left, at + 7.f, "Runs from", light);
+                    const float fromX = left + (float)freetype::easy_measureWidth(FONT, "Runs from") + 10.f;
+                    view.Render(x + w - 30.f - 80.f, at, 80.f, 30.f);
+                    const float playedW = 190.f, playedX = view.box.x - 14.f - playedW;
+                    const float playedLabel = playedX - 10.f - (float)freetype::easy_measureWidth(FONT, "Played");
+                    Text(playedLabel, at + 7.f, "Played", light);
+                    played.Render(playedX, at, playedW);
+                    from.Render(fromX, at, playedLabel - 16.f - fromX);
                     at += 40.f;
-                    if (!comparing) continue;
-                    if (!about.empty())
+                    if (!said.empty())
                     {
-                        CSurface::GL_SetColor(soft);
-                        Style::PrintLines(FONT, left, at, about);
-                        at += aboutH;
+                        // (No runs: in yellow, as what they lack is.)
+                        CSurface::GL_SetColor(own.csv.empty() ? yellow : soft);
+                        Style::PrintLines(FONT, left, at, said);
+                        at += saidH;
                     }
                     if (!lack.empty())
                     {
                         CSurface::GL_SetColor(yellow);
                         Style::PrintLines(FONT, left, at, lack);
                         at += lackH;
-                    }
-                    if (shown > 0)
-                    {
-                        Text(left, at, "Where they come from (a click opens the page in your web browser):", soft);
-                        at += pitch + 4.f;
-                        for (size_t k = 0; k < shown; ++k)
-                        {
-                            // (A link: underlined, yellow under the mouse, its address shown there.)
-                            const std::string &label = with->sources[k].first;
-                            const float labelW = std::min(inner - 14.f, (float)freetype::easy_measureWidth(FONT, label));
-                            links[k] = Style::Box(left + 14.f, at - 2.f, labelW, pitch + 2.f);
-                            const bool over = Windows::Top() == this && !numbers.open && Windows::Hover(links[k]);
-                            FitText(left + 14.f, at, label, inner - 14.f, over ? yellow : light);
-                            CSurface::GL_DrawRect(left + 14.f, at + pitch - 3.f, labelW, 1.f, over ? yellow : soft);
-                            Windows::Place("report:source" + std::to_string(k + 1), links[k]);
-                            if (!numbers.open) Windows::Tip(links[k], with->sources[k].second);
-                            at += pitch + 4.f;
-                        }
-                        if (sources > shown)
-                        {
-                            Text(left + 14.f, at, "and " + std::to_string(sources - shown) + " more: the report has them all", soft);
-                            at += pitch + 4.f;
-                        }
-                        at += 2.f;
                     }
                     at += 4.f;
                 }
@@ -2393,18 +2349,21 @@ namespace Rewind
                 Style::PrintLines(FONT, x + 30.f, at, place);
                 at += placeH + 6.f;
                 if (!problem.empty()) FitText(x + 30.f, at, problem, textW, Rgb(255, 140, 120));
-                else if (!note.empty()) FitText(x + 30.f, at, note, textW, light);
                 else if (there) Text(x + 30.f, at, "There is one already: SHOW opens its folder, MAKE writes it again.", yellow);
-                const float by = y + h - 56.f;
+                const float buttonsY = y + h - 56.f;
                 show.enabled = there;
                 // (Yellow: what Enter does, while the mouse is on no button.)
                 const bool hover = Windows::Hover(make.box) || Windows::Hover(show.box) || Windows::Hover(cancel.box);
                 make.marked = !there && !hover;
                 show.marked = there && !hover;
-                make.Render(x + w - 30.f - 120.f, by, 120.f, 34.f);
-                show.Render(x + w - 30.f - 120.f - 12.f - 120.f, by, 120.f, 34.f);
-                cancel.Render(x + w - 30.f - 120.f - 12.f - 120.f - 12.f - 120.f, by, 120.f, 34.f);
-                if (!legacy) numbers.RenderList();   // (over the rest)
+                make.Render(x + w - 30.f - 120.f, buttonsY, 120.f, 34.f);
+                show.Render(x + w - 30.f - 120.f - 12.f - 120.f, buttonsY, 120.f, 34.f);
+                cancel.Render(x + w - 30.f - 120.f - 12.f - 120.f - 12.f - 120.f, buttonsY, 120.f, 34.f);
+                if (comparing)   // (over the rest)
+                {
+                    from.RenderList();
+                    played.RenderList();
+                }
                 CSurface::GL_SetColor(Rgb(255, 255, 255));
             }
 
@@ -2413,7 +2372,6 @@ namespace Rewind
             {
                 Report::Save(Chosen());
                 problem.clear();
-                note.clear();
                 Log("Browser: report: %s", what.c_str());
             }
 
@@ -2438,59 +2396,30 @@ namespace Rewind
                 RevealReport(path);
             }
 
-            // MAKE MY OWN: the player's own numbers made of their demos, and picked.
-            void MakeOwn()
-            {
-                int runs = 0;
-                std::string said;
-                const bool made = Report::MakeOwnNumbers(runs, said);
-                if (made) ReadFiles(Report::OWN_NUMBERS);
-                Changed(made ? "own numbers made, of " + std::to_string(runs) + " runs" : "no own numbers: " + said);
-                (made ? note : problem) = said;
-            }
-
-            // A source's link: opened in the system's web browser.
-            void OpenSource(size_t k)
-            {
-                const Report::Numbers *with = Picked();
-                if (!with || k >= with->sources.size()) return;
-                const std::string &link = with->sources[k].second;
-                const bool opened = Files::OpenLink(link);
-                Log("Browser: report: the source %s %s", link.c_str(), opened ? "opened in the web browser" : "did NOT open");
-                if (!opened) problem = "The link didn't open: " + link;
-            }
-
             void Click(int x, int y) override
             {
-                // (The open list takes the click first: a file picked, or the list closed.)
-                if (numbers.open)
+                // (An open list takes the click first: an item picked, or the list closed.)
+                for (Windows::Choice *list : {&from, &played})
                 {
+                    if (!list->open) continue;
                     bool changed = false;
-                    numbers.Click(x, y, changed);
-                    if (changed) Changed("numbers " + numbers.Value());
+                    list->Click(x, y, changed);
+                    if (changed) Changed(list == &from ? "own runs from " + (from.Value().empty() ? std::string("every profile") : "the profile " + from.Value())
+                                                       : "own runs played in " + (played.Value() == "0" ? std::string("any time") : "the last " + played.Value() + " days"));
                     return;
                 }
                 if (make.Hit(x, y)) return Make();
                 if (show.Hit(x, y)) return Show();
                 if (cancel.Hit(x, y)) return Close();
-                if (!checks[LEGACY].on)
-                {
-                    bool changed = false;
-                    if (own.Hit(x, y)) return MakeOwn();
-                    if (numbers.Click(x, y, changed)) return;   // (opened)
-                }
                 if (Comparing())
                 {
-                    const Report::Numbers *with = Picked();
-                    if (view.Hit(x, y)) return Windows::Open(new ViewNumbers(*with, demo));
-                    for (size_t k = 0; k < std::min<size_t>(with->sources.size(), LINKS); ++k)
-                    {
-                        if (links[k].Contains(x, y)) return OpenSource(k);
-                    }
+                    bool changed = false;
+                    if (from.Click(x, y, changed) || played.Click(x, y, changed)) return;   // (opened)
+                    if (view.Hit(x, y) && !own.csv.empty()) return Windows::Open(new ViewNumbers(own, demo));
                 }
                 for (int i = 0; i < CHOICES; ++i)
                 {
-                    if (i == COMPARE || !checks[i].Toggle(x, y)) continue;
+                    if (!checks[i].Toggle(x, y)) continue;
                     Changed(std::string(checks[i].name.c_str() + 7) + (checks[i].on ? " on" : " off"));
                     return;
                 }
@@ -2498,8 +2427,8 @@ namespace Rewind
 
             void Key(int key) override
             {
-                // (Escape with the list open closes the list.)
-                if (numbers.open && key == 27) numbers.open = false;
+                // (Escape with a list open closes the list.)
+                if ((from.open || played.open) && key == 27) from.open = played.open = false;
                 else if (key == 27) Close();
                 else if (key == 13 || key == 271)
                 {

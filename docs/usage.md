@@ -17,6 +17,7 @@ page with just the essentials:
 | [Cycle and tournament runs](runs.md) | Runs by a code from ftlrewind.link |
 | [Sharing demos](sharing.md) | Sending, uploading, watching someone else's |
 | [A run's report](reports.md) | A demo's run as one HTML file, to open in a web browser or to pass on |
+| [How the sector numbers are made](sector-numbers.md) | A sector's scrap in rewards, and what a run is compared with |
 | [Verifying a demo](verifying.md) | Checking that a demo is a real run; the command line |
 | [FTL Hindsight](hindsight.md) | A demo's run in FTL Hindsight's database |
 | [Run trackers](trackers.md) | Programs that follow your run while you play |
@@ -26,7 +27,8 @@ On this page: [Installing](#installing) · [Recording](#recording) · [Keys](#ke
 [The demo browser](#the-demo-browser) · [Watching a demo](#watching-a-demo) · [REWIND](#rewind) ·
 [Profiles](#profiles) · [Game files](#game-files) · [Mods](#mods) ·
 [Cycle and tournament runs](#cycle-and-tournament-runs) · [Sharing demos](#sharing-demos) ·
-[A run's report](#a-runs-report) · [Verifying a demo](#verifying-a-demo) ·
+[A run's report](#a-runs-report) · [How the sector numbers are made](#how-the-sector-numbers-are-made) ·
+[Verifying a demo](#verifying-a-demo) ·
 [Exporting a run to FTL Hindsight](#exporting-a-run-to-ftl-hindsight) · [Run trackers](#run-trackers) ·
 [Where things are](#where-things-are)
 
@@ -616,7 +618,7 @@ The window asks what goes into the file. The choices are kept for the next repor
 
 | Choice | At first | What it does |
 |---|---|---|
-| Compare with | Community numbers | A list: **Community numbers**, **My own numbers** (once made), any other file of numbers, or **No comparison**. Compared, the page has the means of other runs with the same ship and difficulty that ended the same way, and of every ship's, beside the run's numbers; sector by sector, the means of the runs that got as far. They show in tables and on the charts, and the line charts say at each sector how far the run is ahead of (+) or behind (-) each mean. See [The numbers to compare with](#the-numbers-to-compare-with). A run that isn't over is compared with none |
+| Compare with my own runs | off | The other runs in your demos stand beside the run's numbers: the means of your runs with the same ship and difficulty that ended the same way, and of every ship's; sector by sector, the means of the runs that got as far. They show in tables and on the charts. See [Your own runs](#your-own-runs). A run that isn't over is compared with none |
 | Embed the demo | on | The demo itself is in the file, and the page's **Save the demo** button gives it back: whoever has the report can watch the run in the game |
 | Full log | on | Everything that came and went, each line with its time; buttons hide kinds of line |
 | Names | on | Off: the report says nothing of who played. The player's name, the ship's name, the comment, the notes and the run code are left out, the demo isn't embedded (it holds them all), and the file is named by the run's start and its ship |
@@ -627,9 +629,13 @@ The window asks what goes into the file. The choices are kept for the next repor
 the file marked. Where a report is there already, the window says so: **SHOW** opens the folder without writing it
 again.
 
-- **Footnotes:** wherever the page compares, a small **[1]** leads to its last box, "Compared with": whose numbers
-  they are, of how many runs, the links to where they come from, and how they are read.
-- **Size:** about 0.2 MB, and the demo on top where it is embedded (a third more than the demo's own size).
+- **Compare with:** on the page, each box that can compare has its own switch, as on the site. **Mean shortest
+  route**, **Mean best route** and **Mean ceiling** are in every report: FTL's own numbers for "Sector by sector"
+  and "Kinds of sector" (see [Yardsticks](#yardsticks)). **This player's runs** is there when you ticked
+  **Compare with my own runs**, and is switched on as the report opens. A click shows or hides one choice.
+- **Footnotes:** a small **[1]** leads to the mean rewards and their source. Where the page compares with your own
+  runs, a **[2]** leads to its last box, "Compared with": how many runs they are, from where, and how they are read.
+- **Size:** about 0.3 MB, and the demo on top where it is embedded (a third more than the demo's own size).
 - **Nothing is loaded:** the file holds its own style and script and allows nothing else, so it works without internet
   and looks the same anywhere. It has no pictures of FTL's.
 - **Someone else's demo** makes a report too. Its names and texts are a stranger's: the page shows them as text,
@@ -640,78 +646,227 @@ again.
 
 Windows and Linux; not in the web player.
 
-### The numbers to compare with
+### Your own runs
 
-The numbers are CSV files in `Documents\My Games\FTL-Rewind\means`. The window lists them after **Compare with**,
-and **No comparison** last. Below the list it says whose runs the picked numbers are and where they come from: each
-source is a link, and a click opens its page in your web browser. The report holds the file it was made with.
+Tick **Compare with my own runs** in REPORT's window. FTL: Rewind then counts the other runs in your demos when it
+makes the report, and puts their means into the file. Two lists choose which runs count:
 
-- **VIEW** shows the picked numbers as tables, as far as this run's report uses them: the means of the runs that
-  ended like it on its difficulty, sector by sector with the mean rewards, and the kinds of sector. **OPEN FOLDER**
-  there shows the file itself, which has every ship and difficulty.
-- **Too few runs:** where the picked numbers have fewer than 3 runs like this one, a yellow line under the list
-  says so, and what the report will still compare. Your own numbers need 3 wins (or 3 losses) on a difficulty
-  before a run is compared with them.
-
-| File | What it is |
+| Choice | What it does |
 |---|---|
-| `community.csv` | **Community numbers**, picked at first: the means of 131 runs on Hard with every ship (118 wins, 13 losses), played and written down by MxSadie4 of r/ftlgame. Its sources are the Reddit thread "Sector data from 100+ Hard wins" and the thread's spreadsheet. FTL: Rewind writes the file when it is missing. A newer FTL: Rewind may bring newer numbers and writes them over the file, unless you changed it: your changes are kept |
-| `own.csv` | **My own numbers**: **MAKE MY OWN** in the window makes them of your demos and picks them. Every profile's demos count that hold a whole run which was won or lost by vanilla rules; demos from elsewhere (`external`), fragments and clips don't. Click it again after more runs. A file you changed by hand is kept as `own-before-<date>.csv` first |
-| any other `.csv` | A file you put there, a friend's numbers for one: it is listed by the name it gives itself |
+| Runs from | **Every profile** (at first), or one profile's demos |
+| Played | **Any time** (at first), or the last 30, 90 or 365 days, by the day a run began |
 
-- **Fewer than 3 runs say nothing:** a mean of fewer isn't used. With too few runs of the run's ship, the report
-  compares with every ship's alone.
-- **Only the run's own difficulty counts:** Easy with Easy, Hard with Hard. The community's numbers are all of Hard:
-  a run on Easy or Normal has no runs to be compared with there, and its report shows its sectors in rewards alone.
-  Your own numbers compare a run with your runs of the same difficulty.
-- **A sector's scrap is compared in rewards, with sectors of the same kind.** Deeper sectors pay more, so plain
-  scrap doesn't compare them across depths. The report's **In rewards** tab divides each sector's scrap by the mean
-  reward for its sector: what a medium scrap reward pays on average in a sector of that number and difficulty. 189
-  scrap in sector 4 on Hard, where a medium reward pays 21 to 35, is 189 / 28 = 6.75 rewards. Beside it stands the
-  same kind of sector in the numbers (Engi with Engi, Rock Homeworlds with Rock Homeworlds): the median of those
-  sectors, counted the same way. The sector a run was lost in isn't counted. The mean rewards are used with any
-  numbers and with none; the page's last footnote has them, with their source (Mike Hopley's FTL rewards page,
-  based on Hexagon's findings).
-- **The Scrap tab** compares plain scrap with the same sector number, of any kind. Scrap collected is what fights
-  and events gave; scrap from selling isn't counted.
-- **A number the file doesn't have isn't compared.** The community's hold scores, ships defeated, beacons explored and
-  scrap, but no hull and no times: your own numbers have those too.
+Below them the window says how many runs that makes, with wins and losses.
 
-**Changing a file:** open it in a spreadsheet program or a text editor. Lines that begin with `#` are notes. Before
-the table, three kinds of line say what the numbers are:
+- **Counted:** demos that hold a whole run which was won or lost by vanilla rules, on the same difficulty as the
+  run. Easy with Easy, Hard with Hard.
+- **Not counted:** the run itself, demos from elsewhere (`external`), fragments, clips and runs with mods that change
+  the rules. A run that is there twice (a demo copied to another profile) counts once.
+- **VIEW** shows the runs' numbers as tables, as far as this run's report uses them: the means of the runs that
+  ended like it, sector by sector with the mean rewards, and the kinds of sector.
+- **Too few runs:** fewer than 3 runs or sectors say nothing and aren't used. A yellow line says so, and what the
+  report will still compare. A run is compared with your wins once there are 3 other wins on its difficulty (3
+  losses for a lost run). With too few runs of the run's ship, the report compares with every ship's alone.
+- **Counted anew for each report.** Nothing is saved as a file. A report keeps the numbers it was made with.
+- **Without names** the report doesn't say whose runs they are or which profile they come from.
+- **A demo from elsewhere** (`external`) is another player's run: its report isn't compared with your runs.
+- **A sector's scrap is compared in rewards, with your sectors of the same kind** (Engi with Engi, Rock Homeworlds
+  with Rock Homeworlds): their median. The Scrap tab compares plain scrap with the same sector number, of any kind.
+  [How the sector numbers are made](#how-the-sector-numbers-are-made) says why.
+- **Milestones** (when the won runs bought each system) aren't counted from your demos yet. "Milestones and pace"
+  compares the time in each sector with your won runs.
 
-    name,Community numbers
-    about,"Whose runs they are, in a sentence."
-    source,A name for the link,https://...
+Up to 0.72 the numbers were CSV files in the folder `means`, with community numbers among them. 0.721 no longer uses
+them: files it wrote itself go to the recycle bin when REPORT is opened, and a file you changed or put there is left
+alone.
 
-Then the table: its head, and a row for each set of runs.
+## How the sector numbers are made
 
-    what,ship,difficulty,sector,runs,score,ships defeated,beacons explored,scrap collected
-    wins,all,Hard,,118,5927.93,47.75,104.19,1955.36
-    wins,Kestrel A,Hard,,3,6231.67,49.67,105,2111.33
-    sector,all,Hard,1,125,,,,132.31
+A run's report and the statistics on [ftlrewind.link](https://ftlrewind.link) say how much scrap each sector gave.
+Here is how those numbers are made. They come from the game itself, not from other players' runs.
 
-A second table has the kinds of sector, under its own head:
+### What is counted
 
-    what,difficulty,kind,sectors,in rewards
-    kind,Hard,Engi,92,6.38
-    kind,Hard,Rebel Stronghold,27,9.26
+- **A sector's scrap** is all the scrap that fights and events gave there. Scrap from selling in a store is not
+  counted.
+- **The sector a run was lost in** isn't a whole sector. Medians and means leave it out.
 
-- **kind:** the kind of sector by its name (`Starting sector` and `The Last Stand` for the first and the eighth).
-  **sectors:** how many sectors the row is of (fewer than 3 aren't used). **in rewards:** the median of their scrap in
-  rewards.
-- **what:** `wins` or `losses`, for the means of the runs that ended so; `sector`, for the means of one sector, of
-  the runs that got past it or won.
-- **ship:** a ship's name as the hangar has it (`Kestrel A`, `Engi B`), or `all` for every ship's.
-- **difficulty:** `Easy`, `Normal` or `Hard`. **sector:** 1 to 8, in a `sector` row. **runs:** how many runs the row
-  is the mean of.
-- **The numbers:** a column each, in any order, and only the ones you have: `score`, `ships defeated`,
-  `beacons explored`, `scrap collected`, `jumps`, `fights`, `stores`, `events`, `dives`, `spent in stores`,
-  `scrap spent`, `scrap from sales`, `crew gained`, `crew lost`, `hull lost`, `hull repaired`, `lowest hull`,
-  `hull left`, `paused in fights`, `paused outside` and `time`. A `sector` row uses `scrap collected`, `hull left`,
-  `hull lost` and `time`. An empty cell is no number. Times are written as `h:mm:ss`.
-- A spreadsheet program may save the file with semicolons or tabs between the cells, and with a decimal comma: both
-  are read. A source's link must begin with `http://` or `https://`.
+### In rewards
+
+Deeper sectors pay more, so plain scrap can't compare sector 2 with sector 7. FTL pays scrap in rewards of three
+sizes: low, medium and high. What each pays depends only on the sector's number and the difficulty.
+
+A sector's scrap **in rewards** is its scrap divided by what a medium reward pays on average in a sector of that
+number and difficulty: the middle of the medium reward's range.
+
+| Sector | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| Easy | 21.5 | 28 | 34 | 40.5 | 47 | 53 | 59.5 | 65.5 |
+| Normal | 15.5 | 21.5 | 28 | 34 | 40.5 | 47 | 53 | 59.5 |
+| Hard | 15.5 | 15.5 | 21.5 | 28 | 34 | 40.5 | 47 | 53 |
+
+Source of this table: Mike Hopley's FTL scrap tables for
+[Hard](https://mikehopley.github.io/ftl-scrap/), [Normal](https://mikehopley.github.io/ftl-scrap/normal) and
+[Easy](https://mikehopley.github.io/ftl-scrap/easy), which are based on the reward formula that Hexagon found in
+the game's code.
+
+An example: 236 scrap in sector 4 on Hard is 236 / 28 = 8.4 rewards. The same 236 scrap in sector 7 on Hard would
+be 236 / 47 = 5.0 rewards.
+
+Counting a sector in medium rewards is the method of MxSadie4's
+[Sector data from 100+ Hard wins](https://www.reddit.com/r/ftlgame/comments/111n928/sector_data_from_100_hard_wins_scrap_rewards_drop/)
+on r/ftlgame.
+
+**A whole run in rewards** is its sectors' rewards added up. On a run's page, "The run in numbers" has it as
+**scrap in rewards**, with **rewards per jump** and **rewards per fight** beside it. In plain scrap the late sectors
+decide almost everything. In rewards every sector counts alike.
+
+#### Kind and number
+
+Once scrap is counted in rewards, does a sector's number still matter? Hardly. The kind of sector matters much more.
+This was measured on the maps FTL generates (see [Yardsticks](#yardsticks)), with the best route in rewards:
+
+| On Hard | Sector 2 | Sector 7 |
+|---|---|---|
+| Rebel | 13.9 | 13.4 |
+| Engi | 12.4 | 11.7 |
+| Civilian | 14.9 | 14.2 |
+
+- **The number:** from a kind's first sector number to its last, the best route in rewards changes by 3.5 % on
+  average on Hard, and by 9 % at most (Abandoned sectors). On Normal it is 2.5 % on average, on Easy 1.5 %.
+- **The kind:** on Hard a kind's best route is between 11.4 rewards (Engi Homeworlds) and 14.5 (Civilian). That is
+  27 % apart.
+
+So in rewards a sector is compared with **sectors of the same kind, at any sector number**. Plain scrap is compared
+with the same sector number, of any kind. The yardsticks are exact in both: each is measured for one kind of sector at
+one sector number.
+
+### Kinds of sector
+
+"Kinds of sector" on the site takes every sector of a kind (Engi, Mantis, Nebula and so on) from the runs shown and
+gives the median of their scrap in rewards. The starting sector and The Last Stand stand apart: they are always
+sector 1 and sector 8.
+
+A run's page has the same box for that one run: each kind of sector the run went through, with its scrap in
+rewards. Beside it stand what the box is compared with: this player's sectors of the same kind, and the
+[yardsticks](#yardsticks) for such a sector.
+
+Below its table, **The whole run** says in one number how much the run took of each: the run's rewards in the sectors
+that are compared, divided by the same sectors' rewards in what it is compared with. An example: a run has 59.7
+rewards in sectors 1 to 7, and the mean best route through those seven sectors is 94.4 rewards. The run took
+59.7 / 94.4 = 63 % of the mean best route. Each number says which sectors it is of: The Last Stand has no yardstick,
+and a sector the run ended in isn't a whole one.
+
+### What a run is compared with
+
+- **At first, with nothing.** A page shows the run's own numbers.
+- **Mean shortest route**, **Mean best route** and **Mean ceiling**: three yardsticks from the game itself.
+  [Yardsticks](#yardsticks) below says how they are made.
+- **This player's runs**: the same player's other runs of the same difficulty. On the site these are the runs the
+  player uploaded. In a report they are the runs in your own demos, if you ticked
+  [Compare with my own runs](#your-own-runs). Fewer than 3 runs or sectors say nothing and aren't used.
+  - **The run's numbers** (score, scrap, fights and so on) stand beside the mean of the runs that ended the same
+    way, won or lost.
+  - **A sector in rewards** stands beside the player's sectors of the same kind, at any sector number: their median.
+    [Kind and number](#kind-and-number) says why.
+  - **A sector's plain scrap, hull and time** stand beside the mean of the same sector number, of any kind.
+- **Never with other players' runs.** How others play isn't known: some hurry through a sector, others take every
+  beacon. Their scrap says little about yours.
+
+On the site and in a report, every box that can compare has its own switch "Compare with", and each switch stands
+for its box alone: "Sector by sector" can show the mean best route while "Kinds of sector" shows nothing. Any of a
+box's choices can be on at the same time. A click shows or hides one at once, without loading the page again.
+
+### Yardsticks
+
+Three numbers say what a sector had to give. All come from maps that FTL itself generated, not from anyone's runs.
+
+- **Shortest route**: the scrap on the way from the start to the exit with the fewest jumps. Where several ways
+  are that short, it is the one that pays the most. This is what a sector gives when you hurry through it.
+- **Best route**: the most scrap a route from the start to the exit can take **without a dive**. It never jumps to
+  a beacon the rebel fleet has already taken.
+- **Ceiling**: all the scrap a sector holds, every beacon's scrap together. No route can take it all: the rebel
+  fleet is faster.
+
+In every sector the shortest route is the lowest of the three and the ceiling the highest.
+
+**They are means, not the run's own map.** The site doesn't work out the best route through the very map a run
+played. It shows the mean over 1,000 maps that FTL generated for the same kind of sector, at the same sector number
+and difficulty. So the site calls them **Mean shortest route**, **Mean best route** and **Mean ceiling**. A single
+map can hold clearly more or less than the mean.
+
+A run's page shows each yardstick as a line across the sector's bar. The table below the chart has two columns for
+it: what the yardstick gives in that sector, and how much of it the run took, for example 57 %. Each tab has one
+table, in its own unit: "In rewards" in medium rewards, "Scrap" in scrap. Its last row adds up the whole sectors
+that were measured. "Scrap so far" adds up sector by sector: the run's scrap up to the end of each sector, beside
+what the yardsticks give up to there. A page with many runs shows the yardsticks for just those runs' sectors.
+
+#### How they are measured
+
+1. **FTL makes the maps.** A development build of FTL: Rewind lets FTL 1.6.9 generate sector maps, just as it does
+   when a run arrives in a sector: 1,000 maps for every kind of sector, at every sector number the kind can have,
+   on Easy, Normal and Hard. That is 252,000 maps. The Last Stand (sector 8) and the secret sector are not measured.
+2. **Each beacon gets a number: the most scrap its event can pay.** That is the event's own scrap plus its
+   best-paying choice. Where a ship is fought, it is the better of destroying the ship and killing its crew. Blue
+   options count. A store counts as 0: sales are never counted here.
+3. **The ceiling** of a map is the sum of all its beacons.
+4. **The best route** of a map is found by trying routes jump by jump, with the rebel fleet moving as FTL moves it.
+   The fleet starts left of the map and comes 64 units closer with every jump; a map is about 650 units wide. After
+   a jump out of a nebula beacon it comes only 32 closer, in a nebula sector 51. A beacon the fleet has reached is
+   taken, and a jump to it would be a dive. A route may pass a beacon twice; its scrap counts once. The search is
+   exact: it was checked against trying every possible route.
+5. **The shortest route** of a map is the way to the exit with the fewest jumps, about 5 of them. Of all the ways
+   that short, the best-paying one counts. The fleet never reaches a ship that goes straight: no such way had a dive.
+6. **Statistics.** For each difficulty, kind of sector and sector number: the mean, the standard deviation, the
+   median, the quartiles, the least and the most of the 1,000 maps. The site compares with the mean and shows the
+   standard deviation and the median beside it.
+
+Every number is in one file: [yardsticks.csv](https://ftlrewind.link/yardsticks.csv).
+
+#### The numbers
+
+In medium rewards (the reward table under [In rewards](#in-rewards) above): the mean over a kind's sector numbers
+and the three difficulties.
+
+| Kind of sector | Sectors | Shortest route | Best route | Ceiling | Best route, no blue options or boarding | Beacons on the best route |
+|---|---|---|---|---|---|---|
+| Starting sector | 1 | 5.3 | 15.0 | 21.1 | 12.3 | 12.8 |
+| Civilian | 2–7 | 4.6 | 14.4 | 18.2 | 11.8 | 13.6 |
+| Abandoned | 2–7 | 5.1 | 13.9 | 19.9 | 11.9 | 12.0 |
+| Uncharted Nebula | 2–7 | 3.9 | 13.7 | 16.3 | 10.5 | 14.1 |
+| Pirate | 2–7 | 4.8 | 13.7 | 18.8 | 11.1 | 12.9 |
+| Rebel Stronghold | 5–7 | 4.7 | 13.6 | 18.8 | 11.5 | 13.0 |
+| Slug Homeworlds | 4–7 | 4.0 | 13.6 | 16.2 | 11.2 | 13.8 |
+| Rebel | 2–7 | 4.7 | 13.5 | 18.5 | 11.3 | 13.0 |
+| Zoltan | 2–7 | 4.5 | 13.5 | 17.5 | 10.9 | 13.4 |
+| Zoltan Homeworlds | 3–7 | 4.4 | 13.4 | 17.5 | 10.8 | 13.4 |
+| Slug | 4–7 | 4.0 | 13.4 | 16.0 | 11.0 | 13.6 |
+| Rock | 2–7 | 4.8 | 12.8 | 18.4 | 10.5 | 12.0 |
+| Mantis Homeworlds | 3–7 | 4.6 | 12.5 | 17.6 | 10.0 | 12.0 |
+| Mantis | 2–7 | 4.6 | 12.4 | 17.4 | 10.1 | 12.0 |
+| Rock Homeworlds | 5–7 | 4.5 | 12.2 | 17.2 | 10.1 | 12.0 |
+| Engi | 2–7 | 4.5 | 11.9 | 16.7 | 9.9 | 12.0 |
+| Engi Homeworlds | 3–7 | 4.2 | 11.3 | 15.4 | 9.3 | 11.8 |
+
+- In rewards the numbers are nearly the same at every sector number and difficulty, so one table says it. An
+  example in scrap: an Engi sector as sector 4 on Hard has a best route of 333 scrap on average (standard deviation
+  53, median 334), a ceiling of 469 and a shortest route of 125. 333 / 28 = 11.9 rewards.
+- The best route takes about 75 % of the ceiling and visits about 13 of a sector's 23 beacons.
+- The shortest route takes about a third of the best route, in about 5 jumps.
+- Without blue options and without killing crews each of them is about 18 % lower.
+- One map is typically 15 % away from the mean of the best route and the ceiling: a single sector can hold clearly
+  more or less. The shortest route varies more, by about 35 %: it has few beacons.
+
+#### What they leave out
+
+- Whether your ship can win every fight, and what the fights cost.
+- Luck at a beacon: a ship that escapes or surrenders, an event that can end in more than one way. The events after
+  a fight are rolled once for each map.
+- Events that slow the fleet down or hurry it, and fuel.
+- What a run did before the sector: events that come only once, and quests from earlier sectors.
+- Everything that isn't scrap: weapons, drones, augments, crew.
+
+So a real run stays well below the best route. The yardsticks say what the map offered, not what a good run takes.
 
 ## Verifying a demo
 
@@ -865,7 +1020,6 @@ FTL: Rewind keeps its files in `Documents\My Games\FTL-Rewind\` (on Linux: `~/.l
 | `gamefiles.ini` | The default game file |
 | `mods\` | Mods (`.ftl`, `.zip`), listed in PROFILES, MODS; `mods.ini` keeps their order and which are on |
 | `stats\` | Runs' reports (REPORT in the demo browser), one `.html` file each |
-| `means\` | The numbers a report compares a run with, as CSV files: the community's, your own, and any you put there |
 | `reports\` | Out-of-step reports to send in, a folder each (the demo, the log and where it went out of step) |
 | `profiles.ini` | The active profile, each profile's name and its FTL: Rewind options |
 

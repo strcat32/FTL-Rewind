@@ -18,7 +18,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.72";  // in demos' HEAD
+    constexpr const char *VERSION = "0.721";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -930,45 +930,49 @@ namespace Rewind
         // What goes into it: the profile's choices.
         struct Options
         {
-            bool compare = true;     // other runs' numbers beside the run's: a file of the "means" folder (below)
+            bool own = false;        // the player's own other runs beside the run's: counted of their demos for the report (below)
             bool demo = true;        // the demo itself, for the page's button that saves it again
             bool log = true;         // the whole log
             bool names = true;       // the player's and the ship's name, the comment, the notes, the run code
             bool technical = false;  // version, game file, sizes and checksums
             bool legacy = false;     // the run's tables as the demo site had them before 0.72: none of the above count
-            std::string numbers;     // the file compared with, by its name in the folder ("": the community's)
+            std::string ownProfile;  // whose demos the own runs are counted of: a profile's id ("": every profile's)
+            int ownDays = 0;         // ... and since when: played in the last so many days (0: whenever; one of OWN_DAYS)
         };
         Options Saved();
         void Save(const Options &options);
-        // The numbers a run is compared with: files of means (CSV) in Rewind's folder "means". The community's come with
-        // the game, which writes them there (COMMUNITY_NUMBERS); the player's own are made of their demos
-        // (OWN_NUMBERS); any other file put there is offered too. A player may change them all.
-        constexpr const char *COMMUNITY_NUMBERS = "community.csv", *OWN_NUMBERS = "own.csv";
+        // What a run is compared with. FTL's own numbers are in every report: the sector yardsticks and the mean
+        // rewards come with its template, and the report's reader switches them on, box by box. The player's own
+        // other runs are in it where they chose so: the means of their demos' runs, counted when the report is made.
+        // Never other players' runs.
         constexpr int FEWEST = 3;        // fewer runs, or sectors of a kind, say nothing: a report doesn't use them
-        struct Numbers
+        constexpr int OWN_DAYS[] = {0, 30, 90, 365};   // the periods offered
+        struct Own
         {
-            std::string file;            // its name in the folder
-            std::string name, about;     // what it calls its numbers, and whose runs they are ("": it doesn't say)
-            std::vector<std::pair<std::string, std::string>> sources;   // where they come from: a name, and a link (Files::WebLink)
-            std::string Title() const;   // its numbers' name, or the file's
+            int demos = 0, modded = 0;   // the demos looked at, and those of them left out for their modded rules
+            int runs = 0, wins = 0;      // the runs counted: won or lost on the run's difficulty, the run itself not among them
+            int like = 0;                // ... of them, those that ended as the run did
+            std::string name, about;     // what the report calls them, and what it says of them
+            std::string csv;             // their means as a text of tables, as the report holds it ("": no runs)
+            std::string said;            // a line for REPORT's window: how many, from where, or why none
         };
-        std::string NumbersFolder();
-        // A file's tables as its lines have them, for the windows that show them: each one's head (in small letters)
-        // and its rows' cells, as text.
+        // The player's other runs for a report of that demo with these choices (ownProfile, ownDays, names).
+        Own OwnRuns(const Library::Summary &demo, const Options &options);
+        // Such a text's tables as its lines have them, for the windows that show them: each one's head (in small
+        // letters) and its rows' cells, as text.
         struct Sheet
         {
             std::vector<std::string> head;
             std::vector<std::vector<std::string>> rows;
         };
-        std::vector<Sheet> NumbersTables(const std::string &file);
+        std::vector<Sheet> NumbersTables(const std::string &csv);
         // The mean reward for a sector: what a medium scrap reward pays on average in a sector of that number (1 to 8)
         // on that difficulty (0 Easy, 1 Normal, 2 Hard). A sector's scrap divided by it is its scrap in rewards. 0: no
         // such sector.
         double MeanReward(int difficulty, int sector);
-        std::vector<Numbers> NumbersFiles();   // the folder's: the community's first (written if it isn't there), then the player's own
-        // The player's own numbers: the means of every profile's demos' runs, written as OWN_NUMBERS. True: written, of
-        // `runs` runs. `said`: a line about it, or why not.
-        bool MakeOwnNumbers(int &runs, std::string &said);
+        // The files of numbers the game wrote into Rewind's folder "means" up to 0.72, which nothing reads now: those
+        // nobody changed go to the bin (once a session, when REPORT's window opens).
+        void RemoveOldNumbers();
         std::string Problem(const Library::Summary &demo);   // why a demo has no report ("": it can have one)
         // Where a demo's report goes with these choices: Library::ReportPath, or without the names a file named by
         // the run's start and its ship, in the same folder.

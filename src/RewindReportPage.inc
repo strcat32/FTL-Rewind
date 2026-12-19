@@ -1,9 +1,11 @@
 // Made by the demo site's build (its scripts/report.ts) from the code that draws the site's demo pages: the template of a
 // run's report (RewindReport.cpp), part by part, with the places the game fills in. Not edited by hand. Its scripts are
 // TypeScript with the types taken out.
+//   REWIND_REPORT_UNITS   a medium scrap reward on average in sector 1 to 8 (the middle of its range): a line each for
+//                         Easy, Normal and Hard. The game counts the sectors of a player's other runs in them.
 REWIND_REPORT_TEXT(R"rewind_report(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-pxQlDu2UcbR6S6ClqER9F5tIWCIp/fnXTzQci7Gn6C8='; script-src 'sha256-dFVMCcannAQ1osIhGointJ11+CCb8tnAC9Y00l7tw8c='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-yjgxZ7WOFRPRVMM+vPS6JySnRSTWvLcTP4VurC8vw4M='; script-src 'sha256-VngUS2RFtIIH2YjBRZCSqODCEQ2Jgw5aYxPALmQqqfE='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><title>)rewind_report")
 REWIND_REPORT_TITLE()
 REWIND_REPORT_TEXT(R"rewind_report(</title>
@@ -194,6 +196,7 @@ i.c-hostile { background: #d8402f; }
 i.c-nebula { background: #a07af2; }
 i.c-other { background: #8f9aa5; }
 .legend i.line { height: .2rem; vertical-align: .2rem; }
+.legend i.markkey { width: 3px; height: .9rem; background: var(--text); }
 i.dot { display: inline-block; width: .6rem; height: .6rem; margin-right: .45rem; border-radius: 50%; }
 .compare { color: var(--muted); font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: none; }
 .compare .up { color: var(--green); }
@@ -205,6 +208,26 @@ a.fn:hover { text-decoration: underline; }
 .fnmark { color: var(--gold); }
 p.versus { margin: .5rem 0 0; }
 p.versus b { color: var(--text); }
+.panel p.vs { position: absolute; top: -.95rem; right: 1rem; margin: 0; padding: .15rem .5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; background: var(--panel2); border: 1px solid var(--edge-dim); border-radius: 999px; }
+.vs .label { margin-right: .2rem; color: var(--muted); font-size: .66rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+@media (max-width: 60rem) {
+  .panel p.vs { position: static; margin: .2rem 0 .6rem; border: 0; background: none; padding: 0; border-radius: 0; }
+}
+.dash .panel p.vs { position: static; margin: .2rem 0 .6rem; border: 0; background: none; padding: 0; border-radius: 0; }
+.yroot:not(.yon-short) .yl-short, .yroot:not(.yon-route) .yl-route, .yroot:not(.yon-ceiling) .yl-ceiling, .yroot.ytop-none .yany, .yroot .yt { display: none; }
+.yroot.ytop-none .yt-none, .yroot.ytop-short .yt-short, .yroot.ytop-route .yt-route, .yroot.ytop-ceiling .yt-ceiling { display: block; }
+.chart .yard { fill: none; stroke-width: 2.5; }
+.chart .yard.case { stroke: var(--panel); stroke-width: 6; stroke-linecap: round; }
+.chart .ly-short { stroke: #d0803a; stroke-dasharray: 2 4; }
+.chart .ly-route { stroke: #00a888; stroke-dasharray: 8 4; }
+.chart .ly-ceiling { stroke: #d95fb0; }
+i.ly-short { background: #d0803a; }
+i.ly-route { background: #00a888; }
+i.ly-ceiling { background: #d95fb0; }
+.chart text.mval { fill: var(--text); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+table.yards th.yl-short, table.yards th.yl-route, table.yards th.yl-ceiling { white-space: nowrap; }
+.versus.yards th, .versus.yards td { padding-left: .45rem; padding-right: .45rem; }
+.versus.yards th.yl { white-space: normal; vertical-align: bottom; }
 table.versus { width: auto; min-width: min(30rem, 100%); margin-top: .7rem; font-size: .85rem; }
 .versus th, .versus td { padding: .32rem .7rem; }
 .versus th { letter-spacing: .06em; }
@@ -280,6 +303,14 @@ td.plus { color: var(--green); }
 td.minus { color: var(--bad); }
 tr.sum td { border-top: 2px solid var(--edge-dim); font-weight: 800; }
 .dash.two { grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: .4rem 2rem; margin: 0; }
+.kindsrun { max-width: 36rem; }
+.cards.took { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
+.cards .sub.delta.up { color: var(--green); }
+.cards .sub.delta.down { color: var(--bad); }
+.cards.took div { text-transform: none; letter-spacing: .02em; font-size: .8rem; border-left-color: var(--text); }
+.cards.took .yl-short { border-left-color: #d0803a; }
+.cards.took .yl-route { border-left-color: #00a888; }
+.cards.took .yl-ceiling { border-left-color: #d95fb0; }
 .dash.two h3 b { float: right; color: var(--text); font-size: 1rem; letter-spacing: 0; }
 .keyed { margin-top: .5rem; }
 .sectors td:first-child b { display: inline-block; min-width: 1rem; color: var(--gold); }
@@ -738,9 +769,11 @@ const REWARDS = [
 // Where each difficulty's table is.
 const REWARD_URLS = ["https://mikehopley.github.io/ftl-scrap/easy", "https://mikehopley.github.io/ftl-scrap/normal", "https://mikehopley.github.io/ftl-scrap/"];
 const rewardsUrl = (difficulty) => REWARD_URLS[difficulty] ?? REWARD_URLS[2];
+// Whose method it is to count a sector's scrap in medium rewards: MxSadie4's "Sector data from 100+ Hard wins" on r/ftlgame.
+const METHOD_URL = "https://www.reddit.com/r/ftlgame/comments/111n928/sector_data_from_100_hard_wins_scrap_rewards_drop/";
 // What a reward pays on average: the middle of its range.
 const middle = (r) => (r[0] + r[1]) / 2;
-return { REWARDS, rewardsUrl, middle };
+return { REWARDS, rewardsUrl, METHOD_URL, middle };
 })();
 )rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report(const runsumModule = (() => {
@@ -1422,8 +1455,8 @@ const { DIFFICULTIES, shipLabel } = shipsModule;
 const { kindKey, kindTitle } = namesModule;
 const { REWARDS, middle } = rewardsModule;
 // What a run is compared with: the runs of the same difficulty, of the same ship and of every ship. From parts, one per set
-// of runs, by a key each. They come from a file of numbers (meansfile.ts): the community's, which the demo site and the
-// game's reports use, the player's own, or any other the player chose for a report. Nothing here needs the server.
+// of runs, by a key each. They come from the database (means.ts: the runs a player uploaded) or from a file's text
+// (meansfile.ts: the player's own demos, as the game counted them for a report). Nothing here needs the server.
 //
 //   <ship or *>:<difficulty>:victory, :defeat   the means of the runs that ended so: { n, <counter>: mean, ... }
 //   <ship or *>:<difficulty>:sectors            per sector, of the runs that got past it or won: [n, runs, scrap, hull, time, hull lost]
@@ -1433,7 +1466,7 @@ const { REWARDS, middle } = rewardsModule;
 //
 // A sector's scrap compares with another's in medium rewards alone: the scrap divided by FTL's medium scrap reward in a
 // sector of that number and difficulty (deeper sectors pay more). So a sector is compared with the sectors of its own
-// kind, in medium rewards: "in rewards" is the median of that, as the community's table has it.
+// kind, in medium rewards: "in rewards" is the median of that (the method of MxSadie4's sector data, rewards.ts).
 // Fewer runs than this say nothing: every ship's are taken then. (How many runs a mean is of is always said.)
 const MIN_LIKE = 3;
 const finite = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -1478,11 +1511,9 @@ return { MIN_LIKE, compareOf, compares };
 REWIND_REPORT_TEXT(R"rewind_report(const meansfileModule = (() => {
 const { SHIPS, DIFFICULTIES, shipLabel } = shipsModule;
 const { kindKey } = namesModule;
-// The numbers a run is compared with, as a file: CSV, to read and to change in a spreadsheet or a text editor. FTL: Rewind
-// keeps such files in its "means" folder: the community's numbers and Mike Hopley's rewards (written by the game, made
-// by scripts/community.ts), the player's own (made by the game of the player's demos), and any other put there. A run's
-// report holds the file it was made with, and its page reads it with this code; the demo site reads its own the same
-// way. Nothing here needs the server.
+// The numbers a run is compared with, as a file's text: CSV. FTL: Rewind makes such a text of the player's own demos
+// when it makes a run's report, and puts it into the report; the report's page reads it with this code. Nothing here
+// needs the server.
 //
 // The file, line by line (cells apart by commas, or by semicolons or tabs as a spreadsheet may save them; a cell with a
 // comma in it in quotes):
@@ -1511,7 +1542,7 @@ const { kindKey } = namesModule;
 //   *:<difficulty>:rewards    [sector, low from, low to, medium from, medium to, high from, high to] each
 // A run's numbers by their column, and the key each has in the parts. (`time`: written as h:mm:ss, kept in ticks.)
 const RUN = [
-    ["score", "score"], ["ships defeated", "ships_defeated"], ["beacons explored", "beacons_explored"], ["scrap collected", "scrap_collected"],
+    ["score", "score"], ["ships defeated", "ships_defeated"], ["beacons explored", "beacons_explored"], ["scrap collected", "scrap_collected"], ["scrap in rewards", "scrap_rewards"],
     ["jumps", "beacons"], ["fights", "fights"], ["stores", "stores"], ["events", "events"], ["dives", "dives"],
     ["spent in stores", "scrap_spent"], ["scrap spent", "scrap_out"], ["scrap from sales", "scrap_sold"], ["crew gained", "crew_gained"], ["crew lost", "crew_lost"],
     ["hull lost", "hull_damage"], ["hull repaired", "hull_repaired"], ["lowest hull", "hull_low"], ["hull left", ""],
@@ -1888,7 +1919,7 @@ function frame(w, h, bottom, top, step, fmt, t = PAD.t) {
     return html `${rows}<line class="axis" x1="${PAD.l}" x2="${w - PAD.r}" y1="${y(0)}" y2="${y(0)}"/>`;
 }
 const bottomOf = (labels) => (labels.some((l) => typeof l !== "string") ? PAD.b + 16 : PAD.b);
-const nameOf = (l) => (typeof l === "string" ? l : `${l.top} ${l.sub}`);
+const nameOf = (l) => (typeof l === "string" ? l : `Sector ${l.top}${l.sub ? ` (${l.sub})` : ""}`); // (labels of two lines: a sector's number and its kind)
 function xLabels(labels, w, h, bottom) {
     const slot = (w - PAD.l - PAD.r) / Math.max(1, labels.length);
     const widest = Math.max(...labels.map((l) => (typeof l === "string" ? wide(l) : wide(l.top))));
@@ -1908,8 +1939,8 @@ function xLabels(labels, w, h, bottom) {
 }
 // (In a box that scrolls: a chart keeps a size its texts can be read at, on a phone too. `free`: it has few, and shrinks.)
 const svg = (w, h, label, body, free = false) => html `<div class="scroll chartbox"><svg class="chart${free ? " free" : w > 700 ? " big" : ""}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${body}</svg></div>`;
-function legend(series) {
-    return html `<p class="legend">${series.map((s) => html `<span><i class="${s.cls}${s.line ? " line" : ""}"></i>${s.name}</span>`)}</p>`;
+function legend(series, cls = "") {
+    return html `<p class="legend${cls ? ` ${cls}` : ""}">${series.map((s) => html `<span${s.layer ? html ` class="${s.layer}"` : ""}${s.title ? html ` title="${s.title}"` : ""}><i class="${s.cls}${s.line ? " line" : ""}"></i>${s.name}</span>`)}</p>`;
 }
 // A bar standing on the axis, its upper corners rounded.
 function column(cls, x, y, w, h, title) {
@@ -1920,8 +1951,8 @@ function column(cls, x, y, w, h, title) {
 // are as wide as the widest of them where there is room, and where there isn't the values stand upright over them.
 // `time`: the values are ticks.
 function bars(label, labels, series, o = {}) {
-    const w = o.w ?? 560, fmt = o.fmt ?? (o.time ? shortTime : short), bottom = bottomOf(labels);
-    const max = Math.max(0, ...series.flatMap((s) => [...s.values, ...(s.hi ?? [])].map((v) => v ?? 0)));
+    const w = o.w ?? 560, fmt = o.fmt ?? (o.time ? shortTime : short), bottom = bottomOf(labels), marks = o.marks ?? [];
+    const max = Math.max(0, ...series.flatMap((s) => [...s.values, ...(s.hi ?? [])].map((v) => v ?? 0)), ...marks.flatMap((m) => m.values.map((v) => v ?? 0)));
     if (!labels.length || !(max > 0))
         return nothing(o);
     const { top, step } = o.time ? timeScale(max) : scale(max);
@@ -1947,6 +1978,13 @@ function bars(label, labels, series, o = {}) {
         const at = r1(Math.min(y(v), ranged ? y(hi) : Infinity) - 4);
         out.push(upright ? html `<text class="val" x="${r1(mid + 4)}" y="${at}" transform="rotate(-90 ${r1(mid + 4)} ${at})">${text}</text>`
             : html `<text class="val" x="${r1(mid)}" y="${at}" text-anchor="middle">${text}</text>`);
+    }));
+    labels.forEach((l, i) => marks.forEach((m) => {
+        const v = m.values[i];
+        if (v === null || v === undefined)
+            return;
+        const d = `M${r1(PAD.l + slot * (i + 0.04))} ${r1(y(v))}H${r1(PAD.l + slot * (i + 0.96))}`;
+        out.push(html `<g class="${m.layer}"><title>${nameOf(l)}: ${m.name} ${fmt(v)}</title><path class="yard case" d="${d}"/><path class="yard ${m.cls}" d="${d}"/><text class="mval" x="${r1(PAD.l + slot * (i + 0.96))}" y="${r1(y(v) - 4)}" text-anchor="end">${fmt(v)}</text></g>`);
     }));
     return svg(w, h, label, html `${frame(w, h, bottom, top, step, fmt, t)}${out}${xLabels(labels, w, h, bottom)}`);
 }
@@ -2025,7 +2063,8 @@ function lines(label, labels, series, o = {}) {
             const [x, y] = at(i, v);
             return html `<circle class="pt ${s.cls.replace("l", "s")}" cx="${x}" cy="${y}" r="4"><title>${nameOf(labels[i])}: ${s.name} ${fmt(v)}</title></circle>`;
         });
-        return html `${runs.filter((r) => r.length > 1).map((r) => html `<polyline class="${s.cls}${s.dash ? " dash" : ""}" points="${r.join(" ")}"/>`)}${dots}`;
+        const drawn = html `${runs.filter((r) => r.length > 1).map((r) => html `<polyline class="${s.cls}${s.dash ? " dash" : ""}" points="${r.join(" ")}"/>`)}${dots}`;
+        return s.layer ? html `<g class="${s.layer}">${drawn}</g>` : drawn;
     });
     return svg(w, h, label, html `${frame(w, h, bottom, top, step, fmt, t)}${out}${notes}${xLabels(labels, w, h, bottom)}`);
 }
@@ -2035,7 +2074,7 @@ function histogram(label, buckets, o = {}) {
 }
 function rows(label, all, o = {}) {
     const w = o.w ?? 560, fmt = o.fmt ?? short, rowH = 22, lw = o.names ?? 130, nw = o.notes ?? 56, cw = w - lw - nw - 46;
-    const max = o.max ?? Math.max(0, ...all.flatMap((r) => [r.value ?? 0, r.mark ?? 0]));
+    const max = o.max ?? Math.max(0, ...all.flatMap((r) => [r.value ?? 0, r.mark ?? 0, ...(r.marks ?? []).map((m) => m.at)]));
     if (!all.length || !(max > 0))
         return nothing(o);
     let y = 4, gone = false;
@@ -2046,10 +2085,29 @@ function rows(label, all, o = {}) {
         }
         const top = y, v = r.value ?? 0, bw = (cw * v) / max, rr = Math.min(3, bw);
         y += rowH;
+        // Every number is written out: the bar's own at its end, each line's beside the line. The bar's goes inside the
+        // bar where a line stands in its place; a line's goes to the line's left where its right is taken.
+        const wide = (s) => s.length * 6.4 + 4, own = r.value === null ? "–" : fmt(v), end = lw + bw;
+        const lines = [...(r.mark !== null && r.mark !== undefined ? [{ at: r.mark, layer: "" }] : []), ...(r.marks ?? []).map((m) => ({ at: m.at, layer: m.layer }))].map((m) => ({ ...m, x: lw + (cw * m.at) / max, text: fmt(m.at) }));
+        const inside = bw > wide(own) + 10 && lines.some((m) => m.x > end - 2 && m.x < end + wide(own) + 12);
+        const taken = [inside ? [end - wide(own) - 6, end] : [end, end + wide(own) + 8]];
+        const free = (a, b) => taken.every(([c, d]) => b <= c || a >= d);
+        const said = new Map();
+        for (const m of lines.slice().sort((a, b) => b.x - a.x)) {
+            const tw = wide(m.text), right = free(m.x + 3, m.x + 5 + tw), left = !right && free(m.x - 5 - tw, m.x - 3);
+            if (!right && !left)
+                continue;
+            taken.push(right ? [m.x + 3, m.x + 5 + tw] : [m.x - 5 - tw, m.x - 3]);
+            said.set(m.layer, html `<text class="mval" x="${r1(right ? m.x + 5 : m.x - 5)}" y="${top + 15}"${right ? "" : html ` text-anchor="end"`}>${m.text}</text>`);
+        }
         return html `<g>${r.title ? html `<title>${r.title}</title>` : ""}<rect class="hit" x="0" y="${top}" width="${w}" height="${rowH}"/><text x="${lw - 8}" y="${top + 15}" text-anchor="end">${r.label}</text>
       ${bw > 0 ? html `<path class="bar ${r.cls ?? "s0"}" d="M${lw} ${top + 4}h${r1(bw - rr)}q${r1(rr)} 0 ${r1(rr)} ${r1(rr)}v${r1(14 - 2 * rr)}q0 ${r1(rr)} ${r1(-rr)} ${r1(rr)}h${r1(rr - bw)}z"/>` : ""}
-      ${r.mark !== null && r.mark !== undefined ? html `<path class="mark solid" d="M${r1(lw + (cw * r.mark) / max)} ${top + 2}v18"/>` : ""}
-      <text class="val" x="${r1(lw + Math.max(bw, r.mark ? (cw * r.mark) / max : 0) + 6)}" y="${top + 15}">${r.value === null ? "–" : fmt(v)}</text>
+      ${r.mark !== null && r.mark !== undefined ? html `<path class="mark solid" d="M${r1(lw + (cw * r.mark) / max)} ${top + 2}v18"/>${said.get("") ?? ""}` : ""}
+      ${(r.marks ?? []).map((m) => {
+            const d = `M${r1(lw + (cw * m.at) / max)} ${top + 1}v20`;
+            return html `<g class="${m.layer}"><title>${r.label}: ${m.name} ${fmt(m.at)}</title><path class="yard case" d="${d}"/><path class="yard ${m.cls}" d="${d}"/>${said.get(m.layer) ?? ""}</g>`;
+        })}
+      <text class="val${inside ? " in" : ""}" x="${r1(inside ? end - 6 : end + 6)}" y="${top + 15}"${inside ? html ` text-anchor="end"` : ""}>${own}</text>
       ${r.note ? html `<text x="${w - 2}" y="${top + 15}" text-anchor="end">${r.note}</text>` : ""}</g>`;
     });
     return svg(w, y + 4, label, html `${out}`);
@@ -2138,16 +2196,49 @@ function systemsView(levels, start, notes = {}) {
 return { systemsView };
 })();
 )rewind_report")
+REWIND_REPORT_TEXT(R"rewind_report(const yardlayersModule = (() => {
+// The game's yardsticks as layers of a page: any of them can be shown together, and a click shows or hides one
+// without loading the page again (public/compare.js; without scripts the switch's links load the page as it then is).
+//
+// What a yardstick draws carries the classes of yardLayer(key), and the page's <main> those of yardClasses(shown):
+// the style sheet hides the layers that aren't shown. A chart's scale depends on the highest yardstick in it, so a
+// chart is drawn once for each scale it can have (yardScaled) and the page shows the one that fits.
+//
+// Their order matters for that: YARD_KEYS has them from the lowest to the highest. In every sector the shortest
+// route takes no more than the best route, and that no more than the ceiling.
+//
+// (Apart from yardsticks.ts, which has the measured numbers: what draws a run needs the layers alone, and gets the
+// numbers from its page.)
+const YARD_KEYS = ["short", "route", "ceiling"];
+// The classes of what one yardstick draws.
+const yardLayer = (key) => `yl yl-${key}`;
+// A yardstick's colour, as a line (a chart's mark, a legend's key).
+const yardLine = (key) => `ly-${key}`;
+// The classes of the page's <main>: yon-<key> for each yardstick shown, and ytop-<key> for the highest of them
+// (ytop-none: none is shown).
+function yardClasses(on) {
+    const shown = YARD_KEYS.filter((k) => on.includes(k));
+    return [`ytop-${shown[shown.length - 1] ?? "none"}`, ...shown.map((k) => `yon-${k}`)].join(" ");
+}
+// A chart once for each scale: with no yardstick, and with each as the highest one shown (that one and the lower
+// ones in it, as layers). `yards`: from the lowest to the highest.
+function yardScaled(yards, draw) {
+    return [{ cls: "yt yt-none", chart: draw([]) }, ...yards.map((y, i) => ({ cls: `yt yt-${y.key}`, chart: draw(yards.slice(0, i + 1)) }))];
+}
+return { YARD_KEYS, yardLayer, yardLine, yardClasses, yardScaled };
+})();
+)rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report(const runModule = (() => {
 const { html, guarded, num, percent, ticks, clock, switched, fold, fileSize, MAX_PANES } = markupModule;
 const { bars, lines, stacked, rows, parts, legend, short, shortTime } = chartsModule;
 const { SPENT_KINDS, MILESTONES, milestonesOf, levelsAfter, payout, itemBare } = runsumModule;
 const { itemName, speciesName, enemyName, sectorTitle, sectorKind, sectorKey } = namesModule;
-const { rewardsUrl } = rewardsModule;
+const { rewardsUrl, METHOD_URL } = rewardsModule;
 const { DIFFICULTIES } = shipsModule;
 const { systemsView } = symbolsModule;
 const { itemLines, logTable, totals, GROUPS } = runlogModule;
 const { compares, MIN_LIKE } = compareModule;
+const { yardLayer, yardLine, yardScaled } = yardlayersModule;
 // A run as its demo page and its report (the HTML file the game writes) show it: one drawing for both. Everything comes
 // from the run's summary (runsum.ts), its log where that is at hand (runlog.ts) and the means it is compared with
 // (compare.ts). Nothing here needs the server.
@@ -2168,29 +2259,32 @@ function perSector(id, s, run, of, o = {}) {
 // The numbers
 // Where a box compares the run with other runs it says with which, and a mark leads to the notes at the page's end
 // (comparedPanel): whose numbers they are, and where they come from.
-const noteMark = () => html `<a class="fn" href="#compared" title="Whose numbers these are, and where they come from">[1]</a>`;
+// (The footnotes' numbers are fixed, 1 the mean rewards and 2 whose numbers: a page's boxes compare each on their own.)
+const noteMark = () => html `<a class="fn" href="#compared" title="Whose numbers these are, and where they come from">[2]</a>`;
 const runsOf = (n) => `${num(n)} ${n === 1 ? "run" : "runs"}`;
 const versus = (c, what) => html `<p class="muted small versus">Compared with <b>${c.source?.name || "other runs"}</b>${noteMark()}: ${what}</p>`;
 // How far a number is from a mean, as a table's cell: +12 or −12, green where that is better and red where it is worse.
+// A difference's tooltip, in plain words: the two numbers it is between.
+const diffTip = (own, what, ref, good) => `This run: ${own}. ${what}: ${ref}. This is the difference.${good ? " Green is better. Red is worse." : ""}`;
 function away(value, mean, o) {
     if (mean === null)
         return html `<td class="num muted">–</td>`;
     const d = value - mean, shown = o.time ? clock(Math.abs(d)) : num(Math.abs(d), o.digits ?? 0), flat = shown === (o.time ? clock(0) : num(0, o.digits ?? 0));
-    return html `<td class="num${flat || !o.good ? "" : d > 0 === o.good > 0 ? " plus" : " minus"}">${flat ? "" : d > 0 ? "+" : "−"}${shown}</td>`;
+    return html `<td class="num${flat || !o.good ? "" : d > 0 === o.good > 0 ? " plus" : " minus"}"${o.tip ? html ` title="${o.tip}"` : ""}>${flat ? "" : d > 0 ? "+" : "−"}${shown}</td>`;
 }
 const meansOf = (like) => (k) => like?.values[k] ?? null;
 const sayMean = (x, mean) => (x.time ? clock(mean) : num(mean, x.digits ?? (Math.abs(mean) < 10 ? 1 : 0)));
-function card(x, part, m) {
+function card(x, part, m, whose = "") {
     const say = (v) => (x.time ? clock(v ?? null) : num(v, x.digits ?? 0));
     const mean = x.mean && !(x.part && part) ? x.mean(m) : null;
     const diff = x.value !== null && x.value !== undefined && mean !== null ? x.value - mean : null;
     const far = diff !== null && Math.abs(diff) >= Math.max(x.digits ? 0.05 : 0.5, Math.abs(mean) * 0.05);
     return html `<div title="${x.what}"><b>${say(x.value)}</b>${x.label}${x.part && part ? html ` <span class="tag" title="This demo begins at a save: counted from there on">this part</span>` : ""}${x.sub ? html `<span class="sub">${x.sub}</span>` : ""}${mean !== null
-        ? html `<span class="compare">mean ${sayMean(x, mean)}${far ? html ` <span class="${x.good === undefined ? "" : diff > 0 === (x.good > 0) ? "up" : "down"}">${diff > 0 ? "▲" : "▼"}</span>` : ""}</span>` : ""}</div>`;
+        ? html `<span class="compare"${whose ? html ` title="The mean of ${whose}. ${!far ? "This run is about the same." : diff > 0 ? "This run is higher." : "This run is lower."}"` : ""}>mean ${sayMean(x, mean)}${far ? html ` <span class="${x.good === undefined ? "" : diff > 0 === (x.good > 0) ? "up" : "down"}">${diff > 0 ? "▲" : "▼"}</span>` : ""}</span>` : ""}</div>`;
 }
-const group = (title, cls, cards, part, m) => {
+const group = (title, cls, cards, part, m, whose = "") => {
     const shown = cards.filter((c) => c !== null && c.value !== null && c.value !== undefined);
-    return shown.length ? html `<section class="cardgroup ${cls}"><h3>${title}</h3><div class="cards">${shown.map((c) => card(c, part, m))}</div></section>` : html ``;
+    return shown.length ? html `<section class="cardgroup ${cls}"><h3>${title}</h3><div class="cards">${shown.map((c) => card(c, part, m, whose))}</div></section>` : html ``;
 };
 // The numbers that have a mean, as a table: this run's beside the same ship's and every ship's, and how far it is from each.
 function numbersTable(r, all) {
@@ -2200,8 +2294,9 @@ function numbersTable(r, all) {
         .map((x) => ({ x, means: sets.map((l) => x.mean(meansOf(l))) })).filter((y) => y.means.some((v) => v !== null));
     if (!rows.length)
         return html ``;
-    return html `<h3>Against the means</h3><div class="scroll"><table class="list versus"><thead><tr><th></th><th class="num">This run</th>${sets.map((l) => html `<th class="num" title="The mean of ${runsOf(l.n)}: ${l.who}">${l.who.replace(/ on \w+$/, "")} <span class="runs">${num(l.n)}</span></th><th class="num" title="How far this run is from that mean">±</th>`)}</tr></thead><tbody>
-    ${rows.map(({ x, means }) => html `<tr title="${x.what}"><td>${x.label}</td><td class="num"><b>${x.time ? clock(x.value) : num(x.value, x.digits ?? 0)}</b></td>${means.map((mean) => html `<td class="num muted">${mean === null ? "–" : sayMean(x, mean)}</td>${away(x.value, mean, { time: x.time, digits: x.digits ?? (mean !== null && Math.abs(mean) < 10 ? 1 : 0), good: x.good })}`)}</tr>`)}
+    return html `<h3>Against the means</h3><div class="scroll"><table class="list versus"><thead><tr><th></th><th class="num">This run</th>${sets.map((l) => html `<th class="num" title="The mean of ${runsOf(l.n)}: ${l.who}.">${l.who.replace(/ on \w+$/, "")} <span class="runs">${num(l.n)}</span></th><th class="num" title="This run minus that mean. Green is better. Red is worse.">±</th>`)}</tr></thead><tbody>
+    ${rows.map(({ x, means }) => html `<tr title="${x.what}"><td>${x.label}</td><td class="num"><b>${x.time ? clock(x.value) : num(x.value, x.digits ?? 0)}</b></td>${means.map((mean, j) => html `<td class="num muted"${mean === null ? "" : html ` title="The mean of ${runsOf(sets[j].n)}: ${sets[j].who}."`}>${mean === null ? "–" : sayMean(x, mean)}</td>${away(x.value, mean, { time: x.time, digits: x.digits ?? (mean !== null && Math.abs(mean) < 10 ? 1 : 0), good: x.good,
+        tip: mean === null ? undefined : diffTip(x.time ? clock(x.value) : num(x.value, x.digits ?? 0), "The mean", sayMean(x, mean), x.good) })}`)}</tr>`)}
   </tbody></table></div>`;
 }
 function numbers(r) {
@@ -2212,47 +2307,57 @@ function numbers(r) {
     const lostHow = [["died", "died"], ["dismissed", "dismissed"], ["lost", "taken by events"]].map(([k, w]) => [gone(k) - (k === "died" ? gone("cloned") : 0), w]).filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`).join(", ");
     // (The whole run's counters come from FTL; what Rewind counts begins with the demo.)
     const collected = e?.scrap_collected ?? null, jumps = s.beacons || null, fights = s.fights || null;
+    // The run's scrap in medium rewards: each sector's scrap divided by what a medium reward pays in a sector of that
+    // number, added up. The only scrap number of a run in which every sector counts alike: deeper sectors pay more.
+    const unit = unitOf(r), paid = s.sectors.filter((x) => typeof x.scrap === "number" && unit(x.n)), rewards = paid.length ? sum(paid.map((x) => x.scrap / unit(x.n))) : null;
     const one = (k) => (v) => v(k), ratio = (a, b) => (v) => per(v(a), v(b));
     const groups = [
         ["Fights", "g-run", [
-                { label: "ships defeated", what: "Enemy ships beaten, by their hull or their crew, the flagship among them (FTL's own count)", value: e?.ships_defeated, mean: one("ships_defeated"), good: 1,
+                { label: "ships defeated", what: "Enemy ships beaten. Destroyed, or their whole crew killed. The flagship counts. FTL's own count.", value: e?.ships_defeated, mean: one("ships_defeated"), good: 1,
                     sub: s.hull ? `${s.hull.killsHull} destroyed, ${s.hull.killsCrew} by their crew` : undefined },
-                { label: "fights", what: "Hostile ships met, those that fled or were left included", value: s.fights, mean: one("fights"), part: true },
-                { label: "hull lost", what: "Hull points lost over the run", value: s.hull?.damage, mean: one("hull_damage"), good: -1, part: true },
-                { label: "hull lost per fight", what: "Hull points lost, divided by the fights", value: per(s.hull?.damage, fights), mean: ratio("hull_damage", "fights"), digits: 1, good: -1, part: true },
-                low ? { label: "lowest hull", what: "The fewest hull points the ship had in the run", value: low.low, mean: one("hull_low"), good: 1, sub: `in sector ${low.n}`, part: true } : null,
-                { label: "hull repaired", what: "Hull points won back: at stores, by events, by repair drones", value: s.hull?.repaired, mean: one("hull_repaired"), part: true },
+                { label: "fights", what: "Hostile ships met. Ships that fled or were left count too.", value: s.fights, mean: one("fights"), part: true },
+                { label: "hull lost", what: "Hull points lost over the whole run.", value: s.hull?.damage, mean: one("hull_damage"), good: -1, part: true },
+                { label: "hull lost per fight", what: "Hull points lost divided by the fights.", value: per(s.hull?.damage, fights), mean: ratio("hull_damage", "fights"), digits: 1, good: -1, part: true },
+                low ? { label: "lowest hull", what: "The fewest hull points the ship had at any time in the run.", value: low.low, mean: one("hull_low"), good: 1, sub: `in sector ${low.n}`, part: true } : null,
+                { label: "hull repaired", what: "Hull points won back. At stores, by events and by repair drones.", value: s.hull?.repaired, mean: one("hull_repaired"), part: true },
             ]],
         ["The way", "g-time", [
                 e?.beacons_explored !== null && e?.beacons_explored !== undefined
-                    ? { label: "beacons explored", what: "Beacons visited, the first one included (FTL's own count)", value: e.beacons_explored, mean: one("beacons_explored") }
-                    : { label: "jumps", what: "Beacons reached after the first", value: s.beacons, mean: one("beacons"), part: true },
-                { label: "stores visited", what: "Beacons whose store was opened", value: s.stores, mean: one("stores"), part: true },
-                { label: "events", what: "Event boxes that opened", value: s.events, mean: one("events"), part: true },
-                s.dives ? { label: "dives", what: "Jumps into beacons the rebels held", value: s.dives.dives, mean: one("dives"), part: true,
+                    ? { label: "beacons explored", what: "Beacons visited. The first one counts. FTL's own count.", value: e.beacons_explored, mean: one("beacons_explored") }
+                    : { label: "jumps", what: "Beacons reached after the first one.", value: s.beacons, mean: one("beacons"), part: true },
+                { label: "stores visited", what: "Beacons whose store was opened.", value: s.stores, mean: one("stores"), part: true },
+                { label: "events", what: "Event boxes that opened.", value: s.events, mean: one("events"), part: true },
+                s.dives ? { label: "dives", what: "Jumps into beacons the rebel fleet held.", value: s.dives.dives, mean: one("dives"), part: true,
                     sub: s.dives.dives ? `${s.dives.won} won, ${s.dives.fled} fled, ${s.dives.lost} lost${s.dives.streak > 1 ? `; ${s.dives.streak} in a row` : ""}` : undefined } : null,
-                { label: "time per jump", what: "The run's time, divided by the beacons reached after the first", value: part ? null : per(r.play, jumps), mean: ratio("play_ticks", "beacons"), time: true },
-                s.paused ? { label: "paused in fights", what: "Time the player had the game paused during fights", value: s.paused.fight, mean: one("paused_fight"), time: true, part: true } : null,
-                s.paused ? { label: "paused outside", what: "Time the player had the game paused outside fights", value: s.paused.calm, mean: one("paused_calm"), time: true, part: true } : null,
+                { label: "time per jump", what: "The run's time divided by its jumps. A jump is a beacon reached after the first one.", value: part ? null : per(r.play, jumps), mean: ratio("play_ticks", "beacons"), time: true },
+                s.paused ? { label: "paused in fights", what: "Time the game was paused during fights.", value: s.paused.fight, mean: one("paused_fight"), time: true, part: true } : null,
+                s.paused ? { label: "paused outside", what: "Time the game was paused outside fights.", value: s.paused.calm, mean: one("paused_calm"), time: true, part: true } : null,
             ]],
         ["Scrap", "g-score", [
-                { label: "scrap collected", what: "Scrap from rewards and events, without sales (FTL's own count)", value: collected, mean: one("scrap_collected"), good: 1 },
+                { label: "scrap collected", what: "Scrap from fights and events. Sales don't count. FTL's own count.", value: collected, mean: one("scrap_collected"), good: 1 },
                 s.spent_all !== undefined
-                    ? { label: "scrap spent", what: "All scrap spent: in stores, on upgrades, reactor power and repairs, in events", value: s.spent_all, mean: one("scrap_out"), part: true, sub: `${num(s.scrap_spent)} of it in stores` }
-                    : { label: "spent in stores", what: "Scrap paid in stores; this demo doesn't say what upgrades and repairs cost", value: s.scrap_spent, mean: one("scrap_spent"), part: true },
-                { label: "scrap from sales", what: "Scrap that weapons, drones, augments and the like brought in stores", value: s.scrap_sold, mean: one("scrap_sold"), part: true },
-                part ? null : { label: "scrap per jump", what: "Scrap collected, divided by the beacons reached after the first", value: per(collected, jumps), mean: ratio("scrap_collected", "beacons"), digits: 1, good: 1 },
-                part ? null : { label: "scrap per fight", what: "Scrap collected, divided by the fights", value: per(collected, fights), mean: ratio("scrap_collected", "fights"), digits: 1, good: 1 },
+                    ? { label: "scrap spent", what: "All scrap spent. In stores, on upgrades, reactor power and repairs, and in events.", value: s.spent_all, mean: one("scrap_out"), part: true, sub: `${num(s.scrap_spent)} of it in stores` }
+                    : { label: "spent in stores", what: "Scrap paid in stores. This demo doesn't say what upgrades and repairs cost.", value: s.scrap_spent, mean: one("scrap_spent"), part: true },
+                { label: "scrap from sales", what: "Scrap from selling weapons, drones, augments and the like in stores.", value: s.scrap_sold, mean: one("scrap_sold"), part: true },
+                part ? null : { label: "scrap per jump", what: "Scrap collected divided by the jumps. A jump is a beacon reached after the first one.", value: per(collected, jumps), mean: ratio("scrap_collected", "beacons"), digits: 1, good: 1 },
+                part ? null : { label: "scrap per fight", what: "Scrap collected divided by the fights.", value: per(collected, fights), mean: ratio("scrap_collected", "fights"), digits: 1, good: 1 },
+            ]],
+        [html `In rewards${rewardsMark(cmp)}`, "g-score", [
+                { label: "scrap in rewards", what: "Scrap collected, counted in medium rewards. Each sector's scrap is divided by what a medium reward pays there. Deeper sectors pay more, so this counts every sector alike.", value: rewards, mean: one("scrap_rewards"), digits: 1, good: 1, part: true,
+                    sub: paid.length ? `in ${paid.length === 1 ? "1 sector" : `${paid.length} sectors`}, each at its own reward` : undefined },
+                part ? null : { label: "rewards per jump", what: "Scrap in rewards divided by the jumps. A jump is a beacon reached after the first one.", value: per(rewards, jumps), mean: ratio("scrap_rewards", "beacons"), digits: 2, good: 1 },
+                part ? null : { label: "rewards per fight", what: "Scrap in rewards divided by the fights.", value: per(rewards, fights), mean: ratio("scrap_rewards", "fights"), digits: 2, good: 1 },
             ]],
         ["Crew", "g-cycle", [
-                { label: "crew gained", what: "Crew bought or found, the starting crew not counted", value: s.crew_gained, mean: one("crew_gained"), digits: 0, part: true },
-                { label: "crew lost", what: "Crew lost for good: dead and not cloned, dismissed, or taken by an event", value: s.crew_lost, mean: one("crew_lost"), good: -1, part: true, sub: lostHow || undefined },
+                { label: "crew gained", what: "Crew bought or found. The starting crew doesn't count.", value: s.crew_gained, mean: one("crew_gained"), digits: 0, part: true },
+                { label: "crew lost", what: "Crew lost for good. Dead and not cloned, dismissed, or taken by an event.", value: s.crew_lost, mean: one("crew_lost"), good: -1, part: true, sub: lostHow || undefined },
             ]],
     ];
     // (The table has the score too, and the run's time: the page's first table says them, without a mean.)
-    const also = [{ label: "score", what: "FTL's score for the run", value: part ? null : r.score, mean: one("score"), good: 1 },
-        { label: "play time", what: "The run's time, from its first moment to its end", value: part ? null : r.play, mean: one("play_ticks"), time: true }];
-    return html `<div class="cardgroups">${groups.map(([title, cls, cards]) => group(title, cls, cards, part, m))}</div>${numbersTable(r, [...also, ...groups.flatMap((g) => g[2])])}`;
+    const also = [{ label: "score", what: "FTL's score for the run.", value: part ? null : r.score, mean: one("score"), good: 1 },
+        { label: "play time", what: "The run's time, from its first moment to its end.", value: part ? null : r.play, mean: one("play_ticks"), time: true }];
+    const whose = cmp?.like ? `${runsOf(cmp.like.n)}: ${cmp.like.who}${cmp.source?.name ? ` (${cmp.source.name})` : ""}` : "";
+    return html `<div class="cardgroups">${groups.map(([title, cls, cards]) => group(title, cls, cards, part, m, whose))}</div>${numbersTable(r, [...also, ...groups.flatMap((g) => g[2])])}`;
 }
 // Whom the means are of, in a line below them.
 function comparedWith(r) {
@@ -2265,7 +2370,7 @@ function comparedWith(r) {
     if (!c.runs)
         return html `<p class="muted small versus">Compared with ${name}: FTL's scrap rewards, not runs, so no number here has a mean.${also}</p>`;
     if (!c.like)
-        return html `<p class="muted small versus">No means here: ${name} have fewer than ${MIN_LIKE} ${ended} on ${c.level}.${also}</p>`;
+        return html `<p class="muted small versus">No comparison: ${name} have fewer than ${MIN_LIKE} ${ended} on ${c.level}.${also}</p>`;
     const sets = [c.likeShip, c.likeAll].filter((l) => !!l).map((l) => `${l.who} (${runsOf(l.n)})`);
     return versus(c, `the means of ${sets.join(" and of ")}${c.few !== null ? `; ${c.ship} has ${c.few ? `only ${c.few}` : "none"} there` : ""}. Under a number: the mean of ${c.like.who}.`);
 }
@@ -2274,36 +2379,212 @@ function comparedWith(r) {
 const labelsOf = (sectors) => sectors.map((x) => ({ top: String(x.n), sub: sectorTitle(x.n, x.type), cls: `c-${sectorKind(x.type)}` }));
 const CHART = { w: 1100, h: 250 };
 // One of a sector's numbers as a table: this run's beside each mean, and how far it is from it. What the chart over it
-// draws, to read off.
+// draws, to read off. One table for all the tab compares with: the game's yardsticks are further columns of it
+// (yardCols), with a sum over the sectors they have.
 function besideTable(sectors, own, means, o) {
-    if (!means.length)
+    const yc = o.yards ?? null;
+    if (!means.length && !yc)
         return html ``;
-    const say = (v, mean = false) => (v === null ? "–" : o.time ? clock(v) : num(v, mean && Math.abs(v) < 10 ? 1 : 0));
-    return html `<div class="scroll"><table class="list versus"><thead><tr><th>Sector</th><th class="num">This run</th>${means.map((m) => html `<th class="num">${m.name}</th><th class="num" title="How far this run is from that mean">±</th>`)}</tr></thead><tbody>
-    ${sectors.map((x, i) => html `<tr><td><i class="dot c-${sectorKind(x.type)}"></i><b>${x.n}</b> ${sectorTitle(x.n, x.type)}</td><td class="num"><b>${say(own[i])}</b></td>${means.map((m) => html `<td class="num muted"${m.runs[i] ? html ` title="The mean of ${runsOf(m.runs[i])}"` : ""}>${say(m.values[i], true)}</td>${own[i] === null ? html `<td class="num muted">–</td>` : away(own[i], m.values[i], { time: o.time, good: o.good })}`)}</tr>`)}
+    const say = (v, mean = false) => (v === null ? "–" : o.time ? clock(v) : num(v, o.digits ?? (mean && Math.abs(v) < 10 ? 1 : 0)));
+    const whole = yc && yc.whole.length > 1 ? yc.whole : null, ownSum = whole ? sum(whole.map((i) => own[i])) : 0;
+    const what = o.what ? html ` title="${o.what}"` : "";
+    const table = html `<div class="scroll"><table class="list versus${yc ? " yards" : ""}"><thead><tr><th>Sector</th><th class="num"${what}>This run</th>${means.map((m) => html `<th class="num" title="The mean of the same sector number. Any kind of sector.">${m.name}</th><th class="num" title="This run minus that mean.">±</th>`)}${yc?.head ?? ""}</tr></thead><tbody>
+    ${sectors.map((x, i) => html `<tr><td><i class="dot c-${sectorKind(x.type)}"></i><b>${x.n}</b> ${sectorTitle(x.n, x.type)}</td><td class="num"${what}><b>${say(own[i])}</b></td>${means.map((m) => html `<td class="num muted"${m.runs[i] ? html ` title="The mean of ${runsOf(m.runs[i])} that got past sector ${x.n}. Any kind of sector."` : ""}>${say(m.values[i], true)}</td>${own[i] === null ? html `<td class="num muted">–</td>` : away(own[i], m.values[i], { time: o.time, good: o.good, digits: o.digits, tip: diffTip(say(own[i]), "The mean", say(m.values[i], true), o.good) })}`)}${yc?.cells(i) ?? ""}</tr>`)}
+    ${whole ? html `<tr class="sum yany" title="${sumTip("the yardsticks", sectors, whole, yc.left)}"><td>${sectorsSaid(whole.map((i) => sectors[i].n), true)}</td><td class="num" title="This run. These sectors added up.">${say(ownSum)}</td>${means.map((m) => {
+        const vs = whole.map((i) => m.values[i]);
+        return vs.every((v) => v !== null) ? html `<td class="num muted" title="The means of these sectors, added up.">${say(sum(vs))}</td>${away(ownSum, sum(vs), { good: o.good, digits: o.digits, tip: diffTip(say(ownSum), "The means added up", say(sum(vs)), o.good) })}` : html `<td></td><td></td>`;
+    })}${yc.sums}</tr>` : ""}
   </tbody></table></div>`;
+    // (With nothing but yardsticks to stand beside: there only while one is shown.)
+    return html `${o.title && means.length ? html `<h3>${o.title}</h3>` : ""}${o.under ?? ""}${means.length ? table : html `<div class="yany">${table}</div>`}`;
 }
+// The sector a run ended in without a win: not a whole one, so it is compared with nothing and is in no sum.
+const endedIn = (r) => (r.result !== "victory" && r.s.sectors.length ? r.s.sectors[r.s.sectors.length - 1].n : null);
+// A sum row's tooltip: what the row is compared with, and each sector that isn't in it with the reason.
+const sumTip = (what, xs, set, why) => {
+    const out = xs.map((_, i) => i).filter((i) => !set.includes(i)).map((i) => `sector ${xs[i].n} (${why(i)})`);
+    return `Compared with ${what}: these sectors added up.${out.length ? ` Left out: ${out.join(", ")}.` : ""}`;
+};
+const ENDED_THERE = "the run ended there, so it isn't a whole sector";
 // A medium scrap reward in a sector of that number, on average: the numbers' where they have FTL's rewards, else FTL's own.
 const unitOf = (r) => (n) => (r.cmp ? r.cmp.units[n - 1] ?? null : payout(r.difficulty, n));
 // The mark that leads to the page's second footnote (rewardsPanel): what the mean rewards are, and where they come from.
 // The only place that names their source: once, at the page's end.
-const rewardsMark = () => html `<a class="fn" href="#mean-rewards" title="What the mean rewards are, and where they come from">[2]</a>`;
-// Each sector's scrap in medium rewards as a table: what the reward pays there, and the sectors of the same kind in the
-// numbers. (The sector a run was lost in isn't a whole one: the numbers leave such sectors out, and it isn't compared.)
-function rewardTable(r, pay, kinds) {
+// (Its number: the second where the page has the first, the numbers the run is compared with.)
+const rewardsNo = (_compared) => 1;
+const rewardsMark = (compared) => html `<a class="fn" href="#mean-rewards" title="What the mean rewards are, and where they come from">[${rewardsNo(compared)}]</a>`;
+// Each sector's scrap in medium rewards as a table: what the reward pays there, the sectors of the same kind in the
+// numbers, and the game's yardsticks (yardCols). One table for all of it: how "in rewards" is made (scrap, divided by
+// the medium reward) and everything it is compared with. (The sector a run ended in without a win isn't a whole one:
+// the numbers leave such sectors out, and it isn't compared.)
+// Below the run's sum, a sum for each set of sectors that something is compared over: the same kinds' over the
+// sectors that have one, the yardsticks' over the whole sectors that were measured. In the run's own row where that
+// is every sector.
+function rewardTable(r, pay, kinds, yc = null) {
     const xs = r.s.sectors, own = r.cmp?.rewards ?? null, unit = unitOf(r), any = kinds.some(Boolean);
+    const level = DIFFICULTIES[r.difficulty] ?? "this difficulty", who = r.cmp?.source?.name || "the numbers";
     const range = (x) => (!x ? "–" : x[0] === x[1] ? num(x[0]) : `${num(x[0])}–${num(x[1])}`);
-    const lostIn = r.result === "defeat" && xs.length ? xs[xs.length - 1].n : null;
-    return html `<div class="scroll"><table class="list versus"><thead><tr><th>Sector</th><th class="num">Scrap</th>${own
-        ? html `<th class="num" title="What a low reward pays in a sector of this number">Low reward</th><th class="num" title="What a medium reward pays there">Medium reward</th><th class="num" title="What a high reward pays there">High reward</th>`
-        : html `<th class="num" title="What a medium reward pays in a sector of this number, on average: the middle of its range">Medium reward</th>`}<th class="num" title="The scrap divided by the medium reward (the middle of its range)">In rewards</th>${any ? html `<th class="num" title="The sectors of the same kind in the numbers: the median of their scrap in medium rewards, and how many sectors">Same kind</th><th class="num" title="How far this run's sector is from that">±</th>` : ""}</tr></thead><tbody>
+    const lostIn = endedIn(r), all = xs.map((_, i) => i);
+    const compared = all.filter((i) => kinds[i] && pay[i] !== null && xs[i].n !== lostIn), measured = yc?.whole ?? [];
+    const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    const blank = own ? html `<td></td><td></td><td></td>` : html `<td></td>`;
+    const kindSums = (set) => {
+        if (!any)
+            return "";
+        if (!same(set, compared) || compared.length < 2)
+            return html `<td></td><td></td>`;
+        const mine = sum(compared.map((i) => pay[i])), theirs = sum(compared.map((i) => kinds[i].pay));
+        return html `<td class="num muted" title="The same kinds' medians of these sectors, added up.">${num(theirs, 1)}</td>${away(mine, theirs, { digits: 1, good: 1, tip: diffTip(`${num(mine, 1)} rewards`, "The same kinds' medians added up", num(theirs, 1), 1) })}`;
+    };
+    const yardSums = (set) => (!yc ? "" : same(set, measured) && measured.length > 1 ? yc.sums : yc.blank);
+    // (Why a sector isn't in a sum: by what that sum is compared with.)
+    const tip = (set) => {
+        const k = same(set, compared), y = !!yc && same(set, measured);
+        return sumTip([k ? "the same kinds of sector" : "", y ? "the yardsticks" : ""].filter(Boolean).join(" and "), xs, set, (i) => (xs[i].n === lostIn ? ENDED_THERE : [k && pay[i] === null ? "no scrap counted" : k && !kinds[i] ? `fewer than ${MIN_LIKE} sectors of its kind to compare with` : "", y ? yc.left(i) : ""].filter(Boolean).join(", and ") || "not compared"));
+    };
+    // (The run's own row first: every sector. Then each other set that is compared; the yardsticks' alone only while one is shown.)
+    const sets = [all, ...[compared, measured].filter((s, i, both) => s.length > 1 && !same(s, all) && !(i === 1 && same(s, both[0])))];
+    return html `<div class="scroll"><table class="list versus${yc ? " yards" : ""}"><thead><tr><th>Sector</th><th class="num" title="Scrap collected in the sector. From fights and events, without sales.">Scrap</th>${own
+        ? html `<th class="num" title="What a low reward pays in a sector of this number.">Low reward</th><th class="num" title="What a medium reward pays there.">Medium reward</th><th class="num" title="What a high reward pays there.">High reward</th>`
+        : html `<th class="num" title="What a medium scrap reward pays on average in a sector of this number. Deeper sectors pay more.">Medium reward</th>`}<th class="num" title="The sector's scrap divided by the medium reward. This makes sectors comparable.">In rewards</th>${any ? html `<th class="num" title="Sectors of the same kind in ${who}, at any sector number. The median of their scrap in rewards. The small number says how many sectors.">Same kind, median</th><th class="num" title="This sector minus that median. Green is better. Red is worse.">±</th>` : ""}${yc?.head ?? ""}</tr></thead><tbody>
     ${xs.map((x, i) => {
         const k = kinds[i], rw = own?.[x.n - 1] ?? undefined, u = unit(x.n);
-        return html `<tr><td><i class="dot c-${sectorKind(x.type)}"></i><b>${x.n}</b> ${sectorTitle(x.n, x.type)}</td><td class="num">${num(x.scrap)}</td>${own
-            ? html `<td class="num muted">${range(rw?.low)}</td><td class="num muted">${range(rw?.medium)}</td><td class="num muted">${range(rw?.high)}</td>` : html `<td class="num muted">${u === null ? "–" : num(u, 1)}</td>`}<td class="num"><b>${pay[i] === null ? "–" : num(pay[i], 2)}</b></td>${!any ? "" : html `<td class="num muted"${k ? html ` title="The median of ${num(k.sectors)} sectors: ${k.name}"` : ""}>${k ? html `${num(k.pay, 2)} <span class="runs">${num(k.sectors)}</span>` : "–"}</td>${!k || pay[i] === null ? html `<td class="num muted">–</td>` : x.n === lostIn ? html `<td class="num muted" title="The sector the run was lost in isn't a whole one: not compared">–</td>` : away(pay[i], k.pay, { digits: 2, good: 1 })}`}</tr>`;
+        return html `<tr><td><i class="dot c-${sectorKind(x.type)}"></i><b>${x.n}</b> ${sectorTitle(x.n, x.type)}</td><td class="num" title="Scrap collected in sector ${x.n}. From fights and events, without sales.">${num(x.scrap)}</td>${own
+            ? html `<td class="num muted">${range(rw?.low)}</td><td class="num muted">${range(rw?.medium)}</td><td class="num muted">${range(rw?.high)}</td>`
+            : html `<td class="num muted"${u === null ? "" : html ` title="A medium scrap reward pays ${num(u, 1)} scrap on average in sector ${x.n} on ${level}."`}>${u === null ? "–" : num(u, 1)}</td>`}<td class="num"${pay[i] === null || u === null ? "" : html ` title="${num(x.scrap)} scrap ÷ ${num(u, 1)} = ${num(pay[i], 2)} medium rewards."`}><b>${pay[i] === null ? "–" : num(pay[i], 2)}</b></td>${!any ? "" : html `<td class="num muted"${k ? html ` title="${k.name}: the median of ${num(k.sectors)} sectors in ${who}. Half of them gave more. Half gave less."` : html ` title="Fewer than ${MIN_LIKE} sectors of this kind in ${who}. Not compared."`}>${k ? html `${num(k.pay, 2)} <span class="runs">${num(k.sectors)}</span>` : "–"}</td>${!k || pay[i] === null ? html `<td class="num muted">–</td>` : x.n === lostIn ? html `<td class="num muted" title="The run ended in this sector. It isn't a whole sector, so it isn't compared.">–</td>`
+            : away(pay[i], k.pay, { digits: 2, good: 1, tip: diffTip(`${num(pay[i], 2)} rewards`, "The same kind's median", num(k.pay, 2), 1) })}`}${yc?.cells(i) ?? ""}</tr>`;
     })}
-    ${xs.length > 1 ? html `<tr class="sum"><td>Run</td><td class="num">${num(sum(xs.map((x) => x.scrap)))}</td>${own ? html `<td></td><td></td><td></td>` : html `<td></td>`}<td class="num">${num(sum(pay), 1)}</td>${any ? html `<td></td><td></td>` : ""}</tr>` : ""}
+    ${xs.length > 1 ? sets.map((set, i) => html `<tr class="sum${i && !same(set, compared) ? " yany" : ""}"${i ? html ` title="${tip(set)}"` : ""}><td>${i ? sectorsSaid(set.map((j) => xs[j].n), true) : "Run"}</td><td class="num"${i ? "" : html ` title="The whole run's scrap. Every sector added up."`}>${num(sum(set.map((j) => xs[j].scrap)))}</td>${blank}<td class="num"${i ? "" : html ` title="The whole run in medium rewards. Every sector's rewards added up."`}>${num(sum(set.map((j) => pay[j])), 1)}</td>${kindSums(set)}${yardSums(set)}</tr>`) : ""}
   </tbody></table></div>`;
+}
+function yardCols(r, yards, mode) {
+    if (!yards.length)
+        return null;
+    const xs = r.s.sectors, level = DIFFICULTIES[r.difficulty] ?? "this difficulty", far = mode === "far", pay = mode === "pay", unit = unitOf(r);
+    const lostIn = endedIn(r);
+    const took = (scrap, mean) => (typeof scrap === "number" && mean ? `${num((scrap / mean) * 100)} %` : "–");
+    const all = yards.flatMap((y) => y.cells).filter((c) => !!c), maps = all.length ? Math.min(...all.map((c) => c.maps)) : 0;
+    const lower = (y) => { const c = y.cells.filter((x) => !!x); return c.length ? 1 - sum(c.map((x) => x.plain)) / sum(c.map((x) => x.mean)) : 0; };
+    const upTo = (vals) => { let t = 0, over = false; return vals.map((v) => ((over ||= v === null) ? null : (t += v))); };
+    // (In rewards: every number of a sector divided by what a medium reward pays there.)
+    const by = xs.map((x) => (pay ? unit(x.n) : 1)), of = (v, i) => (typeof v === "number" && by[i] ? v / by[i] : null);
+    const say = (v, digits = pay ? 1 : 0) => (v === null ? "–" : num(v, digits));
+    const own = xs.map((x, i) => of(x.scrap, i)), ownFar = upTo(own);
+    const cols = yards.map((y) => ({ y, layer: yardLayer(y.key), far: upTo(y.cells.map((c) => c?.mean ?? null)) }));
+    // (The sum: over the whole sectors that every yardstick was measured for. All come from the same maps.)
+    const whole = far ? [] : xs.map((_, i) => i).filter((i) => own[i] !== null && xs[i].n !== lostIn && yards.every((y) => y.cells[i]));
+    const ended = ` The run ended in this sector. It isn't a whole sector${far ? "" : " and isn't in the sum"}.`;
+    const none = (layer) => html `<td class="num muted ${layer}" title="This sector isn't measured. It has no yardstick.">–</td><td class="num muted ${layer}" title="This sector isn't measured. It has no yardstick.">–</td>`;
+    // (How much of it the run took: the division it is, in the cell's tooltip.)
+    const share = (x, layer, text, tip) => html `<td class="num ${layer}" title="${tip}${x.n === lostIn ? ended : ""}">${x.n === lostIn ? html `<span class="muted">${text}</span>` : text}</td>`;
+    const cells = (i) => html `${cols.map((c) => {
+        const x = xs[i], cell = c.y.cells[i];
+        if (far)
+            return c.far[i] === null ? none(c.layer) : html `<td class="num muted ${c.layer}" title="${c.y.label}, added up from sector 1 to the end of sector ${x.n}: ${num(c.far[i])} scrap.">${num(c.far[i])}</td>${share(x, c.layer, took(ownFar[i], c.far[i]), `This run so far: ${num(ownFar[i])} scrap. ${c.y.label} so far: ${num(c.far[i])} scrap. ${num(ownFar[i])} ÷ ${num(c.far[i])} = ${took(ownFar[i], c.far[i])}.`)}`;
+        if (!cell || !by[i])
+            return none(c.layer);
+        return html `<td class="num muted ${c.layer}" title="${c.y.label} of a sector like this: ${num(cell.mean)} scrap.${pay ? ` That is ${say(of(cell.mean, i))} medium rewards.` : ""} It is the mean of ${num(cell.maps)} generated maps. A single map is typically ${say(of(cell.sd, i))} away. The median is ${say(of(cell.median, i))}.">${say(of(cell.mean, i))}</td>${share(x, c.layer, took(x.scrap, cell.mean), `This run: ${num(x.scrap)} scrap. ${c.y.label}: ${num(cell.mean)} scrap. ${num(x.scrap)} ÷ ${num(cell.mean)} = ${took(x.scrap, cell.mean)}.`)}`;
+    })}`;
+    const head = html `${cols.map(({ y, layer }) => html `<th class="num ${layer}" title="${y.tip}${far ? " Here: added up to the end of this sector." : ""}">${y.label}</th><th class="num ${layer}" title="How much of it this run took. The run's scrap${far ? " so far" : ""} divided by the yardstick.">Run took</th>`)}`;
+    const ownSum = sum(whole.map((i) => own[i]));
+    const sums = html `${cols.map((c) => { const of_ = sum(whole.map((i) => of(c.y.cells[i]?.mean, i))); return html `<td class="num muted ${c.layer}" title="${c.y.label} of these sectors, added up.">${say(of_)}</td><td class="num ${c.layer}" title="This run: ${say(ownSum)}${pay ? " medium rewards" : " scrap"}. ${c.y.label}: ${say(of_)}. ${say(ownSum)} ÷ ${say(of_)} = ${took(ownSum, of_)}.">${took(ownSum, of_)}</td>`; })}`;
+    const blank = html `${cols.map((c) => html `<td class="${c.layer}"></td><td class="${c.layer}"></td>`)}`;
+    const under = html `<div class="yany">${cols.map(({ y, layer }) => html `<p class="muted small versus ${layer}"><b>${y.label}</b>: ${y.what}. ${num(lower(y) * 100)} % lower without blue options and crew kills.</p>`)}
+  <p class="muted small versus">${far ? "Up to the end of each sector: the yardsticks of the run's sectors, added up. " : ""}Not from this run's maps or other players: the average of ${num(maps)} maps FTL generated for the same kind of sector, sector number and difficulty (${level}).${far ? "" : " Sums leave out The Last Stand and a sector the run ended in."}${r.docs ? html ` <a href="${r.docs}#yardsticks">How the yardsticks are made</a>.` : ""}</p></div>`;
+    const left = (i) => (xs[i].n === lostIn ? ENDED_THERE : own[i] === null ? "no scrap counted" : `${sectorTitle(xs[i].n, xs[i].type)} isn't measured: no yardstick`);
+    return { head, cells, blank, whole, sums, under, left };
+}
+// Sector numbers in a few words: "sectors 1 to 7", "sectors 1 to 5, 7 and 8", "sectors 1 and 2", "sector 4".
+function sectorsSaid(ns, first = false) {
+    const runs = [];
+    for (const n of [...ns].sort((a, b) => a - b)) {
+        const last = runs[runs.length - 1];
+        if (last && n === last[1] + 1)
+            last[1] = n;
+        else
+            runs.push([n, n]);
+    }
+    const said = runs.flatMap(([a, b]) => (a === b ? [String(a)] : b === a + 1 ? [String(a), String(b)] : [`${a} to ${b}`]));
+    return `${first ? "S" : "s"}${ns.length === 1 ? "ector" : "ectors"} ${said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0] ?? ""}`;
+}
+// Kinds of sector: the kinds the run went through, each with its scrap in medium rewards (the mean of the run's
+// sectors of that kind), and beside it what it is compared with: the sectors of the same kind in the numbers (their
+// median, a line across the bar), and the game's yardsticks for just those sectors (what such a sector gives in FTL's
+// maps; each a layer). Below the table the whole run: how much of each it took over the sectors that have it, in
+// medium rewards. As a dashboard's box of that name, for one run. (The sector a run ended in without a win isn't a
+// whole one: left out.)
+function kindsPanel(r) {
+    const xs = r.s.sectors, cmp = r.cmp, unit = unitOf(r), yards = r.yards ?? [], level = DIFFICULTIES[r.difficulty] ?? "this difficulty";
+    const lostIn = endedIn(r);
+    const ownOf = (x) => { const key = sectorKey(x.n, x.type); return cmp && Object.hasOwn(cmp.kinds, key) ? cmp.kinds[key] : null; };
+    const kinds = new Map(), whole = new Map();
+    const count = (key, n, run, of) => { const w = whole.get(key) ?? { ns: [], run: 0, of: 0 }; w.ns.push(n); w.run += run; w.of += of; whole.set(key, w); };
+    xs.forEach((x, i) => {
+        const u = unit(x.n);
+        if (typeof x.scrap !== "number" || !u || x.n === lostIn)
+            return;
+        const name = sectorTitle(x.n, x.type), pay = x.scrap / u, own = ownOf(x);
+        let k = kinds.get(name);
+        if (!k)
+            kinds.set(name, k = { name, cls: `c-${sectorKind(x.type)}`, apart: x.n === 1 ? 1 : name === "The Last Stand" ? 2 : 0, ns: [], pay: [], scrap: 0, yard: {}, own, said: [] });
+        k.ns.push(x.n);
+        k.pay.push(pay);
+        k.scrap += x.scrap;
+        k.said.push(`Sector ${x.n}: ${num(x.scrap)} scrap ÷ ${num(u, 1)} = ${num(pay, 2)}`);
+        if (own)
+            count("own", x.n, pay, own.pay);
+        for (const y of yards) {
+            const c = y.cells[i];
+            if (c) {
+                (k.yard[y.key] ??= []).push(c.mean / u);
+                count(y.key, x.n, pay, c.mean / u);
+            }
+        }
+    });
+    const mean = (v) => sum(v) / v.length, tenth = (x) => x.toFixed(1);
+    const list = [...kinds.values()].sort((a, b) => a.apart - b.apart || mean(b.pay) - mean(a.pay)), counted = sum(list.map((k) => k.ns.length));
+    if (!list.length)
+        return html `<p class="muted">No whole sector with scrap yet.</p>`;
+    const owned = list.some((k) => k.own), who = cmp?.source?.name || "the numbers";
+    // (A yardstick of a kind: over the run's sectors of that kind, where every one of them was measured.)
+    const yardOfKind = (k, y) => (k.yard[y.key]?.length === k.ns.length ? mean(k.yard[y.key]) : null);
+    const where = (k) => `sector${k.ns.length > 1 ? "s" : ""} ${k.ns.join(", ")}`;
+    const chart = (ys) => rows("The run's scrap by kind of sector, in medium rewards", list.map((k) => ({ label: k.name, value: mean(k.pay), cls: k.cls, apart: k.apart > 0, mark: k.own?.pay ?? null,
+        marks: ys.flatMap((y) => { const at = yardOfKind(k, y); return at === null ? [] : [{ at, name: y.name, cls: yardLine(y.key), layer: yardLayer(y.key) }]; }),
+        note: `${num(k.scrap)} scrap · ${where(k)}`, title: `${k.name}: ${tenth(mean(k.pay))} medium rewards, ${num(k.scrap)} scrap in ${where(k)}${k.own ? `; the same kind in ${who}: ${num(k.own.pay, 2)}` : ""}` })), { names: 150, notes: 150, fmt: tenth });
+    const took = (own, of) => (of ? `${num((own / of) * 100)} %` : "–");
+    // The whole run: one number for each thing it is compared with.
+    // (Where the numbers have too few sectors of some of the run's kinds, theirs is of the other sectors only: said.)
+    const tile = (w, label, name, there, layer = "") => {
+        if (!w || w.ns.length < 1 || !(w.of > 0))
+            return html ``;
+        // (In plain words: how much of the usual the run got, the two numbers, the sectors that aren't in it, and for the
+        // player's own runs how far above or below that is.)
+        const where = sectorsSaid(w.ns), pct = took(w.run, w.of), out = r.s.sectors.map((x) => x.n).filter((n) => !w.ns.includes(n)).sort((a, b) => a - b);
+        const d = Math.round((w.run / w.of) * 100) - 100;
+        return html `<div${layer ? html ` class="${layer}"` : ""} title="This run: ${tenth(w.run)} medium rewards in ${where}. ${name}: ${tenth(w.of)}. ${tenth(w.run)} ÷ ${tenth(w.of)} = ${pct}."><b>${pct}</b>${label}
+    <span class="sub">${tenth(w.run)} rewards here, ${tenth(w.of)} ${there}${!out.length ? "" : out.length > w.ns.length ? ` · ${where} only` : ` · ${sectorsSaid(out)} not counted`}</span>${layer ? "" : html `<span class="sub delta ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? `▲ ${d} % more` : d < 0 ? `▼ ${-d} % less` : "the same"}</span>`}</div>`;
+    };
+    const player = /^(.+?)(?:'s|s') other runs$/.exec(who)?.[1];
+    const tiles = html `${tile(whole.get("own"), player ? `of what ${player} usually gets` : `of what is usual in ${who}`, `The same kinds in ${who}, their medians added up`, player ? "in the other runs" : `in ${who}`)}${yards.map((y) => tile(whole.get(y.key), `of ${y.name}`, `${y.label} of the same sectors`, `for ${y.name}`, yardLayer(y.key)))}`;
+    const anyWhole = !!whole.get("own") || yards.some((y) => whole.get(y.key));
+    return html `<div class="kindsrun">${yards.length ? html `${yardScaled(yards, chart).map((v) => html `<div class="${v.cls}">${v.chart}</div>`)}` : chart([])}
+    <p class="legend"><span><i class="c-civilian"></i>civilian</span><span><i class="c-hostile"></i>hostile</span><span><i class="c-nebula"></i>nebula</span>${owned ? html `<span title="Sectors of the same kind in ${who}. The median of their scrap in medium rewards."><i class="markkey"></i>the same kind in ${who}, median</span>` : ""}${yards.map((y) => html `<span class="${yardLayer(y.key)}" title="${y.tip}"><i class="${yardLine(y.key)} line"></i>${y.name}</span>`)}</p></div>
+    <div class="scroll"><table class="list versus yards"><thead><tr><th>Kind of sector</th><th class="num" title="Which of the run's sectors were of this kind.">Sectors</th><th class="num" title="The run's scrap in this kind, in medium rewards. With several sectors of a kind: their mean.">In rewards</th>${owned ? html `<th class="num" title="Sectors of the same kind in ${who}, at any sector number. The median of their scrap in rewards. The small number says how many sectors.">Same kind, median</th><th class="num" title="This run's rewards divided by that median. 100 % is as much as usual.">In % of it</th>` : ""}${yards.map((y) => html `<th class="num ${yardLayer(y.key)}" title="${y.tip}">${y.label}</th><th class="num ${yardLayer(y.key)}" title="How much of it this run took. The run's rewards divided by the yardstick.">Run took</th>`)}</tr></thead><tbody>
+      ${list.map((k) => {
+        const mine = mean(k.pay), several = k.ns.length > 1;
+        return html `<tr${k.apart ? html ` class="muted"` : ""}><td><i class="dot ${k.cls}"></i>${k.name}</td><td class="num muted" title="The run's ${several ? "sectors" : "sector"} of this kind.">${k.ns.join(", ")}</td><td class="num" title="${several ? `The mean of ${k.ns.length} sectors. ` : ""}${k.said.join(". ")}${several ? "." : " medium rewards."}"><b>${num(mine, 2)}</b></td>${!owned ? "" : k.own ? html `<td class="num muted" title="${k.own.name}: the median of ${num(k.own.sectors)} sectors in ${who}. Half of them gave more. Half gave less.">${num(k.own.pay, 2)} <span class="runs">${num(k.own.sectors)}</span></td><td class="num" title="${num(mine, 2)} ÷ ${num(k.own.pay, 2)} = ${took(mine, k.own.pay)}. 100 % is as much as usual.">${took(mine, k.own.pay)}</td>`
+            : html `<td class="num muted" title="Fewer than ${MIN_LIKE} sectors of this kind in ${who}. Not compared.">–</td><td class="num muted">–</td>`}${yards.map((y) => {
+            const at = yardOfKind(k, y), layer = yardLayer(y.key);
+            return at === null ? html `<td class="num muted ${layer}" title="This sector isn't measured. It has no yardstick.">–</td><td class="num ${layer}" title="This sector isn't measured. It has no yardstick.">–</td>`
+                : html `<td class="num muted ${layer}" title="${y.label} of ${several ? "sectors like these" : "a sector like this"}: ${tenth(at)} medium rewards.${several ? " The mean of them." : ""} From generated maps, not this run's map.">${tenth(at)}</td><td class="num ${layer}" title="This run: ${num(mine, 2)}. ${y.label}: ${tenth(at)}. ${num(mine, 2)} ÷ ${tenth(at)} = ${took(mine, at)}.">${took(mine, at)}</td>`;
+        })}</tr>`;
+    })}
+    </tbody></table></div>
+    ${anyWhole ? html `<div${whole.get("own") ? "" : html ` class="yany"`}><h3>The whole run</h3><div class="cards took">${tiles}</div></div>` : ""}
+    <p class="muted small">This run's scrap in each kind of sector, in medium rewards.${lostIn !== null ? " The sector the run ended in isn't a whole one: left out." : ""}${yards.length ? html `<span class="yany"> Coloured lines: what such a sector holds on average, on generated maps.</span>` : ""}</p>
+    ${cmp && owned ? versus(cmp, `each kind with the sectors of the same kind on ${cmp.level}.`)
+        : cmp && cmp.runs ? html `<p class="muted small versus">No comparison: fewer than ${MIN_LIKE} sectors of each of these kinds in <b>${who}</b>${noteMark()}.</p>` : ""}`;
 }
 function sectorPanel(r) {
     const { s, cmp } = r, sectors = s.sectors, labels = labelsOf(sectors), level = DIFFICULTIES[r.difficulty] ?? "this difficulty";
@@ -2326,31 +2607,50 @@ function sectorPanel(r) {
     const unit = unitOf(r), pay = sectors.map((x) => { const u = unit(x.n); return typeof x.scrap === "number" && u ? x.scrap / u : null; });
     const ofKind = sectors.map((x) => { const k = sectorKey(x.n, x.type); return cmp && Object.hasOwn(cmp.kinds, k) ? cmp.kinds[k] : null; });
     const sameKind = cmp && ofKind.some(Boolean) ? [{ name: `the same kind of sector, ${cmp.source?.name || "the numbers"}`, cls: "s2", values: ofKind.map((k) => k?.pay ?? null), runs: ofKind.map((k) => k?.sectors ?? null), dash: true }] : [];
+    // The game's own yardsticks beside each sector (yardsticks.ts), every one the page has: a line across each
+    // sector's bars in scrap and in medium rewards, and a line of its own added up. Each is a layer that the page shows
+    // or hides, and a chart is drawn once for each scale that gives it (yardlayers.ts).
+    const yards = r.yards ?? [], yardScrap = (y) => sectors.map((_, i) => y.cells[i]?.mean ?? null), yardName = (y) => `${y.name} of FTL's maps`;
+    const inPay = (vals) => sectors.map((x, i) => { const u = unit(x.n), v = vals[i]; return v !== null && u ? v / u : null; });
+    const marksOf = (ys, f = (v) => v) => ys.map((y) => ({ name: yardName(y), cls: yardLine(y.key), layer: yardLayer(y.key), values: f(yardScrap(y)) })).filter((m) => m.values.some((v) => v !== null));
+    const linesOf = (ys) => ys.map((y) => ({ name: `${yardName(y)}, added up`, cls: yardLine(y.key), layer: yardLayer(y.key), values: total(yardScrap(y)) })).filter((x) => x.values.some((v) => v !== null));
+    const scaled = (draw) => (yards.length ? html `${yardScaled(yards, draw).map((v) => html `<div class="${v.cls}">${v.chart}</div>`)}` : draw([]));
+    // (The key under a chart: its own series, and each yardstick's line. With one series of its own, there only while a yardstick is shown.)
+    const yardKey = (series, line = false) => (!yards.length ? key(series, line)
+        : legend([...series.map((x) => ({ name: x.name, cls: x.cls, line })), ...yards.map((y) => ({ name: yardName(y), cls: yardLine(y.key), line: true, layer: yardLayer(y.key), title: y.tip }))], series.length > 1 ? "" : "yany"));
+    // (In rewards a sector stands beside the sectors of its own kind alone, in one table: the same sector number, of any
+    // kind, is what plain scrap is compared with, on the tab Scrap. Why: the reward has taken the number out. In FTL's
+    // own maps, yardsticks.ts, a kind's best route in rewards changes by 3.5 % on average from sector 2 to 7 on Hard and
+    // by 9 % at most, while kinds are up to 27 % apart.)
+    const whyKind = r.docs ? html `<p class="muted small"><a href="${r.docs}#kind-and-number">How that was measured</a>.</p>` : html ``;
+    // (Each tab's one table has the yardsticks as columns, in the tab's own unit.)
+    const yPay = yardCols(r, yards, "pay"), yScrap = yardCols(r, yards, "scrap"), yFar = yardCols(r, yards, "far");
     const inRewards = [{ name: "this run", cls: "s1", values: pay }, ...sameKind];
     const far = [{ name: "this run", cls: "l1", values: total(run("scrap")) }, ...farMeans];
     const hull = [{ name: "this run", cls: "l1", values: run("hull") }, ...(has("low") ? [{ name: "lowest in the sector", cls: "l7", values: run("low") }] : []), ...hullMeans];
     const time = [{ name: "this run", cls: "s1", values: run("time") }, ...timeMeans];
-    const note = (t, means = [], more = "") => html `<p class="muted small">${t}${means.length ? html ` Beside it: the mean of the runs that got past the sector${noteMark()}.${more}` : ""}</p>`;
+    const note = (t, means = [], more = "") => html `<p class="muted small">${t}${means.length ? html ` Beside it: the other runs' average${noteMark()}.${more}` : ""}</p>`;
     // (Whose runs, and how many of them: from the first sector's to the last's.)
     const span = (rows) => { const n = rows.map((x) => x.runs); return n.length ? (Math.min(...n) === Math.max(...n) ? runsOf(n[0]) : `${num(Math.min(...n))} to ${runsOf(Math.max(...n))}`) : ""; };
-    // (Compared, but the numbers don't have this one, as the community's have no hull: said, so that a missing line
+    // (Compared, but the numbers don't have this one, as a file may have no hull: said, so that a missing line
     // isn't taken for a fault.)
     const none = (what) => (cmp && cmp.runs
         ? html `<p class="muted small versus">Nothing to compare with here: <b>${cmp.source?.name || "the numbers"}</b>${noteMark()} don't have ${what}.</p>` : html ``);
-    const against = (means, what) => (!cmp ? html `` : !means.length ? none(what) : versus(cmp, `sector by sector, the mean of the runs on ${cmp.level} that got past the sector: ${[cmp.byShip.length && means.some((m) => m.cls.endsWith("0")) ? `${cmp.ship}'s (${span(cmp.byShip)})` : "", cmp.byAll.length && means.some((m) => m.cls.endsWith("2")) ? `every ship's (${span(cmp.byAll)})` : ""].filter(Boolean).join(" and ")}.`));
+    const against = (means, what) => (!cmp ? html `` : !means.length ? none(what) : versus(cmp, `the runs on ${cmp.level} that got past the sector: ${[cmp.byShip.length && means.some((m) => m.cls.endsWith("0")) ? `${cmp.ship}'s (${span(cmp.byShip)})` : "", cmp.byAll.length && means.some((m) => m.cls.endsWith("2")) ? `every ship's (${span(cmp.byAll)})` : ""].filter(Boolean).join(" and ")}.`));
     // (How far the run's line is from each mean's, said at its points.)
     const deltas = (series, means) => (means.length ? { deltas: { of: 0, against: means.map((m) => series.indexOf(m)), good: 1 } } : {});
-    const ahead = " Over each point of this run: how far it is ahead of (+) or behind (−) each mean.";
+    const ahead = " Above each point: ahead (+) or behind (−).";
+    // (In rewards first: the only scrap number that compares one sector with another.)
     const charts = switched("sectors", [
-        has("scrap") ? ["Scrap", html `${bars("Scrap collected in each sector", labels, scrap, { ...CHART, fmt: whole })}${key(scrap)}${note("Scrap collected in each sector: all that fights and events gave. Scrap from selling in a store is not counted.", scrapMeans, " That is the same sector number, of any kind: In rewards compares each sector with its own kind.")}${besideTable(sectors, run("scrap"), scrapMeans, { good: 1 })}${against(scrapMeans, "the scrap of each sector")}`] : null,
-        has("scrap") && pay.some((v) => v !== null) ? ["In rewards", html `${bars("Scrap of each sector in medium rewards", labels, inRewards, { ...CHART, fmt: short })}${key(inRewards)}
-      <p class="muted small">Scrap collected as in Scrap (from fights and events, no sales). Compared to mean rewards for each sector${rewardsMark()}: each sector's scrap divided by what a medium scrap reward pays on average in a sector of that number on ${level}. Deeper sectors pay more: in rewards, sectors compare.${sameKind.length ? html ` Beside it: the sectors of the same kind${noteMark()}, the median of their scrap in medium rewards.` : ""}</p>${rewardTable(r, pay, ofKind)}${!cmp ? "" : sameKind.length ? versus(cmp, `each sector with the sectors of the same kind on ${cmp.level}: the median of their scrap in medium rewards, and how many sectors that is of. The sector a run was lost in isn't counted, and this run's isn't compared.`)
-                : cmp.rewards ? versus(cmp, `FTL's scrap rewards in each sector on ${cmp.level}: what a low, a medium and a high reward pays there.`) : none("the scrap of each kind of sector")}`] : null,
-        has("scrap") ? ["Scrap so far", html `${lines("Scrap collected up to the end of each sector", labels, far, { ...CHART, fmt: whole, ...deltas(far, farMeans) })}${key(far, true)}${note("Scrap collected up to the end of each sector.", farMeans, ahead)}${besideTable(sectors, total(run("scrap")), farMeans, { good: 1 })}${against(farMeans, "the scrap of each sector")}`] : null,
+        has("scrap") && pay.some((v) => v !== null) ? ["In rewards", html `${scaled((ys) => bars("Scrap of each sector in medium rewards", labels, inRewards, { ...CHART, fmt: short, marks: marksOf(ys, inPay) }))}${yardKey(inRewards)}
+      <p class="muted small">Each sector's scrap in medium rewards${rewardsMark(cmp)}. Deeper sectors pay more, so this makes them comparable. Sales don't count.</p>${rewardTable(r, pay, ofKind, yPay)}${sameKind.length ? whyKind : ""}${!cmp ? "" : sameKind.length ? versus(cmp, `what is usual in the same kind of sector on ${cmp.level}. The small number: how many sectors.`)
+                : cmp.rewards ? versus(cmp, `FTL's scrap rewards in each sector on ${cmp.level}: what a low, a medium and a high reward pays there.`) : none("the scrap of each kind of sector")}${yPay?.under ?? ""}`] : null,
+        has("scrap") ? ["Scrap", html `${scaled((ys) => bars("Scrap collected in each sector", labels, scrap, { ...CHART, fmt: whole, marks: marksOf(ys) }))}${yardKey(scrap)}${note("Scrap collected in each sector: all that fights and events gave. Scrap from selling in a store is not counted.", scrapMeans, " That is the same sector number, of any kind: In rewards compares each sector with its own kind.")}${besideTable(sectors, run("scrap"), scrapMeans, { good: 1, yards: yScrap, what: "Scrap collected in the sector. From fights and events, without sales." })}${against(scrapMeans, "the scrap of each sector")}${yScrap?.under ?? ""}`] : null,
+        has("scrap") ? ["Scrap so far", html `${scaled((ys) => lines("Scrap collected up to the end of each sector", labels, [...far, ...linesOf(ys)], { ...CHART, fmt: whole, ...deltas(far, farMeans) }))}${yardKey(far, true)}${note("Scrap collected up to the end of each sector.", farMeans, ahead)}${besideTable(sectors, total(run("scrap")), farMeans, { good: 1, yards: yFar, what: "Scrap collected from the start up to the end of the sector." })}${against(farMeans, "the scrap of each sector")}${yFar?.under ?? ""}`] : null,
         kinds.length ? ["Spent", html `${stacked("Scrap spent in each sector", labels, kinds.map((k) => ({ name: SPENT_LABEL[k], cls: SPENT_CLS[k], values: sectors.map((x) => x.spent?.[k] ?? 0) })), { ...CHART, fmt: whole })}${legend(kinds.map((k) => ({ name: SPENT_LABEL[k], cls: SPENT_CLS[k] })))}${note("All scrap spent in each sector, by what it went to.")}`] : null,
-        has("hull") ? ["Hull", html `${lines("The hull as each sector was left", labels, hull, { ...CHART, fmt: whole, ...deltas(hull, hullMeans) })}${key(hull, true)}${note("Hull points as the ship left each sector; the last one as the run ended.", hullMeans, ahead)}${besideTable(sectors, run("hull"), hullMeans, { good: 1 })}${against(hullMeans, "the hull after each sector")}`] : null,
-        has("damage") ? ["Hull lost", html `${bars("Hull lost and repaired in each sector", labels, [{ name: "hull lost", cls: "s7", values: run("damage") }, { name: "hull repaired", cls: "s3", values: run("repaired") }], { ...CHART, fmt: whole })}${legend([{ name: "hull lost", cls: "s7" }, { name: "hull repaired", cls: "s3" }])}${note("Hull points lost and won back in each sector.")}${lostMeans.length ? html `<h3>Hull lost against the means${noteMark()}</h3>${besideTable(sectors, run("damage"), lostMeans, { good: -1 })}` : ""}${against(lostMeans, "the hull lost in each sector")}`] : null,
-        has("time") ? ["Time", html `${bars("Time in each sector", labels, time, { ...CHART, time: true })}${key(time)}${note("Time spent in each sector.", timeMeans)}${besideTable(sectors, run("time"), timeMeans, { time: true })}${against(timeMeans, "the time of each sector")}`] : null,
+        has("hull") ? ["Hull", html `${lines("The hull as each sector was left", labels, hull, { ...CHART, fmt: whole, ...deltas(hull, hullMeans) })}${key(hull, true)}${note("Hull points as the ship left each sector; the last one as the run ended.", hullMeans, ahead)}${besideTable(sectors, run("hull"), hullMeans, { good: 1, what: "Hull points as the ship left the sector." })}${against(hullMeans, "the hull after each sector")}`] : null,
+        has("damage") ? ["Hull lost", html `${bars("Hull lost and repaired in each sector", labels, [{ name: "hull lost", cls: "s7", values: run("damage") }, { name: "hull repaired", cls: "s3", values: run("repaired") }], { ...CHART, fmt: whole })}${legend([{ name: "hull lost", cls: "s7" }, { name: "hull repaired", cls: "s3" }])}${note("Hull points lost and won back in each sector.")}${lostMeans.length ? html `<h3>Hull lost against the means${noteMark()}</h3>${besideTable(sectors, run("damage"), lostMeans, { good: -1, what: "Hull points lost in the sector." })}` : ""}${against(lostMeans, "the hull lost in each sector")}`] : null,
+        has("time") ? ["Time", html `${bars("Time in each sector", labels, time, { ...CHART, time: true })}${key(time)}${note("Time spent in each sector.", timeMeans)}${besideTable(sectors, run("time"), timeMeans, { time: true, what: "Time spent in the sector." })}${against(timeMeans, "the time of each sector")}`] : null,
     ]);
     return html `${charts}${sectorTable(r)}`;
 }
@@ -2358,25 +2658,25 @@ function sectorPanel(r) {
 function sectorTable(r) {
     const xs = r.s.sectors, any = (f) => xs.some((x) => f(x) !== undefined);
     const cols = [
-        ["Reached", "When the run reached the sector", (x) => clock(x.at), true],
-        ["Time", "Time spent in it", (x) => clock(x.time), any((x) => x.time)],
-        ["Scrap", "Scrap collected in it, without sales", (x) => num(x.scrap), any((x) => x.scrap)],
-        ["In rewards", "The scrap divided by FTL's medium reward in a sector of this number and difficulty: deeper sectors pay more, so this compares them", (x) => { const p = unitOf(r)(x.n); return x.scrap !== undefined && p ? (x.scrap / p).toFixed(1) : "–"; }, any((x) => x.scrap)],
-        ["Spent", "All scrap spent in it", (x) => (x.spent ? num(spentIn(x)) : "–"), any((x) => x.spent)],
-        ["Jumps", "Beacons reached in it", (x) => num(x.jumps), any((x) => x.jumps)],
-        ["Fights", "Hostile ships met in it", (x) => num(x.fights), any((x) => x.fights)],
-        ["Dives", "Jumps into beacons the rebels held", (x) => num(x.dives), any((x) => x.dives) && xs.some((x) => x.dives)],
-        ["Hull lost", "Hull points lost in it", (x) => num(x.damage), any((x) => x.damage)],
-        ["Hull left", "Hull points as the ship left it", (x) => num(x.hull), any((x) => x.hull)],
-        ["Found", "Weapons, drones and augments taken without paying", (x) => (x.found ? num(sum(Object.values(x.found))) : "–"), any((x) => x.found)],
+        ["Reached", "The run's time when it reached the sector.", (x) => clock(x.at), true],
+        ["Time", "Time spent in the sector.", (x) => clock(x.time), any((x) => x.time)],
+        ["Scrap", "Scrap collected in the sector. From fights and events, without sales.", (x) => num(x.scrap), any((x) => x.scrap)],
+        ["In rewards", "The scrap divided by a medium reward in this sector. Deeper sectors pay more. This makes them comparable.", (x) => { const p = unitOf(r)(x.n); return x.scrap !== undefined && p ? (x.scrap / p).toFixed(1) : "–"; }, any((x) => x.scrap)],
+        ["Spent", "All scrap spent in the sector.", (x) => (x.spent ? num(spentIn(x)) : "–"), any((x) => x.spent)],
+        ["Jumps", "Beacons reached in the sector.", (x) => num(x.jumps), any((x) => x.jumps)],
+        ["Fights", "Hostile ships met in the sector.", (x) => num(x.fights), any((x) => x.fights)],
+        ["Dives", "Jumps into beacons the rebel fleet held.", (x) => num(x.dives), any((x) => x.dives) && xs.some((x) => x.dives)],
+        ["Hull lost", "Hull points lost in the sector.", (x) => num(x.damage), any((x) => x.damage)],
+        ["Hull left", "Hull points as the ship left the sector.", (x) => num(x.hull), any((x) => x.hull)],
+        ["Found", "Weapons, drones and augments taken without paying.", (x) => (x.found ? num(sum(Object.values(x.found))) : "–"), any((x) => x.found)],
     ];
     const shown = cols.filter((c) => c[3]);
     const totalOf = { Time: clock(sum(xs.map((x) => x.time))), Scrap: num(sum(xs.map((x) => x.scrap))), Spent: num(sum(xs.map(spentIn))), Jumps: num(sum(xs.map((x) => x.jumps))),
         Fights: num(sum(xs.map((x) => x.fights))), Dives: num(sum(xs.map((x) => x.dives))), "Hull lost": num(sum(xs.map((x) => x.damage))), Found: num(sum(xs.flatMap((x) => Object.values(x.found ?? {})))) };
     return html `<div class="scroll"><table class="list sectors"><thead><tr><th>Sector</th>${shown.map(([h, what]) => html `<th class="num" title="${what}">${h}</th>`)}</tr></thead><tbody>
-    ${xs.map((x, i) => html `<tr><td><i class="dot c-${sectorKind(x.type)}"></i><b>${x.n}</b> ${sectorTitle(x.n, x.type)}</td>${shown.map(([, , cell]) => html `<td class="num">${cell(x, i)}</td>`)}</tr>`)}
-    ${xs.length > 1 ? html `<tr class="sum"><td>Run</td>${shown.map(([h]) => html `<td class="num">${totalOf[h] ?? ""}</td>`)}</tr>` : ""}
-  </tbody></table></div>${shown.some(([h]) => h === "In rewards") ? html `<p class="muted small">In rewards: the sector's scrap compared to mean rewards for each sector${rewardsMark()}. Deeper sectors pay more: this compares them.</p>` : ""}`;
+    ${xs.map((x, i) => html `<tr><td><i class="dot c-${sectorKind(x.type)}"></i><b>${x.n}</b> ${sectorTitle(x.n, x.type)}</td>${shown.map(([, what, cell]) => html `<td class="num" title="${what}">${cell(x, i)}</td>`)}</tr>`)}
+    ${xs.length > 1 ? html `<tr class="sum" title="The whole run. Every sector added up."><td>Run</td>${shown.map(([h]) => html `<td class="num">${totalOf[h] ?? ""}</td>`)}</tr>` : ""}
+  </tbody></table></div>${shown.some(([h]) => h === "In rewards") ? html `<p class="muted small">In rewards: the sector's scrap compared to mean rewards for each sector${rewardsMark(r.cmp)}. Deeper sectors pay more: this compares them.</p>` : ""}`;
 }
 function inAndOut(came, went) {
     const a = sum(came.map((p) => p.value)), b = sum(went.map((p) => p.value)), most = Math.max(a, b);
@@ -2439,7 +2739,7 @@ function fightsPanel(r) {
     const worst = xs.reduce((a, b) => (b.damage > a.damage ? b : a));
     return html `${rows("Hull lost per fight in each sector", xs.map((x) => ({ label: `${x.n} ${sectorTitle(x.n, x.type)}`, value: x.fights ? x.damage / x.fights : 0, cls: "s7", note: `${x.damage} in ${x.fights}`,
         title: `${sectorTitle(x.n, x.type)}: ${x.damage} hull lost in ${x.fights} fights` })), { names: 190, notes: 60, fmt: (v) => v.toFixed(1), none: "No hull was lost." })}
-    <p class="muted small">Hull points lost per fight, and the hull lost and the fights at the right.${worst.damage ? ` The worst: sector ${worst.n}, ${worst.damage} hull.` : ""} Demos of FTL: Rewind 0.72 on name every enemy.</p>`;
+    <p class="muted small">Hull points lost per fight. Demos of FTL: Rewind 0.72 on name every enemy.</p>`;
 }
 function storesPanel(r) {
     const offers = r.s.offers, stores = [...new Set(offers.map((o) => o.store))];
@@ -2462,7 +2762,7 @@ function milestonesPanel(r) {
     ${pace.some((p) => p.win !== null) ? html `<h3>Pace against wins on ${r.cmp.level}</h3>${rows("Time in each sector", pace.map(({ x, win }) => ({ label: `${x.n} ${sectorTitle(x.n, x.type)}`, value: x.time ?? null, mark: win, cls: "s1",
         note: win && x.time ? `${x.time > win ? "+" : "−"}${shortTime(Math.abs(x.time - win))}` : "", title: `${sectorTitle(x.n, x.type)}: ${clock(x.time)}${win ? `, wins ${clock(win)}` : ""}` })), { names: 190, notes: 80, fmt: shortTime })}
       <p class="muted small">Bars: this run's time in each sector. The line: the mean of won runs${noteMark()}. At the right: how much longer or shorter.</p>` : ""}
-    ${r.cmp && (Object.keys(wins).length || pace.some((p) => p.win !== null)) ? versus(r.cmp, `the won runs of every ship on ${r.cmp.level}: when they reached each milestone, and their time in each sector.`) : ""}`;
+    ${r.cmp && (Object.keys(wins).length || pace.some((p) => p.win !== null)) ? versus(r.cmp, `the won runs of every ship on ${r.cmp.level}: when they reached each milestone, and their time in each sector.`) : ""}${!(known && list.length) && !pace.some((p) => p.win !== null) ? html `<p class="muted">${r.cmp ? "Nothing to compare here: the numbers have no won runs." : "This demo's page doesn't know the run's milestones."}</p>` : ""}`;
 }
 // ---------------------------------------------------------------------------------------------------------------
 // The log, and the ship at the end
@@ -2511,7 +2811,7 @@ function howLost(s, sector) {
 }
 // The notes at the page's end, which every box that compares leads to: whose numbers the run is compared with, where
 // they come from, and how they are read.
-const COUNTED = { score: "score", ships_defeated: "ships defeated", beacons_explored: "beacons explored", scrap_collected: "scrap collected", beacons: "jumps", fights: "fights",
+const COUNTED = { score: "score", ships_defeated: "ships defeated", beacons_explored: "beacons explored", scrap_collected: "scrap collected", scrap_rewards: "scrap in rewards", beacons: "jumps", fights: "fights",
     stores: "stores", events: "events", dives: "dives", scrap_spent: "scrap spent in stores", scrap_out: "scrap spent", scrap_sold: "scrap from sales", crew_gained: "crew gained", crew_lost: "crew lost",
     hull_damage: "hull lost", hull_repaired: "hull repaired", hull_low: "lowest hull", paused_fight: "time paused in fights", paused_calm: "time paused outside", play_ticks: "play time" };
 // The page's second footnote: the mean rewards a sector's scrap is counted in, sector by sector, and their source. On
@@ -2521,12 +2821,13 @@ function rewardsPanel(r) {
     if (!level || !r.s.sectors.some((x) => typeof x.scrap === "number" && unit(x.n)))
         return html ``;
     return panel("Mean rewards for each sector", html `
-    <p><b class="fnmark">[2]</b> What a medium scrap reward pays on average in a sector of each number on ${level}: the middle of its range.
+    <p><b class="fnmark">[${rewardsNo(r.cmp)}]</b> What a medium scrap reward pays on average in a sector of each number on ${level}: the middle of its range.
       A sector's scrap divided by it is the sector's scrap <b>in rewards</b>.</p>
     <div class="scroll"><table class="list versus"><thead><tr><th>Sector</th>${ns.map((n) => html `<th class="num">${n}</th>`)}</tr></thead>
-      <tbody><tr><td>Mean reward</td>${ns.map((n) => { const u = unit(n); return html `<td class="num">${u ? num(u, 1) : "–"}</td>`; })}</tr></tbody></table></div>
+      <tbody><tr><td>Mean reward</td>${ns.map((n) => { const u = unit(n); return html `<td class="num"${u ? html ` title="A medium scrap reward pays ${num(u, 1)} scrap on average in sector ${n} on ${level}."` : ""}>${u ? num(u, 1) : "–"}</td>`; })}</tr></tbody></table></div>
     ${r.cmp?.rewards ? html `<p class="muted small">As <b>${r.cmp.source?.name || "the numbers"}</b>${noteMark()} have them.</p>`
-        : html `<p class="muted small">Source: <a href="${rewardsUrl(r.difficulty)}" target="_blank" rel="noopener noreferrer">Mike Hopley's FTL rewards</a>, based on Hexagon's findings in the game's code.</p>`}`, { id: "mean-rewards" });
+        : r.docs && !r.credits ? html `<p class="muted small">These are FTL's own numbers, not players': <a href="${r.docs}">how the sector numbers are made</a>, and where they come from.</p>`
+            : html `<p class="muted small">Source: <a href="${rewardsUrl(r.difficulty)}" target="_blank" rel="noopener noreferrer">Mike Hopley's FTL rewards</a>, based on Hexagon's findings in the game's code.${r.credits ? html ` Counting a sector's scrap in medium rewards is the method of <a href="${METHOD_URL}" target="_blank" rel="noopener noreferrer">MxSadie4's sector data</a> on r/ftlgame.` : ""}${r.docs ? html ` These are FTL's own numbers, not players': <a href="${r.docs}" target="_blank" rel="noopener noreferrer">how the sector numbers are made</a>.` : ""}</p>`}`, { id: "mean-rewards" });
 }
 function comparedPanel(c, result) {
     const src = c?.source;
@@ -2538,46 +2839,49 @@ function comparedPanel(c, result) {
         .map((k) => ({ scrap: "scrap collected", hull: "hull left", time: "time", damage: "hull lost" })[k]);
     const kindList = Object.values(c.kinds).sort((a, b) => b.pay - a.pay);
     return panel("Compared with", html `
-    <p><b class="fnmark">[1]</b> <b>${src.name || "Numbers without a name"}</b>${src.about ? html `: ${src.about}` : ""}</p>
+    <p><b class="fnmark">[2]</b> <b>${src.name || "Numbers without a name"}</b>${src.about ? html `: ${src.about}` : ""}</p>
     ${src.picked ? html `<p class="muted small">Picked in the game: <b>${src.picked}</b>, which have nothing for a run on ${c.level}. This run is compared with these instead.</p>` : ""}
     ${src.sources.length ? html `<h3>Where the numbers come from</h3>
       <ul class="plain sources">${src.sources.map((x) => html `<li><a href="${x.url}" target="_blank" rel="noopener noreferrer">${x.label}</a><span class="muted small break">${x.url}</span></li>`)}</ul>` : ""}
     <h3>How they are read</h3>
     <ul class="read">
-      ${c.runs ? html `<li>A <b>mean</b> is the average of the runs that ended as this one did (${ended} on ${c.level}): of the same ship's, where the numbers have at least ${MIN_LIKE} of them, and of every ship's.
+      ${c.runs ? html `<li>A <b>mean</b> is the average of the runs that ended as this one did (${ended} on ${c.level}).
         Runs of another difficulty are never counted.${compares(c) ? "" : html ` <b>These numbers have too few such runs: nothing is compared.</b>`}</li>`
         : html `<li>These numbers are FTL's scrap rewards, not runs: no number of the run has a mean.</li>`}
-      ${held.length ? html `<li>Of such runs the numbers have: ${held.join(", ")}.${c.likeShip ? ` ${c.ship}: ${runsOf(c.likeShip.n)}.` : ""}${c.likeAll ? ` Every ship: ${runsOf(c.likeAll.n)}.` : ""}</li>` : ""}
-      ${c.runs ? html `<li>Sector by sector, a mean is the average of the runs that got past the sector, or won${per.length ? html `. The numbers have: ${per.join(", ")}` : html `. The numbers have none`}.</li>` : ""}
-      <li><b>In rewards</b>: a sector's scrap compared to mean rewards for each sector${rewardsMark()}${c.rewards ? ", which these numbers bring themselves" : ""}. Deeper sectors pay more: only in rewards do sectors compare.</li>
-      ${kindList.length ? html `<li>A sector's scrap is compared with the <b>sectors of the same kind</b> alone: the median of their scrap in medium rewards. A kind with fewer than ${MIN_LIKE} sectors isn't used.
-        The sector a run was lost in isn't a whole one: the numbers leave such sectors out, and this run's isn't compared.</li>` : ""}
+      <li><b>In rewards</b>: a sector's scrap compared to mean rewards for each sector${rewardsMark(c)}${c.rewards ? ", which these numbers bring themselves" : ""}. Deeper sectors pay more: only in rewards do sectors compare.</li>
+      ${kindList.length ? html `<li>A sector is compared with <b>sectors of the same kind</b> only, by their median.</li>` : ""}
       <li>+ and − say how far this run is from a number: green where that is better, red where it is worse.</li>
-      <li>What the numbers don't have isn't compared.</li>
     </ul>
-    ${kindList.length ? fold(`The kinds of sector on ${c.level}`, html `<table class="list versus"><thead><tr><th>Kind of sector</th><th class="num">Sectors</th><th class="num" title="The median of their scrap in medium rewards">In rewards</th></tr></thead><tbody>
-      ${kindList.map((k) => html `<tr><td>${k.name}</td><td class="num muted">${num(k.sectors)}</td><td class="num">${num(k.pay, 2)}</td></tr>`)}</tbody></table>`) : ""}
+    ${kindList.length ? fold(`The kinds of sector on ${c.level}`, html `<table class="list versus"><thead><tr><th>Kind of sector</th><th class="num" title="How many sectors of this kind the numbers have.">Sectors</th><th class="num" title="The median of those sectors' scrap in medium rewards. Half of them gave more. Half gave less.">In rewards</th></tr></thead><tbody>
+      ${kindList.map((k) => html `<tr title="${k.name}: the median of ${num(k.sectors)} sectors is ${num(k.pay, 2)} medium rewards."><td>${k.name}</td><td class="num muted">${num(k.sectors)}</td><td class="num">${num(k.pay, 2)}</td></tr>`)}</tbody></table>`) : ""}
     ${src.file ? html `<p class="muted small">From the file <b>${src.file}</b> in the folder "means" of FTL: Rewind. The file can be changed with a spreadsheet or a text editor, and REPORT in the game offers every file in that folder.</p>` : ""}
     ${src.problems.length ? html `<p class="muted small">Not understood in the file: ${src.problems.slice(0, 5).join("; ")}${src.problems.length > 5 ? "; and more" : ""}.</p>` : ""}`, { id: "compared" });
 }
 // The run's boxes, in order. A box that can't be drawn says so in its place; one without anything to show is left out.
 function runView(r) {
     const { s } = r, meta = r.meta, summed = meta.summary === "1";
-    const box = (title, shown, draw, o = {}) => (shown ? panel(title, guarded(draw), o) : "");
+    // (A box that can compare has its switch on its frame, and compares with the player's runs only if its own switch
+    // says so: `of` is the run as that box sees it.)
+    const vs = (id) => (id ? r.vs?.[id] ?? null : null), of = (id) => (vs(id) && !vs(id).player ? { ...r, cmp: null } : r);
+    const box = (title, shown, draw, o = {}) => {
+        const v = vs(o.id);
+        return shown ? panel(title, guarded(() => html `${(v?.bar ?? "")}${draw()}`), v ? { ...o, cls: [o.cls, v.cls].filter(Boolean).join(" ") } : o) : "";
+    };
     return html `
-    ${box("The run in numbers", true, () => html `${numbers(r)}${comparedWith(r)}`, { id: "numbers" })}
-    ${box("Sector by sector", s.sectors.length, () => sectorPanel(r), { id: "sectors" })}
+    ${box("The run in numbers", true, () => html `${numbers(of("numbers"))}${comparedWith(of("numbers"))}`, { id: "numbers" })}
+    ${box("Sector by sector", s.sectors.length, () => sectorPanel(of("sectors")), { id: "sectors" })}
+    ${box("Kinds of sector", r.yards?.length && s.sectors.some((x) => typeof x.scrap === "number"), () => kindsPanel(of("kinds")), { id: "kinds" })}
     ${box("Ship systems", s.systems, () => systemsPanel(r), { id: "systems" })}
     ${box("Where the scrap went", s.sectors.some((x) => x.spent), () => budget(r), { id: "scrap" })}
     <div class="dash">
       ${box("Fights", s.enemies?.length || s.sectors.some((x) => x.damage !== undefined && x.fights !== undefined), () => fightsPanel(r), { id: "fights" })}
-      ${box("Milestones and pace", (s.systems?.changes && Object.keys(milestonesOf(s.systems)).length) || r.cmp?.wins.length, () => milestonesPanel(r), { id: "milestones" })}
+      ${box("Milestones and pace", (s.systems?.changes && Object.keys(milestonesOf(s.systems)).length) || r.cmp?.wins.length || vs("milestones"), () => milestonesPanel(of("milestones")), { id: "milestones" })}
     </div>
     ${box("Stores", s.offers, () => storesPanel(r), { id: "stores" })}
     ${box(r.log ? "Log" : "What came and went", r.log?.length || s.items.length || r.full, () => logPanel(r), { id: "log" })}
     ${box("The ship at the end", summed, () => endPanel(r), { id: "end" })}
-    ${guarded(() => comparedPanel(r.cmp, r.result))}
-    ${guarded(() => rewardsPanel(r))}`;
+    ${guarded(() => rewardsPanel(r))}
+    ${guarded(() => comparedPanel(r.cmp, r.result))}`;
 }
 // (ISO 8601 to the minute, as the dates everywhere: 2026-12-17 10:05 UTC.)
 const when = (iso) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : null);
@@ -2752,6 +3056,377 @@ function wireKinds(box) {
 return { wireKinds };
 })();
 )rewind_report")
+REWIND_REPORT_TEXT(R"rewind_report(const yardsticksDataModule = (() => {
+// Made by scripts/yardsticks.ts (npm run yardsticks) from 252000 sector maps FTL generated: do not edit.
+// "<difficulty>:<FTL's name of the kind>:<sector number>": maps, the ceiling's mean, standard deviation and median, the
+// best route's mean, standard deviation and median, the beacons a best route visits, and the two means without blue
+// options and boarding (the ceiling's, the best route's); then the shortest route's mean, standard deviation and
+// median, its mean without blue options and boarding, and its jumps. All in scrap. public/yardsticks.csv has every number.
+const YARDSTICK_MAPS = 252000;
+const YARDSTICK_EACH = 1000; // maps for each difficulty, kind and sector number
+const YARDSTICKS = {
+    "0:CIVILIAN_SECTOR:2": [1000, 508.7, 79.5, 508.5, 403.1, 63.1, 401, 13.6, 410.2, 332.2, 128.1, 47.2, 125, 105.3, 4.9],
+    "0:CIVILIAN_SECTOR:3": [1000, 620.8, 95.8, 622.5, 492, 77.7, 494, 13.6, 498.9, 403.3, 156.7, 57.6, 153, 127.9, 4.9],
+    "0:CIVILIAN_SECTOR:4": [1000, 730.4, 110, 730, 577.9, 88.6, 578, 13.6, 586.2, 474.3, 183.7, 66.5, 180, 149.4, 4.9],
+    "0:CIVILIAN_SECTOR:5": [1000, 842.8, 126.8, 844.5, 665.8, 101.9, 667, 13.6, 677.6, 546.5, 211.6, 75.6, 204, 171.9, 4.9],
+    "0:CIVILIAN_SECTOR:6": [1000, 953.2, 143.4, 955, 753.7, 115.5, 755, 13.6, 766, 618, 239.1, 85.6, 231, 194, 4.9],
+    "0:CIVILIAN_SECTOR:7": [1000, 1062.9, 161.4, 1066, 841.6, 130, 847, 13.6, 854.4, 689.9, 264.3, 97.4, 260, 215.9, 4.9],
+    "0:ENGI_HOME:3": [1000, 528.5, 84, 532, 389.3, 65.8, 391, 11.8, 417.4, 320.3, 145, 52.8, 141.5, 117.6, 4.9],
+    "0:ENGI_HOME:4": [1000, 624.8, 98.8, 624, 459, 76.3, 459, 11.8, 493.7, 377.4, 170.5, 62.6, 168.5, 138.1, 4.9],
+    "0:ENGI_HOME:5": [1000, 715.7, 112.9, 716, 526.6, 85.3, 525, 11.8, 565.4, 432, 195.8, 70.9, 192, 158.7, 4.9],
+    "0:ENGI_HOME:6": [1000, 809.3, 127.6, 811.5, 595.7, 96.7, 594, 11.8, 639.1, 488.2, 221.1, 80.1, 217, 179, 4.9],
+    "0:ENGI_HOME:7": [1000, 899.8, 143.6, 903, 663.1, 110.1, 664, 11.8, 709.1, 543.1, 244, 90.4, 241, 198.6, 4.9],
+    "0:ENGI_SECTOR:2": [1000, 470.2, 72, 473, 334.6, 54.8, 333, 12, 379.6, 278.8, 127.1, 43.1, 129, 104.6, 4.9],
+    "0:ENGI_SECTOR:3": [1000, 571.8, 88.3, 577, 404.2, 66.5, 406, 12, 459.2, 336.5, 152.2, 51.8, 152.5, 124.4, 4.9],
+    "0:ENGI_SECTOR:4": [1000, 672.4, 99.7, 676.5, 476.3, 74.4, 477, 12, 540.7, 395.7, 177.9, 59.5, 178, 146.1, 4.9],
+    "0:ENGI_SECTOR:5": [1000, 773.9, 116.9, 779, 549.5, 87.7, 548, 12, 621.1, 455.1, 204.2, 69.9, 203, 166.9, 4.9],
+    "0:ENGI_SECTOR:6": [1000, 875.3, 132.1, 881.5, 621.8, 99.2, 621, 12, 702.3, 514.7, 230.6, 79.2, 229, 188.4, 4.9],
+    "0:ENGI_SECTOR:7": [1000, 978.6, 149.9, 980.5, 694.3, 112.1, 691.5, 12, 786, 576.7, 258.7, 88.4, 256.5, 210.8, 4.9],
+    "0:LANIUS_SECTOR:2": [1000, 561.4, 75.7, 568, 392.2, 58.4, 392.5, 12, 473.1, 334.6, 145.1, 48, 143, 122.7, 4.9],
+    "0:LANIUS_SECTOR:3": [1000, 677.7, 94.1, 686.5, 473.6, 71, 475, 12, 574.1, 406.1, 174.5, 58.8, 172, 148.2, 4.9],
+    "0:LANIUS_SECTOR:4": [1000, 792.9, 113.3, 799, 557.1, 87.7, 557, 12, 670.3, 476, 205.5, 70.1, 202, 173.7, 4.9],
+    "0:LANIUS_SECTOR:5": [1000, 912.5, 130.2, 920.5, 640.1, 99, 639, 12, 772, 547.5, 234.6, 79.4, 232, 199.1, 4.9],
+    "0:LANIUS_SECTOR:6": [1000, 1029.5, 148, 1038, 723.7, 112.4, 722, 12, 870.9, 618.9, 264.7, 90.2, 261.5, 224.6, 4.9],
+    "0:LANIUS_SECTOR:7": [1000, 1147.4, 168.6, 1157.5, 809.6, 125.8, 810, 12, 970.1, 691.8, 295.1, 102, 292, 250.5, 4.9],
+    "0:MANTIS_HOME:3": [1000, 603.8, 76.9, 606, 427.6, 59.6, 429, 12, 477.8, 343.7, 157.9, 51.7, 155, 125.7, 4.9],
+    "0:MANTIS_HOME:4": [1000, 712.9, 94.4, 716, 504.8, 70.7, 505.5, 12, 564.6, 405.3, 186.7, 61.5, 185, 149.2, 4.9],
+    "0:MANTIS_HOME:5": [1000, 821.9, 106.1, 827, 582.3, 81.5, 585, 12, 649.8, 466.1, 214.7, 70.7, 213, 170.6, 4.9],
+    "0:MANTIS_HOME:6": [1000, 930.1, 120.3, 936, 659.2, 92.6, 662, 12, 735.4, 527.5, 242.7, 80.3, 241, 192.8, 4.9],
+    "0:MANTIS_HOME:7": [1000, 1037.3, 132.1, 1041, 734.7, 103.3, 736, 12, 822, 590.3, 271, 88.8, 269, 215.8, 4.9],
+    "0:MANTIS_SECTOR:2": [1000, 488.2, 67.7, 489, 347.2, 50.8, 348, 12, 392.5, 283.9, 128.7, 42.6, 126, 104.8, 4.9],
+    "0:MANTIS_SECTOR:3": [1000, 594.9, 79.8, 595, 422.5, 61.1, 423, 12, 478.5, 345.4, 155.7, 50.5, 156, 126.7, 4.9],
+    "0:MANTIS_SECTOR:4": [1000, 701.4, 93.8, 701.5, 498, 72.7, 499.5, 12, 563.9, 406.7, 183.5, 60.1, 184, 149.2, 4.9],
+    "0:MANTIS_SECTOR:5": [1000, 809.4, 108.8, 813.5, 575.3, 85, 577, 12, 647.8, 467, 212, 70.3, 210, 171.8, 4.9],
+    "0:MANTIS_SECTOR:6": [1000, 916, 123.1, 918.5, 651.4, 96.4, 652, 12, 733, 528.4, 239.8, 79.7, 238, 194.2, 4.9],
+    "0:MANTIS_SECTOR:7": [1000, 1020.7, 138.5, 1022, 727.6, 106.5, 726.5, 12, 820.5, 593.8, 266.7, 87.6, 266.5, 215.4, 4.9],
+    "0:NEBULA_SECTOR:2": [1000, 456.8, 53.6, 457, 382.8, 47.2, 381, 14.2, 340.2, 294.2, 109.6, 41.2, 109, 84.2, 4.9],
+    "0:NEBULA_SECTOR:3": [1000, 556.4, 64.2, 556, 466.7, 58.4, 466, 14.1, 413, 357.9, 134.3, 47.9, 133, 101.9, 4.9],
+    "0:NEBULA_SECTOR:4": [1000, 656.9, 72.7, 661, 552, 68.1, 551, 14.2, 488.5, 423.1, 158.8, 58.3, 158, 120.9, 4.9],
+    "0:NEBULA_SECTOR:5": [1000, 760.7, 86.4, 757.5, 638.7, 80.2, 634.5, 14.2, 564.4, 488.5, 181.7, 67.5, 180, 139.1, 4.9],
+    "0:NEBULA_SECTOR:6": [1000, 861.1, 97.7, 858, 723.5, 90.9, 719, 14.2, 638.7, 553.1, 205.9, 76.4, 204, 157.5, 4.9],
+    "0:NEBULA_SECTOR:7": [1000, 957.8, 107.4, 956.5, 803.2, 101, 804, 14.1, 709.9, 614.4, 229.9, 84.2, 230, 174.5, 4.9],
+    "0:PIRATE_SECTOR:2": [1000, 526.7, 76.2, 523, 382.7, 54.8, 382, 12.9, 417.1, 312.2, 132.3, 45.1, 131, 107.5, 4.9],
+    "0:PIRATE_SECTOR:3": [1000, 638.7, 94.3, 641, 464.6, 64.6, 464.5, 12.9, 506.8, 379.5, 160.8, 54.6, 160, 131.6, 4.9],
+    "0:PIRATE_SECTOR:4": [1000, 756.4, 111.4, 754, 550.2, 78.3, 546, 12.8, 597.9, 446.9, 192.1, 63.2, 192, 155.8, 4.9],
+    "0:PIRATE_SECTOR:5": [1000, 873.2, 130.9, 870.5, 634.2, 89.3, 632, 12.9, 691.7, 516.7, 222.1, 73.7, 221, 180.3, 4.9],
+    "0:PIRATE_SECTOR:6": [1000, 988.5, 148.2, 986.5, 718.3, 101.2, 716, 12.9, 782.8, 584.9, 251.3, 83.4, 249, 203.8, 4.9],
+    "0:PIRATE_SECTOR:7": [1000, 1107.8, 160.4, 1111.5, 808, 115.2, 805.5, 12.9, 874.4, 653.4, 278.3, 94.2, 275, 223.3, 4.9],
+    "0:REBEL_SECTOR:2": [1000, 518.5, 76.6, 519.5, 379, 54.8, 378, 13, 428.8, 315, 132.7, 44.9, 131, 110.6, 4.9],
+    "0:REBEL_SECTOR:3": [1000, 631.6, 93.2, 631, 462.2, 66, 460, 12.9, 522.2, 384.2, 161.8, 55.4, 160, 134.3, 4.9],
+    "0:REBEL_SECTOR:4": [1000, 749.6, 108.5, 749, 545.2, 78.9, 545, 12.9, 620, 453.8, 189.4, 64.5, 192, 157.5, 4.9],
+    "0:REBEL_SECTOR:5": [1000, 864.4, 128.9, 868.5, 630.3, 91.9, 630.5, 13, 714, 523.7, 219.2, 74.4, 218, 182, 4.9],
+    "0:REBEL_SECTOR:6": [1000, 978.6, 146.1, 982, 713.8, 104.3, 715.5, 13, 808.3, 592.9, 248, 84.2, 246.5, 205.8, 4.9],
+    "0:REBEL_SECTOR:7": [1000, 1084, 161.1, 1084, 794.3, 117.9, 795, 13, 896.1, 659.2, 273.6, 95.8, 271, 226.9, 4.9],
+    "0:REBEL_SECTOR_MINIBOSS:5": [1000, 880.9, 122.3, 874, 637.6, 91.7, 637, 13, 736.4, 536.4, 221.9, 76.1, 218, 186.9, 4.9],
+    "0:REBEL_SECTOR_MINIBOSS:6": [1000, 997.1, 138.3, 990, 722.2, 103.8, 722, 13, 833.5, 607.3, 251, 86.1, 246, 211.2, 4.9],
+    "0:REBEL_SECTOR_MINIBOSS:7": [1000, 1107.1, 155.2, 1105, 805.1, 117.7, 807, 13, 927, 676.3, 276.7, 93.7, 270, 232.8, 4.9],
+    "0:ROCK_HOME:5": [1000, 805.9, 101.2, 807, 571.9, 84.1, 568.5, 12, 661.3, 474.8, 210, 70.5, 209, 173.9, 4.9],
+    "0:ROCK_HOME:6": [1000, 911.8, 114.3, 913, 647.4, 95.1, 643, 12, 748.2, 537.1, 237.3, 79.9, 237, 196.4, 4.9],
+    "0:ROCK_HOME:7": [1000, 1015, 130.2, 1018, 722, 107.7, 721, 12, 832.6, 598.1, 264.1, 90.8, 266, 218.3, 4.9],
+    "0:ROCK_SECTOR:2": [1000, 516.9, 68.8, 518, 359.4, 52.6, 359, 12, 420, 296.1, 135, 43.6, 135, 110.5, 4.9],
+    "0:ROCK_SECTOR:3": [1000, 628.3, 83, 628, 436.3, 62.6, 436, 12, 510.1, 359.3, 163.2, 52.7, 164, 133.8, 4.9],
+    "0:ROCK_SECTOR:4": [1000, 740.5, 99.7, 743, 513.9, 76.3, 512, 12, 601.8, 423.2, 191.7, 61.7, 191, 156.6, 4.9],
+    "0:ROCK_SECTOR:5": [1000, 855.3, 114, 861, 594.9, 87.9, 595, 12, 693.7, 488.1, 221.5, 73.8, 221, 180.6, 4.9],
+    "0:ROCK_SECTOR:6": [1000, 968, 129, 975, 673.7, 99.7, 674, 12, 785, 552.5, 250.5, 83.8, 249.5, 204.1, 4.9],
+    "0:ROCK_SECTOR:7": [1000, 1082.1, 138.7, 1091.5, 753.6, 109, 752, 12, 874.7, 616.4, 279.5, 92.2, 278, 227.1, 4.9],
+    "0:SLUG_HOME:4": [1000, 655.5, 93.5, 651, 548.3, 74.5, 546, 13.8, 534.3, 451.9, 160.6, 59.3, 158, 132.8, 4.9],
+    "0:SLUG_HOME:5": [1000, 754.7, 106.9, 746.5, 634.4, 88.4, 630, 13.8, 614.6, 522, 187.4, 68.6, 183, 155.3, 4.9],
+    "0:SLUG_HOME:6": [1000, 854.9, 121.2, 845.5, 719, 100.3, 714, 13.8, 696.2, 591.5, 212.3, 77.7, 208, 175.9, 4.9],
+    "0:SLUG_HOME:7": [1000, 960.5, 138.7, 949, 802.9, 110.6, 802, 13.8, 781.7, 661.2, 236, 87.5, 230, 194.9, 4.9],
+    "0:SLUG_SECTOR:4": [1000, 650.9, 105.2, 647, 541.4, 82.4, 540, 13.6, 530.2, 445.8, 162.4, 63.7, 158, 133.8, 4.9],
+    "0:SLUG_SECTOR:5": [1000, 748.8, 121, 744, 624.6, 95.1, 620, 13.6, 612.6, 516.9, 186.5, 72.6, 183.5, 154.5, 4.9],
+    "0:SLUG_SECTOR:6": [1000, 847.9, 137.1, 842.5, 707.6, 107.7, 703.5, 13.6, 693.7, 585.5, 211.1, 82.2, 208, 174.9, 4.9],
+    "0:SLUG_SECTOR:7": [1000, 949.5, 154.9, 942.5, 790.3, 118.9, 792, 13.6, 776.3, 653.6, 235.8, 92.6, 232, 194.1, 4.9],
+    "0:STANDARD_SPACE:1": [1000, 455.8, 57.6, 455, 322.9, 44.8, 321, 12.8, 364.7, 266, 113.2, 36.8, 111, 92.2, 4.9],
+    "0:ZOLTAN_HOME:3": [1000, 597.9, 83.7, 594, 458.5, 70.5, 455, 13.4, 476.9, 367.8, 151.7, 52.9, 151, 122.3, 4.9],
+    "0:ZOLTAN_HOME:4": [1000, 708.3, 100.2, 704, 540.6, 86.8, 541, 13.4, 565, 433.2, 177.7, 61.9, 176, 142.7, 4.9],
+    "0:ZOLTAN_HOME:5": [1000, 823.5, 111.8, 820, 629.5, 95.4, 627, 13.4, 656.2, 503.5, 207.3, 70.8, 203, 167.4, 4.9],
+    "0:ZOLTAN_HOME:6": [1000, 933.9, 126.7, 931, 713.7, 107.9, 711.5, 13.4, 744.2, 570.9, 234.8, 80.2, 229.5, 189.5, 4.9],
+    "0:ZOLTAN_HOME:7": [1000, 1033.9, 139, 1029.5, 795.2, 119.1, 788, 13.4, 824.9, 638.1, 262.3, 90.9, 257, 211.8, 4.9],
+    "0:ZOLTAN_SECTOR:2": [1000, 488.9, 70, 487, 377.5, 58.5, 375, 13.3, 394.5, 304.9, 126.2, 43.4, 123, 101.8, 4.9],
+    "0:ZOLTAN_SECTOR:3": [1000, 597.4, 89.3, 594, 460.6, 71.4, 455.5, 13.3, 483.1, 372.9, 152.7, 52.4, 149, 123.6, 4.9],
+    "0:ZOLTAN_SECTOR:4": [1000, 705.8, 104.8, 702, 547.2, 86.5, 544.5, 13.4, 570.5, 443, 179.1, 64.6, 175, 145.2, 4.9],
+    "0:ZOLTAN_SECTOR:5": [1000, 814.9, 117.3, 812.5, 629.5, 95.9, 627.5, 13.4, 661.5, 510.6, 207.2, 73.3, 203.5, 168.4, 4.9],
+    "0:ZOLTAN_SECTOR:6": [1000, 924, 132.9, 921, 713.6, 108.7, 712, 13.4, 750.1, 578.9, 234.6, 83, 230, 190.7, 4.9],
+    "0:ZOLTAN_SECTOR:7": [1000, 1038.8, 152.1, 1032, 799.3, 123.6, 794, 13.4, 844.1, 649.8, 262.4, 92, 260, 213.4, 4.9],
+    "1:CIVILIAN_SECTOR:2": [1000, 399.3, 63.6, 400, 316.9, 50.5, 317, 13.6, 322.3, 261.6, 101.1, 37.7, 98.5, 83.3, 4.9],
+    "1:CIVILIAN_SECTOR:3": [1000, 510.7, 79.2, 513.5, 404.8, 63.9, 406, 13.6, 410.7, 332.4, 129.4, 47.6, 126, 105.8, 4.9],
+    "1:CIVILIAN_SECTOR:4": [1000, 620.1, 93.5, 618, 490.5, 75, 490, 13.6, 498, 403.1, 156.3, 56.4, 154, 127.4, 4.9],
+    "1:CIVILIAN_SECTOR:5": [1000, 732.4, 110.3, 732, 578.1, 88.4, 579, 13.6, 589, 474.8, 184.1, 65.6, 178, 149.6, 4.9],
+    "1:CIVILIAN_SECTOR:6": [1000, 842.8, 126.8, 844.5, 665.8, 101.9, 667, 13.6, 677.6, 546.5, 211.6, 75.6, 204, 171.9, 4.9],
+    "1:CIVILIAN_SECTOR:7": [1000, 952.6, 144.5, 954, 753.6, 116.2, 757, 13.6, 765.9, 618.1, 237, 87.1, 232, 193.7, 4.9],
+    "1:ENGI_HOME:3": [1000, 434.5, 69.8, 437, 320.5, 54.7, 322, 11.8, 343.5, 264.1, 119.8, 44, 118, 97.4, 4.9],
+    "1:ENGI_HOME:4": [1000, 530.5, 84.3, 531.5, 389.8, 64.9, 390, 11.8, 419.5, 320.9, 145.2, 53.4, 143, 117.9, 4.9],
+    "1:ENGI_HOME:5": [1000, 621.9, 98.2, 623.5, 457.6, 74.2, 456, 11.8, 491.5, 375.6, 170.5, 61.7, 166.5, 138.3, 4.9],
+    "1:ENGI_HOME:6": [1000, 715.7, 112.9, 716, 526.6, 85.3, 525, 11.8, 565.4, 432, 195.8, 70.9, 192, 158.7, 4.9],
+    "1:ENGI_HOME:7": [1000, 806.3, 128.6, 810.5, 594.1, 98.5, 594, 11.8, 635.7, 486.9, 218.9, 80.9, 216, 178.3, 4.9],
+    "1:ENGI_SECTOR:2": [1000, 368.5, 57.6, 370, 263, 44.2, 260, 12, 298, 219.6, 100.3, 34.5, 101, 82.7, 4.9],
+    "1:ENGI_SECTOR:3": [1000, 470, 73.1, 474, 332.7, 55.2, 333, 12, 377.8, 277.4, 125.6, 43, 125, 102.9, 4.9],
+    "1:ENGI_SECTOR:4": [1000, 570.7, 84.9, 574, 404.5, 63.5, 406, 12, 459.2, 336.3, 151.4, 50.8, 151, 124.5, 4.9],
+    "1:ENGI_SECTOR:5": [1000, 672.3, 101.7, 676, 477.2, 76.2, 477, 12, 539.8, 395.5, 177.6, 60.6, 176, 145.3, 4.9],
+    "1:ENGI_SECTOR:6": [1000, 773.9, 116.9, 779, 549.5, 87.7, 548, 12, 621.1, 455.1, 204.2, 69.9, 203, 166.9, 4.9],
+    "1:ENGI_SECTOR:7": [1000, 876.9, 134.2, 879, 621.8, 100.3, 620, 12, 704.5, 516.8, 232, 79, 230, 189.2, 4.9],
+    "1:LANIUS_SECTOR:2": [1000, 444.6, 59.2, 449, 310.6, 46, 311.5, 12, 374.7, 265, 115.4, 38.2, 113, 97.6, 4.9],
+    "1:LANIUS_SECTOR:3": [1000, 560.7, 76.9, 567, 391, 58.3, 392, 12, 475, 335.4, 144.5, 48.3, 142.5, 122.8, 4.9],
+    "1:LANIUS_SECTOR:4": [1000, 676.1, 95.7, 681, 473.8, 74, 473.5, 12, 571.6, 404.9, 175.2, 59.3, 172, 148.2, 4.9],
+    "1:LANIUS_SECTOR:5": [1000, 795.5, 112.5, 801.5, 556.6, 85.7, 556.5, 12, 672.9, 476.2, 204.5, 68.6, 201, 173.6, 4.9],
+    "1:LANIUS_SECTOR:6": [1000, 912.5, 130.2, 920.5, 640.1, 99, 639, 12, 772, 547.5, 234.6, 79.4, 232, 199.1, 4.9],
+    "1:LANIUS_SECTOR:7": [1000, 1030.1, 150.4, 1040, 725.4, 112.2, 724.5, 12, 871, 620, 264.9, 91, 262, 224.9, 4.9],
+    "1:MANTIS_HOME:3": [1000, 495.3, 63.6, 498, 351.1, 49.2, 352, 12, 392.1, 282.6, 130, 42.5, 127, 103.7, 4.9],
+    "1:MANTIS_HOME:4": [1000, 604.3, 80.1, 606.5, 428, 59.8, 428, 12, 478.8, 344, 158.7, 52, 157, 126.9, 4.9],
+    "1:MANTIS_HOME:5": [1000, 713.5, 92, 718, 505.4, 70.5, 507, 12, 564.1, 404.8, 186.7, 61.2, 185, 148.4, 4.9],
+    "1:MANTIS_HOME:6": [1000, 821.9, 106.1, 827, 582.3, 81.5, 585, 12, 649.8, 466.1, 214.7, 70.7, 213, 170.6, 4.9],
+    "1:MANTIS_HOME:7": [1000, 928.8, 118.2, 932.5, 657.5, 92.2, 658.5, 12, 736.2, 528.6, 242.8, 79.3, 241, 193.5, 4.9],
+    "1:MANTIS_SECTOR:2": [1000, 381.7, 54, 382.5, 272, 40.6, 271, 12, 307.1, 222.8, 101.4, 34.1, 99.5, 82.7, 4.9],
+    "1:MANTIS_SECTOR:3": [1000, 488.1, 66.1, 489.5, 347, 50.5, 347, 12, 392.8, 283.9, 128.3, 41.7, 128, 104.5, 4.9],
+    "1:MANTIS_SECTOR:4": [1000, 594.9, 79.9, 595, 422.4, 61.7, 424, 12, 478.4, 345.3, 155.9, 51.1, 156, 127, 4.9],
+    "1:MANTIS_SECTOR:5": [1000, 702.6, 94.5, 706, 499.2, 73.7, 500, 12, 562.4, 405.6, 184.3, 61, 182, 149.4, 4.9],
+    "1:MANTIS_SECTOR:6": [1000, 809.4, 108.8, 813.5, 575.3, 85, 577, 12, 647.8, 467, 212, 70.3, 210, 171.8, 4.9],
+    "1:MANTIS_SECTOR:7": [1000, 914.1, 124, 915.5, 651.4, 95.2, 650, 12, 735, 531.8, 239, 78.4, 239, 193.1, 4.9],
+    "1:NEBULA_SECTOR:2": [1000, 356.8, 43.4, 355, 299, 37.8, 298, 14.1, 266, 230.1, 85.4, 32.5, 85, 65.7, 4.9],
+    "1:NEBULA_SECTOR:3": [1000, 456.3, 53.5, 454, 382.6, 48.2, 382, 14.1, 339.1, 293.8, 109.9, 39.4, 109, 83.5, 4.9],
+    "1:NEBULA_SECTOR:4": [1000, 556.8, 62.3, 559, 467.4, 57.8, 466, 14.1, 414.3, 358.7, 134.4, 49.5, 134, 102.5, 4.9],
+    "1:NEBULA_SECTOR:5": [1000, 660.1, 75.4, 656.5, 553.8, 69.6, 552, 14.2, 489.9, 423.8, 157.6, 58.6, 156, 120.6, 4.9],
+    "1:NEBULA_SECTOR:6": [1000, 760.7, 86.4, 757.5, 638.7, 80.2, 634.5, 14.2, 564.4, 488.5, 181.7, 67.5, 180, 139.1, 4.9],
+    "1:NEBULA_SECTOR:7": [1000, 857.6, 96.3, 858, 718.7, 90.4, 718.5, 14.1, 635.9, 550, 205.8, 75.4, 206, 156.3, 4.9],
+    "1:PIRATE_SECTOR:2": [1000, 411.9, 60.7, 409, 299.8, 43.7, 299, 12.9, 326, 244.6, 104.1, 36.1, 103, 84.6, 4.9],
+    "1:PIRATE_SECTOR:3": [1000, 524, 77.8, 525, 381.3, 53.1, 381.5, 12.9, 415.8, 311.7, 132.3, 45.2, 131, 108.4, 4.9],
+    "1:PIRATE_SECTOR:4": [1000, 641.2, 94.6, 640.5, 466.4, 66.3, 462, 12.8, 507, 379.1, 163.2, 53.7, 163.5, 132.5, 4.9],
+    "1:PIRATE_SECTOR:5": [1000, 757.9, 113.6, 756.5, 550.2, 77.4, 549, 12.9, 600.4, 448.6, 193.1, 64, 192, 156.8, 4.9],
+    "1:PIRATE_SECTOR:6": [1000, 873.2, 130.9, 870.5, 634.2, 89.3, 632, 12.9, 691.7, 516.7, 222.1, 73.7, 221, 180.3, 4.9],
+    "1:PIRATE_SECTOR:7": [1000, 991.8, 143.6, 995, 723.1, 102.9, 721, 12.9, 783.1, 585, 249.3, 84.3, 248, 200.1, 4.9],
+    "1:REBEL_SECTOR:2": [1000, 405.1, 60.7, 405, 296.8, 43.8, 297, 13, 335.2, 247, 104.3, 35.8, 104, 87.1, 4.9],
+    "1:REBEL_SECTOR:3": [1000, 518.3, 76.9, 517.5, 379.6, 54.4, 377.5, 12.9, 428.6, 315.7, 133.2, 45.7, 132, 110.7, 4.9],
+    "1:REBEL_SECTOR:4": [1000, 635.5, 92.1, 634, 462.3, 66.8, 462, 12.9, 525.7, 385, 160.9, 54.8, 163, 133.9, 4.9],
+    "1:REBEL_SECTOR:5": [1000, 750.1, 111.8, 753, 546.7, 79.6, 546.5, 13, 619.5, 454.5, 190.5, 64.6, 189.5, 158.2, 4.9],
+    "1:REBEL_SECTOR:6": [1000, 864.4, 128.9, 868.5, 630.3, 91.9, 630.5, 13, 714, 523.7, 219.2, 74.4, 218, 182, 4.9],
+    "1:REBEL_SECTOR:7": [1000, 970.7, 144.1, 970, 710.9, 105.4, 712, 13, 802.6, 590.3, 245.2, 85.7, 242.5, 203.4, 4.9],
+    "1:REBEL_SECTOR_MINIBOSS:5": [1000, 764.7, 106.3, 757.5, 553.3, 79.7, 552.5, 13, 639.2, 465.6, 193, 66.1, 189, 162.5, 4.9],
+    "1:REBEL_SECTOR_MINIBOSS:6": [1000, 880.9, 122.3, 874, 637.6, 91.7, 637, 13, 736.4, 536.4, 221.9, 76.1, 218, 186.9, 4.9],
+    "1:REBEL_SECTOR_MINIBOSS:7": [1000, 991.4, 138.8, 990, 720.6, 105.3, 722, 13, 830.2, 605.5, 248, 83.9, 242, 208.7, 4.9],
+    "1:ROCK_HOME:5": [1000, 699.9, 88.2, 701, 496.6, 73.3, 494, 12, 574.3, 412.5, 182.8, 61.2, 182, 151.4, 4.9],
+    "1:ROCK_HOME:6": [1000, 805.9, 101.2, 807, 571.9, 84.1, 568.5, 12, 661.3, 474.8, 210, 70.5, 209, 173.9, 4.9],
+    "1:ROCK_HOME:7": [1000, 909, 116.6, 911, 646.4, 96.4, 645, 12, 745.9, 535.7, 236.8, 81.1, 239, 195.9, 4.9],
+    "1:ROCK_SECTOR:2": [1000, 404.3, 54.8, 405, 281.8, 41.9, 281, 12, 328.7, 232.5, 106.2, 34.6, 106, 87.2, 4.9],
+    "1:ROCK_SECTOR:3": [1000, 515.7, 68.5, 515, 358.6, 51.6, 359, 12, 419, 295.6, 134.4, 43.5, 135, 110.4, 4.9],
+    "1:ROCK_SECTOR:4": [1000, 628, 84.8, 628, 435.9, 64.6, 433.5, 12, 510.4, 359.3, 163, 52.3, 163, 133.3, 4.9],
+    "1:ROCK_SECTOR:5": [1000, 742.5, 98.9, 746.5, 516.2, 76.1, 517, 12, 602.3, 423.8, 192.5, 64, 193, 157.1, 4.9],
+    "1:ROCK_SECTOR:6": [1000, 855.3, 114, 861, 594.9, 87.9, 595, 12, 693.7, 488.1, 221.5, 73.8, 221, 180.6, 4.9],
+    "1:ROCK_SECTOR:7": [1000, 969.2, 124.1, 977, 674.6, 97.4, 675, 12, 783.7, 552, 250.5, 82.4, 250, 203.7, 4.9],
+    "1:SLUG_HOME:4": [1000, 555, 79.2, 551, 463.9, 63, 462, 13.8, 452.6, 382.6, 136, 50.4, 133, 112.5, 4.9],
+    "1:SLUG_HOME:5": [1000, 654.5, 92.7, 649, 549.9, 76.5, 546, 13.8, 532.9, 452.5, 162.5, 59.4, 158, 134.7, 4.9],
+    "1:SLUG_HOME:6": [1000, 754.7, 106.9, 746.5, 634.4, 88.4, 630, 13.8, 614.6, 522, 187.4, 68.6, 183, 155.3, 4.9],
+    "1:SLUG_HOME:7": [1000, 859.5, 124, 849, 718.1, 98.9, 717, 13.8, 699.8, 591.6, 211.2, 78.3, 205.5, 174.4, 4.9],
+    "1:SLUG_SECTOR:4": [1000, 551.3, 89.2, 549, 458.3, 69.9, 457, 13.6, 449.1, 377.6, 137.7, 54.1, 134, 113.5, 4.9],
+    "1:SLUG_SECTOR:5": [1000, 649.6, 105, 645.5, 541.5, 82.6, 539, 13.6, 531.5, 448.3, 161.9, 63, 160, 134.1, 4.9],
+    "1:SLUG_SECTOR:6": [1000, 748.8, 121, 744, 624.6, 95.1, 620, 13.6, 612.6, 516.9, 186.5, 72.6, 183.5, 154.5, 4.9],
+    "1:SLUG_SECTOR:7": [1000, 849.9, 138.6, 844, 707.1, 106.4, 708.5, 13.6, 695, 585, 211.1, 82.9, 207, 173.8, 4.9],
+    "1:STANDARD_SPACE:1": [1000, 326.6, 42.9, 326, 232.1, 33.6, 231, 12.8, 261.2, 191.2, 81.9, 27.8, 80, 66.8, 4.9],
+    "1:ZOLTAN_HOME:3": [1000, 488.3, 68.5, 484, 374.6, 57.8, 372, 13.4, 389.3, 300.4, 124.4, 43.5, 123, 100.3, 4.9],
+    "1:ZOLTAN_HOME:4": [1000, 598.6, 84.9, 595, 457.1, 73.5, 457, 13.4, 477.3, 366.1, 150.5, 52.5, 149, 121, 4.9],
+    "1:ZOLTAN_HOME:5": [1000, 713.1, 97, 711, 545.3, 82.7, 543, 13.4, 568, 436, 179.9, 61.5, 175.5, 145.2, 4.9],
+    "1:ZOLTAN_HOME:6": [1000, 823.5, 111.8, 820, 629.5, 95.4, 627, 13.4, 656.2, 503.5, 207.3, 70.8, 203, 167.4, 4.9],
+    "1:ZOLTAN_HOME:7": [1000, 924.6, 124.3, 920.5, 711.2, 106.5, 705, 13.4, 737.7, 570.7, 234.9, 81.4, 230, 189.7, 4.9],
+    "1:ZOLTAN_SECTOR:2": [1000, 379.4, 54.7, 377, 293.3, 45.8, 291, 13.4, 305.9, 236.7, 98.5, 34.3, 96, 79.5, 4.9],
+    "1:ZOLTAN_SECTOR:3": [1000, 488, 73.1, 486, 376.4, 58.6, 372, 13.3, 394.5, 304.6, 125.1, 43.2, 122, 101.3, 4.9],
+    "1:ZOLTAN_SECTOR:4": [1000, 596.4, 88.5, 592, 462.6, 73.1, 460, 13.4, 481.9, 374.3, 151.8, 54.8, 149, 123, 4.9],
+    "1:ZOLTAN_SECTOR:5": [1000, 705.7, 101.6, 703.5, 545.2, 83.1, 543.5, 13.4, 572.6, 442.1, 179.8, 63.6, 177, 146.2, 4.9],
+    "1:ZOLTAN_SECTOR:6": [1000, 814.9, 117.3, 812.5, 629.5, 95.9, 627.5, 13.4, 661.5, 510.6, 207.2, 73.3, 203.5, 168.4, 4.9],
+    "1:ZOLTAN_SECTOR:7": [1000, 928.9, 136, 924, 714.8, 110.5, 710, 13.4, 754.8, 581.1, 234.9, 82.3, 233, 191.1, 4.9],
+    "2:CIVILIAN_SECTOR:2": [1000, 289.8, 48.5, 288.5, 231, 38.8, 230, 13.6, 234.4, 191.2, 74.2, 28.8, 72, 61.3, 4.9],
+    "2:CIVILIAN_SECTOR:3": [1000, 400.8, 63.2, 403, 318.2, 50.9, 318, 13.6, 322.6, 261.8, 102.2, 37.9, 100, 83.7, 4.9],
+    "2:CIVILIAN_SECTOR:4": [1000, 509.8, 77.4, 507, 403.4, 61.7, 403, 13.6, 409.7, 331.9, 129.1, 46.6, 127, 105.3, 4.9],
+    "2:CIVILIAN_SECTOR:5": [1000, 621.9, 93.9, 621, 490.7, 75, 492, 13.6, 500.3, 403.4, 156.6, 55.8, 152, 127.5, 4.9],
+    "2:CIVILIAN_SECTOR:6": [1000, 732.4, 110.3, 732, 578.1, 88.4, 579, 13.6, 589, 474.8, 184.1, 65.6, 178, 149.6, 4.9],
+    "2:CIVILIAN_SECTOR:7": [1000, 842.3, 127.7, 843, 665.7, 102.5, 669, 13.6, 677.4, 546.4, 209.7, 76.9, 206, 171.5, 4.9],
+    "2:ENGI_HOME:3": [1000, 340.8, 56.1, 343, 252, 44.2, 252, 11.8, 269.8, 208.1, 94.9, 35.6, 93, 77.3, 4.9],
+    "2:ENGI_HOME:4": [1000, 436.2, 70.1, 436.5, 321, 53.9, 322, 11.8, 345.2, 264.5, 120.1, 44.4, 118.5, 97.7, 4.9],
+    "2:ENGI_HOME:5": [1000, 528.1, 83.6, 529, 388.8, 63.1, 388, 11.8, 417.7, 319.5, 145.3, 52.7, 141.5, 118, 4.9],
+    "2:ENGI_HOME:6": [1000, 621.9, 98.2, 623.5, 457.6, 74.2, 456, 11.8, 491.5, 375.6, 170.5, 61.7, 166.5, 138.3, 4.9],
+    "2:ENGI_HOME:7": [1000, 713, 113.7, 715.5, 525.2, 87.1, 525, 11.8, 562.3, 430.8, 193.9, 71.6, 191, 158.1, 4.9],
+    "2:ENGI_SECTOR:2": [1000, 266.8, 44.1, 267, 191.8, 34.7, 189, 12, 216.3, 160.6, 73.6, 26.7, 73, 60.9, 4.9],
+    "2:ENGI_SECTOR:3": [1000, 368.3, 58.5, 371, 261.6, 44.5, 261, 12, 296.5, 218.5, 99.1, 34.6, 99, 81.4, 4.9],
+    "2:ENGI_SECTOR:4": [1000, 469.2, 70.5, 472.5, 332.9, 52.9, 334, 12, 377.8, 277.2, 125.1, 42.2, 125, 103, 4.9],
+    "2:ENGI_SECTOR:5": [1000, 570.6, 86.6, 574, 405.1, 64.9, 405, 12, 458.4, 336.1, 151.1, 51.6, 150, 123.7, 4.9],
+    "2:ENGI_SECTOR:6": [1000, 672.3, 101.7, 676, 477.2, 76.2, 477, 12, 539.8, 395.5, 177.6, 60.6, 176, 145.3, 4.9],
+    "2:ENGI_SECTOR:7": [1000, 775.3, 118.7, 777.5, 549.6, 88.7, 547, 12, 623.1, 456.9, 205.4, 69.8, 203, 167.6, 4.9],
+    "2:LANIUS_SECTOR:2": [1000, 327.7, 43.7, 330.5, 230.4, 34.7, 231, 12, 276.5, 196.8, 86, 29.4, 84, 72.8, 4.9],
+    "2:LANIUS_SECTOR:3": [1000, 443.9, 60.4, 448, 309.6, 46.1, 312, 12, 376, 265.6, 114.9, 38.4, 113, 97.7, 4.9],
+    "2:LANIUS_SECTOR:4": [1000, 559.4, 78.4, 564, 391.2, 60.5, 392.5, 12, 473, 334.5, 145.1, 48.6, 142, 122.8, 4.9],
+    "2:LANIUS_SECTOR:5": [1000, 678.4, 95, 683.5, 473.5, 72.5, 474, 12, 573.8, 405.2, 174.4, 58, 171, 148.1, 4.9],
+    "2:LANIUS_SECTOR:6": [1000, 795.5, 112.5, 801.5, 556.6, 85.7, 556.5, 12, 672.9, 476.2, 204.5, 68.6, 201, 173.6, 4.9],
+    "2:LANIUS_SECTOR:7": [1000, 913.1, 132.3, 921, 641.7, 98.6, 640, 12, 772.1, 548.4, 234.8, 80.1, 233, 199.3, 4.9],
+    "2:MANTIS_HOME:3": [1000, 387.3, 50.6, 388.5, 275.1, 39.3, 275, 12, 306.6, 221.7, 102.4, 33.7, 100, 81.8, 4.9],
+    "2:MANTIS_HOME:4": [1000, 495.8, 66.2, 497, 351.6, 49.3, 351, 12, 393, 282.8, 130.7, 42.8, 128, 104.7, 4.9],
+    "2:MANTIS_HOME:5": [1000, 604.8, 78.1, 609, 428.5, 59.8, 430, 12, 478.3, 343.5, 158.7, 51.9, 157, 126.2, 4.9],
+    "2:MANTIS_HOME:6": [1000, 713.5, 92, 718, 505.4, 70.5, 507, 12, 564.1, 404.8, 186.7, 61.2, 185, 148.4, 4.9],
+    "2:MANTIS_HOME:7": [1000, 820.7, 104.4, 823, 580.8, 81.2, 583, 12, 650.6, 467.2, 214.9, 69.9, 213, 171.2, 4.9],
+    "2:MANTIS_SECTOR:2": [1000, 275.2, 41.2, 275, 197.1, 31.6, 196, 12, 221.8, 162, 74.1, 26.4, 72, 60.7, 4.9],
+    "2:MANTIS_SECTOR:3": [1000, 381.7, 52.7, 382, 271.9, 40.4, 272, 12, 307.2, 222.8, 101.1, 33.3, 101, 82.4, 4.9],
+    "2:MANTIS_SECTOR:4": [1000, 488.4, 66.4, 489, 347.1, 51.2, 348, 12, 392.9, 284, 128.5, 42.2, 128, 104.8, 4.9],
+    "2:MANTIS_SECTOR:5": [1000, 595.9, 80.4, 599, 423.4, 62.6, 425, 12, 477.1, 344.3, 156.6, 51.8, 155, 127, 4.9],
+    "2:MANTIS_SECTOR:6": [1000, 702.6, 94.5, 706, 499.2, 73.7, 500, 12, 562.4, 405.6, 184.3, 61, 182, 149.4, 4.9],
+    "2:MANTIS_SECTOR:7": [1000, 807.7, 109.7, 809, 575.3, 84, 575, 12, 649.6, 470, 211.3, 69.2, 211, 170.7, 4.9],
+    "2:NEBULA_SECTOR:2": [1000, 256.8, 33.9, 255.5, 215.4, 29.3, 213, 14.1, 191.9, 166.4, 61.2, 24, 60, 47.2, 4.9],
+    "2:NEBULA_SECTOR:3": [1000, 356.5, 43.3, 355, 299, 38.4, 298, 14.1, 265.3, 230.1, 85.6, 31.1, 85, 65.2, 4.9],
+    "2:NEBULA_SECTOR:4": [1000, 456.7, 52, 457, 383.1, 47.7, 382, 14.1, 340, 294.3, 110.2, 40.9, 110, 84.1, 4.9],
+    "2:NEBULA_SECTOR:5": [1000, 559.5, 64.4, 557, 469.1, 59.1, 467, 14.2, 415.5, 359.3, 133.5, 49.8, 132, 102.2, 4.9],
+    "2:NEBULA_SECTOR:6": [1000, 660.1, 75.4, 656.5, 553.8, 69.6, 552, 14.2, 489.9, 423.8, 157.6, 58.6, 156, 120.6, 4.9],
+    "2:NEBULA_SECTOR:7": [1000, 757.5, 85.5, 758, 634.2, 79.9, 634, 14.1, 561.9, 485.7, 181.7, 66.6, 182, 138, 4.9],
+    "2:PIRATE_SECTOR:2": [1000, 297.3, 46.1, 297, 217.3, 33.8, 216, 12.9, 235.1, 177.3, 76.1, 27.9, 74.5, 61.9, 4.9],
+    "2:PIRATE_SECTOR:3": [1000, 409.6, 61.9, 409, 298.6, 42.3, 298, 12.9, 324.9, 244.1, 104, 36.1, 104, 85.3, 4.9],
+    "2:PIRATE_SECTOR:4": [1000, 526.2, 78, 524, 382.9, 54.6, 382, 12.8, 416.1, 311.5, 134.3, 44.4, 135.5, 109.2, 4.9],
+    "2:PIRATE_SECTOR:5": [1000, 642.5, 96.4, 641, 466.4, 65.6, 465.5, 12.8, 509.1, 380.5, 164, 54.4, 163, 133.4, 4.9],
+    "2:PIRATE_SECTOR:6": [1000, 757.9, 113.6, 756.5, 550.2, 77.4, 549, 12.9, 600.4, 448.6, 193.1, 64, 192, 156.8, 4.9],
+    "2:PIRATE_SECTOR:7": [1000, 876.1, 126.9, 878, 638.4, 90.8, 637.5, 12.9, 691.8, 516.8, 220.5, 74.5, 219, 177, 4.9],
+    "2:REBEL_SECTOR:2": [1000, 291.7, 45.5, 290.5, 214.7, 33.8, 214, 13, 241.6, 179.1, 76, 27.5, 75, 63.7, 4.9],
+    "2:REBEL_SECTOR:3": [1000, 405, 60.9, 403, 297.2, 43.6, 297, 12.9, 335, 247.5, 104.6, 36.4, 103.5, 87.1, 4.9],
+    "2:REBEL_SECTOR:4": [1000, 521.3, 75.8, 520, 379.6, 55.1, 379, 12.9, 431.4, 316.4, 132.4, 45.3, 134, 110.4, 4.9],
+    "2:REBEL_SECTOR:5": [1000, 635.7, 94.9, 636.5, 463.5, 67.4, 463, 13, 525.2, 385.5, 161.8, 54.9, 161, 134.5, 4.9],
+    "2:REBEL_SECTOR:6": [1000, 750.1, 111.8, 753, 546.7, 79.6, 546.5, 13, 619.5, 454.5, 190.5, 64.6, 189.5, 158.2, 4.9],
+    "2:REBEL_SECTOR:7": [1000, 857.4, 127.1, 856, 627.7, 92.8, 629, 13, 709, 521.4, 216.7, 75.5, 216, 179.9, 4.9],
+    "2:REBEL_SECTOR_MINIBOSS:5": [1000, 648.3, 90.4, 643, 469.1, 67.7, 469, 13, 542, 395.1, 164, 56.3, 161.5, 138.2, 4.9],
+    "2:REBEL_SECTOR_MINIBOSS:6": [1000, 764.7, 106.3, 757.5, 553.3, 79.7, 552.5, 13, 639.2, 465.6, 193, 66.1, 189, 162.5, 4.9],
+    "2:REBEL_SECTOR_MINIBOSS:7": [1000, 875.7, 122.6, 873, 636.1, 93, 639, 13, 733.5, 534.9, 219.2, 74.1, 213.5, 184.7, 4.9],
+    "2:ROCK_HOME:5": [1000, 593.6, 75.2, 595, 421.4, 62.4, 420, 12, 487.3, 350.4, 155.5, 52, 154, 128.9, 4.9],
+    "2:ROCK_HOME:6": [1000, 699.9, 88.2, 701, 496.6, 73.3, 494, 12, 574.3, 412.5, 182.8, 61.2, 182, 151.4, 4.9],
+    "2:ROCK_HOME:7": [1000, 803.3, 103.1, 804.5, 571, 85.1, 570, 12, 659.2, 473.5, 209.5, 71.6, 211, 173.3, 4.9],
+    "2:ROCK_SECTOR:2": [1000, 291.4, 41.7, 291, 204.5, 32.4, 203, 12, 237.4, 169.2, 77.5, 26.5, 77, 63.9, 4.9],
+    "2:ROCK_SECTOR:3": [1000, 403.5, 54.5, 403.5, 281.3, 41.2, 281, 12, 327.9, 232.2, 105.8, 34.5, 106, 87, 4.9],
+    "2:ROCK_SECTOR:4": [1000, 515.3, 69.9, 516, 358.2, 53.2, 356, 12, 419.1, 295.5, 134.3, 43.2, 135, 109.9, 4.9],
+    "2:ROCK_SECTOR:5": [1000, 629.7, 84.1, 632, 437.8, 64.6, 438, 12, 510.9, 359.8, 163.6, 54.2, 164, 133.6, 4.9],
+    "2:ROCK_SECTOR:6": [1000, 742.5, 98.9, 746.5, 516.2, 76.1, 517, 12, 602.3, 423.8, 192.5, 64, 193, 157.1, 4.9],
+    "2:ROCK_SECTOR:7": [1000, 856.4, 109.6, 863, 595.8, 85.9, 595, 12, 692.6, 487.8, 221.5, 72.7, 221, 180.2, 4.9],
+    "2:SLUG_HOME:4": [1000, 454.7, 65.2, 452, 379.9, 51.7, 379, 13.8, 370.8, 313.5, 111.5, 41.5, 109, 92.2, 4.9],
+    "2:SLUG_HOME:5": [1000, 554.1, 78.6, 549.5, 465.2, 64.7, 462, 13.8, 451.3, 383.1, 137.6, 50.3, 134, 114.2, 4.9],
+    "2:SLUG_HOME:6": [1000, 654.5, 92.7, 649, 549.9, 76.5, 546, 13.8, 532.9, 452.5, 162.5, 59.4, 158, 134.7, 4.9],
+    "2:SLUG_HOME:7": [1000, 758.9, 109.3, 750, 633.6, 87.3, 633, 13.8, 617.8, 522.1, 186.4, 69.2, 182, 154, 4.9],
+    "2:SLUG_SECTOR:4": [1000, 451.7, 73.3, 450, 375.6, 57.7, 374, 13.6, 368.1, 309.5, 113, 44.7, 111, 93.3, 4.9],
+    "2:SLUG_SECTOR:5": [1000, 550.3, 89.1, 546, 458.5, 70.1, 456, 13.6, 450.4, 379.9, 137.2, 53.5, 135, 113.8, 4.9],
+    "2:SLUG_SECTOR:6": [1000, 649.6, 105, 645.5, 541.5, 82.6, 539, 13.6, 531.5, 448.3, 161.9, 63, 160, 134.1, 4.9],
+    "2:SLUG_SECTOR:7": [1000, 750.5, 122.4, 744.5, 624.2, 93.9, 625, 13.6, 613.7, 516.4, 186.5, 73.2, 183, 153.6, 4.9],
+    "2:STANDARD_SPACE:1": [1000, 326.6, 42.9, 326, 232.1, 33.6, 231, 12.8, 261.2, 191.2, 81.9, 27.8, 80, 66.8, 4.9],
+    "2:ZOLTAN_HOME:3": [1000, 379, 53.6, 376, 291, 45.3, 289, 13.4, 301.9, 233.2, 97.1, 34.4, 96, 78.3, 4.9],
+    "2:ZOLTAN_HOME:4": [1000, 488.9, 69.4, 486, 373.5, 60.3, 374, 13.4, 389.7, 299.1, 123.4, 43.2, 122, 99.2, 4.9],
+    "2:ZOLTAN_HOME:5": [1000, 602.7, 82.1, 601, 461, 70.1, 459, 13.4, 479.8, 368.4, 152.4, 52.1, 149, 123, 4.9],
+    "2:ZOLTAN_HOME:6": [1000, 713.1, 97, 711, 545.3, 82.7, 543, 13.4, 568, 436, 179.9, 61.5, 175.5, 145.2, 4.9],
+    "2:ZOLTAN_HOME:7": [1000, 815.4, 109.7, 812, 627.3, 94, 621, 13.4, 650.5, 503.4, 207.4, 71.8, 203, 167.5, 4.9],
+    "2:ZOLTAN_SECTOR:2": [1000, 269.8, 39.7, 268, 208.8, 33.4, 207, 13.4, 217.5, 168.5, 70.8, 25.6, 68, 57.2, 4.9],
+    "2:ZOLTAN_SECTOR:3": [1000, 378.7, 57.2, 377, 292.3, 46, 289, 13.3, 305.9, 236.4, 97.7, 34.1, 96, 79.1, 4.9],
+    "2:ZOLTAN_SECTOR:4": [1000, 487.2, 72.4, 484, 378, 59.9, 376, 13.4, 393.5, 305.8, 124.4, 45, 121, 100.9, 4.9],
+    "2:ZOLTAN_SECTOR:5": [1000, 596.4, 85.9, 594, 460.9, 70.3, 459, 13.4, 483.7, 373.7, 152.3, 53.9, 150, 123.8, 4.9],
+    "2:ZOLTAN_SECTOR:6": [1000, 705.7, 101.6, 703.5, 545.2, 83.1, 543.5, 13.4, 572.6, 442.1, 179.8, 63.6, 177, 146.2, 4.9],
+    "2:ZOLTAN_SECTOR:7": [1000, 819.2, 119.9, 814, 630.5, 97.5, 626, 13.4, 665.8, 512.7, 207.5, 72.7, 205.5, 168.8, 4.9],
+};
+return { YARDSTICK_MAPS, YARDSTICK_EACH, YARDSTICKS };
+})();
+)rewind_report")
+REWIND_REPORT_TEXT(R"rewind_report(const yardsticksModule = (() => {
+const { YARDSTICKS, YARDSTICK_MAPS, YARDSTICK_EACH } = yardsticksDataModule;
+const { payout } = runsumModule;
+const { YARD_KEYS, yardClasses, yardLayer, yardLine, yardScaled } = yardlayersModule;
+// The yardsticks a sector's scrap is read against: the game's own numbers, never other players' runs.
+//
+// They come from sector maps FTL itself generated (yardsticks-data.ts, made by scripts/yardsticks.ts from the maps a
+// development build of FTL: Rewind wrote down): for every difficulty, kind of sector and sector number,
+//   the ceiling          every beacon's scrap together: what the sector holds
+//   the best route       the most scrap a route from the start to the exit can take without a dive
+//   the shortest route   the scrap on the way to the exit with the fewest jumps (the best-paying of the ways that short)
+// each the mean over the maps, with its standard deviation and median. The guide says how they are made
+// (docs/sector-numbers.md). A page shows any of them together, each a layer of its own (yardlayers.ts).
+// (Called "mean" everywhere, to make clear that a yardstick is not based on the demo itself. `what`: what the number
+// of one map is; `tip`: all of it in a tooltip.)
+const NOT_OWN = "This is not the map that was played. It is the mean of 1,000 maps that FTL generated for the same kind of sector, sector number and difficulty.";
+const YARDS = {
+    short: { label: "Mean shortest route", name: "the mean shortest route",
+        what: "the scrap on the quickest way from the start to the exit. About 5 jumps",
+        tip: `Mean shortest route. The scrap on the quickest way from the start to the exit. That is about 5 jumps. If several ways are that short, the best-paying one counts. ${NOT_OWN}` },
+    route: { label: "Mean best route", name: "the mean best route",
+        what: "the most scrap a route can collect without diving. About 13 of 23 beacons",
+        tip: `Mean best route. The most scrap a route from the start to the exit can take without a dive. It never jumps to a beacon the rebel fleet has taken. It visits about 13 of a sector's 23 beacons. ${NOT_OWN}` },
+    ceiling: { label: "Mean ceiling", name: "the mean ceiling", what: "all the scrap the sector holds. More than any route can take",
+        tip: `Mean ceiling. All the scrap a sector holds: every beacon's scrap added up. No route can take it all, because the rebel fleet is faster. ${NOT_OWN}` },
+};
+// FTL's name of a sector's kind as the maps were measured: the first sector is always the starting kind, and a later
+// sector of that name is a civilian one.
+const kindOf = (n, type) => (n === 1 ? "STANDARD_SPACE" : !type || type === "STANDARD_SPACE" ? "CIVILIAN_SECTOR" : type);
+function yardCell(key, difficulty, n, type) {
+    const id = `${difficulty}:${kindOf(n, type)}:${n}`;
+    if (!Object.hasOwn(YARDSTICKS, id))
+        return null;
+    const v = YARDSTICKS[id];
+    return key === "ceiling" ? { maps: v[0], mean: v[1], sd: v[2], median: v[3], plain: v[8] }
+        : key === "route" ? { maps: v[0], mean: v[4], sd: v[5], median: v[6], plain: v[9] }
+            : v.length > 13 ? { maps: v[0], mean: v[10], sd: v[11], median: v[12], plain: v[13] } : null;
+}
+function yardOf(key, difficulty, sectors) {
+    const cells = sectors.map((x) => yardCell(key, difficulty, x.n, x.type));
+    return cells.some(Boolean) ? { key, ...YARDS[key], cells } : null;
+}
+// Every yardstick a run's sectors have, from the lowest to the highest.
+const yardsOf = (difficulty, sectors) => YARD_KEYS.map((k) => yardOf(k, difficulty, sectors)).filter((y) => !!y);
+function yardMeans(key, counts) {
+    const byN = new Map(), byKind = new Map();
+    for (const r of counts) {
+        const cell = yardCell(key, r.difficulty, r.n, r.type ?? undefined), unit = payout(r.difficulty, r.n);
+        if (!cell || !unit || !(r.c > 0))
+            continue;
+        const a = byN.get(r.n) ?? [0, 0, 0];
+        byN.set(r.n, [a[0] + cell.mean * r.c, a[1] + (cell.mean / unit) * r.c, a[2] + r.c]);
+        // (A dashboard's kinds: START for the first sector, FTL's name else.)
+        const kind = r.n === 1 ? "START" : kindOf(r.n, r.type ?? undefined), k = byKind.get(kind) ?? [0, 0];
+        byKind.set(kind, [k[0] + (cell.mean / unit) * r.c, k[1] + r.c]);
+    }
+    if (!byN.size)
+        return null;
+    const at = (i) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => { const a = byN.get(n); return a ? a[i] / a[2] : null; });
+    return { key, ...YARDS[key], scrap: at(0), pay: at(1), kinds: Object.fromEntries([...byKind].map(([k, v]) => [k, v[0] / v[1]])) };
+}
+return { YARDS, yardsOf };
+})();
+)rewind_report")
+REWIND_REPORT_TEXT(R"rewind_report(const versusModule = (() => {
+const { html } = markupModule;
+const { YARD_KEYS, yardClasses } = yardlayersModule;
+// What a page's boxes compare with, and each box's own switch "Compare with". Every box that can compare has one, and
+// each stands for its box alone: a text like sectors.route-ceiling-player_kinds.route names the boxes that compare,
+// each with what it compares with; a box that isn't named compares with nothing. (A text without a box's name, as
+// links were before: every box that has it.) Any of a box's choices together: the game's yardsticks (yardsticks.ts)
+// are layers of the box, each shown or hidden by a click without loading the page again, and a run's boxes have the
+// player's other runs too. Never other players' runs: how they play isn't known, so their numbers say little.
+//
+// The demo site's pages have the text in their address (?vs=, pages.ts; public/compare.js switches), a run's report
+// in what the game wrote into the file (page-report.ts, which switches itself). Nothing here needs the server.
+const vsOf = (text, boxes) => {
+    const named = {}, every = [];
+    for (const part of (text ?? "").split("_")) {
+        const dot = part.indexOf("."), keys = part.slice(dot + 1).split(/[^a-z]+/);
+        if (dot < 0)
+            every.push(...keys);
+        else
+            named[part.slice(0, dot)] = keys;
+    }
+    return Object.fromEntries(Object.entries(boxes).map(([box, offered]) => {
+        const asked = [...every, ...(Object.hasOwn(named, box) ? named[box] : [])];
+        return [box, { player: offered.includes("player") && asked.includes("player"), yards: YARD_KEYS.filter((k) => offered.includes(k) && asked.includes(k)) }];
+    }));
+};
+const vsKeys = (now) => [...now.yards, ...(now.player ? ["player"] : [])].join("-");
+const vsText = (all) => Object.entries(all).map(([box, now]) => [box, vsKeys(now)]).filter(([, keys]) => keys).map(([box, keys]) => `${box}.${keys}`).join("_");
+const vsWith = (now, k) => (k === "none" ? { player: false, yards: [] } : k === "player" ? { ...now, player: !now.player }
+    : { ...now, yards: now.yards.includes(k) ? now.yards.filter((x) => x !== k) : [...now.yards, k] });
+const vsHas = (now, k) => (k === "none" ? !now.player && !now.yards.length : k === "player" ? now.player : now.yards.includes(k));
+// Each box's switch (on its frame), the classes of the box (the style sheet shows the layers by them) and whether it
+// compares with the player's runs. Each link leads to the page with that one switched in that box: on if it is off,
+// off if it is on. `href`: the page with that text, at a box.
+const vsBoxes = (all, boxes, labels, href) => Object.fromEntries(Object.entries(boxes).filter(([, offered]) => offered.length > 1).map(([box, offered]) => {
+    const now = all[box];
+    return [box, { player: now.player, cls: `yroot ${yardClasses(now.yards)}${now.player ? " yon-player" : ""}`,
+            bar: html `<p class="vs" data-box="${box}"><span class="label">Compare with</span>${offered.map((k) => html `<a class="chip${vsHas(now, k) ? " on" : ""}" data-vs="${k}" href="${href(vsText({ ...all, [box]: vsWith(now, k) }) || null, box)}" title="${labels[k][1]}"${vsHas(now, k) ? html ` aria-current="true"` : ""}>${labels[k][0]}</a>`)}</p>` }];
+}));
+return { vsOf, vsWith, vsHas, vsBoxes };
+})();
+)rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report({
 const { html, ticks, fileSize } = markupModule;
 const { shipLabel } = shipsModule;
@@ -2763,11 +3438,28 @@ const { notesPanel } = notesModule;
 const { runView, factsView, howLost } = runModule;
 const { legacyView } = runLegacyModule;
 const { wireKinds } = pageKindsModule;
+const { yardsOf, YARDS } = yardsticksModule;
+const { yardClasses } = yardlayersModule;
+const { vsOf, vsBoxes, vsWith, vsHas } = versusModule;
 // A run's report: the HTML file FTL: Rewind writes of a demo (REPORT in its demo browser). This is the script in that file.
 // It draws the run as the demo site's page of it does, from what the game put into the file: the demo's HEAD and META, its
-// markers and log, the file of numbers the run is compared with (meansfile.ts), and the demo itself for its button. It
-// loads nothing from anywhere. scripts/report.ts makes the file's template of it.
+// markers and log, the player's other runs as numbers where the player wanted them in it (meansfile.ts), and the demo
+// itself for its button. It loads nothing from anywhere. scripts/report.ts makes the file's template of it.
+//
+// What a run is compared with is the site's too: every box that can compare has its own switch "Compare with"
+// (versus.ts), with the game's own yardsticks (yardsticks.ts: they come with the template) and the player's other
+// runs. A click switches one at once: a yardstick is a layer of its box, shown or hidden; with the player's runs a
+// box is drawn anew.
 const HOME = "https://github.com/strcat32/FTL-Rewind";
+// Where the guide says how the sector numbers are made.
+const DOCS = `${HOME}/blob/main/docs/sector-numbers.md`;
+const VS_LABEL = {
+    none: ["Nothing", "No comparison. Only this box's own numbers."],
+    player: ["This player's runs", "This player's other runs, from their own demos. FTL: Rewind counted them when it made this report."],
+    short: [YARDS.short.label, YARDS.short.tip],
+    route: [YARDS.route.label, YARDS.route.tip],
+    ceiling: [YARDS.ceiling.label, YARDS.ceiling.tip],
+};
 function page(d, demo) {
     const m = d.meta, head = d.head, int = (k) => (/^-?\d{1,12}$/.test(m[k] ?? "") ? Number(m[k]) : null);
     const marks = d.marks.map(([tick, kind, value]) => ({ tick, kind, value }));
@@ -2780,7 +3472,7 @@ function page(d, demo) {
     const written = String(m.notes ?? "").split("\n").filter((t) => t.trim()).length;
     const moments = [own.log, log].map((es) => es.filter((e) => e.kind === L.note).map((e) => (e.value > 0 ? e.value : e.tick))).find((x) => x.length === written) ?? null;
     if (d.legacy)
-        return html `<h1>${shipLabel(m.ship)}, ${result}</h1>${legacyView({ s, head, meta: m, difficulty, result, sector, play, size: d.size, sha256: d.sha256, moments })}`;
+        return { page: html `<h1>${shipLabel(m.ship)}, ${result}</h1>${legacyView({ s, head, meta: m, difficulty, result, sector, play, size: d.size, sha256: d.sha256, moments })}`, boxes: {}, now: {}, draw: null };
     // (Time the demo has no ticks for: the run's demos before it, and the time between its sessions.)
     const before = int("timer_before") ?? 0, away = Math.max(0, (int("timer_away") ?? 0) - before);
     const aside = [...(before > 0 ? [`${ticks(before)} of it before this demo`] : []), ...(away >= 60 ? [`${ticks(away)} of it between sessions`] : [])];
@@ -2799,13 +3491,75 @@ function page(d, demo) {
     // (A run is compared with the runs that ended as it did: one that isn't over with none.)
     const file = d.numbers && ["victory", "defeat"].includes(result) ? readMeans(d.numbers.csv) : null;
     const cmp = file ? compareOf(file.parts, m.ship ?? "", difficulty, result, { name: file.name || d.numbers.file, about: file.about, sources: file.sources, file: d.numbers.file, problems: file.problems, picked: d.numbers.picked || null }) : null;
-    const run = s ? runView({ s, difficulty, result, sector, score: int("score"), play, meta: m, log: d.fullLog ? logLines(marks, log, s.sectors) : null, cmp })
-        : html `<p class="muted">The demo has no time line.</p>`;
-    return html `<h1>${shipLabel(m.ship)}, ${result}</h1>
+    // Each box has its own switch, as on the site: the run's numbers and its milestones beside the player's other runs
+    // (where the file has them), its sectors and its kinds of sector beside those and the game's yardsticks.
+    const yards = s ? yardsOf(difficulty, s.sectors) : [];
+    const mine = cmp ? ["player"] : [], game = yards.map((y) => y.key);
+    const boxes = s ? { numbers: ["none", ...mine], sectors: ["none", ...mine, ...game], kinds: game.length ? ["none", ...mine, ...game] : [], milestones: ["none", ...mine] } : {};
+    // (`whole`: with the full log, which is long. A box drawn anew for its switch needs none.)
+    const draw = !s ? null : (now, whole) => runView({ s, difficulty, result, sector, score: int("score"), play, meta: m,
+        log: whole && d.fullLog ? logLines(marks, log, s.sectors) : null, cmp: Object.values(now).some((x) => x.player) ? cmp : null,
+        vs: vsBoxes(now, boxes, VS_LABEL, (_vs, box) => `#${box}`), yards, docs: DOCS, credits: true });
+    const now = vsOf(d.vs, boxes);
+    return { boxes, now, draw, page: html `<h1>${shipLabel(m.ship)}, ${result}</h1>
     ${demo ? html `<p><button type="button" id="save">Save the demo</button> <span class="muted small">The run itself, ${fileSize(d.size)}: <a href="${HOME}" rel="noopener noreferrer">FTL: Rewind</a> plays it in the game.</span></p>` : ""}
     ${facts}
     ${notesPanel(m, "", false, { moments, sectors: s?.sectors })}
-    ${run}`;
+    ${draw ? html `<div id="report">${draw(now, true)}</div>` : html `<p class="muted">The demo has no time line.</p>`}` };
+}
+// "Compare with": a click on a box's switch. A yardstick is a layer of the box: its classes say which show (the
+// style sheet hides the others), and the highest one shown picks each chart's scale. The player's other runs change
+// a box's whole content: the box is drawn anew, and takes over the tabs that were open. The footnote that says whose
+// numbers those are is there while any box compares with them.
+function wireVs(main, drawn) {
+    const draw = drawn.draw;
+    if (!draw)
+        return;
+    let now = drawn.now;
+    main.addEventListener("click", (e) => {
+        const a = e.target?.closest?.(".vs[data-box] a.chip[data-vs]"), root = a?.closest(".yroot"), box = a?.closest(".vs")?.dataset.box ?? "", k = a?.dataset.vs;
+        if (!a || e.defaultPrevented || e.button !== 0)
+            return;
+        e.preventDefault();
+        if (!root || !Object.hasOwn(now, box) || !drawn.boxes[box]?.includes(k))
+            return;
+        const next = vsWith(now[box], k), anew = next.player !== now[box].player;
+        now = { ...now, [box]: next };
+        if (!anew) {
+            for (const c of [...root.classList])
+                if (/^(ytop|yon)-/.test(c))
+                    root.classList.remove(c);
+            root.classList.add(...yardClasses(next.yards).split(" "), ...(next.player ? ["yon-player"] : []));
+            for (const chip of root.querySelectorAll(".vs[data-box] a.chip[data-vs]")) {
+                const on = vsHas(next, chip.dataset.vs);
+                chip.classList.toggle("on", on);
+                if (on)
+                    chip.setAttribute("aria-current", "true");
+                else
+                    chip.removeAttribute("aria-current");
+            }
+            return;
+        }
+        const other = document.createElement("template");
+        other.innerHTML = draw(now, false).s;
+        const fresh = other.content.getElementById(root.id);
+        if (!fresh)
+            return;
+        for (const i of root.querySelectorAll("input[type=radio][id]:checked")) {
+            const twin = fresh.querySelector(`#${CSS.escape(i.id)}`);
+            if (twin)
+                twin.checked = true;
+        }
+        root.replaceWith(fresh);
+        fresh.querySelector(`.vs[data-box] a.chip[data-vs="${k}"]`)?.focus({ preventScroll: true });
+        const note = document.getElementById("compared"), freshNote = other.content.getElementById("compared");
+        if (note && freshNote)
+            note.replaceWith(freshNote);
+        else if (freshNote)
+            document.getElementById("report")?.append(freshNote);
+        else
+            note?.remove();
+    });
 }
 // The demo as the game embedded it, saved under its own name.
 function save(d, packed) {
@@ -2822,7 +3576,9 @@ const text = (id) => document.getElementById(id).textContent.trim();
 const main = document.querySelector("main");
 try {
     const d = JSON.parse(text("run")), packed = text("demo");
-    main.innerHTML = page(d, packed !== "").s;
+    const drawn = page(d, packed !== "");
+    main.innerHTML = drawn.page.s;
+    wireVs(main, drawn);
     document.getElementById("made").textContent = `Report made by FTL: Rewind ${d.by} on ${d.made.slice(0, 10)}.`;
     document.getElementById("save")?.addEventListener("click", () => save(d, packed));
     const log = document.getElementById("log");
@@ -2838,3 +3594,6 @@ catch (e) {
 REWIND_REPORT_TEXT(R"rewind_report(</script>
 </body></html>
 )rewind_report")
+REWIND_REPORT_UNITS(21.5, 28, 34, 40.5, 47, 53, 59.5, 65.5)
+REWIND_REPORT_UNITS(15.5, 21.5, 28, 34, 40.5, 47, 53, 59.5)
+REWIND_REPORT_UNITS(15.5, 15.5, 21.5, 28, 34, 40.5, 47, 53)

@@ -124,8 +124,8 @@ else()
     list(APPEND REWIND_DEFINITIONS REWIND_MODS)
 endif()
 # REWIND_REPORTS (all but the web player's build): a run's report, one HTML file of a demo (src/RewindReport.cpp, the
-# demo browser's REPORT). Its template and the numbers a run is compared with come from the demo site's build
-# (src/RewindReportPage.inc, src/RewindReportMeans.inc), in src/ReportPage.cpp: no FTL in it, compiled once, outside
+# demo browser's REPORT). Its template, with FTL's own numbers a run is compared with, comes from the demo site's build
+# (src/RewindReportPage.inc), in src/ReportPage.cpp: no FTL in it, compiled once, outside
 # the copies' namespaces (src/Prelude.h includes its header first, so every copy has ::Rewind::ReportPage).
 if(REWIND_WEB)
     list(FILTER REWIND_SOURCES EXCLUDE REGEX "/src/RewindReport\\.cpp$")

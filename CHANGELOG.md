@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.721 (2026-12-19)
+
+### Enhancements and new features
+
+- **Run reports look like the run's page on the site:** each box has its own "Compare with" switch.
+- **The game's own yardsticks** are in every report: mean shortest route, mean best route and mean ceiling for each
+  kind of sector. They replace the community numbers.
+- **Compare with your own runs:** counted from your demos when the report is made. Choose every profile or one, and
+  how far back.
+
 ## 0.72 (2026-12-18)
 
 ### Enhancements and new features

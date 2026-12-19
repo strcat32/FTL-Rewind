@@ -110,12 +110,11 @@ The weekly tournament's T-Score (tournament score) is adapted from **Crow Revell
 
 The weapon timing bars while watching build on **Mike Hopley**'s earlier work.
 
-The community numbers a run's report compares with are **MxSadie4**'s: 131 runs on Hard with every ship, from the
-r/ftlgame thread [Sector data from 100+ Hard
-wins](https://www.reddit.com/r/ftlgame/comments/111n928/sector_data_from_100_hard_wins_scrap_rewards_drop/) and its
-[spreadsheet](https://docs.google.com/spreadsheets/d/1y40TrpSDvdHL5MQi2qZzJGhtNxPaAbOMcLbnlHaHoNY/edit?gid=0#gid=0).
-The mean rewards a report counts a sector's scrap in are from **Mike Hopley**'s [FTL
-rewards](https://mikehopley.github.io/ftl-scrap/) page, based on **Hexagon**'s findings in the game's code.
+Counting a sector's scrap in medium rewards, as a run's report does, is the method of **MxSadie4**'s r/ftlgame thread
+[Sector data from 100+ Hard
+wins](https://www.reddit.com/r/ftlgame/comments/111n928/sector_data_from_100_hard_wins_scrap_rewards_drop/).
+The mean rewards themselves are from **Mike Hopley**'s [FTL rewards](https://mikehopley.github.io/ftl-scrap/) page,
+based on **Hexagon**'s findings in the game's code.
 
 Mods are applied the way [ftlman](https://github.com/afishhh/ftlman) by **afishhh** applies them, in the mod format
 of [Slipstream Mod Manager](https://github.com/Vhati/Slipstream-Mod-Manager) by **Vhati**: a game file built in

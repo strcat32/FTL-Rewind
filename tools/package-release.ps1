@@ -52,7 +52,7 @@ $common = [ordered]@{
 }
 # The guide: usage.md lists its pages. (The installers copy every docs\*.md of the bundle.)
 foreach ($page in "usage", "recording", "keys", "demo-browser", "watching", "rewind", "profiles", "gamefiles", "mods", "runs",
-                  "sharing", "reports", "verifying", "hindsight", "trackers", "files") {
+                  "sharing", "reports", "sector-numbers", "verifying", "hindsight", "trackers", "files") {
     $common["docs\$page.md"] = Join-Path $Repo "docs\$page.md"
 }
 

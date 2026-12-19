@@ -2,10 +2,9 @@
 
 #include <cstring>
 
-// A run's report: the page's template and the community's numbers a run is compared with, and what fills the template
-// in. Both come from the demo site's build: the template (its scripts/report.ts) of the same code that draws the site's
-// pages, so that a report shows a run as its page there does, and needs no site for it; the numbers (its
-// scripts/community.ts) of the runs the community published, as a file of means.
+// A run's report: the page's template, and what fills it in. The template comes from the demo site's build (its
+// scripts/report.ts), made of the same code that draws the site's pages, so that a report shows a run as its page
+// there does, and needs no site for it. FTL's mean rewards come with it.
 namespace Rewind
 {
     namespace ReportPage
@@ -24,29 +23,28 @@ namespace Rewind
 #define REWIND_REPORT_TITLE() {TITLE, nullptr},
 #define REWIND_REPORT_RUN() {RUN, nullptr},
 #define REWIND_REPORT_DEMO() {DEMO, nullptr},
+#define REWIND_REPORT_UNITS(...)
 #include "RewindReportPage.inc"
 #undef REWIND_REPORT_TEXT
 #undef REWIND_REPORT_TITLE
 #undef REWIND_REPORT_RUN
 #undef REWIND_REPORT_DEMO
+#undef REWIND_REPORT_UNITS
             };
 
-            // The community's numbers: a file of means, as text.
-            const char *const COMMUNITY =
-#define REWIND_REPORT_COMMUNITY(text) text
-#define REWIND_REPORT_UNITS(...)
-#include "RewindReportMeans.inc"
-#undef REWIND_REPORT_COMMUNITY
-#undef REWIND_REPORT_UNITS
-                ;
-
             // A medium scrap reward on average in sector 1 to 8, on Easy, Normal and Hard: the middle of its range
-            // (the demo site's src/rewards.ts has the tables and their source).
+            // (the demo site's src/rewards.ts has the tables and their source). The same file's last lines.
             const double UNITS[][8] = {
-#define REWIND_REPORT_COMMUNITY(text)
+#define REWIND_REPORT_TEXT(text)
+#define REWIND_REPORT_TITLE()
+#define REWIND_REPORT_RUN()
+#define REWIND_REPORT_DEMO()
 #define REWIND_REPORT_UNITS(...) {__VA_ARGS__},
-#include "RewindReportMeans.inc"
-#undef REWIND_REPORT_COMMUNITY
+#include "RewindReportPage.inc"
+#undef REWIND_REPORT_TEXT
+#undef REWIND_REPORT_TITLE
+#undef REWIND_REPORT_RUN
+#undef REWIND_REPORT_DEMO
 #undef REWIND_REPORT_UNITS
             };
 
@@ -117,15 +115,6 @@ namespace Rewind
                 else if (piece.place == RUN) out += run;
                 else out += demo;
             }
-            return out;
-        }
-
-        // (Its lines end with a line feed, whatever the compiler made of the source's line ends: a file the game wrote
-        // is known by the hash of its text.)
-        std::string Community()
-        {
-            std::string out;
-            Add(out, COMMUNITY);
             return out;
         }
 

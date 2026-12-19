@@ -6,13 +6,14 @@
 // A run's report: one HTML file of a demo, to look at in a web browser or to pass on (the demo browser's REPORT). It
 // shows the run as the demo site's page of it does: the page is drawn by the same code, which comes with the game as
 // the file's template (ReportPage.cpp). The game puts into it what the demo says of its run (HEAD, META, the markers
-// and the log), the numbers of other runs to compare it with (a file of the "means" folder, below; the game asks
-// nobody), and the demo itself, for the page's button that saves it again. The page loads nothing: it allows its own
-// style and script alone. Every text of a demo, and of a file of numbers, is a stranger's: it goes in as JSON, and the
-// page's script writes it as text.
+// and the log), the player's own other runs to compare it with where they want that (counted here of their demos,
+// below; the game asks nobody), and the demo itself, for the page's button that saves it again. FTL's own numbers a
+// run's sectors are compared with (the sector yardsticks, the mean rewards) come with the template: every report
+// has them, and its reader switches them on. The page loads nothing: it allows its own style and script alone. Every
+// text of a demo is a stranger's: it goes in as JSON, and the page's script writes it as text.
 //
-// Its choices are the profile's (report_compare, report_numbers, report_demo, report_log, report_names,
-// report_technical, report_legacy). Without the names a report says nothing of who played: the player's and the ship's
+// Its choices are the profile's (report_own, report_own_profile, report_own_days, report_demo, report_log,
+// report_names, report_technical, report_legacy). Without the names a report says nothing of who played: the player's and the ship's
 // name, the comment, the notes and the run code are left out, the demo isn't embedded (it holds them all), and the
 // file is named by the run's start and ship. The legacy report is the run as the demo site drew it before 0.72: its
 // tables alone, whatever the other choices say.
@@ -51,23 +52,33 @@ namespace Rewind
             return text;
         }
 
-        // A file of numbers by its name: in the folder itself, and a .csv.
-        static bool IsCsv(const std::string &name)
+        // The periods REPORT's window offers for the player's own runs, in days (0: whenever they were played).
+        static bool IsPeriod(int days)
         {
-            return name.size() > 4 && name.size() <= 120 && Lower(name.substr(name.size() - 4)) == ".csv" && name.find_first_of("/\\:") == std::string::npos;
+            for (const int offered : OWN_DAYS)
+            {
+                if (days == offered) return true;
+            }
+            return false;
         }
 
         Options Saved()
         {
             Options o;
-            o.compare = On("report_compare", o.compare);
+            o.own = On("report_own", o.own);
             o.demo = On("report_demo", o.demo);
             o.log = On("report_log", o.log);
             o.names = On("report_names", o.names);
             o.technical = On("report_technical", o.technical);
             o.legacy = On("report_legacy", o.legacy);
-            o.numbers = Setting("report_numbers");
-            if (!IsCsv(o.numbers)) o.numbers.clear();
+            // (A profile that is no longer there: every profile's.)
+            o.ownProfile = Setting("report_own_profile");
+            bool known = false;
+            for (const auto &profile : Profiles::All()) known = known || profile.first == o.ownProfile;
+            if (!known) o.ownProfile.clear();
+            const std::string days = Setting("report_own_days");
+            o.ownDays = days.empty() || days.size() > 4 ? 0 : std::atoi(days.c_str());
+            if (!IsPeriod(o.ownDays)) o.ownDays = 0;
             return o;
         }
 
@@ -77,13 +88,14 @@ namespace Rewind
             auto set = [](const char *key, bool now, bool before) {
                 if (now != before) SetSetting(key, now ? "on" : "off");
             };
-            set("report_compare", o.compare, was.compare);
+            set("report_own", o.own, was.own);
             set("report_demo", o.demo, was.demo);
             set("report_log", o.log, was.log);
             set("report_names", o.names, was.names);
             set("report_technical", o.technical, was.technical);
             set("report_legacy", o.legacy, was.legacy);
-            if (o.numbers != was.numbers) SetSetting("report_numbers", o.numbers);
+            if (o.ownProfile != was.ownProfile) SetSetting("report_own_profile", o.ownProfile);
+            if (o.ownDays != was.ownDays) SetSetting("report_own_days", std::to_string(o.ownDays));
         }
 
         std::string Problem(const Library::Summary &demo)
@@ -111,35 +123,38 @@ namespace Rewind
             return out;
         }
 
+        // When a run began, as META's start says it ("2026-12-09T09:15:23Z"): seconds since 1970, UTC. 0: it doesn't say.
+        static long long Began(const std::string &start)
+        {
+            if (start.size() != 20 || start[10] != 'T' || start[19] != 'Z') return 0;
+            const std::string day = start.substr(0, 10), time = start.substr(11, 8);
+            bool plain = true;
+            for (size_t i = 0; i < day.size(); ++i) plain = plain && (i == 4 || i == 7 ? day[i] == '-' : day[i] >= '0' && day[i] <= '9');
+            for (size_t i = 0; i < time.size(); ++i) plain = plain && (i == 2 || i == 5 ? time[i] == ':' : time[i] >= '0' && time[i] <= '9');
+            if (!plain) return 0;
+            // (Days by the calendar.)
+            int year = std::atoi(day.c_str());
+            const int month = std::atoi(day.c_str() + 5), dayOf = std::atoi(day.c_str() + 8);
+            const int seconds = std::atoi(time.c_str()) * 3600 + std::atoi(time.c_str() + 3) * 60 + std::atoi(time.c_str() + 6);
+            if (month < 1 || month > 12) return 0;
+            year -= month <= 2;
+            const long long era = (year >= 0 ? year : year - 399) / 400, ofEra = year - era * 400;
+            const long long ofYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + dayOf - 1;
+            const long long days = era * 146097 + ofEra * 365 + ofEra / 4 - ofEra / 100 + ofYear - 719468;
+            return std::max(0LL, days * 86400 + seconds);
+        }
+
         // (Without the names: by the run's start, written as demos' names have it, and its ship. The legacy report has
         // the names, as the site's page had.)
         std::string Path(const Library::Summary &demo, const Options &options)
         {
             if (options.names || options.legacy) return Library::ReportPath(demo.path);
             std::string name = "run";
-            const std::string start = demo.Meta("start");
-            if (start.size() == 20 && start[10] == 'T' && start[19] == 'Z')
-            {
-                const std::string day = start.substr(0, 10), time = start.substr(11, 8);
-                bool plain = true;
-                for (size_t i = 0; i < day.size(); ++i) plain = plain && (i == 4 || i == 7 ? day[i] == '-' : day[i] >= '0' && day[i] <= '9');
-                for (size_t i = 0; i < time.size(); ++i) plain = plain && (i == 2 || i == 5 ? time[i] == ':' : time[i] >= '0' && time[i] <= '9');
-                if (plain)
-                {
-                    // (UTC there; here the computer's time, as the demos' own names have it. Days by the calendar.)
-                    int year = std::atoi(day.c_str());
-                    const int month = std::atoi(day.c_str() + 5), dayOf = std::atoi(day.c_str() + 8);
-                    const int seconds = std::atoi(time.c_str()) * 3600 + std::atoi(time.c_str() + 3) * 60 + std::atoi(time.c_str() + 6);
-                    year -= month <= 2;
-                    const long long era = (year >= 0 ? year : year - 399) / 400, ofEra = year - era * 400;
-                    const long long ofYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + dayOf - 1;
-                    const long long days = era * 146097 + ofEra * 365 + ofEra / 4 - ofEra / 100 + ofYear - 719468;
-                    const std::time_t when = (std::time_t)(days * 86400 + seconds);
-                    char text[32] = "";
-                    const std::tm *local = month >= 1 && month <= 12 && when > 0 ? std::localtime(&when) : nullptr;
-                    if (local && std::strftime(text, sizeof(text), "%Y-%m-%d_%H-%M-%S", local)) name = text;
-                }
-            }
+            // (UTC there; here the computer's time, as the demos' own names have it.)
+            const std::time_t when = (std::time_t)Began(demo.Meta("start"));
+            char text[32] = "";
+            const std::tm *local = when > 0 ? std::localtime(&when) : nullptr;
+            if (local && std::strftime(text, sizeof(text), "%Y-%m-%d_%H-%M-%S", local)) name = text;
             const std::string ship = Named(Library::ShipType(demo.Meta("ship")), 40);
             return Library::ReportFolder() + name + (ship.empty() ? "" : "_" + ship) + ".html";
         }
@@ -240,32 +255,22 @@ namespace Rewind
             return text;
         }
 
-        // ---- The numbers a run is compared with: files of means in Rewind's folder "means"
+        // ---- The numbers a run is compared with
         //
-        // A file is CSV, to read and to change with a spreadsheet or a text editor. What is in one, the report's page
-        // reads (the demo site's src/meansfile.ts: the same code reads them there); the game reads only what a file
-        // says of itself, for REPORT's window, and writes two: the community's numbers, which come with the game
-        // (ReportPage.cpp), as community.csv, and the player's own, made here of their demos, as own.csv. Any other
-        // .csv put into the folder is offered too.
+        // FTL's own come with the report's template: the sector yardsticks and the mean rewards. The player's own
+        // other runs are counted here when a report is made (OwnRuns, below) and go into it as a text of tables
+        // (CSV: the demo site's src/meansfile.ts says what is in one, and the report's page reads it with that code).
+        // Other players' runs are never compared with: how they play isn't known, so their numbers say little.
         //
-        // A file the game wrote begins with a line that holds a hash of the rest. While that fits, nobody changed the
-        // file, and the game may write it anew (a later version's community numbers). One that was changed is the
-        // player's: the community's is left as it is, their own kept under another name before it is made again.
+        // Up to 0.72 the numbers were files in Rewind's folder "means": the community's (community.csv), FTL's
+        // rewards (mikehopley.csv) and the player's own (own.csv), each written by the game with a first line that
+        // holds a hash of the rest. Those nobody changed go to the bin, and the folder with them if nothing else is
+        // in it; a file a player changed or put there is left alone.
 
-        static const uint64_t MAX_NUMBERS = 1u << 20;   // a file's most, in bytes
-        static const size_t MAX_FILES = 40, MAX_SOURCES = 12, MAX_HEAD_LINES = 200;
+        static const uint64_t MAX_NUMBERS = 1u << 20;   // such a file's most, in bytes
         static const char *const WRITTEN = "# FTL: Rewind wrote this file. Check: ";
         static const size_t CHECK_DIGITS = 16;
 
-        std::string NumbersFolder() { return Profiles::Root() + "means/"; }
-
-        std::string Numbers::Title() const
-        {
-            if (!name.empty()) return name;
-            return IsCsv(file) ? file.substr(0, file.size() - 4) : file;
-        }
-
-        // A file's text, if it is no bigger than a file of numbers may be.
         static bool ReadNumbers(const std::string &path, std::string &bytes)
         {
             bytes.clear();
@@ -278,42 +283,33 @@ namespace Rewind
             return bytes.size() <= MAX_NUMBERS;
         }
 
-        static std::string Check(const std::string &rest)
-        {
-            Demo::Sha256 sha;
-            sha.Add(rest.data(), rest.size());
-            return Hex(sha.Digest()).substr(0, CHECK_DIGITS);
-        }
-
-        static std::string Marked(const std::string &rest) { return WRITTEN + Check(rest) + "\n" + rest; }
-
         // The file is as the game wrote it.
         static bool Unchanged(const std::string &bytes)
         {
             const size_t mark = std::strlen(WRITTEN), end = bytes.find('\n');
-            return end == mark + CHECK_DIGITS && bytes.compare(0, mark, WRITTEN) == 0 && bytes.compare(mark, CHECK_DIGITS, Check(bytes.substr(end + 1))) == 0;
+            if (end != mark + CHECK_DIGITS || bytes.compare(0, mark, WRITTEN) != 0) return false;
+            Demo::Sha256 sha;
+            sha.Add(bytes.data() + end + 1, bytes.size() - end - 1);
+            return bytes.compare(mark, CHECK_DIGITS, Hex(sha.Digest()).substr(0, CHECK_DIGITS)) == 0;
         }
 
-        // The community's numbers in the folder: written where the file isn't there, and anew where it is one the game
-        // wrote and nobody changed, with other numbers than this version's.
-        static void Keep(const char *file, const std::string &text, const char *what)
+        void RemoveOldNumbers()
         {
-            const std::string folder = NumbersFolder(), path = folder + file, ours = Marked(text);
-            const bool there = Files::Exists(path);
-            std::string bytes;
-            if (there && (!ReadNumbers(path, bytes) || bytes == ours || !Unchanged(bytes))) return;
-            if (Files::MakeFolder(folder) && Files::Write(path, ours))
-                Log("Report: %s written: %s%s", path.c_str(), what, there ? " of this version (the file was an older one's, unchanged)" : "");
-            else Log("Report: %s NOT written (error %lu)", path.c_str(), Files::LastError());
-        }
-
-        static void KeepCommunity()
-        {
-            Keep(COMMUNITY_NUMBERS, Page::Community(), "the community's numbers");
-            // (A file of rewards an earlier build wrote there, which none reads now: to the bin, unless it was changed.)
-            const std::string old = NumbersFolder() + "mikehopley.csv";
-            std::string bytes;
-            if (Files::Exists(old) && ReadNumbers(old, bytes) && Unchanged(bytes) && Files::Trash(old)) Log("Report: %s removed: no longer used", old.c_str());
+            static bool looked = false;
+            if (looked) return;
+            looked = true;
+            const std::string folder = Profiles::Root() + "means/";
+            if (!Files::Exists(folder)) return;
+            for (const char *name : {"community.csv", "mikehopley.csv", "own.csv"})
+            {
+                const std::string path = folder + name;
+                std::string bytes;
+                if (!Files::Exists(path) || !ReadNumbers(path, bytes) || !Unchanged(bytes)) continue;
+                if (Files::Trash(path)) Log("Report: %s removed: no longer used (the file was as the game wrote it)", path.c_str());
+                else Log("Report: %s NOT removed (error %lu)", path.c_str(), Files::LastError());
+            }
+            if (!Files::List(folder, "*").empty()) Log("Report: %s kept: it has files the game didn't write, or that were changed", folder.c_str());
+            else if (Files::Trash(folder)) Log("Report: %s removed: empty, and no longer used", folder.c_str());
         }
 
         static std::string Trimmed(const std::string &text)
@@ -369,56 +365,12 @@ namespace Rewind
             return true;
         }
 
-        // A text of a file as the window shows it: one line, no longer than `most` bytes (cut between characters).
-        static std::string Said(std::string text, size_t most)
-        {
-            for (char &c : text)
-            {
-                if ((unsigned char)c < 0x20 || c == 0x7F) c = ' ';
-            }
-            text = Trimmed(text);
-            if (text.size() > most)
-            {
-                size_t to = most;
-                while (to > 0 && ((unsigned char)text[to] & 0xC0) == 0x80) --to;
-                text.resize(to);
-            }
-            return text;
-        }
-
-        // What a file says of itself, in the lines before its table: its numbers' name, whose runs they are, and where
-        // they come from.
-        static void Describe(const std::string &bytes, Numbers &numbers)
-        {
-            std::vector<std::string> lines;
-            char by = ',';
-            for (size_t at = bytes.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0; at < bytes.size() && lines.size() < MAX_HEAD_LINES;)
-            {
-                size_t end = bytes.find('\n', at);
-                if (end == std::string::npos) end = bytes.size();
-                const std::string line = Trimmed(bytes.substr(at, end - at));
-                at = end + 1;
-                if (HeadLine(line, by)) break;
-                if (!line.empty() && line[0] != '#') lines.push_back(line);
-            }
-            for (const std::string &line : lines)
-            {
-                const std::vector<std::string> cells = Cells(line, by);
-                const std::string what = Lower(cells[0]), first = cells.size() > 1 ? cells[1] : std::string();
-                if (what == "name") numbers.name = Said(first, 60);
-                else if (what == "about") numbers.about = Said(first, 400);
-                else if (what == "source" && cells.size() > 2 && Files::WebLink(cells[2]) && numbers.sources.size() < MAX_SOURCES)
-                    numbers.sources.push_back({Said(first, 160).empty() ? cells[2] : Said(first, 160), cells[2]});
-            }
-        }
-
-        std::vector<Sheet> NumbersTables(const std::string &file)
+        // A text's tables as its lines have them, for the windows that show them.
+        std::vector<Sheet> NumbersTables(const std::string &bytes)
         {
             std::vector<Sheet> sheets;
-            std::string bytes;
-            if (!IsCsv(file) || file.find_first_of("/\\") != std::string::npos || !ReadNumbers(NumbersFolder() + file, bytes)) return sheets;
             char by = ',';
-            for (size_t at = bytes.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0; at < bytes.size();)
+            for (size_t at = 0; at < bytes.size();)
             {
                 size_t end = bytes.find('\n', at);
                 if (end == std::string::npos) end = bytes.size();
@@ -437,46 +389,22 @@ namespace Rewind
 
         double MeanReward(int difficulty, int sector) { return Page::MediumReward(difficulty, sector); }
 
-        std::vector<Numbers> NumbersFiles()
-        {
-            KeepCommunity();
-            const std::string folder = NumbersFolder();
-            std::vector<Numbers> files;
-            for (const Files::Entry &e : Files::List(folder, "*.csv"))
-            {
-                // (Windows matches a file's short name too: the name must end so itself.)
-                if (e.folder || e.size > MAX_NUMBERS || !IsCsv(e.name)) continue;
-                Numbers numbers;
-                std::string bytes;
-                numbers.file = e.name;
-                if (!ReadNumbers(folder + e.name, bytes)) continue;
-                Describe(bytes, numbers);
-                files.push_back(numbers);
-            }
-            auto rank = [](const Numbers &n) {
-                const std::string name = Lower(n.file);
-                return name == COMMUNITY_NUMBERS ? 0 : name == OWN_NUMBERS ? 1 : 2;
-            };
-            std::sort(files.begin(), files.end(), [&](const Numbers &a, const Numbers &b) {
-                return rank(a) != rank(b) ? rank(a) < rank(b) : Lower(a.file) < Lower(b.file);
-            });
-            if (files.size() > MAX_FILES) files.resize(MAX_FILES);
-            return files;
-        }
-
-        // ---- The player's own numbers: the means of their demos' runs
+        // ---- The player's own other runs: the means of their demos' runs
         //
-        // Every profile's demos count that hold a whole run which was won or lost, played by FTL's own rules (a mod's
-        // runs are another game's). A number a demo doesn't have (an older version's) is left out of that number's
-        // mean. Sector by sector, a run counts where it got past the sector, or won: the sector a run was lost in
-        // isn't a whole one.
+        // The demos count that hold a whole run which was won or lost on the reported run's difficulty, played by
+        // FTL's own rules (a mod's runs are another game's): every profile's or one's, played whenever or in the last
+        // so many days, as the player chose. The reported run itself is left out, and a run that is there twice (a
+        // demo copied to another profile) counts once. A number a demo doesn't have (an older version's) is left out
+        // of that number's mean. Sector by sector, a run counts where it got past the sector, or won: the sector a
+        // run was lost in isn't a whole one. The demo site counts a player's uploaded runs the same way (its
+        // src/means.ts), so a report's page and the site's page of a run read alike.
 
         // A run's numbers, by their column in a file.
-        enum Column { SCORE, SHIPS_DEFEATED, BEACONS_EXPLORED, SCRAP_COLLECTED, JUMPS, FIGHTS, STORES, EVENTS, DIVES, SPENT_IN_STORES, SCRAP_SPENT,
+        enum Column { SCORE, SHIPS_DEFEATED, BEACONS_EXPLORED, SCRAP_COLLECTED, SCRAP_REWARDS, JUMPS, FIGHTS, STORES, EVENTS, DIVES, SPENT_IN_STORES, SCRAP_SPENT,
                       SCRAP_FROM_SALES, CREW_GAINED, CREW_LOST, HULL_LOST, HULL_REPAIRED, LOWEST_HULL, HULL_LEFT, PAUSED_IN_FIGHTS, PAUSED_OUTSIDE, TIME,
                       NUMBER_COLUMNS };
         static const char *const COLUMN_NAMES[NUMBER_COLUMNS] = {
-            "score", "ships defeated", "beacons explored", "scrap collected", "jumps", "fights", "stores", "events", "dives", "spent in stores", "scrap spent",
+            "score", "ships defeated", "beacons explored", "scrap collected", "scrap in rewards", "jumps", "fights", "stores", "events", "dives", "spent in stores", "scrap spent",
             "scrap from sales", "crew gained", "crew lost", "hull lost", "hull repaired", "lowest hull", "hull left", "paused in fights", "paused outside", "time"};
         static const int LAST_SECTOR = 8;
         static const size_t MAX_SECTORS = 20;   // of a demo's lists
@@ -495,10 +423,11 @@ namespace Rewind
                 ++count[column];
             }
         };
-        // A ship's runs of a difficulty, or every ship's: those won, those lost, and each sector's.
+        // A ship's runs of a difficulty, or every ship's: those won, those lost, each sector's, and each sector's of
+        // the won runs alone (the pace a run is compared with).
         struct Set
         {
-            Sums won, lost, sectors[LAST_SECTOR + 1];
+            Sums won, lost, sectors[LAST_SECTOR + 1], wonSectors[LAST_SECTOR + 1];
         };
         typedef std::map<std::pair<int, std::string>, Set> Sets;   // by difficulty and ship ("*": every ship)
         // The sectors of each kind, by difficulty and the kind's name: each one's scrap in medium rewards (its scrap
@@ -665,6 +594,17 @@ namespace Rewind
                 for (const auto &list : spent) spentAll += std::max(0LL, at(list, i));
             }
             if (!spent.empty() && !kept.empty()) set(SCRAP_SPENT, (double)spentAll);
+            // (The run's scrap in medium rewards: its sectors' added up, the one it was lost in too: all it collected.)
+            double inRewards = 0.0;
+            bool anyRewards = false;
+            for (const Sector &sector : sectors)
+            {
+                const double unit = sector.n >= 1 && sector.n <= LAST_SECTOR ? Page::MediumReward((int)difficulty, (int)sector.n) : 0.0;
+                if (sector.scrap < 0 || unit <= 0.0) continue;
+                inRewards += (double)sector.scrap / unit;
+                anyRewards = true;
+            }
+            if (anyRewards) set(SCRAP_REWARDS, inRewards);
             if (number("kills_hull", v))
             {
                 long long lost = 0, back = 0;
@@ -687,12 +627,15 @@ namespace Rewind
                 for (const Sector &sector : sectors)
                 {
                     if (sector.n < 1 || sector.n > LAST_SECTOR || !(won || (hasLast && sector.n < last))) continue;
-                    Sums &here = into.sectors[sector.n];
-                    ++here.runs;
-                    if (sector.scrap >= 0) here.Add(SCRAP_COLLECTED, (double)sector.scrap);
-                    if (sector.hull >= 0) here.Add(HULL_LEFT, (double)sector.hull);
-                    if (sector.damage >= 0) here.Add(HULL_LOST, (double)sector.damage);
-                    here.Add(TIME, (double)sector.time);
+                    for (Sums *here : {&into.sectors[sector.n], won ? &into.wonSectors[sector.n] : nullptr})
+                    {
+                        if (!here) continue;
+                        ++here->runs;
+                        if (sector.scrap >= 0) here->Add(SCRAP_COLLECTED, (double)sector.scrap);
+                        if (sector.hull >= 0) here->Add(HULL_LEFT, (double)sector.hull);
+                        if (sector.damage >= 0) here->Add(HULL_LOST, (double)sector.damage);
+                        here->Add(TIME, (double)sector.time);
+                    }
                 }
             }
             // (The sectors by kind: those the run got past, as above.)
@@ -790,53 +733,128 @@ namespace Rewind
             return text;
         }
 
-        bool MakeOwnNumbers(int &runs, std::string &said)
+        // A text in a line of the numbers: one line, no longer than `most` bytes (cut between characters).
+        static std::string Said(std::string text, size_t most)
         {
+            for (char &c : text)
+            {
+                if ((unsigned char)c < 0x20 || c == 0x7F) c = ' ';
+            }
+            text = Trimmed(text);
+            if (text.size() > most)
+            {
+                size_t to = most;
+                while (to > 0 && ((unsigned char)text[to] & 0xC0) == 0x80) --to;
+                text.resize(to);
+            }
+            return text;
+        }
+
+        static std::string Counted(int n, const char *one, const char *many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
+
+        Own OwnRuns(const Library::Summary &demo, const Options &options)
+        {
+            static const char *const DIFFICULTIES[] = {"Easy", "Normal", "Hard"};
             const double started = RealMs();
-            Sets sets;
-            Kinds kinds;
-            int demos = 0, modded = 0, wins = 0;
-            runs = 0;
+            Own own;
+            long long level = -1;
+            const std::string result = demo.Meta("result");
+            if ((result != "victory" && result != "defeat") || !Whole(demo.Meta("difficulty"), level) || level < 0 || level > 2)
+            {
+                own.said = "This run was neither won nor lost: a report compares it with no runs.";
+                return own;
+            }
+            // (A demo from elsewhere is another player's run: the runs here aren't that player's other runs.)
+            const std::string elsewhere = Profiles::ExternalFolder();
+            if (!elsewhere.empty() && demo.path.compare(0, elsewhere.size(), elsewhere) == 0)
+            {
+                own.said = "This demo is from elsewhere, another player's run: a report doesn't compare it with your own runs.";
+                return own;
+            }
+            // Whose demos, and since when.
+            std::vector<std::pair<std::string, std::string>> profiles;
             for (const auto &profile : Profiles::All())
+            {
+                if (options.ownProfile.empty() || profile.first == options.ownProfile) profiles.push_back(profile);
+            }
+            const long long since = options.ownDays > 0 ? (long long)std::time(nullptr) - (long long)options.ownDays * 86400 : 0;
+            // A run by what names it: when it began, its seed and its ship. (One that says neither: its file.)
+            auto runOf = [](const Library::Summary &s) {
+                const std::string start = s.Meta("start"), seed = s.Meta("run_seed");
+                return start.empty() && seed.empty() ? "file " + s.path : start + " " + seed + " " + s.Meta("ship");
+            };
+            const std::string reported = runOf(demo);
+            // The runs that count, each once: of a run that is there twice, the demo that holds more of it.
+            std::map<std::string, Library::Summary> runs;
+            for (const auto &profile : profiles)
             {
                 for (const Library::Summary &s : Library::List(Profiles::DemosFolderOf(profile.first)))
                 {
                     if (!s.error.empty() || s.waiting || s.head.empty()) continue;
-                    ++demos;
-                    const std::string data = s.Head("data");
+                    ++own.demos;
+                    long long difficulty = -1, ticks = 0, others = 0;
+                    if (s.path == demo.path || runOf(s) == reported) continue;
+                    if (!Whole(s.Meta("difficulty"), difficulty) || difficulty != level) continue;
+                    const std::string ended = s.Meta("result"), data = s.Head("data");
+                    if (ended != "victory" && ended != "defeat") continue;
                     if (!data.empty() && data != "vanilla")
                     {
-                        ++modded;
+                        ++own.modded;
                         continue;
                     }
-                    if (!AddRun(s, sets, kinds)) continue;
-                    ++runs;
-                    wins += s.Meta("result") == "victory" ? 1 : 0;
+                    if (since > 0 && Began(s.Meta("start")) < since) continue;
+                    const std::string key = runOf(s);
+                    const auto there = runs.find(key);
+                    Whole(s.Meta("ticks"), ticks);
+                    if (there != runs.end() && (!Whole(there->second.Meta("ticks"), others) || others >= ticks)) continue;
+                    runs[key] = s;
                 }
             }
-            if (runs == 0)
+            Sets sets;
+            Kinds kinds;
+            for (const auto &run : runs)
             {
-                said = demos == 0 ? "No demos yet: your own numbers are made of your demos' runs."
-                                  : "None of your " + std::to_string(demos) + " demos holds a whole run that was won or lost.";
-                Log("Report: no own numbers: %d demos, none with a whole run that was won or lost (%d of modded rules)", demos, modded);
-                return false;
+                if (!AddRun(run.second, sets, kinds)) continue;
+                ++own.runs;
+                const bool won = run.second.Meta("result") == "victory";
+                own.wins += won ? 1 : 0;
+                own.like += won == (result == "victory") ? 1 : 0;
             }
-            std::string text = "# Your own numbers: the means of the runs in your demos, made by FTL: Rewind. REPORT compares a run with them.\n"
-                               "# Counted: every profile's demos that hold a whole run which was won or lost, by vanilla rules.\n"
-                               "# what: wins or losses = the means of the runs that ended so; sector = of one sector, of the runs that got past it or won.\n"
-                               "# ship: a ship's name, or all. runs: how many runs the row is the mean of (fewer than 3 aren't used).\n"
-                               "# An empty cell: no number. A number an older demo doesn't have is left out of that mean. Times as h:mm:ss.\n"
-                               "# kind = the sectors of one kind: how many, and in rewards: the median of their scrap in rewards (a sector's scrap divided\n"
-                               "# by the mean reward for its sector: what a medium scrap reward pays on average in a sector of that number on that difficulty).\n"
-                               "# Deeper sectors pay more: in rewards, sectors compare, and a run's sector is compared with the sectors of its own kind.\n"
-                               "# A run is compared with the runs of its own difficulty alone.\n"
-                               "# MAKE MY OWN in REPORT's window writes this file anew. One changed by hand is kept under another name first.\n";
-            text += "name,My own numbers\n";
-            text += "about," + Cell(std::to_string(runs) + (runs == 1 ? " run" : " runs") + " of my own demos (" + std::to_string(wins) + (wins == 1 ? " win, " : " wins, ") +
-                                    std::to_string(runs - wins) + (runs - wins == 1 ? " loss" : " losses") + "), as of " + Today() + ".") + "\n";
-            text += "what,ship,difficulty,sector,runs";
-            for (const char *name : COLUMN_NAMES) text += std::string(",") + name;
-            text += "\n";
+            const std::string levelName = DIFFICULTIES[level];
+            // (Where from and since when, as the window and the report say it. A report without the names names no profile.)
+            std::string from = "every profile", played = options.ownDays > 0 ? "in the last " + std::to_string(options.ownDays) + " days" : "at any time";
+            if (!options.ownProfile.empty())
+            {
+                from = "one profile";
+                for (const auto &profile : profiles)
+                {
+                    if (options.names && !options.legacy && !Said(profile.second, 40).empty()) from = "the profile \"" + Said(profile.second, 40) + "\"";
+                }
+            }
+            if (own.runs == 0)
+            {
+                own.said = "No other runs on " + levelName + " that were won or lost, from " + from + ", played " + played + ": the report compares with none.";
+                Log("Report: no own runs for %s: %d demos of %u profiles looked at, %d of modded rules, in %.0f ms", demo.file.c_str(), own.demos, (unsigned)profiles.size(),
+                    own.modded, RealMs() - started);
+                return own;
+            }
+            // Whose runs they are: the demo's player, where the report names anybody (and the name fits the line).
+            const std::string player = options.names && !options.legacy ? Said(demo.Meta("player"), 40) : std::string();
+            const bool named = !player.empty() && player.find_first_of("\"',;") == std::string::npos;
+            own.name = (named ? player : std::string("this player")) + "'s other runs";
+            own.about = "The other runs in " + (named ? player + "'s" : std::string("this player's")) + " own demos on " + levelName + ": " + Counted(own.runs, "run", "runs") + " (" +
+                        Counted(own.wins, "win", "wins") + ", " + Counted(own.runs - own.wins, "loss", "losses") + ") from " + from + ", played " + played +
+                        ", as FTL: Rewind counted them on " + Today() + ". Counted: runs that were won or lost and whose whole course is in the demo, by vanilla rules. This run itself is left out. Fewer than " +
+                        std::to_string(FEWEST) + " runs or sectors say nothing: they aren't used.";
+            own.said = Counted(own.runs, "other run", "other runs") + " on " + levelName + " (" + Counted(own.wins, "win", "wins") + ", " + Counted(own.runs - own.wins, "loss", "losses") + ") from " +
+                       from + ", played " + played + ".";
+
+            std::string csv = "# The player's own other runs, as FTL: Rewind counted them of their demos for this report (the demo site's src/meansfile.ts says how such a text is read).\n";
+            csv += "name," + Cell(own.name) + "\n";
+            csv += "about," + Cell(own.about) + "\n";
+            csv += "what,ship,difficulty,sector,runs";
+            for (const char *name : COLUMN_NAMES) csv += std::string(",") + name;
+            csv += "\n";
             std::vector<std::pair<int, std::string>> keys;
             for (const auto &set : sets) keys.push_back(set.first);
             std::sort(keys.begin(), keys.end(), [](const std::pair<int, std::string> &a, const std::pair<int, std::string> &b) {
@@ -847,48 +865,35 @@ namespace Rewind
             for (const auto &key : keys)
             {
                 const Set &set = sets[key];
-                if (set.won.runs > 0) text += Row("wins", key.second, key.first, 0, set.won);
-                if (set.lost.runs > 0) text += Row("losses", key.second, key.first, 0, set.lost);
+                if (set.won.runs > 0) csv += Row("wins", key.second, key.first, 0, set.won);
+                if (set.lost.runs > 0) csv += Row("losses", key.second, key.first, 0, set.lost);
                 for (int n = 1; n <= LAST_SECTOR; ++n)
                 {
-                    if (set.sectors[n].runs > 0) text += Row("sector", key.second, key.first, n, set.sectors[n]);
+                    if (set.sectors[n].runs > 0) csv += Row("sector", key.second, key.first, n, set.sectors[n]);
+                }
+                // (The won runs' sectors: every ship's alone, as the page reads them.)
+                for (int n = 1; n <= LAST_SECTOR && key.second == "*"; ++n)
+                {
+                    if (set.wonSectors[n].runs > 0) csv += Row("sector of wins", key.second, key.first, n, set.wonSectors[n]);
                 }
             }
             if (!kinds.empty())
             {
-                static const char *const DIFFICULTIES[] = {"Easy", "Normal", "Hard"};
-                text += "what,difficulty,kind,sectors,in rewards\n";
+                csv += "what,difficulty,kind,sectors,in rewards\n";
                 for (auto &kind : kinds)
                 {
                     std::vector<double> &pays = kind.second;
                     std::sort(pays.begin(), pays.end());
                     const size_t middle = pays.size() / 2;
                     const double median = pays.size() % 2 ? pays[middle] : (pays[middle - 1] + pays[middle]) / 2.0;
-                    text += std::string("kind,") + DIFFICULTIES[kind.first.first] + "," + Cell(kind.first.second) + "," + std::to_string(pays.size()) + "," + Decimal(median) + "\n";
+                    csv += std::string("kind,") + DIFFICULTIES[kind.first.first] + "," + Cell(kind.first.second) + "," + std::to_string(pays.size()) + "," + Decimal(median) + "\n";
                 }
             }
-            // (One the player changed by hand stays theirs, beside the new one.)
-            const std::string folder = NumbersFolder(), path = folder + OWN_NUMBERS;
-            std::string there, kept;
-            if (Files::Exists(path) && ReadNumbers(path, there) && !Unchanged(there))
-            {
-                const std::time_t now = std::time(nullptr);
-                char when[32] = "";
-                if (const std::tm *local = std::localtime(&now)) std::strftime(when, sizeof(when), "%Y-%m-%d_%H-%M-%S", local);
-                kept = std::string("own-before-") + when + ".csv";
-                if (!Files::Move(path, folder + kept)) kept.clear();
-            }
-            if (!Files::MakeFolder(folder) || !Files::Write(path, Marked(text)))
-            {
-                said = "Your own numbers can't be written (" + path + ").";
-                Log("Report: %s NOT written (error %lu)", path.c_str(), Files::LastError());
-                return false;
-            }
-            said = "Your own numbers: " + std::to_string(runs) + (runs == 1 ? " run (" : " runs (") + std::to_string(wins) + (wins == 1 ? " win" : " wins") + ") of " +
-                   std::to_string(demos) + (demos == 1 ? " demo." : " demos.") + (kept.empty() ? "" : " The file changed by hand is kept as " + kept + ".");
-            Log("Report: %s written: %d runs (%d won) of %d demos, %d of modded rules left out, %u sets%s%s, in %.0f ms", path.c_str(), runs, wins, demos, modded,
-                (unsigned)sets.size(), kept.empty() ? "" : "; the one changed by hand kept as ", kept.c_str(), RealMs() - started);
-            return true;
+            own.csv = csv;
+            Log("Report: own runs for %s: %d runs on %s (%d won, %d ended as this one) of %d demos of %u profiles%s%s, %d of modded rules left out, %u sets, %u bytes, in %.0f ms",
+                demo.file.c_str(), own.runs, levelName.c_str(), own.wins, own.like, own.demos, (unsigned)profiles.size(), options.ownProfile.empty() ? "" : " (one picked)",
+                options.ownDays > 0 ? (", the last " + std::to_string(options.ownDays) + " days").c_str() : "", own.modded, (unsigned)sets.size(), (unsigned)csv.size(), RealMs() - started);
+            return own;
         }
 
         // ---- The report
@@ -935,24 +940,23 @@ namespace Rewind
             const std::string file = named ? demo.file : std::string(), result = Find(meta, "result"), ship = Find(meta, "ship");
             std::string marks, log, numbers, compared;
             Entries(chunks, named, marks, log);
-            // (A run is compared with the runs that ended as it did: one that isn't over with none.)
-            if (options.compare && !legacy && (result == "victory" || result == "defeat"))
+            // (The player's own other runs: for a run that was won or lost, where there are any. The page opens with
+            // them switched on: the player asked for them.)
+            if (options.own && !legacy && (result == "victory" || result == "defeat"))
             {
-                KeepCommunity();
-                compared = IsCsv(options.numbers) ? options.numbers : std::string(COMMUNITY_NUMBERS);
-                std::string csv;
-                if (!ReadNumbers(NumbersFolder() + compared, csv))
+                const Own own = OwnRuns(demo, options);
+                if (!own.csv.empty())
                 {
-                    error = "The numbers to compare with can't be read (" + NumbersFolder() + compared + "): pick others, or none.";
-                    return false;
+                    numbers = "{\"file\":\"\",\"csv\":" + Page::Text(own.csv) + "}";
+                    compared = Counted(own.runs, "own run", "own runs");
                 }
-                numbers = "{\"file\":" + Page::Text(compared) + ",\"csv\":" + Page::Text(csv) + "}";
             }
             std::string run = "{\"file\":" + Page::Text(file) + ",\"size\":" + std::to_string(bytes.size()) + ",\"sha256\":" + Page::Text(sha) +
                               ",\"made\":" + Page::Text(Now()) + ",\"by\":" + Page::Text(VERSION) + ",\"head\":" + Object(head, true) +
                               ",\"meta\":" + Object(meta, named) + ",\"marks\":" + marks + ",\"log\":" + log +
                               ",\"fullLog\":" + (options.log && !legacy ? "true" : "false") + ",\"technical\":" + (options.technical && !legacy ? "true" : "false") +
-                              ",\"numbers\":" + (numbers.empty() ? "null" : numbers) + ",\"legacy\":" + (legacy ? "true" : "false") + "}";
+                              ",\"numbers\":" + (numbers.empty() ? "null" : numbers) + ",\"vs\":" + (numbers.empty() ? "\"\"" : "\"player\"") +
+                              ",\"legacy\":" + (legacy ? "true" : "false") + "}";
             const std::string title = (named ? demo.file : Library::ShipType(ship) + (result.empty() ? "" : ", " + result)) + " \xC2\xB7 FTL: Rewind";
             const std::string page = Page::Fill(title, run, embedded ? Page::Base64(bytes) : std::string());
             if (!Files::MakeFolder(Library::ReportFolder()) || !Files::Write(path, page))
