@@ -43,7 +43,7 @@ to its input is that playing the input produces that result, and the state hashe
 A chunk may appear more than once. In particular `INPT`, `SYNC`, `INDX` and `LOGS` come in many chunks, in the order
 they were written, and each such chunk can be decoded on its own. The order in a finished demo: `HEAD`, `META`,
 `INIT`, then `INPT`, `SYNC`, `INDX` and `LOGS` chunks interleaved, then `END `. A further `INIT` comes with each
-later load of the run: each checkpoint (a save and load every two minutes, see "Recording") and each continued
+later load of the run: each checkpoint (a save and load about every minute, see "Recording") and each continued
 session, between the chunks around it.
 
 | Tag | Content | Encoding |
@@ -123,7 +123,7 @@ Keys in format 1:
     flagship began to break apart or, since 0.72, the run was lost. See "The run's time"). Since 0.72 `timer_start` is
     0 in a demo that `begins` with a `save`;
   - `timer_started` and `timer_stopped` (since 0.72: the time by the computer's clock, ISO 8601, UTC, at those two ticks.
-    Between them is the run's time, if nobody set the clock: the demo site compares the two);
+    Between them is the run's time, if nobody set the clock. The demo site doesn't compare the two);
   - `clock_back` (since 0.72: the computer's clock was set back while the run stayed saved, by so many milliseconds. The
     time between the two sessions isn't known then, and not in `timer_away`);
   - `timer_away` (since 0.72: the run's time the demo has no ticks for, in ticks: its `away` markers added up);
@@ -220,12 +220,12 @@ plays and earns no achievements. A demo of before 0.69 has the line where its pl
 playback differs from the recording close after such a place, it is played again from a save with that ship locked
 until the run unlocks it.
 
-Checkpoints: at most every two minutes of the demo, at a moment FTL saved the run itself (a beacon reached, an event's
-end) and once the game is calm (no window, message or enemy, not paused, not jumping, and since 0.72 nobody of the
-crew dying), the recorder saves the run and loads it again in place, unseen and silent: `LEAVE 1` where it takes FTL's
-Main Menu command, then `LOAD` of that save a few ticks later. A playback does the same there; a seek goes from the
-last load before its target (through the main menu, with that save) instead of from the run's start. Every `LOAD` of a
-demo is such a point.
+Checkpoints: at most every minute of the demo (up to 0.721 every two), at a moment FTL saved the run itself (a beacon
+reached, an event's end) and once the game is calm (no window, message or enemy, not paused, not jumping, and since
+0.72 nobody of the crew dying), the recorder saves the run and loads it again in place, unseen and silent: `LEAVE 1`
+where it takes FTL's Main Menu command, then `LOAD` of that save a few ticks later. A playback does the same there; a
+seek goes from the last load before its target (through the main menu, with that save) instead of from the run's start.
+Every `LOAD` of a demo is such a point.
 
 FTL deletes the save it loads, and makes a quest's event anew. Since 0.72 it does so only at the player's Continue: at
 a load of the recorder's own the save stays (a run that crashes before FTL's next save goes on from it) and quests keep
@@ -328,7 +328,10 @@ its `outcome` marker instead.
 | 11 | `renamed` | 0 | `crew <species> <name>`, a line break, the new name: a crew member renamed in the crew screen. Since 0.72 (before: one `gained` and one `dismissed` of the same species in the same tick) |
 | 12 | `left` | 0 | as for `bought`: an item that waited over capacity, left behind. Since 0.72 (before: `lost`) |
 | 13 | `offered` | how many things | a store's things, as it is first opened at a beacon, a line each: `<what it is> <blueprint> <price>`, what it is as for `bought`, a crew member by the species alone (`crew engi 50`), a system by its name (`system cloaking 150`). Not the fuel, missiles, drone parts and repairs every store has. Since 0.72 |
-| 14 | `fought` | the player's hull lost in it | a fight, where it ends: the enemy ship's blueprint, a line break, then how it ended and its length in ticks: `destroyed`, `crew` (the enemy's crew killed), `fled` (the player jumped away), `escaped` (the enemy got away), `peace` (it stopped being an enemy), `lost`. One that goes on from a run's save counts from there. Since 0.72 |
+| 14 | `fought` | the player's hull lost in it | a fight, where it ends: the enemy ship's blueprint, a line break, then how it ended and its length in ticks: `destroyed`, `crew` (the enemy's crew killed), `fled` (the player jumped away), `escaped` (the enemy got away), `peace` (it stopped being an enemy), `lost`. One that goes on from a run's save counts from there. Since 0.72; up to 0.721 a fight left by a jump to the next sector has a second entry, `fled` with no hull lost, for the two seconds until the ship arrives |
+| 15 | `shots` | 1: a fight's, as it ends; 0: what came outside of one | the shots of both sides, a line for each weapon: `<at whom> <whose> <blueprint> <shots> <missed> <shield> <hit> <rolled> <evaded> <chance> <spread> <hull> <systems>`. At whom: 0 the player's ship, 1 the enemy's. Whose: 0 the player's, 1 the enemy's, 2 nobody's (`ASTEROID`, `BATTERY`), 3 no shot (`-`: fires, boarders, events). `missed`, `shield` and `hit`: where the shots ended up (flew by, stopped by the shield, on the ship). `rolled`: those that the evasion decided on (not beams, not flak gone wide); `evaded`: those of them that missed; `chance`: the sum of their chances to hit in percent (100 less the evasion in that moment); `spread`: the sum of chance times the rest of 100. `hull` and `systems`: the damage done. Since 0.73 |
+| 16 | `moment` | what: 1 hull, 2 crew, 3 one crew member, 4 systems, 5 the enemy's jump | a close call of a fight, written as the fight ends: how many ticks before this entry it was, a line break, then for the hull `<lowest> <whole>`, the crew `<alive> <of> <percent of their health> <air or fight>`, a member `<lowest> <whole> <air or fight> <species> <name>`, the systems `<damaged> <of> <their names, by commas>`, the jump the tenths of a second that were left. Since 0.73 |
+| 17 | `gave` | 0 | after a `choice`: the event whose box it was, by its name in the game's data (`-`: it has none), a line break, and what it brought or took in numbers, those that aren't 0: `scrap=23 fuel=2 missiles=1 drones=1 hull=-5 fleet=1 boarders=4 map=1 quest=1`. `fleet`: the jumps the Rebel fleet gains (less than 0: loses). `map`: the sector's map shown; `quest`: a quest marked on it. Crew and things have their own entries. What the chosen event pays is in it too where that has no box of its own. Since 0.73 |
 
 Texts are in the game's language when recorded (`OPT`); names are the game's blueprint names.
 
@@ -349,7 +352,8 @@ goes, or is the ship as the run's last tick left it.
 |---|---|
 | `summary` | `1`: the version of this set of keys |
 | `beacons_explored`, `ships_defeated`, `scrap_collected`, `crew_hired` | FTL's own counters for the run, as its game over screen shows them |
-| `jumps` | beacons reached after the run's first: `beacon` markers whose value changes, a sector's first beacon included but not the run's (a run's or session's first markers name its sector and beacon again, which isn't a change) |
+| `jumps` | beacons reached after the run's first: `beacon` markers whose value changes, a sector's first beacon included but not the run's (a run's or session's first markers name its sector and beacon again, which isn't a change). At a change of sector there are two markers: one in the `sector` marker's own tick, which names none of the new sector's beacons (the ship is still on its way), and about two seconds later the one it arrives at. The first isn't counted: see `jumps_rule` |
+| `jumps_rule` | `2`: `jumps` and `sector_jumps` are counted as said here. Without this key (0.721 and before) both markers of a change of sector were counted: `jumps` is one too many for every sector after the first in `sector_ticks`, and so is each of those sectors' number in `sector_jumps` |
 | `fights` | `fight` markers going from 0 to 1 |
 | `dives` | `dive` markers |
 | `dives_won`, `dives_fled`, `dives_lost` | how dives ended: a fight at the beacon (on as the ship arrived, or begun there) that was over when the ship left it (by a jump or into a new sector); the ship left during the fight; the run was lost there (`outcome` 0). A dive without a fight, or one the demo ends in, is none of them |
@@ -370,6 +374,7 @@ goes, or is the ship as the run's last tick left it.
 | `sector_jumps`, `sector_fights`, `sector_dives` | `jumps`, `fights` and `dives` by the sector they happened in (a jump to a new sector counts in that sector) |
 | `sector_hull` | the hull when each sector was left; for the last sector, at the end |
 | `sector_hull_low` | the lowest hull of each sector. Since 0.72 |
+| `sector_ceiling` | the map ceiling of each sector: all the scrap its map held as the run arrived, every beacon together (a fight's reward as it is on average). Empty for a sector the demo doesn't begin in. Since 0.73 |
 | `systems_start` | every system the ship had as the run (or the demo, if it begins with a `save`) began and its level, and the reactor's power: `shields=2,engines=2,...,reactor=8`. Since 0.72 |
 | `levels` | each change of one of them since, and when, in ticks from the timer's start as `sector_ticks`: `52310 shields=3,52310 reactor=9,...`. A system bought has the level it came with, one that is gone 0 (a clone bay takes the medbay's place). Since 0.72 |
 | `hull`, `hull_max` | the hull at the end, and its maximum |
@@ -381,7 +386,7 @@ goes, or is the ship as the run's last tick left it.
 | `equipment` | every weapon, drone and augment the ship held at any moment of the run, the starting ones included, each once, in name order |
 | `items` | a line each (separated by a line break) for every `bought`, `sold`, `gained`, `lost`, `died`, `dismissed`, `cloned`, `renamed` and `left` entry, in order: `<sector> <kind> <scrap> <name>`, the scrap as the entry's value (0 away from stores), the name as its text (`2 bought 30 weapon LASER_BURST_1`, `3 gained 0 crew engi Oni`, `4 bought 9 fuel 3`, `5 renamed 0 crew human Mannis -> Bob`) |
 | `offers` | a line for every store visited (`offered`, once a beacon): `<sector> <thing>;<thing>;...`, each as in the log (`3 weapon LASER_BURST_3 65;crew engi 50;system cloaking 150`). Since 0.72 |
-| `enemies` | a line for every `fought` entry, in order: `<sector> <how it ended> <hull lost> <ticks> <the enemy's blueprint>` (`2 destroyed 4 1830 REBEL_FAT`). Since 0.72 |
+| `enemies` | a line for every `fought` entry, in order: `<sector> <how it ended> <hull lost> <ticks> <the enemy's blueprint>` (`2 destroyed 4 1830 REBEL_FAT`). Since 0.72; up to 0.721 a fight left by a jump to the next sector stands under that one |
 | `upgrades` | the highest level each system (or `reactor`) was upgraded to, from the `upgraded` entries, in name order |
 | `death` | a lost run: `hull` (the ship was destroyed) or `crew` (the crew died); none when the flagship reached the base |
 | `killer` | a lost run with a ship fighting it in its last tick: that ship's blueprint |
@@ -482,7 +487,8 @@ plays back like any demo. Its `META` says `result` `fragment`, `timer_start` 0, 
   - `timer_stop`, `timer_away` and `restarts` (since 0.72, where the fragment's own markers have them);
   - `log_rules` (since 0.72, only where the demo was recorded by an older FTL: Rewind): `<version> <until>`. Up to the
     tick `until` the fragment's log is that demo's, made by that version's rules (0.71 counts an item over capacity
-    once, 0.72 follows a renamed crew member and has the `offered` and `fought` entries), and a check of the fragment
+    once, 0.72 follows a renamed crew member and has the `offered` and `fought` entries, 0.73 the `shots`,
+    `moment` and `gave` ones), and a check of the fragment
     (VERIFY) makes its own by them;
   - `counters` (since 0.70, only where the demo was recorded before 0.70): `<beam side> <space id> <until>`. Such a
     demo's game went on counting two counters of FTL's that no save holds (which side the next beam comes from, 0 to

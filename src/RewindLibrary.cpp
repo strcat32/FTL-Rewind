@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <sstream>
 
 // A folder's demos, as the browser lists them: a profile's, its fragments (a folder of their own), the external
 // folder's. Each
@@ -39,6 +40,28 @@ namespace Rewind
 
         std::string Summary::Head(const std::string &key) const { return Find(head, key); }
         std::string Summary::Meta(const std::string &key) const { return Find(meta, key); }
+
+        // (Up to 0.721 a jump to the next sector counted twice: one too many in each sector after the list's first. META's
+        // jumps_rule says that it doesn't: Index::Summary. The site: src/runsum.ts, fromMeta.)
+        std::string Summary::Jumps() const
+        {
+            const std::string jumps = Meta("jumps"), sectors = Meta("sector_ticks");
+            if (jumps.empty() || !Meta("jumps_rule").empty()) return jumps;
+            return std::to_string(std::max(0L, std::strtol(jumps.c_str(), nullptr, 10) - (long)std::count(sectors.begin(), sectors.end(), ',')));
+        }
+
+        std::vector<std::string> Summary::SectorJumps() const
+        {
+            std::vector<std::string> out;
+            std::istringstream list(Meta("sector_jumps"));
+            const bool twice = Meta("jumps_rule").empty();
+            for (std::string n; std::getline(list, n, ',');)
+            {
+                const long jumps = std::strtol(n.c_str(), nullptr, 10);
+                out.push_back(twice && !out.empty() && jumps > 0 ? std::to_string(jumps - 1) : n);
+            }
+            return out;
+        }
 
         std::string ShipType(const std::string &blueprint)
         {
@@ -96,8 +119,9 @@ namespace Rewind
         }
 
         // A demo of this game and a version that plays, recorded with other game data's rules: a game file that has
-        // them plays it (the browser's WATCH looks for one).
-        static bool OtherData(const PairList &head)
+        // them plays it (the browser's WATCH looks for one; the web player, which has the viewer's one file, plays it
+        // under this file's rules and says so).
+        bool OtherData(const PairList &head)
         {
             PairList ours = Input::Head();
             if (Input::SameRules(head, ours)) return false;

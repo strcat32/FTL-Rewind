@@ -1,7 +1,7 @@
 # A run's report
 
-A report is one HTML file that shows a demo's run: its numbers, each sector, the systems, the fights, the stores and
-the log. It looks like the run's page on [ftlrewind.link](https://ftlrewind.link). It opens in any web browser, needs
+A report is one HTML file that shows a demo's run: its numbers, its highlights, each sector, the systems, where
+the time went, the fights with their hit probabilities, the event book, the stores and the log. It looks like the run's page on [ftlrewind.link](https://ftlrewind.link). It opens in any web browser, needs
 no internet, and can be passed on as it is.
 
 1. In the demo browser, pick a demo and click **REPORT** (not a fragment or a clip).
@@ -27,6 +27,7 @@ On the page, each box that can compare has its own switch **Compare with**. A cl
 - **Mean shortest route**, **Mean best route** and **Mean ceiling** are in every report. They are FTL's own numbers:
   what a sector of that kind holds on average, measured on maps the game generated. They stand beside "Sector by
   sector" and "Kinds of sector". [How the sector numbers are made](sector-numbers.md) explains them.
+- **Map ceiling** is there for demos recorded since 0.73: all the scrap that the run's own maps held.
 - **This player's runs** is there when you ticked **Compare with my own runs**. The report then opens with it
   switched on.
 - A run is never compared with other players' runs.

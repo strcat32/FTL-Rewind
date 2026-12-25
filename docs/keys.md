@@ -18,7 +18,9 @@ TOGGLE (on, off). Set them on the **SPEED** tab (see below).
 |---|---|
 | Space | Pause or play |
 | + and - (or Up and Down) | Faster or slower, 1/4x to 16x |
+| Tab, Backspace | The speed keys, as while playing: 2x while held, 2x on and off, or as you set them |
 | . (period) | One tick on, while paused |
+| , (comma) | One tick back, while paused |
 | Right, Left | A step on, a step back (one second; OPTIONS sets another step) |
 | Ctrl+Right, Ctrl+Left | The next or the previous beacon |
 | Home | Back to the start |
@@ -26,6 +28,8 @@ TOGGLE (on, off). Set them on the **SPEED** tab (see below).
 | F | Full sensors on or off |
 | M | The star map's full information on or off |
 | O | The rooms' oxygen numbers on or off |
+| E | What an event's choices bring, shown or not |
+| L | Both sides' hit probabilities, shown or not |
 | T | The run timer on or off |
 | H | Slide the controls away or back |
 | B | Hide the controls or show them |

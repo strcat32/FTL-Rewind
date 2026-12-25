@@ -476,6 +476,7 @@ HOOK_METHOD_PRIORITY(StarMap, GenerateMap, -9000, (bool tutorial, bool seed) -> 
                     seed ? "again" : "new", inputs, (unsigned long long)(Rewind::Random::Draws() - draws));
     }
     if (reset) Rewind::CarryOver::AfterMap();
+    Rewind::Ceiling::NoteMap(this, seed);
     return current;
 }
 
@@ -507,6 +508,7 @@ namespace
                         g_loadStarMap->worldLevel + 1, g_loadInputs, (unsigned long long)(Rewind::Random::Draws() - g_loadDraws));
         }
         if (g_loadReset) Rewind::CarryOver::AfterMap();
+        Rewind::Ceiling::NoteMap(g_loadStarMap, true);
     }
 }
 

@@ -2,7 +2,9 @@
 #include "Rewind.h"
 #include "RewindSeeds.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -63,6 +65,7 @@ namespace Rewind
         static bool g_pauseOff = false;          // ...and the player switched pausing off for its run
         static bool g_armed = false;             // the run began as g_code says (until its demo takes it)
         static bool g_armedPauseOff = false;
+        static bool g_startNext = false;         // PLAY AGAIN set the hangar up: its run starts (HangarTick)
 
         // A code as the log has it. A tournament run's (20 characters) holds the token the server gave one player:
         // its first five characters only (the version, the difficulty, the ship, the seed's top), the rest as stars.
@@ -180,6 +183,20 @@ namespace Rewind
             return G_->GetScoreKeeper()->GetShipUnlocked(SHIPS[code.ship].id, SHIPS[code.ship].layout);
         }
 
+        // The run as its window says it: "Hard - Kestrel B - Seed 123456789".
+        static std::string Bold(const Code &code)
+        {
+            return std::string(DIFFICULTIES[code.difficulty]) + " - " + SHIPS[code.ship].name + " - Seed " + std::to_string(code.seed) +
+                   (code.advanced ? "" : " - AE off");
+        }
+
+        // (The run starts with it all the same, but the profile doesn't get it: nothing here unlocks, and nothing unlocks
+        // in a run with a typed seed: RewindSeeds.cpp.)
+        static std::string LockedNote(const Code &code)
+        {
+            return std::string("This profile hasn't unlocked the ") + SHIPS[code.ship].name + ": the run is with it all the same, and it stays locked.";
+        }
+
         // The hangar set up as the code says: its ship (as FTL's RANDOM SHIP picks one: a ship the profile hasn't
         // unlocked too, which only the profile's unlocks keep from the hangar), difficulty, Advanced Edition (as their
         // buttons set them) and the seed in the seed box.
@@ -210,8 +227,8 @@ namespace Rewind
             std::string differs = Differs(hangar, code);
             if (!differs.empty())
             {
-                problem = "The hangar didn't take the code's " + differs + ".";
-                Log("Cycle: the hangar didn't take the code's %s (ship %s)", differs.c_str(),
+                problem = "The hangar didn't take the run's " + differs + ".";
+                Log("Cycle: the hangar didn't take the run's %s (ship %s)", differs.c_str(),
                     hangar.currentShip ? hangar.currentShip->myBlueprint.blueprintName.c_str() : "none");
                 return false;
             }
@@ -267,17 +284,13 @@ namespace Rewind
                 });
                 return;
             }
-            const std::string ship = SHIPS[code.ship].name;
-            std::string bold = std::string(DIFFICULTIES[code.difficulty]) + " - " + ship + " - Seed " + std::to_string(code.seed);
-            if (!code.advanced) bold += " - AE off";
+            const std::string bold = Bold(code);
             std::string note;
             const bool locked = !Unlocked(code);
             if (locked)
             {
-                // (The run starts with it all the same, but the profile doesn't get it: nothing here unlocks, and
-                // nothing unlocks in a run with a typed seed: RewindSeeds.cpp.)
-                Log("Cycle: the code %s is for the %s, which the profile hasn't unlocked: asked", InLog(text).c_str(), ship.c_str());
-                note = "This profile hasn't unlocked the " + ship + ": the run is with it all the same, and it stays locked.";
+                Log("Cycle: the code %s is for the %s, which the profile hasn't unlocked: asked", InLog(text).c_str(), SHIPS[code.ship].name);
+                note = LockedNote(code);
             }
             if (!Recorder::Enabled()) note += std::string(note.empty() ? "" : "\n") + "Rewind's recording is off (OPTIONS): this run would have no demo.";
             // (A cycle code's only: a tournament run without a pause just counts on the no-pause boards too.)
@@ -301,6 +314,78 @@ namespace Rewind
             Windows::ShowPrompt("RUN CODE", "The run's code from ftlrewind.link (a cycle's or a tournament's):", typed, 32, Enter, true);
         }
 
+        // What a demo's META says of its run, as a run to set up.
+        static bool RunOf(const Library::Summary &demo, Code &run, std::string &problem)
+        {
+            const std::string ship = demo.Meta("ship"), seed = demo.Meta("run_seed"), difficulty = demo.Meta("difficulty");
+            run = Code();
+            run.ship = -1;
+            for (int i = 0; i < SHIP_COUNT; ++i)
+            {
+                if (ship == SHIPS[i].blueprint) run.ship = i;
+            }
+            if (run.ship < 0) problem = "Its ship isn't one of FTL's own.";
+            else if (seed.empty() || seed.size() > 10 || seed.find_first_not_of("0123456789") != std::string::npos ||
+                     std::strtoull(seed.c_str(), nullptr, 10) > 0xFFFFFFFFull)
+                problem = "This demo doesn't say its run's seed.";
+            else if (difficulty != "0" && difficulty != "1" && difficulty != "2") problem = "This demo doesn't say its run's difficulty.";
+            else
+            {
+                run.seed = (uint32_t)std::strtoull(seed.c_str(), nullptr, 10);
+                run.difficulty = difficulty[0] - '0';
+                run.advanced = demo.Meta("advanced_edition") != "0";
+                return true;
+            }
+            return false;
+        }
+
+        std::string CantPlayAgain(const Library::Summary &demo)
+        {
+            Code run;
+            std::string problem;
+            return !demo.error.empty() ? demo.error : RunOf(demo, run, problem) ? std::string() : problem;
+        }
+
+        void PlayAgain(const Library::Summary &demo, std::function<void()> leave)
+        {
+            Code run;
+            std::string problem;
+            if (!RunOf(demo, run, problem)) return;
+            std::string note = "It meets the same sectors, beacons and stores. The demo stays as it is.";
+            if (!Unlocked(run)) note += "\n" + LockedNote(run);
+            if (demo.otherData) note += "\nThe demo was recorded under other rules than the game plays now: the map may be another.";
+            if (G_->GetCApp()->menu.SaveFileExists()) note += "\nYou have a saved run: this one takes its place.";
+            if (!Recorder::Enabled()) note += "\nRewind's recording is off (OPTIONS): this run would have no demo.";
+            std::string said = note;
+            std::replace(said.begin(), said.end(), '\n', ' ');
+            Log("Cycle: PLAY AGAIN for %s: %s. %s", demo.file.c_str(), Describe(run).c_str(), said.c_str());
+            Windows::ShowRun("PLAY AGAIN", "A new run with this demo's ship and map:", Bold(run), note, "", [run, leave](bool start, bool) {
+                if (!start) return;
+                leave();
+                // (As a player opens the hangar, sets it up and clicks START. A hangar that didn't take it stays open. Where a
+                // saved run is given up for this one, its demo's window asks over the hangar first: HangarTick waits for it.)
+                ShipBuilder &hangar = G_->GetCApp()->menu.shipBuilder;
+                hangar.Open();
+                std::string problem;
+                if (!Apply(run, problem))
+                {
+                    Windows::ShowNotice("PLAY AGAIN", problem, {"OK"});
+                    return;
+                }
+                g_startNext = true;
+            });
+        }
+
+        void HangarTick()
+        {
+            if (!g_startNext || Windows::IsOpen()) return;
+            g_startNext = false;
+            ShipBuilder &hangar = G_->GetCApp()->menu.shipBuilder;
+            if (!hangar.bOpen || Player::Watching() || Input::GetMode() != Input::Mode::Off) return;
+            Log("Cycle: PLAY AGAIN: the run starts (seed %s)", SeedInputBox::seedInput ? SeedInputBox::seedInput->GetText().c_str() : "?");
+            hangar.Finish();
+        }
+
         // The hangar as a player uses it: no demo watched, nothing else of the hangar's open, the seed box there.
         static bool Visible()
         {
@@ -316,6 +401,7 @@ namespace Rewind
         {
             g_set = false;   // (the hangar empties the seed box)
             g_armed = false;
+            g_startNext = false;
         }
 
         void HangarOpened()

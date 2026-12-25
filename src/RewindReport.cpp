@@ -1,7 +1,9 @@
 #include "Global.h"
 #include "Rewind.h"
 
+#include <cmath>
 #include <ctime>
+#include <set>
 
 // A run's report: one HTML file of a demo, to look at in a web browser or to pass on (the demo browser's REPORT). It
 // shows the run as the demo site's page of it does: the page is drawn by the same code, which comes with the game as
@@ -26,7 +28,7 @@ namespace Rewind
 
         // The most of a demo's markers and log lines that go into a report, and of one line's text (a real run of
         // hours has a few thousand of each).
-        static const size_t MAX_MARKS = 100000, MAX_LINES = 50000;
+        static const size_t MAX_MARKS = 100000, MAX_LINES = 50000, MAX_ACTS = 2000000;
         static const uint64_t MAX_TEXT = 4096;
         // What names the player, in META.
         static const char *const NAMING[] = {"player", "ship_name", "comment", "notes", "note_ticks", "continues", "cycle_code"};
@@ -247,6 +249,78 @@ namespace Rewind
             log += "]";
         }
 
+        // The player's input as the report's page counts it (the site's src/pace.ts, packedActs): the keys and buttons
+        // pressed, the turns of the wheel, how far the mouse went between them (in the game's pixels), and FTL's hotkeys as
+        // they were set. Varints: the ticks since the act before, its kind (INPT's), then the key (0: a button, or a letter
+        // typed, whose key no report says), the distance, or a hotkey's list, its place there and its key.
+        static std::string Acts(const std::vector<Demo::Chunk> &chunks)
+        {
+            enum { KEY = 0, KEY_UP = 1, MOVE = 2, LEFT = 3, RIGHT = 5, MIDDLE = 7, WHEEL = 9, TEXT = 10, BLUR = 13, HOTKEY = 20 };
+            struct Act { uint64_t tick; int kind; uint64_t a, b, c; };
+            std::vector<Act> acts;
+            std::set<int64_t> down;   // (a key held down repeats: one press)
+            double way = 0.0;
+            int64_t x = 0, y = 0;
+            bool seen = false;
+            const auto add = [&](uint64_t tick, int kind, uint64_t a) {
+                if (way >= 1.0) acts.push_back({tick, MOVE, (uint64_t)std::floor(way + 0.5), 0, 0});
+                if (way >= 1.0) way = 0.0;
+                acts.push_back({tick, kind, a, 0, 0});
+            };
+            for (const Demo::Chunk &chunk : chunks)
+            {
+                if (chunk.tag != "INPT") continue;
+                size_t at = 0;
+                uint64_t tick;
+                int64_t px = 0, py = 0;
+                if (!Demo::GetVarint(chunk.data, at, tick)) continue;
+                while (at < chunk.data.size() && acts.size() < MAX_ACTS)
+                {
+                    uint64_t delta, count;
+                    int64_t a[7] = {};
+                    if (!Demo::GetVarint(chunk.data, at, delta) || at >= chunk.data.size()) break;
+                    tick += delta;
+                    const int kind = (uint8_t)chunk.data[at++];
+                    if (!Demo::GetVarint(chunk.data, at, count) || count > 7) break;
+                    bool whole = true;
+                    for (size_t i = 0; i < count; ++i) whole = whole && Demo::GetSigned(chunk.data, at, a[i]);
+                    if (!whole) break;
+                    if (kind == MOVE)
+                    {
+                        px += a[0];
+                        py += a[1];
+                        if (seen) way += std::hypot((double)(px - x), (double)(py - y));
+                        x = px;
+                        y = py;
+                        seen = true;
+                    }
+                    else if (kind == KEY)
+                    {
+                        if (down.insert(a[0]).second) add(tick, KEY, (uint64_t)std::max<int64_t>(a[0], 0));
+                    }
+                    else if (kind == KEY_UP) down.erase(a[0]);
+                    else if (kind == BLUR) down.clear();
+                    else if (kind == TEXT && !acts.empty() && acts.back().kind == KEY && acts.back().tick == tick) acts.back().a = 0;
+                    else if (kind == LEFT || kind == RIGHT || kind == MIDDLE || kind == WHEEL) add(tick, kind, 0);
+                    else if (kind == HOTKEY && count == 3)
+                        acts.push_back({tick, HOTKEY, (uint64_t)std::max<int64_t>(a[0], 0), (uint64_t)std::max<int64_t>(a[1], 0), (uint64_t)std::max<int64_t>(a[2], 0)});
+                }
+            }
+            std::string out;
+            uint64_t last = 0;
+            for (const Act &act : acts)
+            {
+                Demo::PutVarint(out, act.tick > last ? act.tick - last : 0);
+                last = std::max(last, act.tick);
+                Demo::PutVarint(out, (uint64_t)act.kind);
+                Demo::PutVarint(out, act.a);
+                if (act.kind != HOTKEY) continue;
+                Demo::PutVarint(out, act.b);
+                Demo::PutVarint(out, act.c);
+            }
+            return out;
+        }
+
         static std::string Now()
         {
             const std::time_t now = std::time(nullptr);
@@ -401,11 +475,11 @@ namespace Rewind
 
         // A run's numbers, by their column in a file.
         enum Column { SCORE, SHIPS_DEFEATED, BEACONS_EXPLORED, SCRAP_COLLECTED, SCRAP_REWARDS, JUMPS, FIGHTS, STORES, EVENTS, DIVES, SPENT_IN_STORES, SCRAP_SPENT,
-                      SCRAP_FROM_SALES, CREW_GAINED, CREW_LOST, HULL_LOST, HULL_REPAIRED, LOWEST_HULL, HULL_LEFT, PAUSED_IN_FIGHTS, PAUSED_OUTSIDE, TIME,
+                      SCRAP_FROM_SALES, CREW_GAINED, CREW_LOST, CREW_DISMISSED, HULL_LOST, HULL_REPAIRED, LOWEST_HULL, HULL_LEFT, PAUSED_IN_FIGHTS, PAUSED_OUTSIDE, TIME,
                       NUMBER_COLUMNS };
         static const char *const COLUMN_NAMES[NUMBER_COLUMNS] = {
             "score", "ships defeated", "beacons explored", "scrap collected", "scrap in rewards", "jumps", "fights", "stores", "events", "dives", "spent in stores", "scrap spent",
-            "scrap from sales", "crew gained", "crew lost", "hull lost", "hull repaired", "lowest hull", "hull left", "paused in fights", "paused outside", "time"};
+            "scrap from sales", "crew gained", "crew lost", "crew dismissed", "hull lost", "hull repaired", "lowest hull", "hull left", "paused in fights", "paused outside", "time"};
         static const int LAST_SECTOR = 8;
         static const size_t MAX_SECTORS = 20;   // of a demo's lists
 
@@ -488,6 +562,22 @@ namespace Rewind
             return out;
         }
 
+        // How many of the crew the run's player sent away: the summary's lines "<sector> dismissed <scrap> crew ...".
+        static long long Dismissed(const std::string &items)
+        {
+            long long count = 0;
+            for (size_t from = 0; from < items.size();)
+            {
+                const size_t to = std::min(items.find('\n', from), items.size());
+                const std::string line = items.substr(from, to - from);
+                const size_t kind = line.find(' '), scrap = kind == std::string::npos ? kind : line.find(' ', kind + 1);
+                const size_t name = scrap == std::string::npos ? scrap : line.find(' ', scrap + 1);
+                if (name != std::string::npos && line.compare(kind + 1, scrap - kind - 1, "dismissed") == 0 && line.compare(name + 1, 5, "crew ") == 0) ++count;
+                from = to + 1;
+            }
+            return count;
+        }
+
         // The run of a demo added to its ship's sets and every ship's. False: its run doesn't count.
         static bool AddRun(const Library::Summary &s, Sets &sets, Kinds &kinds)
         {
@@ -514,7 +604,7 @@ namespace Rewind
             if (number("ships_defeated", v)) set(SHIPS_DEFEATED, (double)v);
             if (number("beacons_explored", v)) set(BEACONS_EXPLORED, (double)v);
             if (number("scrap_collected", v)) set(SCRAP_COLLECTED, (double)v);
-            set(JUMPS, (double)orZero("jumps"));
+            set(JUMPS, Whole(s.Jumps(), v) ? (double)v : 0.0);
             set(FIGHTS, (double)orZero("fights"));
             set(STORES, (double)orZero("stores"));
             set(EVENTS, (double)orZero("events"));
@@ -523,7 +613,12 @@ namespace Rewind
             set(SCRAP_FROM_SALES, (double)orZero("scrap_sold"));
             // (Before 0.72 a renamed crew member was written as one dismissed and one gained: counted as the demo says.)
             set(CREW_GAINED, (double)orZero("crew_gained"));
-            set(CREW_LOST, (double)orZero("crew_lost"));
+            // (Lost: dead for good, or taken by an event. META's crew_lost has those dismissed in it too. Since 0.72 the
+            // summary's lines tell them apart; in an older demo they are among the dead. The site: src/runsum.ts, fromMeta.)
+            const bool told = !s.Meta("systems_start").empty() && s.Meta("log_rules").empty();
+            const long long dismissed = told ? Dismissed(s.Meta("items")) : 0;
+            set(CREW_LOST, (double)std::max(0LL, orZero("crew_lost") - dismissed));
+            if (told) set(CREW_DISMISSED, (double)dismissed);
             long long fought = 0, calm = 0;
             const bool hasFought = number("paused_fight", fought), hasCalm = number("paused_calm", calm);
             if (hasFought || hasCalm)
@@ -954,6 +1049,7 @@ namespace Rewind
             std::string run = "{\"file\":" + Page::Text(file) + ",\"size\":" + std::to_string(bytes.size()) + ",\"sha256\":" + Page::Text(sha) +
                               ",\"made\":" + Page::Text(Now()) + ",\"by\":" + Page::Text(VERSION) + ",\"head\":" + Object(head, true) +
                               ",\"meta\":" + Object(meta, named) + ",\"marks\":" + marks + ",\"log\":" + log +
+                              ",\"acts\":\"" + (legacy ? std::string() : Page::Base64(Acts(chunks))) + "\"" +
                               ",\"fullLog\":" + (options.log && !legacy ? "true" : "false") + ",\"technical\":" + (options.technical && !legacy ? "true" : "false") +
                               ",\"numbers\":" + (numbers.empty() ? "null" : numbers) + ",\"vs\":" + (numbers.empty() ? "\"\"" : "\"player\"") +
                               ",\"legacy\":" + (legacy ? "true" : "false") + "}";

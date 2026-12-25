@@ -388,6 +388,7 @@ HOOK_METHOD(ShipBuilder, OnLoop, () -> void)
     if (SeedInputBox::seedInput && !bRenaming) SeedInputBox::seedInput->OnLoop();
     SeedRepeat();
     G_->GetMouseControl()->bHideMouse = bRenaming || SeedInputBox::seedInput->GetActive();
+    Rewind::Cycle::HangarTick();
 }
 
 HOOK_METHOD(ShipBuilder, MouseMove, (int x, int y) -> void)

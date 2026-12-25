@@ -65,7 +65,7 @@ namespace Rewind
             // the run plays, but the watching player's own again once the demo is over.)
             int sound = 0, music = 0;
             bool altPause = false, touchAutoPause = false, achPopups = false, frameLimit = false, showPaths = false,
-                 colorblind = false;
+                 colorblind = false, vsync = false, lowend = false;
         };
         static Options g_players;
         // REWIND's play: what the player set in FTL's options while playing on is their own (their keys, how they
@@ -670,7 +670,8 @@ namespace Rewind
         // "<version> <until>", the tick up to which that version's rules hold in it.
         // Since 0.71 the log counts an item waiting over capacity once (Index: Holds; before, twice, as FTL's cargo list
         // does). Since 0.72 it follows a crew member through a rename, and has the fights and the stores (Index: byName).
-        static const double OVER_ONCE = 0.71, LOG_RULES = 0.72;   // (LOG_RULES: the last change's)
+        // Since 0.73 it has the fights' shots and close calls (Fights), and a fight that a jump to the next sector ended once.
+        static const double OVER_ONCE = 0.71, LOG_RULES = 0.73;   // (LOG_RULES: the last change's)
         static std::string g_logVersion;             // the demo's log: the version whose rules it follows
         static uint32_t g_logUntil = NO_ACTION;      // ... up to this tick
         static double VersionNumber(const std::string &version);
@@ -682,6 +683,13 @@ namespace Rewind
         // its playback's markers are made the same way. (By the demo's own markers: a fragment of such a demo too.)
         static bool g_timerRanOn = false;
         bool LossStopsTimer() { return !(g_mode == Mode::Play && !g_takenOver && g_timerRanOn); }
+        // Up to 0.721 the summary counted a jump to the next sector twice (Index::Summary). A demo whose META has a summary
+        // without jumps_rule is one of those, and its playback counts as it did: VERIFY compares the two.
+        static bool g_jumpsTwice = false;
+        bool JumpsTwice()
+        {
+            return g_mode == Mode::Play && !g_takenOver && g_jumpsTwice;
+        }
         bool CargoOverTwice()
         {
             return LogBefore(OVER_ONCE);
@@ -744,6 +752,40 @@ namespace Rewind
             }
         }
 
+        // The viewer's input, watching a demo. While it runs ahead of their pause, unseen (Player::Ahead), any input ends
+        // that and is kept until the game is back at the pause (GiveBack): true. And until they have been still for a
+        // moment again, the demo doesn't run ahead (Player::Stirred). The mouse where it is already isn't any: Windows
+        // says so now and then.
+        static HeldBack g_heldBack = {};
+
+        static bool HoldBack(int kind, std::initializer_list<int> args)
+        {
+            const int *a = args.begin();
+            if (kind == MOUSE_MOVE && !g_heldBack.count && !Player::Moved(a[0], a[1])) return Player::Ahead();
+            Player::Stirred();
+            if (!Player::Ahead()) return false;
+            const int last = g_heldBack.count - 1;
+            const bool follows = kind == MOUSE_MOVE && last >= 0 && g_heldBack.list[last].kind == MOUSE_MOVE;
+            if (!follows && g_heldBack.count == HeldBack::MAX) return true;   // (no room: it is lost)
+            auto &event = g_heldBack.list[follows ? last : g_heldBack.count++];
+            const int dx = follows ? event.args[2] : 0, dy = follows ? event.args[3] : 0;
+            event.kind = kind;
+            for (size_t i = 0; i < 7; ++i) event.args[i] = i < args.size() ? a[i] : 0;
+            if (kind == MOUSE_MOVE)
+            {
+                event.args[2] += dx;
+                event.args[3] += dy;
+            }
+            return true;
+        }
+
+        HeldBack TakeHeldBack()
+        {
+            const HeldBack held = g_heldBack;
+            g_heldBack.count = 0;
+            return held;
+        }
+
         // Whether a handler's call goes on into the game. The player's input (from FTL's dispatcher) and Rewind's own
         // calls are recorded; calls nested in a handler are the game's own business and pass. Rewind's windows
         // take theirs first. While a recording plays, the player's input doesn't reach the game, and the demo's own
@@ -759,9 +801,17 @@ namespace Rewind
                 if (Tick::Fixed()) Tick::EnforceFpu();
                 return true;
             }
+            if (g_mode == Mode::Play && !g_takenOver && g_injectedDepth == 0)
+            {
+                // (Back at the window: what it shows is drawn anew at once, which a demo running ahead doesn't do.)
+                if (kind == FOCUS) Player::Stirred();
+                else if (kind != BLUR && HoldBack(kind, args)) return false;
+            }
             // (A key let go reaches the player even when one of Rewind's windows takes the keys: Ctrl stays down otherwise.)
             if (kind == KEY_UP && g_mode == Mode::Play && g_injectedDepth == 0) Player::KeyUp(*args.begin());
-            if (TakenByWindows(kind, args.begin())) return false;
+            // (A speed key's too: its hold ends, even where the key itself is a window's by now.)
+            const bool speedKey = kind == KEY_UP && Speed::Key(*args.begin(), false);
+            if (TakenByWindows(kind, args.begin()) || speedKey) return false;
             // (The REWIND page of FTL's controls: Rewind's own, as its windows are. Never the game's or the run's.)
             if (kind != FOCUS && kind != BLUR)
             {
@@ -793,6 +843,7 @@ namespace Rewind
                 if (kind == KEY_DOWN && Player::Key(a[0])) return false;
                 if (kind == MOUSE_MOVE) Player::Mouse(a[0], a[1]);
                 if (kind == L_DOWN && Player::Press(a[0], a[1])) return false;
+                if ((kind == L_UP || kind == BLUR) && Player::Release()) return false;   // (one of its windows dragged)
                 bool key = kind == KEY_DOWN || kind == KEY_UP;
                 bool button = kind == L_DOWN || kind == R_DOWN || kind == M_DOWN || kind == L_UP || kind == R_UP || kind == M_UP;
                 if ((key || button) && !Player::LookAllows(key, kind == KEY_DOWN || kind == L_DOWN || kind == R_DOWN || kind == M_DOWN,
@@ -808,16 +859,12 @@ namespace Rewind
             // (The web player's: outside the demo, before it opens, the game takes none of the viewer's input: its main
             // menu is only the way into the demo, never into a game of their own.)
             if (g_mode != Mode::Play && Web::ViewOnly()) return false;
-            if (g_mode != Mode::Play && Recorder::Reloading())   // (the main menu, for a moment: not the player's)
-            {
-                if (kind == KEY_UP) Speed::Key(*args.begin(), false);   // (a speed key let go: its hold ends all the same)
-                return false;
-            }
+            if (g_mode != Mode::Play && Recorder::Reloading()) return false;   // (the main menu, for a moment: not the player's)
             // (The hangar's seed box: its clipboard keys, and the key held down in it.)
             if (g_mode == Mode::Off && (kind == KEY_DOWN || kind == KEY_UP) && Seeds::Key(*args.begin(), kind == KEY_DOWN)) return false;
             if (g_mode == Mode::Off && kind == KEY_DOWN && Player::MenuKey(*args.begin())) return false;   // (F9: a demo)
             // (The speed keys, while playing: Rewind's, never the run's.)
-            if ((kind == KEY_DOWN || kind == KEY_UP) && Speed::Key(*args.begin(), kind == KEY_DOWN)) return false;
+            if (kind == KEY_DOWN && Speed::Key(*args.begin(), true)) return false;
             if (kind == KEY_DOWN && Cycle::PauseKey(*args.begin())) return false;   // (a no-pause cycle run, pausing off)
             if (kind == KEY_DOWN && Notes::Key(*args.begin())) return false;   // (a demo note: its box opens)
             // (The pause menu's HIDE/SHOW TIMER: the player's, not the run's.)
@@ -956,6 +1003,35 @@ namespace Rewind
             }
         };
 
+        // The input kept while the demo ran ahead of a pause (HoldBack), as the platform layer would hand it over now.
+        void GiveBack(const HeldBack &held)
+        {
+            if (!held.count) return;
+            CApp *app = G_->GetCApp();
+            Dispatch dispatch;
+            GameCoordinates gameCoordinates(app);
+            for (int i = 0; i < held.count; ++i)
+            {
+                const int *a = held.list[i].args;
+                switch (held.list[i].kind)
+                {
+                case KEY_DOWN: app->OnKeyDown((SDLKey)a[0]); break;
+                case KEY_UP: app->OnKeyUp((SDLKey)a[0]); break;
+                case MOUSE_MOVE: app->OnMouseMove(a[0], a[1], a[2], a[3], a[4] != 0, a[5] != 0, a[6] != 0); break;
+                case L_DOWN: app->OnLButtonDown(a[0], a[1]); break;
+                case L_UP: app->OnLButtonUp(a[0], a[1]); break;
+                case R_DOWN: app->OnRButtonDown(a[0], a[1]); break;
+                case R_UP: app->OnRButtonUp(a[0], a[1]); break;
+                case M_DOWN: app->OnMButtonDown(a[0], a[1]); break;
+                case M_UP: app->OnMButtonUp(a[0], a[1]); break;
+                case WHEEL: app->OnMouseWheel(a[0] != 0, a[1] != 0); break;
+                case TEXT_INPUT: app->OnTextInput(a[0]); break;
+                case TEXT_EVENT: app->OnTextEvent((CEvent::TextEvent)a[0]); break;
+                default: break;
+                }
+            }
+        }
+
         // Shift or Ctrl as the game sees it: recorded where it changes; while a recording plays, as recorded.
         bool Modifier(bool shift, bool live)
         {
@@ -1055,11 +1131,8 @@ namespace Rewind
         // it (CApp::UpdateFullScreen's hook, below). A demo's input never changes it: FTL's options screen sets it
         // itself (its list of window modes, the "keep these settings?" countdown), not only through
         // Settings::ToggleFullScreen, and its next frame would switch the watching player's window.
-        struct WindowMode
-        {
-            int fullscreen = 0, current = 0, last = 0;
-            bool known = false;
-        };
+        // (But the watching player's own switch there, in FTL's options opened from their menu, until that is closed: no
+        // input of the demo's comes meanwhile. FTL ends its record of the switch as its options close.)
         static WindowMode g_windowMode;
 
         static void PutWindowModeBack()
@@ -1068,8 +1141,8 @@ namespace Rewind
             if (!g_windowMode.known || (settings->fullscreen == g_windowMode.fullscreen && settings->currentFullscreen == g_windowMode.current &&
                                         settings->lastFullscreen == g_windowMode.last))
                 return;
-            Log("Input: the demo's display mode (%d) isn't applied: the window stays as the watching player has it (%d)",
-                settings->fullscreen, g_windowMode.fullscreen);
+            Log("Input: the demo's display mode (%d) isn't applied: the window stays as the watching player has it (%d; %d %d for %d %d)",
+                settings->fullscreen, g_windowMode.fullscreen, settings->currentFullscreen, settings->lastFullscreen, g_windowMode.current, g_windowMode.last);
             settings->fullscreen = g_windowMode.fullscreen;
             settings->currentFullscreen = g_windowMode.current;
             settings->lastFullscreen = g_windowMode.last;
@@ -1077,6 +1150,7 @@ namespace Rewind
 
         void BeforeFullScreen()
         {
+            if (Player::OwnMenuOpen()) return;
             if (g_mode == Mode::Play || Verify::CommandLine()) PutWindowModeBack();
         }
 
@@ -1084,6 +1158,11 @@ namespace Rewind
         void AfterFullScreen()
         {
             SettingValues *settings = G_->GetSettings();
+            if (g_windowMode.known && g_windowMode.fullscreen != settings->fullscreen && Player::OwnMenuOpen())
+            {
+                g_windowMode.own = true;
+                Log("Input: the window's mode is now %d, set in FTL's options while watching", settings->fullscreen);
+            }
             g_windowMode.fullscreen = settings->fullscreen;
             g_windowMode.current = settings->currentFullscreen;
             g_windowMode.last = settings->lastFullscreen;
@@ -1107,6 +1186,8 @@ namespace Rewind
             settings->frameLimit = g_players.frameLimit;
             settings->showPaths = g_players.showPaths;
             settings->colorblind = g_players.colorblind;
+            settings->vsync = g_players.vsync;
+            settings->lowend = g_players.lowend;
             SwitchLanguage(g_players.language);
             if (ChoiceBox *box = g_players.textKept ? EventBox() : nullptr)
             {
@@ -1134,6 +1215,8 @@ namespace Rewind
             g_players.frameLimit = settings->frameLimit;
             g_players.showPaths = settings->showPaths;
             g_players.colorblind = settings->colorblind;
+            g_players.vsync = settings->vsync;
+            g_players.lowend = settings->lowend;
             const ChoiceBox *box = EventBox();
             g_players.textKept = box != nullptr;
             g_players.textSize = box ? box->fontSize : 0;
@@ -1307,17 +1390,87 @@ namespace Rewind
             g_ownChanged = true;
         }
 
+        // (Set anew while a demo is watched, in FTL's options: saved as theirs when the playback ends, StopPlayback.)
         void SetPlayersVolumes(int sound, int music)
         {
-            if (!g_players.kept) return;
+            if (!g_players.kept || (g_players.sound == sound && g_players.music == music)) return;
             g_players.sound = sound;
             g_players.music = music;
+            g_ownChanged = true;
+        }
+
+        void OwnSet() { if (g_players.kept) g_ownChanged = true; }
+
+        OwnLook GameLook()
+        {
+            const SettingValues *s = G_->GetSettings();
+            return OwnLook{s->vsync, s->frameLimit, s->lowend, s->colorblind, s->showPaths, s->achPopups, s->altPause};
+        }
+
+        static OwnLook PlayersLook()
+        {
+            return OwnLook{g_players.vsync, g_players.frameLimit, g_players.lowend, g_players.colorblind, g_players.showPaths,
+                           g_players.achPopups, g_players.altPause};
+        }
+
+        static void SetGameLook(const OwnLook &look)
+        {
+            SettingValues *s = G_->GetSettings();
+            s->vsync = look.vsync;
+            s->frameLimit = look.frameLimit;
+            s->lowend = look.lowend;
+            s->colorblind = look.colorblind;
+            s->showPaths = look.showPaths;
+            s->achPopups = look.achPopups;
+            s->altPause = look.altPause;
+        }
+
+        void ShowPlayersLook() { if (g_players.kept) SetGameLook(PlayersLook()); }
+
+        // (The pause without the focus isn't put into the settings: a demo of before FOCUS_PAUSE has the game's own.)
+        void SetPlayersLook(const OwnLook &look)
+        {
+            if (!g_players.kept) return;
+            OwnLook now = look;
+            now.altPause = G_->GetSettings()->altPause;
+            SetGameLook(now);
+            const OwnLook was = PlayersLook();
+            if (std::memcmp(&was, &look, sizeof was) == 0) return;
+            g_players.vsync = look.vsync;
+            g_players.frameLimit = look.frameLimit;
+            g_players.lowend = look.lowend;
+            g_players.colorblind = look.colorblind;
+            g_players.showPaths = look.showPaths;
+            g_players.achPopups = look.achPopups;
+            g_players.altPause = look.altPause;
+            g_ownChanged = true;
+        }
+
+        WindowMode KeptWindowMode() { return g_windowMode; }
+
+        void PutBackWindowMode(const WindowMode &mode)
+        {
+            if (!mode.known) return;
+            SettingValues *settings = G_->GetSettings();
+            g_windowMode = mode;
+            settings->fullscreen = mode.fullscreen;
+            settings->currentFullscreen = mode.current;
+            settings->lastFullscreen = mode.last;
         }
 
         bool PlayersHotkeys(HotkeyKeys &keys) { return g_players.kept && KeysOf(g_players.hotkeys, keys); }
         void SetPlayersHotkeys(const HotkeyKeys &keys)
         {
-            if (g_players.kept) SetKeys(g_players.hotkeys, keys);
+            if (!g_players.kept) return;
+            HotkeyKeys was;
+            bool same = KeysOf(g_players.hotkeys, was);
+            for (int list = 0; same && list < HotkeyKeys::LISTS; ++list)
+            {
+                same = was.count[list] == keys.count[list] && std::equal(was.key[list], was.key[list] + was.count[list], keys.key[list]);
+            }
+            if (same) return;
+            SetKeys(g_players.hotkeys, keys);
+            g_ownChanged = true;
         }
         bool GameHotkeys(HotkeyKeys &keys) { return KeysOf(G_->GetSettings()->hotkeys, keys); }
         void SetGameHotkeys(const HotkeyKeys &keys) { SetKeys(G_->GetSettings()->hotkeys, keys); }
@@ -1333,6 +1486,19 @@ namespace Rewind
                 }
             }
             return 0;
+        }
+
+        const char *PlayersControl(int key)
+        {
+            const auto &lists = g_players.kept ? g_players.hotkeys : G_->GetSettings()->hotkeys;
+            for (const std::vector<HotkeyDesc> &list : lists)
+            {
+                for (const HotkeyDesc &hotkey : list)
+                {
+                    if (hotkey.key == key && !hotkey.name.empty()) return hotkey.name.c_str();
+                }
+            }
+            return nullptr;
         }
 
         // (An empty value takes the entry out.)
@@ -1422,16 +1588,16 @@ namespace Rewind
             Player::RestoreProfile();   // (while the playback's sandbox still holds)
             PutShipsBack();
             std::remove(PlaybackSaveFile().c_str());   // the playback's own continue file, if its run saved
-            const bool own = g_ownChanged && g_players.kept;
+            const bool own = (g_ownChanged || g_windowMode.own) && g_players.kept;
             RestoreOptions();
             g_mode = Mode::Off;
-            g_ownChanged = false;
+            g_ownChanged = g_windowMode.own = false;
             Log("Input: playback stopped at tick %u; the player's options are back", RunTick());
             if (own)
             {
-                // (What they set in FTL's options during REWIND's play: FTL saves the options as they close, which a
-                // playback keeps from settings.ini.)
-                Log("Input: the options the player set during REWIND's play are saved as their own");
+                // (What they set in FTL's options during REWIND's play, or in those of the menu while watching: FTL saves the
+                // options as they close, which a playback keeps from settings.ini.)
+                Log("Input: the options the player set while the demo was open are saved as their own");
                 Settings::SaveSettings();
             }
         }
@@ -3434,6 +3600,7 @@ namespace Rewind
             g_logVersion = VERSION;
             g_logUntil = NO_ACTION;
             g_timerRanOn = Index::TimerRanOn(chunks);
+            g_jumpsTwice = false;
             g_countersUntil = NO_ACTION;
             g_countersSet.clear();
             g_guessAt = -1;
@@ -3461,10 +3628,12 @@ namespace Rewind
                 }
                 else if (chunk.tag == "META" && (ok = Demo::ParsePairs(chunk.data, pairs)))
                 {
-                    bool fragment = false;
+                    bool fragment = false, summary = false, once = false;
                     long branch = -1;
                     for (const auto &p : pairs)
                     {
+                        summary = summary || p.first == "summary";
+                        once = once || p.first == "jumps_rule";
                         g_timerAtStart = g_timerAtStart || (p.first == "timer_start" && p.second == "0");
                         if (p.first == "log_rules")
                         {
@@ -3494,6 +3663,7 @@ namespace Rewind
                             p.second.find_first_not_of("0123456789") == std::string::npos)
                             branch = std::atol(p.second.c_str());
                     }
+                    g_jumpsTwice = summary && !once;
                     if (fragment && branch > 0) g_startsAt = (uint32_t)branch;
                     g_lowEndMayBe = g_lowEndMayBe || fragment;
                     g_cut = g_cut || fragment;
@@ -3511,7 +3681,7 @@ namespace Rewind
                         else if (p.first == "save_from") from = std::atoi(p.second.c_str());
                         else if (p.first == "save_size") size = (size_t)std::strtoul(p.second.c_str(), nullptr, 10);
                     }
-                    if (index > 65535)   // (a checkpoint every two minutes: 65536 is 2000 hours)
+                    if (index > 65535)   // (a checkpoint every minute: 65536 is 1000 hours)
                     {
                         Log("Input: %s: an INIT's load index %d is out of range", path.c_str(), index);
                         return false;
@@ -4097,6 +4267,14 @@ namespace Rewind
             Random::SeedAll(seed);
         }
 
+        void Key(int key)
+        {
+            CApp *app = G_->GetCApp();
+            Injected injected;
+            app->OnKeyDown((SDLKey)key);
+            app->OnKeyUp((SDLKey)key);
+        }
+
     }
 }
 
@@ -4339,7 +4517,7 @@ HOOK_STATIC_PRIORITY(Settings, SaveSettings, -9000, () -> void)
 HOOK_STATIC_PRIORITY(Settings, ToggleFullScreen, -9000, () -> void)
 {
     LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::ToggleFullScreen -> Begin (RewindInput.cpp)\n")
-    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play)
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play && !Rewind::Player::OwnOptionsOpen())
     {
         Rewind::Log("Input: full screen isn't switched while a demo plays, at tick %u (the window is the watching player's)", Rewind::Input::RunTick());
         return;
@@ -4360,7 +4538,7 @@ HOOK_METHOD_PRIORITY(CApp, UpdateFullScreen, -9000, () -> void)
 HOOK_STATIC_PRIORITY(Settings, ToggleVSync, -9000, () -> void)
 {
     LOG_HOOK("HOOK_STATIC_PRIORITY -> Settings::ToggleVSync -> Begin (RewindInput.cpp)\n")
-    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play)
+    if (Rewind::Input::GetMode() == Rewind::Input::Mode::Play && !Rewind::Player::OwnOptionsOpen())
     {
         Rewind::Log("Input: vsync isn't switched while a demo plays, at tick %u (the window is the watching player's)", Rewind::Input::RunTick());
         return;

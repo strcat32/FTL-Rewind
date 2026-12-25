@@ -20,7 +20,7 @@
 // steer the playback:
 //   Space        pause or play
 //   + and -      faster or slower: 1/4x, 1/2x, 1x, 2x, 4x, 8x, 16x (Up and Down too)
-//   .            one tick on, while paused
+//   . and ,      one tick on, one tick back, while paused
 //   Right, Left  a step on, a step back (OPTIONS' step: a second by default; 1 or 10 frames, 2 or 5 s); held down,
 //                on and on until let go
 //   Ctrl+Left, Ctrl+Right  the previous or the next beacon; Home: the start
@@ -71,12 +71,13 @@ namespace Rewind
         static bool g_paused = false;
         static int g_speed = NORMAL_SPEED;
         // The speed the run was played at (OPTIONS' recorded_speed): its changes by tick, from the log's speed lines, which
-        // say it since 0.72 (Index::AddSpeed). The watcher's own speed goes before it up to the demo's next change: in
-        // the stretch it was set in, from g_ownFrom to before g_ownTo.
+        // say it since 0.72 (Index::AddSpeed). With the option on, one speed counts, the one chosen last: the run's own
+        // ("=", its button beside the speed button; so a demo begins), the speed button's (g_speed, 1x too), or that of a
+        // speed key switched on (TOGGLE: Speed's). A speed key held (HOLD) goes before them all while it is down.
         static bool g_recordedSpeed = false;
+        static bool g_asRun = true;                 // ("=": the run's own, not the speed button's)
         static std::vector<std::pair<uint32_t, double>> g_speeds;
         static bool g_speedsUnsaid = false;         // (the speed keys were used, at speeds its log doesn't say)
-        static uint32_t g_ownFrom = 0, g_ownTo = 0;
         static double g_rateSet = 1.0;              // the speed last set (ApplyRate)
         static std::vector<Index::Mark> g_marks;    // the demo's time line
 
@@ -85,7 +86,8 @@ namespace Rewind
         static uint32_t g_seekTarget = 0;
         static uint32_t g_seekFrom = 0;                 // where the seek's way began (its box's progress)
         static double g_seekStarted = 0.0;
-        static bool g_muted = false;                    // the game's sounds and music silenced for a seek
+        enum { SILENT_EFFECTS = 1, SILENT_MUSIC = 2 };
+        static int g_muted = 0;                         // what of the game is silenced, for a seek or a load in place
         static uint32_t g_runStart = 0;                 // the tick the run begins (after the hangar)
         static uint32_t g_afterRun = Input::NO_ACTION;  // a seek asked for before the run began
         static uint32_t g_retriedAt = Input::NO_ACTION; // the tick a playback in line went out of step at, tried again once (SeekAgain)
@@ -117,15 +119,15 @@ namespace Rewind
         static float g_shakeX = 0.f, g_shakeY = 0.f;
         static bool g_paleLinksDue = false;             // (full information: every beacon's lines, before FTL's first)
         // FTL's pause menu while watching (a look's: the run's difficulty and seed to see), with CONTINUE WATCHING,
-        // OPTIONS (Rewind's for watching) and MAIN MENU (out of the demo) only, in the web player SOUND AND KEYS in
-        // MAIN MENU's place (its page is the demo's: nothing to leave to): asked for by its button or Escape (at the
+        // OPTIONS (Rewind's for watching), FTL OPTIONS (FTL's own; SOUND AND KEYS in the web player) and MAIN MENU (out of the
+        // demo; not in the web player: its page is the demo's, nothing to leave to) only: asked for by its button or Escape (at the
         // frame's end), open, and whether the demo played as it was asked for (CONTINUE WATCHING plays on then). The
         // ship's screens asked for by SHIP.
         static bool g_watchMenuWanted = false, g_watchMenu = false, g_watchMenuResume = false;
         static bool g_shipScreensWanted = false;
         static bool g_mapWanted = false;                // (the star map asked for by JUMP, paused: the frame's end opens it)
-        // The web player's SOUND AND KEYS, opened in that look: FTL's options screen, for the sound's and the music's
-        // volume and the viewer's own hotkeys; its other options off (WatchOptionsTick).
+        // FTL OPTIONS, opened in that look: FTL's options screen, for whatever is the viewer's own there (OwnChoice, the
+        // volumes); its other options off (WatchOptionsTick).
         static bool g_watchOptions = false;
         // What the viewer set there (set: they did), kept for the watch: a restore (a seek, the look undone) puts the
         // game's settings back as the keyframe had them, so these go over them after each (PutBack). And in the web
@@ -136,8 +138,10 @@ namespace Rewind
             bool set;
             int sound, music;                 // FTL's settings (SettingValues)
             float soundVolume, musicVolume;   // its sound control's (BASS's global volumes)
+            bool volumes;                     // (the viewer set them)
             bool hotkeys;
             Input::HotkeyKeys keys;
+            Input::OwnLook look;              // the others that are the viewer's own (the client's: OwnChoice)
         };
         static ViewerOptions g_viewer = {};
         static bool g_lookHotkeys = false;
@@ -296,6 +300,9 @@ namespace Rewind
         // goes back to the keyframe taken at the branch: the demo there, paused, as it was.
         static bool g_rewound = false;
         static bool g_rewindWanted = false;             // (between ticks: PausedFrame, once a look is undone)
+        static bool g_playPaused = false;               // ... and its play begins with FTL's pause (AskPlay)
+        static bool g_toPlay = false;                   // a link to play on from a moment: on the way there (HoldForPlay)
+        static bool g_askingPlay = false;               // ... and there: PLAY FROM HERE open, not answered yet (AskPlay)
         static bool g_returnWanted = false;
         static bool g_asking = false;                   // RETURN's question open (the game held, no tick)
         static uint32_t g_rewindTick = 0;               // the branch
@@ -311,6 +318,10 @@ namespace Rewind
         // Keyframes (Memory): every KEYFRAME_TICKS of the run, and where it begins, while watching; a seek back to a
         // tick after one restores it (between ticks: BeforeTick) and runs on from there.
         static const uint32_t KEYFRAME_TICKS = 120;
+        // ... and on a long seek's way (FTL never saves in a fight, so a seek into a long one runs all of it): the next
+        // seek to anywhere on that way starts close to its target. (Eight on the way up to 0.721: a copy took 50 ms when
+        // that was chosen, it takes 3 now.)
+        static const uint32_t SEEK_KEYFRAME_TICKS = 600;
         // A seek's start, in ticks run (about 2,000 a second unseen): a keyframe's restore ~50 ms, a checkpoint's load
         // through the main menu ~300 ms.
         static const uint64_t KEYFRAME_COST = 100, CHECKPOINT_COST = 600;
@@ -340,6 +351,40 @@ namespace Rewind
         // (The furthest tick the pass has run to: its bar doesn't go back where it goes over a stretch again, SeekAgain.)
         static uint32_t g_prepareFurthest = 0;
         static uint32_t g_prepareResume = Input::NO_ACTION;   // (the pass on from its keyframe there, between ticks: AgainFromSave)
+        // Ahead of a pause: once the viewer has paused and done nothing for AHEAD_STILL ms, the demo runs on from there,
+        // unseen, a keyframe every SEEK_KEYFRAME_TICKS: a seek to anywhere it went starts close to its target. (FTL never
+        // saves in a fight: into the middle of a long one, a seek has nothing else to start from.) The game is set aside
+        // for it, the viewer's look and windows with it (Memory::SetAside), and comes back exactly as it was as soon as
+        // they do anything: their input waits for that (Input's HoldBack). The window keeps its picture meanwhile, and the
+        // music plays on (the sound hooks below). It runs for AHEAD_MS at most, no further than AHEAD_TICKS from the
+        // pause, and goes on from the newest keyframe when the viewer is still again. rewind.cfg "prepare_ahead off": never.
+        struct AheadPass
+        {
+            bool on;             // it runs
+            bool over;           // ... and is over: the game comes back before the next frame's ticks (AheadFrame)
+            bool off;            // no more in this watch (the demo goes out of step ahead)
+            bool drop;           // (so its keyframes are of no use)
+            bool did;            // done for this pause, until the viewer does something
+            uint32_t from;       // the pause's tick
+            uint32_t stillTick;  // the tick paused at, and since when the viewer has done nothing there
+            double still;
+            double started;
+            uint32_t seekTo;     // a seek asked for meanwhile (NO_ACTION: none)
+            uint64_t state;      // the game's state at the pause, which it must be in again
+            const char *why;     // why it is over, for the log
+        };
+        static AheadPass g_ahead = {};
+        static const double AHEAD_STILL = 1000.0, AHEAD_MS = 60000.0;
+        static const uint32_t AHEAD_TICKS = 40 * 60 * Tick::RATE, AHEAD_LEAST = 2 * SEEK_KEYFRAME_TICKS;   // (less left to run: none)
+
+        static void StopAhead(const char *why)
+        {
+            if (!g_ahead.on || g_ahead.over) return;
+            g_ahead.over = true;
+            g_ahead.why = why;
+            Tick::SetFast(false);
+            Tick::SetRate(0.0);
+        }
 
         // Verifying (Verify): the demo run through from the start to its end in line, unseen, as one seek; nothing of
         // the watching player's reaches it but Escape, which stops it.
@@ -391,11 +436,16 @@ namespace Rewind
         static std::vector<Index::LogLine> g_runLog;    // the demo's, as it is (a fragment or a clip goes on from it)
         static std::vector<Index::LogLine> g_shownLog;  // ... as it is shown (Index::Shown)
         static size_t g_runLogNext = 0;                 // the next one to come (g_shownLog's)
+        static std::vector<size_t> g_answers;           // which of its lines answer an event's box with a choice in it (FindVisits)
+        // An event looked up for the outcomes' window (LookUp): where to go back to (NO_ACTION: none under way), and the first
+        // seek's target.
+        static uint32_t g_lookUp = Input::NO_ACTION, g_lookUpTo = Input::NO_ACTION;
         static const double LOGGED_MS = 10000.0;     // a line stays this long (the last 2 s fading)
         static const size_t LOGGED_SHOWN = 6, LOGGED_ROWS = 12;   // lines at most, and rows (a long line takes several)
 
         bool Watching() { return g_watching; }
-        bool Seeking() { return g_seek != Seek::None; }
+        bool Ahead() { return g_ahead.on; }
+        bool Seeking() { return g_seek != Seek::None && !g_ahead.on; }
         bool Quiet() { return g_watching && (g_seek != Seek::None || g_verifying); }
         // (FTL sets the volumes from its options screen's sliders, in the game's loop. The demo's game doing so is
         // the demo's player moving them; the watching player's own are REWIND's play and the web player's SOUND AND
@@ -407,7 +457,7 @@ namespace Rewind
         bool SkipUnseen() { return g_watching && QuietSkip(); }
         static unsigned g_skipDrew = 0;                 // (dev: the frames drawn since a seek began; none in a quick skip)
         void NoteDrawn() { if (g_seek != Seek::None) g_skipDrew++; }
-        bool SeekScreen() { return g_watching && (g_seek != Seek::None || g_verifying) && !QuietSkip(); }
+        bool SeekScreen() { return g_watching && (g_seek != Seek::None || g_verifying) && !QuietSkip() && !g_ahead.on; }
         bool Verifying() { return g_watching && g_verifying; }
         uint32_t SeekingTo() { return g_watching && g_seek == Seek::Running && !g_backPending ? g_seekTarget : Input::NO_ACTION; }
 
@@ -439,9 +489,31 @@ namespace Rewind
 
         enum class Icon { Previous, Play, Pause, Next };
 
-        static Style::Box g_handle, g_previous, g_play, g_next, g_secondBackButton, g_secondButton, g_speedButton, g_skipButton, g_viewButton,
-            g_sensorsButton, g_line, g_rewindButton, g_reportButton, g_outOfStepClose, g_clipButton;
-        static float g_clipRight = 0.f;                 // (CLIP's right end as drawn, with the clip's length: hints go right of it)
+        static Style::Box g_handle, g_previous, g_play, g_next, g_secondBackButton, g_secondButton, g_speedButton, g_runSpeedButton, g_skipButton, g_viewButton,
+            g_sensorsButton, g_line, g_rewindButton, g_reportButton, g_outOfStepClose, g_clipButton, g_outcomesButton, g_hitsButton,
+            g_outcomesClose, g_hitsClose;
+        static Style::Box g_stations[2];                // FTL's two buttons under the crew list, where it had them last: ours stand under them
+        static Style::Box g_side;                       // the row of "?" and "%" under those; CLIP is under it, as wide
+        static bool g_sideDrawn[2] = {false, false};    // this frame's "?" and "%", already (behind a window)
+        // The two windows "?" and "%" open (0 the outcomes, 1 the hit probabilities): where the viewer dragged them, by the
+        // corner nearest to one of the screen's, so that a window that grows stays put there (in the settings); and the
+        // drag under way. Not dragged: each has its own place. The outcomes have two (Pane): one beside an event's box and
+        // one for the last event's, which would lie on the next event's text if it was put where the boxes open.
+        struct WindowPlaces
+        {
+            bool moved[3];
+            int x[3], y[3];
+            bool right[3], low[3];   // which corner: at the window's right, at its bottom
+            int held;                // the place held, from 1 (0: none), and where in the window
+            int inX, inY;
+            bool drags;              // (moved a little since: no click)
+        };
+        static WindowPlaces g_windowPlaces = {};
+        static Style::Box g_windowAt[2];                // each as it was drawn last (w 0: not shown)
+        static Pane g_outcomesAs = OUTCOMES;          // ... and the outcomes' place then
+        static Pane PaneOf(int i) { return i ? HITS : g_outcomesAs; }
+        static double g_windowPressed[2] = {-1e9, -1e9};
+        static const char *const PLACE_KEYS[3] = {"other_choices_at", "hit_window_at", "last_event_at"};
         // The star map's buttons (drawn with it, at its top right: RenderMapButtons): the player's view or full
         // information, and the sector map or the beacon map.
         static Style::Box g_mapViewButton, g_mapFullButton, g_mapSwitchButton, g_sectorClose, g_previewBackButton;
@@ -468,6 +540,14 @@ namespace Rewind
         bool TravelBars() { return g_watching && g_travelBars && !g_rewound && !g_verifying; }
         // (With the player's view too, since 0.71: wherever a ship's rooms are drawn, whatever its sensors show.)
         bool RoomOxygen() { return g_watching && g_roomOxygen && !g_rewound && !g_verifying; }
+        // What an event's choices bring (RewindChoices.cpp): beside every event's box (OPTIONS' other_choices); opened by hand
+        // it stays, with the last event while there is no box.
+        static bool g_otherChoices = true, g_outcomesOpen = false;
+        static bool OutcomesShown() { return g_outcomesOpen || (g_otherChoices && Choices::Offers()); }
+        bool OtherChoices() { return g_watching && !g_rewound && !g_verifying && OutcomesShown() && !SeekScreen(); }
+        // OPTIONS' hit_window: both sides' hit probabilities and hits, live (RewindFights.cpp).
+        static bool g_hitWindow = false;
+        bool HitWindow() { return g_watching && g_hitWindow && !g_rewound && !g_verifying && !SeekScreen(); }
         static bool g_runTimer = false;                 // OPTIONS' run_timer while this demo is watched (T switches)
         // OPTIONS' "step": how far -1S and +1S, Left and Right go, in ticks (1 or 10 frames; 1, 2 or 5 seconds).
         static uint32_t g_stepTicks = Tick::RATE;
@@ -484,12 +564,14 @@ namespace Rewind
         static void ToggleRetract();
         static void TogglePause();
         static void ChangeSpeed(int step);
+        static void PlayAsRun();
         static void AskLeave();
         static void SetFullSensors(bool on);
         static void SetFullMap(bool on);
         static void StartRewind();
         static void AskReturn();
         static void KeepFragment(const std::string &player, const std::string &title, const std::string &comment);
+        static std::string DemoPlayer();
         static void Clip();
         static bool CanClip();
         static std::string ClipProblem();
@@ -526,13 +608,23 @@ namespace Rewind
         static uint32_t SkipTarget(Skippable *what = nullptr);
         static uint32_t OpenWindows();
         static void StopAtEnd(bool sought);
-        static double PlayRate();
+        static bool AsRecorded();
+        static bool RunsSpeed();
+        static bool ButtonCounts();
+        static bool KeyHeld();
+        static double ButtonSpeed();
         // A watching control's key, for a hint: " (S)", nothing without a key; or its name alone.
         static std::string Hk(int action) { return Controls::Key(action) ? " (" + Controls::KeyName(Controls::Key(action)) + ")" : std::string(); }
         static std::string HkName(int action) { return Controls::Key(action) ? Controls::KeyName(Controls::Key(action)) : std::string("no key"); }
         static void RenderRings();
         static void RenderNote();
         static float RenderInputLog(float bottom);
+        static float SideLow();
+        static float LeftOf(float bottom, float room);
+        static void SwitchOutcomes(bool on);
+        static void SwitchHits(bool on);
+        static bool GrabWindow(int x, int y);
+        static void LookUp(uint32_t answer);
         static float NoteTop();
         static std::string ReportFolder(int64_t written);
 
@@ -645,6 +737,36 @@ namespace Rewind
             g_idle.swap(merged);
         }
 
+        // The answers that were a choice. A box's marker says how many choices it has, so the words of one with a single way
+        // on ("Continue...", in the run's language) are known from those; a box that follows another has no marker: it is
+        // told by the words.
+        static void FindAnswers()
+        {
+            g_answers.clear();
+            const auto words = [](const Index::LogLine &line) {
+                const size_t end = line.text.rfind('\n');
+                return end == std::string::npos ? std::string() : line.text.substr(end + 1);
+            };
+            std::vector<std::string> only;
+            size_t mark = 0;
+            for (const Index::LogLine &line : g_shownLog)
+            {
+                if (line.kind != Index::LOG_CHOICE) continue;
+                int choices = 0;   // (of the last box that opened since the answer before)
+                for (; mark < g_marks.size() && g_marks[mark].tick < line.tick; ++mark)
+                {
+                    if (g_marks[mark].kind == Index::EVENT) choices = g_marks[mark].value;
+                }
+                const std::string said = words(line);
+                if (choices == 1 && std::find(only.begin(), only.end(), said) == only.end()) only.push_back(said);
+            }
+            for (size_t i = 0; i < g_shownLog.size(); ++i)
+            {
+                const Index::LogLine &line = g_shownLog[i];
+                if (line.kind == Index::LOG_CHOICE && (line.value > 1 || std::find(only.begin(), only.end(), words(line)) == only.end())) g_answers.push_back(i);
+            }
+        }
+
         // The demo's store visits and event boxes, for SKIP (after the log is read). An event box has a marker when it
         // opens; a box that follows another in a chain has none, so its choice before is where it begins. A new beacon,
         // session or run ends a chain.
@@ -693,6 +815,7 @@ namespace Rewind
                 }
             }
             std::sort(g_decisions.begin(), g_decisions.end());
+            FindAnswers();
             size_t next = 0;
             uint32_t box = Input::NO_ACTION;   // where the box open at a choice began
             for (const Index::LogLine &line : g_shownLog)
@@ -775,6 +898,7 @@ namespace Rewind
                 // (Ticks gone through before: nothing new. Ticks elsewhere, after a seek's load: the hits are known
                 // from here instead, those of the play the viewer is in.)
                 if (g_hits.from <= tick && tick <= g_hits.to) return;
+                if (g_ahead.on) return;   // (ahead of a pause, with a gap to the hits known: those are the viewer's)
                 g_hits.count = 0;
                 g_hits.from = g_hits.to = tick;
                 return;
@@ -921,10 +1045,196 @@ namespace Rewind
             return sector;
         }
 
+        // Where the run is, over the controls' clock: the sector, and which beacon of it the ship is at, counted as it
+        // jumps (the sector's first is 1; one it goes back to counts again, as it has a mark of its own on the time line).
+        struct Place
+        {
+            uint32_t tick;      // from here on
+            int sector, beacon;
+            bool first;         // (in the sector the demo begins in: g_beaconsBefore)
+        };
+        static std::vector<Place> g_places;
+        static int g_beaconsBefore = 0;   // the beacons of that sector from before the demo's first (one that begins with a save)
+
+        // From the demo's markers, as it opens.
+        static void FindPlaces()
+        {
+            g_places.clear();
+            g_beaconsBefore = 0;
+            int sector = 0, beacon = -1;
+            bool first = true;
+            uint32_t entered = Input::NO_ACTION;
+            for (const Index::Mark &mark : g_marks)
+            {
+                if (mark.kind == Index::RESTART) sector = 0;
+                else if (mark.kind == Index::SECTOR && mark.value != sector)
+                {
+                    // (A new sector's marker comes with one for a beacon that is none of its own: the next is its first.)
+                    entered = sector > 0 ? mark.tick : Input::NO_ACTION;
+                    first = g_places.empty();
+                    sector = mark.value;
+                    beacon = -1;
+                    g_places.push_back(Place{mark.tick, sector, 1, first});
+                }
+                else if (mark.kind == Index::BEACON && sector > 0 && mark.value != beacon && mark.tick != entered)
+                {
+                    // (A session's first markers name its sector and beacon again: no jump.)
+                    if (beacon >= 0) g_places.push_back(Place{mark.tick, sector, g_places.back().beacon + 1, first});
+                    beacon = mark.value;
+                }
+            }
+        }
+
+        static const Place *PlaceAt(uint32_t tick)
+        {
+            const auto after = std::upper_bound(g_places.begin(), g_places.end(), tick, [](uint32_t t, const Place &p) { return t < p.tick; });
+            return after == g_places.begin() ? nullptr : &*(after - 1);
+        }
+
+        // The run begins: a demo that begins with a save may begin at a later beacon of its sector. The game's own star
+        // map says how often the ship came to each beacon of it.
+        static void PlacesFrom(uint32_t tick)
+        {
+            g_beaconsBefore = 0;
+            WorldManager *world = G_->GetWorld();
+            StarMap *map = world && world->commandGui ? world->commandGui->starMap : nullptr;
+            if (!map || g_places.empty()) return;
+            const Place *place = PlaceAt(std::max(tick, g_places.front().tick));
+            if (!place->first) return;
+            int visits = 0;
+            for (const Location *l : map->locations) visits += l ? std::max(0, l->visited) : 0;
+            g_beaconsBefore = std::max(0, visits - place->beacon);
+            if (g_beaconsBefore) Log("Player: the demo begins at beacon %d of sector %d (%d by its markers)", visits, place->sector, place->beacon);
+        }
+
+        // "" before the first marker, and for a demo without markers.
+        static std::string PlaceText(uint32_t tick)
+        {
+            const Place *place = PlaceAt(tick);
+            if (!place) return "";
+            return "Sector " + std::to_string(place->sector) + " - Beacon " + std::to_string(place->beacon + (place->first ? g_beaconsBefore : 0));
+        }
+
         void Mouse(int x, int y)
         {
             g_pointerX = x;
             g_pointerY = y;
+            WindowPlaces &p = g_windowPlaces;
+            if (!p.held) return;
+            const int i = p.held - 1;
+            const Style::Box &at = g_windowAt[i == HITS ? 1 : 0];
+            if (!p.drags && std::abs(x - p.inX - (int)at.x) + std::abs(y - p.inY - (int)at.y) < 4) return;
+            p.drags = p.moved[i] = true;
+            p.right[i] = p.low[i] = false;
+            p.x[i] = x - p.inX;
+            p.y[i] = y - p.inY;
+        }
+
+        // The title over a window's frame: FTL's tab (the outcomes), or a label on the frame's line; how high it stands out.
+        static float TitleHeight(int i) { return i ? 12.f : 42.f; }
+        static Style::Box WindowTitle(int i)
+        {
+            const Style::Box &b = g_windowAt[i];
+            return b.w <= 0.f ? Style::Box() : i ? Style::Box(b.x, b.y - 12.f, b.w - 24.f, 26.f) : Style::Box(b.x - 7.f, b.y - 42.f, 170.f, 56.f);
+        }
+        static bool OnWindow(int i, int x, int y) { return g_windowAt[i].Contains(x, y) || WindowTitle(i).Contains(x, y); }
+
+        // (What is drawn under the two windows doesn't light up through them: no pointer for it while that is on one.)
+        struct UnderWindows
+        {
+            const int x = g_pointerX, y = g_pointerY;
+            UnderWindows() { if (OnWindow(0, x, y) || OnWindow(1, x, y)) g_pointerX = g_pointerY = -1; }
+            ~UnderWindows() { g_pointerX = x; g_pointerY = y; }
+        };
+
+        // On the screen with all of its frame and its title.
+        static void OnScreen(int i, float &x, float &y, float w, float h)
+        {
+            x = std::floor(std::max(8.f, std::min(x, 1272.f - w)));
+            y = std::floor(std::max(TitleHeight(i) + 4.f, std::min(y, 712.f - h)));
+        }
+
+        bool PointerIn(const Style::Box &box) { return box.Contains(g_pointerX, g_pointerY); }
+
+        bool WindowMoved(Pane window) { return g_windowPlaces.moved[window]; }
+
+        void PlaceWindow(Pane window, float &x, float &y, float w, float h)
+        {
+            const WindowPlaces &p = g_windowPlaces;
+            const int i = window == HITS ? 1 : 0;
+            if (!i) g_outcomesAs = window;
+            if (p.moved[window])
+            {
+                x = (float)p.x[window] - (p.right[window] ? w : 0.f);
+                y = (float)p.y[window] - (p.low[window] ? h : 0.f);
+            }
+            OnScreen(i, x, y, w, h);
+            g_windowAt[i] = Style::Box(x, y, w, h);
+        }
+
+        // The left button pressed on one of the two windows: held, to be dragged; pressed twice, back to its own place.
+        static bool GrabWindow(int x, int y)
+        {
+            for (int i = 1; i >= 0; --i)   // (the hit probabilities lie over the outcomes)
+            {
+                const Style::Box &b = g_windowAt[i];
+                if (!OnWindow(i, x, y)) continue;
+                const bool twice = RealMs() - g_windowPressed[i] < 400.0;
+                g_windowPressed[i] = RealMs();
+                const Pane window = PaneOf(i);
+                if (twice && g_windowPlaces.moved[window])
+                {
+                    g_windowPlaces.moved[window] = false;
+                    SetSetting(PLACE_KEYS[window], "own");
+                    Log("Player: the %s back at their own place", i ? "hit probabilities" : "outcomes");
+                    return true;
+                }
+                g_windowPlaces.held = window + 1;
+                g_windowPlaces.inX = x - (int)b.x;
+                g_windowPlaces.inY = y - (int)b.y;
+                g_windowPlaces.drags = false;
+                return true;
+            }
+            return false;
+        }
+
+        bool Release()
+        {
+            WindowPlaces &p = g_windowPlaces;
+            if (!p.held) return false;
+            const int i = p.held - 1;
+            p.held = 0;
+            if (!p.drags) return true;
+            p.drags = false;
+            const int at = i == HITS ? 1 : 0;
+            g_windowPressed[at] = -1e9;
+            const Style::Box &b = g_windowAt[at];
+            float x = (float)p.x[i], y = (float)p.y[i];
+            OnScreen(at, x, y, b.w, b.h);
+            p.right[i] = x + b.w / 2.f > 640.f;
+            p.low[i] = y + b.h / 2.f > 360.f;
+            p.x[i] = (int)(x + (p.right[i] ? b.w : 0.f));
+            p.y[i] = (int)(y + (p.low[i] ? b.h : 0.f));
+            SetSetting(PLACE_KEYS[i], std::to_string(p.x[i]) + (p.right[i] ? " right " : " left ") + std::to_string(p.y[i]) + (p.low[i] ? " bottom" : " top"));
+            Log("Player: the %s dragged to %d, %d", i == HITS ? "hit probabilities" : i == OUTCOMES ? "outcomes" : "last event's outcomes", (int)x, (int)y);
+            return true;
+        }
+
+        // Their places as the settings have them ("866 right 539 bottom"; anything else: their own).
+        static void ReadPlaces()
+        {
+            g_windowPlaces = WindowPlaces();
+            for (int i = 0; i < 3; ++i)
+            {
+                int x = 0, y = 0;
+                char side[8] = "", end[8] = "";
+                if (std::sscanf(Setting(PLACE_KEYS[i]).c_str(), "%d %7s %d %7s", &x, side, &y, end) != 4) continue;
+                g_windowPlaces.moved[i] = true;
+                g_windowPlaces.x[i] = std::max(0, std::min(1280, x));
+                g_windowPlaces.y[i] = std::max(0, std::min(720, y));
+                g_windowPlaces.right[i] = std::strcmp(side, "right") == 0;
+                g_windowPlaces.low[i] = std::strcmp(end, "bottom") == 0;
+            }
         }
 
         // A click while a seek runs stops it where it has got to (one backwards, once the demo has started over: at the
@@ -949,6 +1259,7 @@ namespace Rewind
         bool Press(int x, int y)
         {
             if (!g_watching || g_leaving || g_verifying) return true;
+            if (g_toPlay) return true;   // (a link's way to its moment: a stray click wouldn't be let play from another one)
             if (g_rewound)
             {
                 // (The web player's: FTL's menu button would lead out of the page's demo; it asks as REWIND does.)
@@ -964,15 +1275,24 @@ namespace Rewind
                 return true;
             }
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
-            if (g_handle.Contains(x, y)) ToggleRetract();
+            // (The two windows first: they lie over everything, and nothing under them is clicked.)
+            const bool onHits = OnWindow(1, x, y);
+            if (g_hitsClose.Contains(x, y)) SwitchHits(false);
+            else if (!onHits && g_outcomesClose.Contains(x, y)) SwitchOutcomes(false);
+            else if (!onHits && Choices::Asked(x, y) != Input::NO_ACTION) LookUp(Choices::Asked(x, y));
+            else if (GrabWindow(x, y)) {}
+            else if (g_handle.Contains(x, y)) ToggleRetract();
             else if (g_previous.Contains(x, y)) Beacon(-1);
             else if (g_play.Contains(x, y)) TogglePause();
             else if (g_next.Contains(x, y)) Beacon(1);
             else if (g_secondBackButton.Contains(x, y)) Second(-1);
             else if (g_secondButton.Contains(x, y)) Second(1);
             else if (g_speedButton.Contains(x, y)) ChangeSpeed(0);
+            else if (g_runSpeedButton.Contains(x, y)) PlayAsRun();
             else if (g_skipButton.Contains(x, y)) Skip();
             else if (g_clipButton.Contains(x, y)) Clip();
+            else if (g_outcomesButton.Contains(x, y)) SwitchOutcomes(!OutcomesShown());
+            else if (g_hitsButton.Contains(x, y)) SwitchHits(!g_hitWindow);
             else if (g_rewindButton.Contains(x, y)) StartRewind();
             else if (g_reportButton.Contains(x, y) && g_reported > 0) Files::Explore(ReportFolder(g_reported));
             else if (g_outOfStepClose.Contains(x, y))
@@ -998,7 +1318,7 @@ namespace Rewind
             }
             else if (g_line.Contains(x, y)) SeekTo(BarTick(x));
             else if (ClickedSector(x, y) >= 0) AskPreview(ClickedSector(x, y));
-            else if (WatchOptionsOpen()) return false;   // (the web player's OPTIONS: the game's, LookClick)
+            else if (WatchOptionsOpen()) return false;   // (FTL's options: the game's, LookClick)
             else if (g_watchMenu) WatchMenuClick(x, y);   // (nothing else of the game's while it is open)
             // (The demo's own menu, unseen, isn't in the way: DemosMenu.)
             else if (!gui || (gui->menuBox.bOpen && !DemosMenu(gui)) || gui->gameOverScreen.bOpen) return false;
@@ -1031,6 +1351,19 @@ namespace Rewind
             Style::Look look = !enabled ? Style::Look::Off : box.Contains(g_pointerX, g_pointerY) ? Style::Look::Hover : Style::Look::Idle;
             Style::Button(x, g_barY, w, H, label, 12, look);
             if (!enabled) box.w = 0.f;
+        }
+
+        // The speed button and "=" while the run's own speed can count (AsRecorded): the one that does is lit, in its speed's
+        // colour at the top right (Speed::Render).
+        static void SpeedButton(Style::Box &box, float x, float w, const std::string &label, bool lit, const GL_Color &color)
+        {
+            Button(box, x, w, label);
+            if (!lit) return;
+            const GL_Color white(1.f, 1.f, 1.f, 1.f);
+            Style::CutRect(x + 5.f, g_barY + 5.f, w - 10.f, H - 10.f, 2.f, box.Contains(g_pointerX, g_pointerY) ? Style::Mix(color, white, 0.4f) : color);
+            CSurface::GL_SetColor(Style::ButtonText());
+            freetype::easy_printCenter(12, x + w / 2.f, g_barY + std::floor((H - Style::LineHeight(12)) / 2.f) + 3.f, label);
+            CSurface::GL_SetColor(white);
         }
 
         // One of the two sensors' buttons: pressed while it is the one shown.
@@ -1258,6 +1591,59 @@ namespace Rewind
         }
 
         // What a control under the pointer does, and its key, above the controls.
+        static void HintText(const std::string &hint, float hx, float hy, bool around);
+        static bool WindowOpen();
+
+        // ... of the buttons at the crew list, right of them.
+        static void RenderSideHint()
+        {
+            const Style::Box *at = nullptr;
+            const bool under = OnWindow(0, g_pointerX, g_pointerY) || OnWindow(1, g_pointerX, g_pointerY);   // (a button a window lies over)
+            for (const Style::Box *b : {&g_outcomesButton, &g_hitsButton, &g_clipButton})
+            {
+                if (!under && b->Contains(g_pointerX, g_pointerY)) at = b;
+            }
+            if (!at)
+            {
+                // (On a window's title: that it can be dragged.)
+                for (int i = 1; i >= 0; --i)
+                {
+                    const Style::Box &b = g_windowAt[i];
+                    if (g_windowPlaces.held || !WindowTitle(i).Contains(g_pointerX, g_pointerY)) continue;
+                    const float over = b.y - TitleHeight(i) - 22.f;
+                    HintText(g_windowPlaces.moved[PaneOf(i)] ? "Drag to move; double-click: back to its place" : "Drag to move", b.x + 4.f, over > 6.f ? over : b.y + b.h + 8.f, false);
+                    return;
+                }
+                return;
+            }
+            std::string hint;
+            if (at == &g_outcomesButton)
+                hint = std::string(OutcomesShown() ? "Hide" : "Show") + (Choices::Offers() ? " what each choice of this event brings" : " what the last event's choices bring") +
+                       Hk(Controls::WATCH_CHOICES);
+            else if (at == &g_hitsButton)
+                hint = std::string(g_hitWindow ? "Hide" : "Show") + " both sides' hit probabilities, hits and luck, live" + Hk(Controls::WATCH_HITS);
+            else
+            {
+                const std::string problem = ClipProblem();
+                hint = g_clipping && g_rewound ? "The clip begun at " + Clock(LineTime(g_clipFrom)) + " waits while you play: it goes on after RETURN"
+                       : g_clipping            ? "End the clip here (it began at " + Clock(LineTime(g_clipFrom)) + "), then keep it" + Hk(Controls::WATCH_CLIP)
+                       : problem.empty()       ? "Clip the demo from here: CLIP again ends the clip, kept under CLIPS" + Hk(Controls::WATCH_CLIP)
+                                               : problem;
+            }
+            // (Not over what the two windows say, which begin right there: over the title of the one it would lie on.)
+            const float hx = g_side.x + g_side.w + 10.f, w = (float)freetype::easy_measureWidth(10, hint) + 12.f;
+            float hy = at->y + std::floor((at->h - 18.f) / 2.f);
+            for (int k = 0; k < 4; ++k)
+            {
+                const int i = k % 2;
+                const Style::Box &b = g_windowAt[i];
+                if (b.w <= 0.f || hx + w < b.x - 8.f || hx > b.x + b.w + 8.f || hy + 18.f < b.y - TitleHeight(i) || hy > b.y + b.h + 8.f) continue;
+                const float over = b.y - TitleHeight(i) - 22.f;
+                hy = over > 6.f ? over : b.y + b.h + 10.f;
+            }
+            HintText(hint, hx, hy, false);
+        }
+
         static void RenderHint()
         {
             std::string hint;
@@ -1272,23 +1658,15 @@ namespace Rewind
             else if (g_play.Contains(g_pointerX, g_pointerY))
             {
                 hint = g_paused && Input::RunTick() >= LastTick() ? (Web::ViewOnly() ? "The demo's end: seek back to watch more" : "The demo's end: seek back, or Esc for the menu")
-                       : g_paused ? "Play" + Hk(Controls::WATCH_PAUSE) + ", a tick on" + Hk(Controls::WATCH_FRAME) +
+                       : g_paused ? "Play" + Hk(Controls::WATCH_PAUSE) + ", a tick on" + Hk(Controls::WATCH_FRAME) + ", back" + Hk(Controls::WATCH_FRAME_BACK) +
                                         ". Paused, the game's screens and tooltips work: all undone as it plays on"
                                   : "Pause" + Hk(Controls::WATCH_PAUSE);
             }
             else if (g_next.Contains(g_pointerX, g_pointerY)) hint = "The next beacon (Ctrl+" + HkName(Controls::WATCH_ON) + ")";
             else if (g_secondBackButton.Contains(g_pointerX, g_pointerY)) hint = StepWords(g_stepTicks) + " back (" + HkName(Controls::WATCH_BACK) + ", held: on and on; OPTIONS: how far)";
             else if (g_secondButton.Contains(g_pointerX, g_pointerY)) hint = StepWords(g_stepTicks) + " on (" + HkName(Controls::WATCH_ON) + ", held: on and on; OPTIONS: how far)";
-            else if (g_speedButton.Contains(g_pointerX, g_pointerY)) hint = "The speed: faster (" + HkName(Controls::WATCH_FASTER) + "), slower (" + HkName(Controls::WATCH_SLOWER) + ")";
-            else if (g_clipButton.Contains(g_pointerX, g_pointerY))
-            {
-                std::string problem = ClipProblem();
-                hint = g_clipping && g_rewound ? "The clip begun at " + Clock(LineTime(g_clipFrom)) + " waits while you play: it goes on after RETURN"
-                       : g_clipping            ? "End the clip here (it began at " + Clock(LineTime(g_clipFrom)) + "), then keep it" + Hk(Controls::WATCH_CLIP)
-                       : problem.empty()       ? "Clip the demo from here: CLIP again ends the clip, kept under CLIPS" + Hk(Controls::WATCH_CLIP)
-                                         : problem;
-                hx = 0.f;   // (right of CLIP)
-            }
+            else if (g_speedButton.Contains(g_pointerX, g_pointerY)) hint = std::string(AsRecorded() ? "Your own speed instead of the run's" : "The speed") + ": faster (" + (Controls::Key(Controls::WATCH_FASTER) == '=' ? std::string("+") : HkName(Controls::WATCH_FASTER)) + "), slower (" + HkName(Controls::WATCH_SLOWER) + ")";
+            else if (g_runSpeedButton.Contains(g_pointerX, g_pointerY)) hint = RunsSpeed() ? "The demo plays as fast as the run was played (OPTIONS: recorded speed)" : "Play as fast as the run was played again, not at your own speed";
             else if (g_skipPlace.Contains(g_pointerX, g_pointerY))
             {
                 Skippable what = Skippable::None;
@@ -1333,13 +1711,17 @@ namespace Rewind
                     if (std::fabs(BarX(note.first) - (float)g_pointerX) <= 3.f) hint = "Note at " + Clock(LineTime(note.first)) + ": " + note.second;
                 }
             }
-            if (hint.empty()) return;
-            const std::vector<std::string> lines = Style::Wrap(10, hint, 700.f, 12);   // (a long note's: several)
+            if (!hint.empty()) HintText(hint, hx, hy, true);
+        }
+
+        // A hint's text, around hx or from there on.
+        static void HintText(const std::string &hint, float hx, float hy, bool around)
+        {
+            // (A long note's: several lines. Beside one of FTL's windows, which begin at x 340: short ones, not over it.)
+            const std::vector<std::string> lines = Style::Wrap(10, hint, !around && WindowOpen() ? 220.f : 700.f, 12);
             float w = 0.f;
             for (const std::string &line : lines) w = std::max(w, (float)freetype::easy_measureWidth(10, line) + 12.f);
-            // (In CLIP's row, over the controls: right of it.)
-            const float leftmost = g_clipButton.w > 0.f && hy == g_barY - 22.f ? g_clipRight + 6.f : BAR_X;
-            hx = std::max(leftmost, std::min(hx - w / 2.f, 1268.f - w));
+            hx = std::max(BAR_X, std::min(around ? hx - w / 2.f : hx, 1268.f - w));
             const GL_Color yellow(1.f, 0.9f, 0.4f, 1.f);
             if (lines.size() == 1)
             {
@@ -1438,13 +1820,9 @@ namespace Rewind
 
         // The watching player's pointer on the controls (with the line of text over them), or on the sensors' buttons
         // (with theirs under them).
-        static bool PointerOnBar()
+        static bool PointerOn(std::initializer_list<const Style::Box *> boxes)
         {
-            float end = g_retracted || g_retractedByLook ? BAR_X + W_HANDLE : BarEnd();
-            if (!g_barHidden && g_pointerX >= BAR_X - 6.f && g_pointerX <= end + 6.f && g_pointerY >= g_barY - 26.f && g_pointerY <= g_barY + H + 6.f)
-                return true;
-            for (const Style::Box *b : {&g_clipButton, &g_viewButton, &g_sensorsButton, &g_mapViewButton, &g_mapFullButton, &g_mapSwitchButton,
-                                        &g_sectorClose, &g_previewBackButton})
+            for (const Style::Box *b : boxes)
             {
                 if (b->w > 0.f && g_pointerX >= b->x - 3.f && g_pointerX <= b->x + b->w + 3.f && g_pointerY >= b->y - 3.f &&
                     g_pointerY <= b->y + b->h + 3.f)
@@ -1453,8 +1831,21 @@ namespace Rewind
             return false;
         }
 
+        static bool PointerOnBar()
+        {
+            float end = g_retracted || g_retractedByLook ? BAR_X + W_HANDLE : BarEnd();
+            if (!g_barHidden && g_pointerX >= BAR_X - 6.f && g_pointerX <= end + 6.f && g_pointerY >= g_barY - 26.f && g_pointerY <= g_barY + H + 6.f)
+                return true;
+            return PointerOn({&g_viewButton, &g_sensorsButton, &g_mapViewButton, &g_mapFullButton, &g_mapSwitchButton, &g_sectorClose, &g_previewBackButton});
+        }
+
         // ... or on REWIND.
-        static bool PointerOnControls() { return PointerOnBar() || g_rewindButton.Contains(g_pointerX, g_pointerY); }
+        static bool PointerOnControls()
+        {
+            return PointerOnBar() || g_windowPlaces.held || OnWindow(0, g_pointerX, g_pointerY) || OnWindow(1, g_pointerX, g_pointerY) ||
+                   PointerOn({&g_clipButton, &g_outcomesButton, &g_hitsButton, &g_outcomesClose, &g_hitsClose}) ||
+                   g_rewindButton.Contains(g_pointerX, g_pointerY);
+        }
 
         // Paused by the viewer (no seek), one cursor: FTL's, at the viewer's pointer (a look's or not yet), plain; over
         // Rewind's controls the viewer's dot instead. Playing, two: FTL's is the recorded mouse, the dot the viewer's.
@@ -1543,26 +1934,38 @@ namespace Rewind
         }
 
         static void RenderBar(bool behind);
+        static void RenderWindowButtons(bool behind);
         static void RenderViewerWindows(CommandGui *gui);
         static void RenderPausedMarks();
         static void OpenViewerMap();
         static bool DemosWindow(CommandGui *gui, FocusWindow *window);
 
-        static void ClearControls()
+        // The bar isn't there: hidden (B, OPTIONS' hide_bar: the keys alone), or not yet, while the demo starts and its time
+        // line is prepared (that is waited through, or stopped).
+        static bool BarOff()
         {
-            g_handle.w = g_previous.w = g_play.w = g_next.w = g_secondBackButton.w = g_secondButton.w = g_speedButton.w = g_skipButton.w = g_line.w = 0.f;
+            return g_barHidden || g_seek == Seek::ToRun || g_preparing || g_prepareBack || g_prepareAgain || g_prepareResume != Input::NO_ACTION;
+        }
+
+        static void ClearControls(bool all = true)
+        {
+            if (all) g_outcomesButton.w = g_hitsButton.w = g_side.w = 0.f;   // (else drawn apart from the bar: RenderWindowButtons)
+            g_handle.w = g_previous.w = g_play.w = g_next.w = g_secondBackButton.w = g_secondButton.w = g_speedButton.w = g_runSpeedButton.w = g_skipButton.w = g_line.w = 0.f;
             g_skipPlace.w = g_reportButton.w = g_outOfStepClose.w = g_clipButton.w = 0.f;
         }
 
         // With FTL's own controls at the top (CommandGui draws them, dimmed while one of its windows is open, before
         // the window: FTLButton::OnRender's hook below): REWIND, and the controls while a window has them behind it
-        // (not while the pointer is on them: then they are drawn in front, Render).
+        // (not while the pointer is on them, CLIP among them: then they are drawn in front, Render). "?" and "%" stay
+        // behind it with FTL's own at the crew list.
         void RenderWithHud()
         {
             if (!g_watching) return;
+            const UnderWindows under;
             RenderRewindButton();
-            if (g_rewound || g_barDrawn || !WindowOpen() || PointerOnBar()) return;
-            RenderBar(true);
+            if (g_rewound || !WindowOpen()) return;
+            RenderWindowButtons(true);
+            if (!g_barDrawn && !PointerOnBar() && !PointerOn({&g_clipButton})) RenderBar(true);
         }
 
         // The sensors' buttons, with the enemy window as FTL drew it (CombatControl::RenderTarget's hook below):
@@ -1957,7 +2360,7 @@ namespace Rewind
             if (!g_playOnOutOfStep || g_outOfStepClosed == g_outOfStepAt || g_seek != Seek::None || SeekScreen()) return bottom;
             if (!g_stepNotice) return bottom;   // (OPTIONS alone decides, under other rules too)
             const GL_Color red(1.f, 0.3f, 0.25f, 1.f), white(1.f, 1.f, 1.f, 1.f);
-            const float x = 12.f, width = 440.f, buttonW = 78.f;
+            const float width = 440.f, buttonW = 78.f;
             const bool report = g_reported > 0 && !Web::ViewOnly();   // (the web player's: no folder to show)
             // (Until the demo's next save: a checkpoint is taken where the run is calm after one of FTL's own saves,
             // which may be minutes on, so the notice says when.)
@@ -1976,7 +2379,7 @@ namespace Rewind
             const float closeW = Style::CLOSE_SIZE, textW = width - 24.f - (report ? buttonW : closeW) - 8.f;
             const float buttonsH = closeW + (report ? 6.f + H : 0.f);   // (the X, REPORT under it)
             const float h = std::max(buttonsH + 12.f, freetype::easy_measurePrintLines(10, 0.f, 0.f, (int)textW, text).y + 30.f);
-            const float y = bottom - h - 6.f;
+            const float x = LeftOf(bottom, h + 6.f), y = bottom - h - 6.f;
             if (!draw) return y;   // (where it will be)
             CSurface::GL_DrawRect(x, y, width, h, GL_Color(0.f, 0.f, 0.f, 0.8f));
             CSurface::GL_DrawRect(x, y, 3.f, h, red);
@@ -1998,8 +2401,9 @@ namespace Rewind
 
         // Before the game's cursor: the controls (unless a window has them behind it), the note, the log panel, the
         // rings of the recorded clicks; while a run is recorded, a note just written.
-        void Render()
+        static void RenderControls()
         {
+            g_outcomesClose.w = g_hitsClose.w = g_windowAt[0].w = g_windowAt[1].w = 0.f;   // (each with its window)
             if (!g_watching)
             {
                 ClearControls();
@@ -2044,15 +2448,33 @@ namespace Rewind
                 CSurface::GL_PopScissor();
             }
             else if (!g_barDrawn) RenderBar(false);
-            g_barDrawn = false;   // (the next frame's)
+            RenderWindowButtons(false);
+            g_barDrawn = g_sideDrawn[0] = g_sideDrawn[1] = false;   // (the next frame's)
             RenderRewindHint();
             RenderNote();
-            const float logBottom = RenderOutOfStep(NoteTop());
+            float logBottom = RenderOutOfStep(NoteTop());
+            for (float top : {Fights::LeftTop(), Choices::LeftTop()})
+            {
+                if (top > 0.f) logBottom = std::min(logBottom, top - 6.f);
+            }
             if (!g_logDrawn) RenderInputLog(logBottom);   // (under FTL's windows if it could be: RenderLogUnder)
             g_logDrawn = false;
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
             RenderRings();
             g_shakeX = g_shakeY = 0.f;   // (the next frame's, as FTL draws its controls)
+        }
+
+        void Render()
+        {
+            {
+                const UnderWindows under;   // (by where they were drawn a frame ago)
+                RenderControls();
+            }
+            // (The outcomes and the hit probabilities in front of everything: FTL's windows, the controls, the marks of the
+            // demo's clicks. Not over the viewer's own menu, and gone while a seek runs.)
+            Choices::Render();
+            Fights::Render();
+            RenderSideHint();
         }
 
         // FTL's own outlines (1.6.9's pictures, measured from screenshots): each shape's edge pixels, outermost, in
@@ -2150,7 +2572,7 @@ namespace Rewind
 
         // The demo paused by the viewer (not a seek, REWIND's play, the main menu): what it shows is the viewer's to
         // look at, which the frame and the pause sign say, apart from a pause of the demo's own player (FTL's PAUSED).
-        static bool PausedForViewer()
+        bool PausedForViewer()
         {
             return g_watching && g_paused && !g_rewound && !g_leaving && !g_verifying && g_seek == Seek::None && !SeekScreen() &&
                    !G_->GetCApp()->menu.bOpen && Input::RunTick() >= g_runStart;
@@ -2247,43 +2669,167 @@ namespace Rewind
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
 
-        // CLIP, over the controls' left end, a button like theirs (grey while it can't be used: a seek, the run not under
-        // way); while a clip runs, its body red (lighter under the pointer) and the clip's length so far beside it.
-        static const char *const CLIP_LABEL = "CLIP";
-        static const float W_CLIP = 70.f;
-
-        static void RenderClipButton(float x)
+        // Under FTL's two buttons at the crew list (save and return to stations), as large as they are, in Rewind's own
+        // button style, a shade cooler than those of the controls: one for each window that a viewer opens and closes, "?"
+        // what an event's choices bring, "%" the hit probabilities; and CLIP below them, as wide as both: grey while it
+        // can't be used (a seek, the run not under way), its body red while a clip runs, with its length so far. They stay
+        // when the controls slide away.
+        static void SideButton(const Style::Box &b, Style::Look look, const GL_Color &tint, float much)
         {
-            const float y = g_barY - H - 6.f;
-            g_clipButton = Style::Box{x, y, W_CLIP, H};   // (grey too: its hint says why)
-            g_clipRight = x + W_CLIP;
-            const bool usable = CanClip();
-            const bool hover = usable && g_clipButton.Contains(g_pointerX, g_pointerY);
-            if (!g_clipping)
+            Style::Button(b.x, b.y, b.w, b.h, "", 12, look);
+            if (look == Style::Look::Hover || look == Style::Look::Off) return;   // (as every button's)
+            Style::CutRect(b.x + 5.f, b.y + 5.f, b.w - 10.f, b.h - 10.f, 2.f, Style::Mix(Style::ButtonBody(Style::Look::Idle), tint, much));
+        }
+
+        // "?" and "%" while their window is on: pressed in, the body as dark as the lines of FTL's frames, darker still at its
+        // top and left, where the rim's shadow falls; under the mouse the rim is FTL's yellow. The colour of the symbol on it.
+        static GL_Color SideButtonOn(const Style::Box &b, bool hover)
+        {
+            const GL_Color dark = Style::FrameLine(), black(0.f, 0.f, 0.f, 1.f), yellow = Style::ButtonBody(Style::Look::Hover);
+            Style::CutRect(b.x, b.y, b.w, b.h, 4.f, hover ? yellow : Style::ButtonBody(Style::Look::Idle));
+            Style::CutRect(b.x + 3.f, b.y + 3.f, b.w - 6.f, b.h - 6.f, 3.f, Style::Mix(dark, black, 0.55f));
+            Style::CutRect(b.x + 6.f, b.y + 6.f, b.w - 9.f, b.h - 9.f, 2.f, dark);
+            return hover ? yellow : GL_Color(0.55f, 1.f, 0.51f, 1.f);
+        }
+
+        // Where they stand: g_side the row of "?" and "%", under FTL's two.
+        static bool PlaceSide()
+        {
+            // (While a seek runs, the crew list of the ticks it goes through isn't what the screen shows.)
+            const CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            if (gui && !gui->crewControl.crewBoxes.empty() && g_seek == Seek::None && !SeekScreen())
             {
-                Style::Button(x, y, W_CLIP, H, CLIP_LABEL, 12, !usable ? Style::Look::Off : hover ? Style::Look::Hover : Style::Look::Idle);
+                // (What can be clicked of them is 5 px smaller all around than what is seen.)
+                const Globals::Rect *const theirs[2] = {&gui->crewControl.saveStations.hitbox, &gui->crewControl.returnStations.hitbox};
+                for (int i = 0; i < 2; ++i) g_stations[i] = Style::Box(theirs[i]->x - 5.f, theirs[i]->y - 5.f, theirs[i]->w + 10.f, theirs[i]->h + 10.f);
+            }
+            const Style::Box &save = g_stations[0], &back = g_stations[1];
+            g_side.w = 0.f;
+            if (save.w <= 0.f || back.w <= 0.f || BarOff() || SeekScreen()) return false;   // (no crew list yet; or a seek's screen)
+            const float gap = std::max(2.f, back.x - save.x - save.w), h = save.h;
+            g_side = Style::Box(save.x, std::min(save.y + h + gap, g_barY - 26.f - 2.f * h - gap), back.x + back.w - save.x, h);
+            return true;
+        }
+
+        // "?" and "%", one or both: behind one of FTL's windows, dimmed with its own buttons there, and of no use then; but not
+        // beside an event's box, which leaves them free: there they come forward under the mouse. (`behind`: the part that is
+        // drawn before the window.)
+        static void RenderWindowButtons(bool behind)
+        {
+            if (!PlaceSide())
+            {
+                g_outcomesButton.w = g_hitsButton.w = 0.f;
                 return;
             }
-            const GL_Color red(0.93f, 0.3f, 0.26f, 1.f), lightRed(1.f, 0.52f, 0.46f, 1.f);
-            Style::Button(x, y, W_CLIP, H, "", 12, Style::Look::Idle);
-            Style::CutRect(x + 5.f, y + 5.f, W_CLIP - 10.f, H - 10.f, 2.f, hover ? lightRed : red);
-            CSurface::GL_SetColor(Style::ButtonText());
-            freetype::easy_printCenter(12, x + W_CLIP / 2.f, y + std::floor((H - Style::LineHeight(12)) / 2.f) + 3.f, CLIP_LABEL);
-            const uint32_t now = g_rewound ? g_rewindTick : g_seek != Seek::None ? g_seekTarget : Input::RunTick();
-            const uint32_t length = now > g_clipFrom ? now - g_clipFrom : g_clipFrom - now;
-            g_clipRight += 6.f + Style::Label(g_clipRight + 6.f, y + 4.f, H - 8.f, Clock(length), 12, lightRed);
+            // (The symbols, a digit a pixel: how much of it they cover, in 15ths, so that their edges are soft.)
+            static const int ICON = 16;
+            static const char *const QUESTION[ICON] = {
+                ".....39CD93.....", "....7FFFFFF7....", "...5FFFFFFFF5...", "...DFFA22AFFD...",
+                "..1FFE....EFF2..", "...DF9....CFF2..", "...13....3FFF1..", "........3DFFA...",
+                ".......7FFFE2...", "......5FFFE3....", "......7FFB1.....", "......1BB1......",
+                ".......66.......", "......8FF8......", "......AFFA......", "......3CC3......"};
+            static const char *const PERCENT[ICON] = {
+                "................", "..7DD91....6D4..", ".9FFFFC...4FF7..", "2FF64EF6.1DFC...",
+                "5FC..9F8.BFE2...", "2FF64EF67FF5....", ".9FFFFC4FF8.....", "..7DD93EFB......",
+                "......BFE39DD7..", ".....8FF4CFFFFA.", "....5FF85FE46FF2", "...2EFB.7F9..CF5",
+                "...CFD1.5FE46FF2", "..7FF4...CFFFFA.", "..4D6....19DD7..", "................"};
+            const CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
+            const bool window = WindowOpen(), event = window && gui->choiceBox.bOpen && Choices::Room();
+            const float w = g_stations[0].w, h = g_side.h, y = g_side.y;
+            const struct
+            {
+                Style::Box &box;
+                float x;
+                const char *const *icon;
+                bool on, usable;
+            } buttons[2] = {{g_outcomesButton, g_side.x, QUESTION, OutcomesShown(), !window || event},
+                            {g_hitsButton, g_side.x + g_side.w - w, PERCENT, g_hitWindow, !window || event}};
+            for (int i = 0; i < 2; ++i)
+            {
+                const auto &b = buttons[i];
+                const Style::Box at(b.x, y, w, h);
+                b.box = at;
+                if (!b.usable) b.box.w = 0.f;   // (not clicked, no hint)
+                const bool hover = b.box.Contains(g_pointerX, g_pointerY) && !g_windowPlaces.held;
+                if (g_sideDrawn[i] || (behind && hover)) continue;
+                g_sideDrawn[i] = true;
+                GL_Color ink = Style::FrameLine();
+                if (b.on) ink = SideButtonOn(at, hover);
+                else SideButton(at, hover ? Style::Look::Hover : Style::Look::Idle, GL_Color(0.45f, 0.74f, 1.f, 1.f), 0.18f);
+                // (Pressed in: a pixel lower.)
+                const float ix = b.x + std::floor((w - (float)ICON) / 2.f), iy = y + std::floor((h - (float)ICON) / 2.f) + (b.on ? 1.f : 0.f);
+                for (int line = 0; line < ICON; ++line)
+                {
+                    for (int c = 0, run = 1; c < ICON; c += run)
+                    {
+                        const char at = b.icon[line][c];
+                        for (run = 1; c + run < ICON && b.icon[line][c + run] == at;) ++run;
+                        if (at == '.') continue;
+                        GL_Color color = ink;
+                        color.a = (float)(at <= '9' ? at - '0' : at - 'A' + 10) / 15.f;
+                        CSurface::GL_DrawRect(ix + (float)c, iy + (float)line, (float)run, 1.f, color);
+                    }
+                }
+            }
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        // CLIP, with the bar: behind a window or in front of it as that is.
+        static void RenderClipButton()
+        {
+            const GL_Color cool(0.45f, 0.74f, 1.f, 1.f), red(0.93f, 0.3f, 0.26f, 1.f), lightRed(1.f, 0.52f, 0.46f, 1.f);
+            if (PlaceSide() && !Web::ViewOnly())   // (the web player's: watching only)
+            {
+                const float gap = std::max(2.f, g_side.w - 2.f * g_stations[0].w);
+                g_clipButton = Style::Box(g_side.x, g_side.y + g_side.h + gap, g_side.w, g_side.h);   // (grey too: its hint says why)
+                const Style::Box &b = g_clipButton;
+                const bool usable = CanClip(), hover = usable && b.Contains(g_pointerX, g_pointerY);
+                if (g_clipping) SideButton(b, Style::Look::Idle, hover ? lightRed : red, 1.f);
+                else SideButton(b, !usable ? Style::Look::Off : hover ? Style::Look::Hover : Style::Look::Idle, cool, 0.18f);
+                GL_Color text = Style::ButtonText();
+                if (!usable && !g_clipping) text.a = 0.55f;
+                CSurface::GL_SetColor(text);
+                freetype::easy_printCenter(12, b.x + b.w / 2.f, b.y + std::floor((b.h - Style::LineHeight(12)) / 2.f) + 3.f, "CLIP");
+                if (g_clipping)
+                {
+                    const uint32_t now = g_rewound ? g_rewindTick : g_seek != Seek::None ? g_seekTarget : Input::RunTick();
+                    const std::string length = Clock(now > g_clipFrom ? now - g_clipFrom : g_clipFrom - now);
+                    const float w = (float)freetype::easy_measureWidth(12, length) + 12.f;
+                    Style::Label(std::floor(b.x + (b.w - w) / 2.f), b.y + b.h + 4.f, 18.f, length, 12, lightRed);
+                }
+            }
+            CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
+        }
+
+        // The X of one of the two windows, on its frame at the top right.
+        void WindowClose(bool hits, float x, float y, float w)
+        {
+            Style::Box &box = hits ? g_hitsClose : g_outcomesClose;
+            box = Style::Box(x + w - 12.f - Style::CLOSE_SIZE, y - Style::CLOSE_SIZE / 2.f, Style::CLOSE_SIZE, Style::CLOSE_SIZE);
+            Style::CloseButton(box.x, box.y, box.Contains(g_pointerX, g_pointerY) ? Style::Look::Hover : Style::Look::Idle);
+        }
+
+        // Where the log and the notices stand on the left, those `room` high: under the buttons at the crew list, or right
+        // of them where so many crew leave no room for that.
+        static float SideLow()
+        {
+            if (g_side.w <= 0.f) return 0.f;
+            return g_clipButton.w > 0.f ? g_clipButton.y + g_clipButton.h + (g_clipping ? 22.f : 0.f) : g_side.y + g_side.h;
+        }
+        static float LeftOf(float bottom, float room)
+        {
+            const float low = SideLow();
+            return low > 0.f && bottom - room < low + 6.f ? g_side.x + g_side.w + 10.f : BAR_X;
         }
 
         static void RenderBar(bool behind)
         {
             g_barDrawn = true;
-            ClearControls();
-            if (g_barHidden) return;   // (B, OPTIONS' hide_bar: the keys alone)
-            // (Not yet while the demo starts and its time line is prepared: that is waited through, or stopped.)
-            if (g_seek == Seek::ToRun || g_preparing || g_prepareBack || g_prepareAgain || g_prepareResume != Input::NO_ACTION) return;
+            ClearControls(false);
+            if (BarOff()) return;
             uint32_t now = g_seek != Seek::None ? g_seekTarget : Input::RunTick();
             uint32_t length = Input::PlaybackLength();
+            RenderClipButton();
             // (Laid out where they stand when out; while sliding, drawn that much further left; away, not drawn.)
             const float left = BAR_X + W_HANDLE + GAP;
             float slid = Slid();
@@ -2296,7 +2842,6 @@ namespace Rewind
             }
             float x = left - slid * (BarEnd() + 4.f);
             float lineEnd = BarEnd() + (x - left);   // (the right end, slid as far)
-            if (!Web::ViewOnly()) RenderClipButton(x);   // (the web player's: watching only)
             IconButton(g_previous, x, Icon::Previous);
             x += W_ICON + GAP;
             IconButton(g_play, x, g_paused && g_seek == Seek::None ? Icon::Play : Icon::Pause);
@@ -2311,8 +2856,13 @@ namespace Rewind
             x += wSecond + GAP;
             Button(g_secondButton, x, wSecond, "+" + step, g_seek == Seek::None && now < LastTick());
             x += wSecond + GAP;
-            Button(g_speedButton, x, W_SPEED, SpeedText(PlayRate()));   // (a fast forward's while it runs)
+            SpeedButton(g_speedButton, x, W_SPEED, SpeedText(ButtonSpeed()), AsRecorded() && ButtonCounts() && !KeyHeld(), Speed::OwnColor());
             x += W_SPEED + GAP;
+            if (AsRecorded())
+            {
+                SpeedButton(g_runSpeedButton, x, W_ICON, "=", RunsSpeed() && !KeyHeld(), Speed::RunColor());
+                x += W_ICON + GAP;
+            }
             // SKIP: grey but in a store, an event box, a pause or an idle stretch of the demo, which it skips.
             Skippable what = Skippable::None;
             bool canSkip = CanSkip() && SkipTarget(&what) != Input::NO_ACTION;
@@ -2324,14 +2874,23 @@ namespace Rewind
             g_skipPlace = Style::Box{x, g_barY, skipW, H};
             Button(g_skipButton, x, skipW, LABELS[canSkip ? (int)what : 0], canSkip);
             x += skipW + GAP;
-            // The demo's time and its length right of the line, as wide as the length makes them (the line stays put).
+            // The demo's time and its length right of the line, as wide as the length makes them (the line stays put); over
+            // them the sector and the beacon, in the row between the enemy window and FTL's subsystems.
             std::string time = Clock(LineTime(now)) + " / " + Clock(LineTime(length));
             float timeW = (float)freetype::easy_measureWidth(12, Clock(LineTime(length)) + " / " + Clock(LineTime(length))) + 16.f;
+            const std::string place = PlaceText(now);
+            if (!g_places.empty())
+            {
+                timeW = std::max(timeW, (float)std::max(freetype::easy_measureWidth(10, "Sector 8 - Beacon 88"), freetype::easy_measureWidth(10, place)) + 16.f);
+            }
             float lineW = std::max(120.f, lineEnd - x - GAP - timeW);
             RenderLine(x, lineW, now, LastTick());
-            CSurface::GL_DrawRect(x + lineW + GAP, g_barY + 2.f, timeW, H - 4.f, GL_Color(0.f, 0.f, 0.f, 0.65f));
+            const float timeX = x + lineW + GAP;
+            const bool two = !place.empty();
+            CSurface::GL_DrawRect(timeX, g_barY + (two ? -4.f : 2.f), timeW, two ? H + 6.f : H - 4.f, GL_Color(0.f, 0.f, 0.f, 0.65f));
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
-            freetype::easy_print(12, x + lineW + GAP + 6.f, g_barY + 8.f, time);
+            if (two) freetype::easy_print(10, timeX + 6.f, g_barY - 2.f, place);
+            freetype::easy_print(12, timeX + 6.f, g_barY + (two ? 14.f : 8.f), time);
             if (!behind) RenderHint();
             RenderHandle();   // (over what slides past it)
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
@@ -2453,8 +3012,7 @@ namespace Rewind
         // How a fight ended, from its log line ("<the enemy's blueprint>", then "<how> <ticks>").
         static std::string FightLine(const Index::LogLine &line)
         {
-            const size_t end = std::min(line.text.find('\n'), line.text.size());
-            const std::string how = end < line.text.size() ? line.text.substr(end + 1, line.text.find(' ', end) - end - 1) : std::string();
+            const std::string how = Index::FightOf(line).how;
             const char *const said = how == "destroyed" ? "the enemy destroyed" : how == "crew" ? "the enemy's crew killed" : how == "fled" ? "left by a jump"
                                      : how == "escaped" ? "the enemy got away" : how == "lost" ? "lost" : "ended in peace";
             return "Fight: " + std::string(said) + (line.value > 0 ? ", " + std::to_string(line.value) + " hull lost" : ", no hull lost");
@@ -2464,6 +3022,15 @@ namespace Rewind
         static void NoteRunLog(const Index::LogLine &line)
         {
             if (!g_runLogShown) return;
+            if (line.kind == Index::LOG_FOUGHT)
+            {
+                // (An older demo's second line for one fight.)
+                static Index::Fight last = {};
+                const Index::Fight fight = Index::FightOf(line);
+                const bool twice = Index::LeftTwice(last, fight);
+                last = twice ? Index::Fight() : fight;
+                if (twice) return;
+            }
             const GL_Color gold(1.f, 0.84f, 0.3f, 1.f), blue(0.55f, 0.85f, 1.f, 1.f), green(0.5f, 0.95f, 0.5f, 1.f),
                 red(1.f, 0.5f, 0.45f, 1.f), cyan(0.45f, 0.9f, 1.f, 1.f);
             std::string scrap = std::to_string(line.value < 0 ? -line.value : line.value);
@@ -2505,7 +3072,8 @@ namespace Rewind
             }
             case Index::LOG_LEFT: AddLogged("Left behind, no room: " + what, red, line.tick); break;
             case Index::LOG_FOUGHT: AddLogged(FightLine(line), line.value > 0 ? red : green, line.tick); break;
-            default: break;   // (what a store had for sale: the store is there to see)
+            case Index::LOG_MOMENT: AddLogged(Fights::Words(line.value, line.text), gold, line.tick - std::min(line.tick, Fights::Ago(line.text))); break;
+            default: break;   // (what a store had for sale: the store is there to see; a fight's shots: DETAILS)
             }
         }
 
@@ -2523,7 +3091,8 @@ namespace Rewind
         {
             if (g_logged.empty() || SeekScreen()) return bottom;
             const int font = 10;
-            const float x = 12.f, rowHeight = 14.f, maxWidth = 420.f;
+            const float rowHeight = 14.f, maxWidth = 420.f, x = LeftOf(bottom, 6.f * rowHeight + 6.f);
+            const size_t most = x > BAR_X || SideLow() <= 0.f ? LOGGED_ROWS : std::min(LOGGED_ROWS, (size_t)((bottom - SideLow() - 12.f) / rowHeight));
             double now = LogNow();
             struct Line
             {
@@ -2543,8 +3112,8 @@ namespace Rewind
                 const size_t text = std::min(it->text.size(), it->text.find("  ") == std::string::npos ? 0 : it->text.find("  ") + 2);
                 line.clock = it->text.substr(0, text);
                 line.clockW = (float)freetype::easy_measureWidth(font, line.clock);
-                line.rows = Style::Wrap(font, it->text.substr(text), maxWidth - line.clockW, LOGGED_ROWS);
-                if (!shown.empty() && rows + line.rows.size() > LOGGED_ROWS) break;
+                line.rows = Style::Wrap(font, it->text.substr(text), maxWidth - line.clockW, most);
+                if (!shown.empty() && rows + line.rows.size() > most) break;
                 rows += line.rows.size();
                 for (const std::string &row : line.rows) width = std::max(width, line.clockW + (float)freetype::easy_measureWidth(font, row));
                 shown.push_back(line);
@@ -2830,6 +3399,7 @@ namespace Rewind
                                   : preparing ? "Escape, a click or Space stops it there: watching begins."
                                   // (A seek that goes again, SeekAgain: its bar began anew, from further back.)
                                   : g_wentAgain ? "The game differed from the run on the way: again from further back, to be exact."
+                                  : g_toPlay  ? "You can play on from there."
                                                 : "A click or Space stops it where it has got to.";
             // (As wide as its lines and its title need.)
             const float content = std::max((float)freetype::easy_measureWidth(12, where), (float)freetype::easy_measureWidth(10, how));
@@ -2860,7 +3430,12 @@ namespace Rewind
         // volume. (One-shot sounds aren't even started then: PlaySoundMix below.)
         static void UpdateSound()
         {
-            bool mute = Quiet() || Recorder::Reloading() || Input::Reloading();
+            // (Ahead of a pause: the music goes on as under any pause, the hooks below keep the game from it.)
+            // (One of OPTIONS' skips: what sounds, sounds on, as in a cut. Several can come in a second, each silence a
+            // stutter. The run saved and loaded in place: its music plays on, StartPlaylist below.)
+            const bool skip = g_autoSkip && g_seek == Seek::Running && !g_verifying;
+            const int mute = g_ahead.on || skip ? 0 : Quiet() ? SILENT_EFFECTS | SILENT_MUSIC
+                                                  : Recorder::Reloading() || Input::Reloading() ? SILENT_EFFECTS : 0;
             if (mute == g_muted) return;
             g_muted = mute;
 #ifdef _WIN32
@@ -2881,8 +3456,8 @@ namespace Rewind
 #endif
             if (!setConfig || !started) return;   // (no sound at all: nothing to silence)
             const unsigned int SAMPLE_VOLUME = 4, STREAM_VOLUME = 5;   // (BASS_CONFIG_GVOL_SAMPLE, _STREAM)
-            setConfig(SAMPLE_VOLUME, mute ? 0u : (unsigned int)sampleVolume);
-            setConfig(STREAM_VOLUME, mute ? 0u : (unsigned int)streamVolume);
+            setConfig(SAMPLE_VOLUME, mute & SILENT_EFFECTS ? 0u : (unsigned int)sampleVolume);
+            setConfig(STREAM_VOLUME, mute & SILENT_MUSIC ? 0u : (unsigned int)streamVolume);
 #elif defined(FTL_1_6_13)
             // (Linux: FTL.amd64 mixes its sound itself, with SIL's mixer. Its base volume, which SoundControl::OnInit
             // sets to 0.7 and nothing changes later, set to none, and back to OnInit's. It lies outside what a restore
@@ -2908,7 +3483,7 @@ namespace Rewind
         void KeepQuiet()
         {
             if (!g_muted) return;
-            g_muted = false;
+            g_muted = 0;
             UpdateSound();
         }
 
@@ -2918,8 +3493,9 @@ namespace Rewind
             // (Paused or looking around, FTL's own cursor is the watching player's, off the controls and REWIND: ViewerCursor.
             // With one of Rewind's windows open, FTL's pointer is drawn where the mouse is: Windows::RenderPointer.)
             int vx, vy;
-            if (!g_watching || g_pointerX < 0 || g_rewound || Windows::IsOpen()) return;
-            if ((g_looking || ViewerCursor(vx, vy)) && !PointerOnControls()) return;
+            const bool dot = g_watching && g_pointerX >= 0 && !g_rewound && !Windows::IsOpen() &&
+                             (!(g_looking || ViewerCursor(vx, vy)) || PointerOnControls());
+            if (Cursor::Follow(dot) || !dot) return;   // (the system's cursor, where it can be the dot: nothing to draw)
             CSurface::GL_DrawCircle(g_pointerX, g_pointerY, 5.f, GL_Color(0.f, 0.f, 0.f, 0.8f));
             CSurface::GL_DrawCircle(g_pointerX, g_pointerY, 3.f, GL_Color(1.f, 1.f, 1.f, 1.f));
         }
@@ -2987,7 +3563,6 @@ namespace Rewind
         {
             g_speeds.clear();
             g_speedsUnsaid = false;
-            g_ownFrom = g_ownTo = 0;
             for (const Index::LogLine &line : g_runLog)
             {
                 if (line.kind != Index::LOG_SPEED) continue;
@@ -3008,29 +3583,59 @@ namespace Rewind
 
         bool SpeedsUnsaid() { return g_watching && g_speedsUnsaid && g_speeds.empty(); }
 
-        // The speed the run was played at at a tick, and the stretch it goes for (from a tick to before another).
-        static double RecordedSpeed(uint32_t tick, uint32_t &from, uint32_t &to)
+        // The speed the run was played at at a tick.
+        static double RecordedSpeed(uint32_t tick)
         {
             auto next = std::upper_bound(g_speeds.begin(), g_speeds.end(), tick,
                                          [](uint32_t t, const std::pair<uint32_t, double> &s) { return t < s.first; });
-            from = next == g_speeds.begin() ? 0 : (next - 1)->first;
-            to = next == g_speeds.end() ? Input::NO_ACTION : next->first;
             return next == g_speeds.begin() ? 1.0 : (next - 1)->second;
         }
 
         // The watch goes by the run's own speed (its option on, its speeds known; not REWIND's play, not VERIFY).
-        static bool AsRecorded() { return g_recordedSpeed && !g_speeds.empty() && !g_rewound && !g_verifying; }
+        // (A run played without the speed keys too: at 1x throughout.)
+        static bool AsRecorded() { return g_recordedSpeed && !(g_speedsUnsaid && g_speeds.empty()) && !g_rewound && !g_verifying; }
 
-        // The speed without a fast forward: the watcher's, or the run's own.
+        // The speed keys (RewindControls.cpp's, as while playing) are the watcher's: held, or switched on; 0: none.
+        bool TakesSpeedKeys() { return g_watching && !g_leaving && !g_rewound && !g_verifying; }
+        static double HeldKeySpeed() { return TakesSpeedKeys() ? Speed::HeldSpeed() : 0.0; }
+        static double SwitchedKeySpeed() { return TakesSpeedKeys() ? Speed::SwitchedSpeed() : 0.0; }
+        static bool KeyHeld() { return HeldKeySpeed() > 0.0; }
+
+        // Chosen last: the run's own speed ("="), or the speed button's (neither: a speed key switched on).
+        static bool RunsSpeed() { return AsRecorded() && g_asRun && SwitchedKeySpeed() == 0.0; }
+        static bool ButtonCounts() { return !(AsRecorded() && g_asRun) && SwitchedKeySpeed() == 0.0; }
+
+        // The speed without a fast forward or a held key.
         static double BaseRate()
         {
-            const uint32_t tick = Input::RunTick();
-            if (!AsRecorded() || (tick >= g_ownFrom && tick < g_ownTo)) return SPEEDS[g_speed];
-            uint32_t from, to;
-            return RecordedSpeed(tick, from, to);
+            const double switched = SwitchedKeySpeed();
+            return switched > 0.0 ? switched : RunsSpeed() ? RecordedSpeed(Input::RunTick()) : SPEEDS[g_speed];
         }
 
-        static double PlayRate() { return g_ffUntil != Input::NO_ACTION ? std::max(g_ffSpeed, BaseRate()) : BaseRate(); }
+        static double PlayRate()
+        {
+            const double held = HeldKeySpeed();
+            if (held > 0.0) return held;
+            return g_ffUntil != Input::NO_ACTION ? std::max(g_ffSpeed, BaseRate()) : BaseRate();
+        }
+
+        // For the top right (Speed::Render), 0: not shown. `own`: the watcher's speed, while it counts instead of the run's or
+        // is a speed key's (else the speed button alone has it). `run`: the speed the run was played at there, with
+        // recorded_speed on: beside the watcher's always, by itself while it isn't 1x, as while playing. Neither while a
+        // faster fast forward runs (the speed button has that).
+        void SpeedsShown(double &run, double &own)
+        {
+            run = own = 0.0;
+            if (!TakesSpeedKeys() || SeekScreen()) return;
+            const double held = HeldKeySpeed(), switched = SwitchedKeySpeed();
+            if (!(held > 0.0) && PlayRate() > BaseRate()) return;
+            own = held > 0.0 ? held : switched > 0.0 ? switched : AsRecorded() && ButtonCounts() ? SPEEDS[g_speed] : 0.0;
+            const double played = AsRecorded() ? RecordedSpeed(Input::RunTick()) : 0.0;
+            if (played > 1.0 || own > 0.0) run = played;
+        }
+
+        // What the speed button says: its own speed, or a fast forward's while it runs.
+        static double ButtonSpeed() { return g_ffUntil != Input::NO_ACTION ? std::max(g_ffSpeed, BaseRate()) : SPEEDS[g_speed]; }
 
         static void ApplyRate()
         {
@@ -3044,6 +3649,14 @@ namespace Rewind
             if (!AsRecorded() || g_paused || g_rateSet == PlayRate()) return;
             ApplyRate();
             Log("Player: at the recorded speed, %gx from tick %u", g_rateSet, Input::RunTick());
+        }
+
+        // Each frame, before its ticks: a speed key held, let go or switched, or its speed changed (Speed::Frame).
+        void FollowSpeedKeys()
+        {
+            if (g_paused || g_leaving || g_seek != Seek::None || g_preparing || g_prepareBack || g_prepareAgain || g_rateSet == PlayRate()) return;
+            ApplyRate();
+            Log("Player: with the speed keys, %gx from tick %u", g_rateSet, Input::RunTick());
         }
 
         // A fast forward at a speed over (its tick come, or stopped: a pause, a seek, the viewer's own speed).
@@ -3085,8 +3698,10 @@ namespace Rewind
             g_leaving = false;
             g_paused = false;
             g_speed = NORMAL_SPEED;
+            g_asRun = true;
             g_seek = Seek::None;
             g_marks = Index::ReadMarks(path);
+            FindPlaces();
             FindStretches();
             g_runStart = 0;
             g_afterRun = Input::NO_ACTION;
@@ -3098,7 +3713,7 @@ namespace Rewind
             g_viewer = ViewerOptions{};   // (not the last demo's: settings.ini's again, as the game has them)
             g_looking = g_lookUndo = g_lookWanted = g_leaveWanted = g_askingLeave = g_retractedByLook = false;
             g_jumpTo = -1;
-            g_rewound = g_rewindWanted = g_returnWanted = g_asking = false;
+            g_rewound = g_rewindWanted = g_returnWanted = g_asking = g_playPaused = g_toPlay = g_askingPlay = false;
             g_clipping = g_clipAsking = false;
             g_clipFrom = 0;
             g_prepare = QuickSeeks();
@@ -3106,6 +3721,7 @@ namespace Rewind
             g_preparedTo = g_prepareFurthest = 0;
             g_prepareResume = Input::NO_ACTION;
             g_prepareEvery = 0;
+            g_ahead = AheadPass{};
             g_demoPath = path;
             // (The options, the profile's: PLAYER'S VIEW or FULL SENSORS to begin with, the input log.)
             g_fullSensors = Setting("full_sensors") == "on";
@@ -3116,6 +3732,13 @@ namespace Rewind
             g_clickMarks = Setting("click_marks") != "off";
             g_travelBars = Setting("travel_bars") != "off";
             g_roomOxygen = Setting("room_oxygen") != "off";
+            g_otherChoices = Setting("other_choices") != "off";
+            g_hitWindow = Setting("hit_window") == "on";
+            g_outcomesOpen = false;
+            g_lookUp = g_lookUpTo = Input::NO_ACTION;
+            ReadPlaces();
+            Fights::Open(path);
+            Choices::Open();
             g_runTimer = Setting("run_timer") == "on";
             g_stepTicks = StepTicks(Setting("step"));
             g_heldKey = 0;
@@ -3235,12 +3858,18 @@ namespace Rewind
         uint32_t LineTick()
         {
             if (!g_watching || g_leaving) return Input::NO_ACTION;
+            if (g_ahead.on) return g_ahead.from;   // (the viewer is at their pause)
             return std::min(g_seek != Seek::None ? g_seekTarget : Input::RunTick(), LastTick());
         }
         uint32_t LineNow()
         {
             const uint32_t tick = LineTick();
             return tick == Input::NO_ACTION ? tick : LineTime(tick);
+        }
+        uint32_t LineOutOfStep()
+        {
+            if (!g_watching || g_leaving || g_verifying || !g_playOnOutOfStep) return Input::NO_ACTION;
+            return LineTime(g_outOfStepAt);
         }
 
         // A seek to a time of the time line.
@@ -3257,9 +3886,29 @@ namespace Rewind
         // Where that happens (OutOfStep), the seek goes again: from the checkpoint before, through the doubtful one in
         // line, as the recording went; if that goes out of step too, from the demo's start, and no checkpoint is used
         // for the rest of this watch.
+        // An event of before looked up for the outcomes' window: a seek to where it was answered (played through, its box is
+        // read: Choices::Answered), then back to where the viewer was. Any other seek meanwhile takes over.
+        static void LookUp(uint32_t answer)
+        {
+            const uint32_t now = LineTick();
+            if (g_seek != Seek::None || now == Input::NO_ACTION) return;
+            Log("Player: the event answered at tick %u is looked up, then back to tick %u", answer, now);
+            Choices::LookedUp(answer);
+            g_lookUp = now;
+            g_lookUpTo = std::max(g_runStart, std::min(answer + 3, LastTick()));
+            SeekTo(g_lookUpTo);
+        }
+
         void SeekTo(uint32_t target)
         {
             if (!g_watching || g_leaving) return;
+            if (target != g_lookUpTo) g_lookUp = g_lookUpTo = Input::NO_ACTION;
+            if (g_ahead.on)
+            {
+                g_ahead.seekTo = target;   // (once the game is back at the pause)
+                StopAhead("a seek");
+                return;
+            }
             if (!g_forceBack) g_prepareAgain = false;   // (a seek of the viewer's: no prepared pass after it)
             if (!g_forceBack) g_wentAgain = false;
             if (g_seek == Seek::ToRun)
@@ -3330,6 +3979,9 @@ namespace Rewind
             // (After the prepared pass, not from a checkpoint while a keyframe will do, as far as the pass got: the playback
             // would start over from a save, and the keyframes go with it. Past a stopped pass's end, as usual.)
             if (g_prepared && viaKey != NONE && target <= (uint64_t)g_preparedTo + g_prepareEvery) viaCheckpoint = NONE;
+            // (Nor with a keyframe close before the target, whatever a checkpoint would save: in a long fight, the next
+            // seek would run all of it again. Out of step and playing on, a save's load puts the game right again.)
+            if (viaKey != NONE && !g_playOnOutOfStep && target - key <= 2 * SEEK_KEYFRAME_TICKS) viaCheckpoint = NONE;
             uint64_t onFromHere = !backwards ? target - Input::RunTick() : NONE;
             if (onFromHere != NONE && ((onFromHere <= viaKey && onFromHere <= viaCheckpoint) || toHit))
             {
@@ -3584,35 +4236,49 @@ namespace Rewind
             Log("Player: %s at %gx, tick %u", g_paused ? "paused" : "playing", BaseRate(), Input::RunTick());
         }
 
-        // One speed faster (1) or slower (-1); the speed button (0): faster, from the fastest back to the slowest.
+        // The viewer has chosen a speed: a fast forward under way ends, what it went through goes on at the viewer's.
+        void SpeedChosen()
+        {
+            if (g_ffUntil == Input::NO_ACTION) return;
+            g_pauseKept = Input::RunTick();
+            g_screensKept = DemosShipScreens();
+            StopFastForward("the viewer's speed");
+        }
+
+        // One speed faster (1) or slower (-1); the speed button (0): faster, from the fastest back to the slowest. The button's
+        // speed counts from then on, whatever the run's was, until "=" or a speed key switched on (TOGGLE).
         static void ChangeSpeed(int step)
         {
-            // (From the speed it plays at, which may be the run's own, between two of these or above them all.)
-            const double now = BaseRate();
-            int next = step < 0 ? SPEED_COUNT - 1 : 0;
-            if (step < 0)
+            const double switched = SwitchedKeySpeed();
+            // (The button while another speed counts: the one it says, 1x at first, so 1x is one click away.)
+            if (step == 0) g_speed = ButtonCounts() ? (g_speed + 1) % SPEED_COUNT : g_speed;
+            else if (switched > 0.0)
             {
-                while (next > 0 && SPEEDS[next] >= now) --next;
+                // (From the speed key's speed, as Speed up and Speed down go on from it while playing.)
+                int to = step > 0 ? 0 : SPEED_COUNT - 1;
+                while (to >= 0 && to < SPEED_COUNT && !(step > 0 ? SPEEDS[to] > switched : SPEEDS[to] < switched)) to += step;
+                if (to < 0 || to >= SPEED_COUNT) return;   // (as fast as it goes)
+                g_speed = to;
             }
-            else
-            {
-                while (next < SPEED_COUNT && SPEEDS[next] <= now) ++next;
-                if (next == SPEED_COUNT) next = step == 0 ? 0 : SPEED_COUNT - 1;
-            }
-            if (step <= 0 || SPEEDS[next] >= now)
-            {
-                g_speed = next;
-                if (AsRecorded()) RecordedSpeed(Input::RunTick(), g_ownFrom, g_ownTo);
-            }
-            if (g_ffUntil != Input::NO_ACTION)
-            {
-                // (The viewer's own speed for what the fast forward went through: it goes on at that.)
-                g_pauseKept = Input::RunTick();
-                g_screensKept = DemosShipScreens();
-                StopFastForward("the viewer's speed");
-            }
+            else g_speed = std::max(0, std::min(SPEED_COUNT - 1, g_speed + step));
+            g_asRun = false;
+            Speed::SwitchOff();
+            SpeedChosen();
             ApplyRate();
             Log("Player: %s at %gx, tick %u", g_paused ? "paused" : "playing", BaseRate(), Input::RunTick());
+        }
+
+        void StepSpeed(int step) { ChangeSpeed(step); }
+
+        // "=": the run's own speed counts (OPTIONS' recorded_speed). The speed button keeps its speed for its next click.
+        static void PlayAsRun()
+        {
+            if (!AsRecorded()) return;
+            g_asRun = true;
+            Speed::SwitchOff();
+            SpeedChosen();
+            ApplyRate();
+            Log("Player: %s at %gx, as recorded, tick %u", g_paused ? "paused" : "playing", BaseRate(), Input::RunTick());
         }
 
         static GL_Color ClipText() { return GL_Color(1.f, 0.55f, 0.5f, 1.f); }   // (what CLIP says in the log panel)
@@ -3636,6 +4302,13 @@ namespace Rewind
                 ApplyRate();
             }
             g_rewindWanted = true;
+        }
+
+        // The game stands still by itself: a pause of its own, or an event's box.
+        static bool StandsStill()
+        {
+            const CommandGui *gui = G_->GetCApp()->gui;
+            return gui && (gui->bPaused || gui->bAutoPaused || gui->choiceBox.bOpen || gui->gameOverScreen.bOpen);
         }
 
         // Between ticks: a keyframe of the branch, then the game the player's.
@@ -3668,6 +4341,7 @@ namespace Rewind
             g_looking = false;
             g_paused = false;
             g_speed = NORMAL_SPEED;
+            g_asRun = true;
             ApplyRate();
             // (The play looks as a normal game does: no log panel, nothing of the demo's views. The log panel's lines
             // so far go, so that none shows again after RETURN.)
@@ -3675,6 +4349,60 @@ namespace Rewind
             // (A clip under way is the demo's: it waits, and goes on from here after RETURN.)
             if (g_clipping) Log("Player: REWIND with the clip from tick %u open: it waits for RETURN", g_clipFrom);
             Log("Player: REWIND at tick %u: the player plays on (it counts for nothing)", tick);
+            if (g_playPaused)
+            {
+                // (Their pause key, pressed for them: an input like theirs, so a fragment of this play has it too.)
+                g_playPaused = false;
+                const int pause = (int)Settings::GetHotkey("pause");
+                if (pause && !StandsStill()) Input::Key(pause);
+                Log("Player: the link's play begins %s", StandsStill() ? "with the game standing still" : "without a pause");
+            }
+        }
+
+        void HoldForPlay()
+        {
+            if (!g_watching || g_rewound) return;
+            g_toPlay = true;
+            g_paused = true;
+            ApplyRate();
+        }
+
+        bool AskPlay()
+        {
+            if (!g_watching || g_leaving || g_ahead.on || g_seek != Seek::None) return false;   // (the demo isn't there yet)
+            g_toPlay = false;
+            if (!CanStartRewind())
+            {
+                Log("Player: a link to play on from tick %u: REWIND can't be used here, the demo plays on", Input::RunTick());
+                g_paused = false;
+                ApplyRate();
+                return true;
+            }
+            g_paused = true;
+            ApplyRate();
+            const std::string player = DemoPlayer(), at = Clock(LineTime(Input::RunTick()));
+            const CommandGui *gui = G_->GetCApp()->gui;
+            const int pause = (int)Settings::GetHotkey("pause");
+            const std::string begins = !pause || (gui && gui->choiceBox.bOpen) ? std::string() :
+                                       "The game starts paused: " + Controls::KeyName(pause) + " goes on. ";
+            Log("Player: a link to play on from tick %u: asked", Input::RunTick());
+            g_askingPlay = true;
+            Windows::ShowNotice("PLAY FROM HERE",
+                                "This link lets you take over " + (player.empty() ? std::string("this run") : player + "'s run") + " at " + at +
+                                    " and play on yourself.\n\n" + begins + "Your play counts for nothing, and RETURN goes back to the demo.",
+                                {"PLAY", "WATCH THE DEMO"}, [](int button) {
+                                    g_askingPlay = false;
+                                    if (button == 0)
+                                    {
+                                        g_playPaused = true;
+                                        StartRewind();
+                                        return;
+                                    }
+                                    Log("Player: the link's play not taken: the demo plays on");
+                                    g_paused = false;
+                                    ApplyRate();
+                                });
+            return true;
         }
 
         // RETURN's question (REWIND again, or Escape; the game held meanwhile): keep the play as a fragment (its name
@@ -3737,8 +4465,6 @@ namespace Rewind
         static bool CanClip() { return g_watching && !g_leaving && !g_verifying && !g_rewound && !g_clipAsking && !Web::ViewOnly() && ClipProblem().empty(); }
 
         static void KeepClip(uint32_t from, uint32_t to, const std::string &player, const std::string &title, const std::string &comment);
-        static std::string DemoPlayer();
-
 
         // CLIP (or C): the first click begins a clip where the demo is; the second ends it there, pauses the demo and
         // asks for the clip's name and a comment.
@@ -3807,6 +4533,72 @@ namespace Rewind
             Log("Player: the rooms' oxygen %s, tick %u", on ? "shown" : "hidden", Input::RunTick());
         }
 
+        // E: what an event's choices bring, shown or not (OPTIONS' other_choices while this demo is watched).
+        static void SetOtherChoices(bool on)
+        {
+            if (g_otherChoices == on) return;
+            g_otherChoices = on;
+            Log("Player: what the choices bring %s, tick %u", on ? "shown" : "hidden", Input::RunTick());
+        }
+
+        // L: both sides' hit probabilities, shown or not (OPTIONS' hit_window while this demo is watched).
+        static void SetHitWindow(bool on)
+        {
+            if (g_hitWindow == on) return;
+            g_hitWindow = on;
+            Log("Player: the hit probabilities %s, tick %u", on ? "shown" : "hidden", Input::RunTick());
+        }
+
+        // Their buttons and keys: the option with it, so the next demo begins as this one was left. The outcomes: beside an
+        // event's box the option, beside every event's from now on or none; else they open with the last event and stay till
+        // they are closed.
+        static void SwitchHits(bool on)
+        {
+            SetHitWindow(on);
+            SetSetting("hit_window", on ? "on" : "off");
+        }
+
+        static void SwitchOutcomes(bool on)
+        {
+            if (Choices::Offers())
+            {
+                SetOtherChoices(on);
+                SetSetting("other_choices", on ? "on" : "off");
+                if (!on) g_outcomesOpen = false;
+                return;
+            }
+            if (g_outcomesOpen == on) return;
+            g_outcomesOpen = on;
+            Log("Player: the last event's outcomes %s, tick %u", on ? "shown" : "hidden", Input::RunTick());
+        }
+
+        // The run's answer in an event's box at or before a tick (nullptr: none), as the log has it: not those of a box with
+        // one way on.
+        const Index::LogLine *AnswerBefore(uint32_t tick)
+        {
+            for (size_t i = g_answers.size(); i-- > 0;)
+            {
+                if (g_answers[i] < g_shownLog.size() && g_shownLog[g_answers[i]].tick <= tick) return &g_shownLog[g_answers[i]];
+            }
+            return nullptr;
+        }
+
+        std::string PlaceOf(uint32_t tick) { return PlaceText(tick); }
+
+        // The choice the run takes in the open event box: the log's next one, if its text is that choice's.
+        int ChoiceTaken(const ChoiceBox &box)
+        {
+            const uint32_t now = Input::RunTick();
+            for (const Index::LogLine &line : g_shownLog)
+            {
+                if (line.kind != Index::LOG_CHOICE || line.tick < now) continue;
+                const size_t end = line.text.rfind('\n');
+                const std::string taken = end == std::string::npos ? line.text : line.text.substr(end + 1);
+                return line.value >= 1 && line.value <= (int)box.choices.size() && box.choices[(size_t)line.value - 1].text == taken ? line.value : 0;
+            }
+            return 0;
+        }
+
         // T: the run's timer on or off (OPTIONS' run_timer while this demo is watched).
         static void SetRunTimer(bool on)
         {
@@ -3826,7 +4618,7 @@ namespace Rewind
                          {"input_log", &g_inputLog}, {"click_marks", &g_clickMarks}, {"pause_frame", &g_pauseFrame}, {"skip_idle", &g_skipIdle},
                          {"skip_events", &g_skipEvents}, {"skip_screens", &g_skipScreens}, {"skip_pauses", &g_skipPauses},
                          {"skip_jumps", &g_skipJumps},
-                         {"travel_bars", &g_travelBars}, {"room_oxygen", &g_roomOxygen}, {"run_timer", &g_runTimer},
+                         {"travel_bars", &g_travelBars}, {"room_oxygen", &g_roomOxygen}, {"other_choices", &g_otherChoices}, {"hit_window", &g_hitWindow}, {"run_timer", &g_runTimer},
                          {"out_of_step_notice", &g_stepNotice}, {"recorded_speed", &g_recordedSpeed}};
             for (const auto &f : flags)
             {
@@ -3851,7 +4643,13 @@ namespace Rewind
             else *flag = on;
             if (key == "recorded_speed")
             {
-                g_ownFrom = g_ownTo = 0;
+                if (on)
+                {
+                    // (The run's own counts at once.)
+                    g_speed = NORMAL_SPEED;
+                    g_asRun = true;
+                    Speed::SwitchOff();
+                }
                 ApplyRate();
             }
             Log("Player: %s %s while watching, tick %u", key.c_str(), on ? "on" : "off", Input::RunTick());
@@ -3913,7 +4711,7 @@ namespace Rewind
         bool Look(bool begins, bool atPointer)
         {
             if (!g_watching || g_leaving || !g_paused || g_seek != Seek::None || g_lookUndo) return false;
-            if (atPointer && (PointerOnBar() || g_rewindButton.Contains(g_pointerX, g_pointerY))) return false;
+            if (atPointer && PointerOnControls()) return false;
             if (g_looking) return true;
             if (!begins || !Memory::Keyframes()) return false;
             uint32_t tick = Input::RunTick();
@@ -3962,19 +4760,31 @@ namespace Rewind
             return window && window->bOpen && ((g_looking ? g_lookWindows : OpenWindows()) & WindowBit(gui, window));
         }
 
+        // Of FTL's options, the ones the viewer can set while watching: the page of the hotkeys, and in the client whatever says
+        // how their game looks and runs. The language and the way to answer an event are the recording's (a demo's clicks go by
+        // both); in the web player the window's are the page's.
+        static bool OwnChoice(const OptionsScreen &options, int i)
+        {
+            if (i < 0) return false;
+            if (i == options.choiceControls) return true;
+            if (Web::ViewOnly()) return false;
+            return i == options.choiceFullscreen || i == options.choiceVSync || i == options.choiceFrameLimit || i == options.choiceLowend ||
+                   i == options.choiceColorblind || i == options.choiceShowPaths || i == options.choiceAchievementPopups || i == options.choiceAutoPause;
+        }
+
         static bool LookClick(int x, int y)
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui) return false;
             auto in = [&](const Globals::Rect &r) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
-            // (The web player's OPTIONS: their controls page whole, of the options themselves the volumes, the
-            // hotkeys' choice and the close button.)
+            // (FTL's options: their controls page whole, of the options themselves the volumes, the viewer's own choices and
+            // the close button.)
             if (WatchOptionsOpen())
             {
                 OptionsScreen &options = gui->optionsBox;
-                if (options.bCustomizeControls) return true;
-                bool choice = options.choiceControls >= 0 && options.choiceControls < (int)options.choiceBoxes.size() &&
-                              in(options.choiceBoxes[options.choiceControls]);
+                if (options.bCustomizeControls || options.restartRequiredDialog.bOpen) return true;
+                bool choice = false;
+                for (size_t i = 0; i < options.choiceBoxes.size() && !choice; ++i) choice = OwnChoice(options, (int)i) && in(options.choiceBoxes[i]);
                 return choice || in(options.closeButton.hitbox) || in(options.soundVolume.box) || in(options.soundVolume.marker) ||
                        in(options.musicVolume.box) || in(options.musicVolume.marker);
             }
@@ -4008,7 +4818,7 @@ namespace Rewind
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui) return false;
-            // (The web player's OPTIONS: Escape closes them; on their controls page every key, a hotkey's new one.)
+            // (FTL's options: Escape closes them; on their controls page every key, a hotkey's new one.)
             if (WatchOptionsOpen()) return key == 27 || gui->optionsBox.bCustomizeControls;
             if (g_preview >= 0) return key == 27;   // (a sector's preview: Escape closes its map, and the preview with it)
             // (With one of the demo's screens open, its keys would close it, or turn it into another.)
@@ -4624,7 +5434,7 @@ namespace Rewind
         // notes show and one in the log, and no question; a red notice says so while it lasts, REWIND waits, and a
         // report is written (WriteReport). What follows may differ from the run that was played (a shot
         // that missed, a click that lands elsewhere) until the demo's next save is loaded, in line or by a seek: every checkpoint
-        // (two minutes apart) puts the game back as the recording had it (BackInStep), and the hashes are checked again.
+        // puts the game back as the recording had it (BackInStep), and the hashes are checked again.
         static void OutOfStep()
         {
             if (g_verifying)
@@ -4806,6 +5616,7 @@ namespace Rewind
                 return true;
             }
             if (!g_watching || g_leaving) return false;
+            if (g_toPlay) return true;   // (as Press)
             if (g_rewound)
             {
                 // (The player plays: their keys are the game's, but Escape: RETURN's question.)
@@ -4851,6 +5662,10 @@ namespace Rewind
                 Tick::Step();
                 g_lookWanted = true;   // (the next look's keyframe, after the step)
                 return true;
+            case Controls::WATCH_FRAME_BACK:
+                // (A seek, as a step back is; from where the last one goes, pressed again before it is there.)
+                if (g_paused && StepFrom() > g_runStart) SeekTo(StepFrom() - 1);
+                return true;
             case Controls::WATCH_BACK: case Controls::WATCH_ON:             // a step back or on
                 // (Held down: on and on, HeldKeys. A key-down repeated by the system while held: HeldKeys' step.)
                 if (g_heldKey == key) return true;
@@ -4865,9 +5680,11 @@ namespace Rewind
             case Controls::WATCH_SENSORS: SetFullSensors(!g_fullSensors); return true;
             case Controls::WATCH_MAP: SetFullMap(!g_fullMap); return true;
             case Controls::WATCH_OXYGEN: SetRoomOxygen(!g_roomOxygen); return true;
+            case Controls::WATCH_CHOICES: SwitchOutcomes(!OutcomesShown()); return true;
+            case Controls::WATCH_HITS: SwitchHits(!g_hitWindow); return true;
             case Controls::WATCH_TIMER: SetRunTimer(!g_runTimer); return true;
             case Controls::WATCH_CLIP: Clip(); return true;
-            default: return false;
+            default: return Speed::Key(key, true);   // (the speed keys, as while playing, but for those with another use here)
             }
         }
 
@@ -4951,6 +5768,13 @@ namespace Rewind
         // the speed come back.
         static void SeekAfterTick()
         {
+            if (g_ahead.on)
+            {
+                if (Input::RunTick() >= g_seekTarget || Input::PlaybackEnded()) StopAhead("as far as it goes");
+                else if (!Memory::Keyframes()) StopAhead("no more keyframes");
+                else if (RealMs() - g_ahead.started >= AHEAD_MS) StopAhead("its time is up");
+                return;
+            }
             if (g_seek == Seek::ToRun)
             {
                 // (A fragment's watch begins where its player took over: the demo's input before that, unseen too.)
@@ -4963,6 +5787,7 @@ namespace Rewind
                 ApplyRate();
                 Log("Player: the run begins at tick %u, state %016llx (its start took %.0f ms, unseen)", g_runStart,
                     (unsigned long long)Hash::Now(), RealMs() - g_seekStarted);
+                PlacesFrom(g_runStart);
                 NotesFrom(g_runStart);
                 RunLogFrom(g_runStart);
                 if (g_verifying)
@@ -5073,6 +5898,31 @@ namespace Rewind
                 return;
             }
             g_seek = Seek::None;
+            if (g_lookUp != Input::NO_ACTION)
+            {
+                // (There. If it was a box with one way on, the event with a choice is an earlier one: on to that. Then back to
+                // where the viewer was; one seek to the eye.)
+                const uint32_t back = g_lookUp, next = Choices::Unknown(back);
+                uint32_t to = back;
+                if (next != Input::NO_ACTION && next + 3 < g_lookUpTo && Input::RunTick() == g_lookUpTo)
+                {
+                    Log("Player: that one had one way on: the event before it, answered at tick %u, is looked up", next);
+                    Choices::LookedUp(next);
+                    to = g_lookUpTo = std::max(g_runStart, next + 3);
+                }
+                else
+                {
+                    if (Input::RunTick() != g_lookUpTo) Choices::LookedUp(0);   // (stopped on the way: the button stays)
+                    g_lookUp = g_lookUpTo = Input::NO_ACTION;
+                }
+                if (to != Input::RunTick() && !g_leaving)
+                {
+                    g_skipChained = true;
+                    SeekTo(to);
+                    g_skipChained = false;
+                    if (g_seek != Seek::None) return;
+                }
+            }
             if (backTo != Input::NO_ACTION && backTo < Input::RunTick() && !g_paused && !g_leaving)
             {
                 const uint32_t from = g_skipFrom;
@@ -5147,7 +5997,9 @@ namespace Rewind
         // these are only numbers, so they can be put back over them.
         struct Keep
         {
-            bool watching, leaving, paused, playOnOutOfStep, retracted, muted, fullSensors, fullMap, sectorView, looking;
+            bool watching, leaving, paused, playOnOutOfStep, retracted;
+            int muted;
+            bool fullSensors, fullMap, sectorView, looking;
             bool rewindWanted;   // (REWIND pressed during a look: it would be lost with the look's undoing)
             bool leaveWanted, askingLeave, askLeaveWanted, ctrl, checkpointsDoubtful;
             int speed, pointerX, pointerY;
@@ -5177,7 +6029,12 @@ namespace Rewind
             Hits hits;           // (the hits the play has gone through: a restore goes back over them)
             bool skipToHit;
             uint32_t prepareFurthest;
-            bool travelBars, roomOxygen;
+            bool travelBars, roomOxygen, otherChoices, hitWindow;
+            Fights::Seen seen;   // (the fights played through: their shots)
+            bool outcomesOpen;
+            WindowPlaces places;       // (one of the windows held: its drag goes on)
+            Choices::Seen events;   // (the events answered as the demo played through them)
+            uint32_t lookUp, lookUpTo;
             bool skipMenu, menuKept, skipOpen;
             bool skipJumps, jumpKept, skipJump;
             bool ffAll, ffJump;
@@ -5191,7 +6048,14 @@ namespace Rewind
             unsigned skipDrew;
             bool stepNotice;
             bool recordedSpeed;
-            uint32_t ownFrom, ownTo;
+            int beaconsBefore;   // (known since the run's start)
+            bool asRun;
+            bool askingPlay;     // (PLAY FROM HERE: open or answered as it is now, not as the keyframe had it)
+            Speed::Keep speedKeys;   // (held or switched on while the demo is sought)
+            Web::Keep web;
+            Cursor::Keep cursor;
+            AheadPass ahead;
+            Input::WindowMode windowMode;   // (Alt+Enter's, or FTL's options': the window stays as it is)
         };
 
         static Keep Kept()
@@ -5206,9 +6070,11 @@ namespace Rewind
                         g_skipIdle, g_skipEvents, g_skipScreens, g_skipShut, g_screensKept, g_barHidden, g_pauseFrame, g_autoSkipWhat,
                         g_autoSkipAhead, g_inputLog, g_runLogShown, g_clickMarks, g_watchMenuResume, Input::KeptUnlocks(),
                         g_ffSpeed, g_ffLead, g_ffUntil, g_ffScreens, g_ffWhole, g_hits, g_skipToHit, g_prepareFurthest,
-                        g_travelBars, g_roomOxygen, g_skipMenu, g_menuKept, g_skipOpen, g_skipJumps, g_jumpKept, g_skipJump,
+                        g_travelBars, g_roomOxygen, g_otherChoices, g_hitWindow, Fights::Kept(), g_outcomesOpen, g_windowPlaces,
+                        Choices::Kept(), g_lookUp, g_lookUpTo, g_skipMenu, g_menuKept, g_skipOpen, g_skipJumps, g_jumpKept, g_skipJump,
                         g_ffAll, g_ffJump, g_jumpOver, g_arrivals, g_runTimer, g_stepTicks, g_heldKey, g_heldSince, g_heldLast,
-                        Profiles::SettingsChanges(), g_skipDrew, g_stepNotice, g_recordedSpeed, g_ownFrom, g_ownTo};
+                        Profiles::SettingsChanges(), g_skipDrew, g_stepNotice, g_recordedSpeed, g_beaconsBefore,
+                        g_asRun, g_askingPlay, Speed::Kept(), Web::Kept(), Cursor::Kept(), g_ahead, Input::KeptWindowMode()};
         }
 
         static void ApplyViewerOptions();
@@ -5222,6 +6088,10 @@ namespace Rewind
             // (Rewind's windows come back as the keyframe had them, the STOP WATCHING question too if it was open
             // then: the question as it was before the restore instead, asked again if it was open.)
             Windows::CloseNotice("STOP WATCHING");
+            // (PLAY FROM HERE is answered once: the mouse over the paused game had the keyframe taken with it open, and
+            // RETURN goes back to that one.)
+            g_askingPlay = k.askingPlay;
+            if (!g_askingPlay) Windows::CloseNotice("PLAY FROM HERE");
             g_askingLeave = false;
             g_askLeaveWanted = k.askingLeave || k.askLeaveWanted;
             g_ctrl = k.ctrl;
@@ -5247,8 +6117,12 @@ namespace Rewind
             g_jumpTo = k.jumpTo;
             g_speed = k.speed;
             g_recordedSpeed = k.recordedSpeed;
-            g_ownFrom = k.ownFrom;
-            g_ownTo = k.ownTo;
+            g_asRun = k.asRun;
+            Speed::PutBack(k.speedKeys);
+            Web::PutBack(k.web);
+            Cursor::PutBack(k.cursor);
+            g_ahead = k.ahead;
+            g_beaconsBefore = k.beaconsBefore;
             g_pointerX = k.pointerX;
             g_pointerY = k.pointerY;
             g_seek = k.seek;
@@ -5285,6 +6159,7 @@ namespace Rewind
             g_backPending = false;
             g_viewer = k.viewer;
             ApplyViewerOptions();
+            Input::PutBackWindowMode(k.windowMode);
             g_prepareAgain = k.prepareAgain;
             g_skipIdle = k.skipIdle;
             g_skipEvents = k.skipEvents;
@@ -5300,6 +6175,14 @@ namespace Rewind
             g_clickMarks = k.clickMarks;
             g_travelBars = k.travelBars;
             g_roomOxygen = k.roomOxygen;
+            g_otherChoices = k.otherChoices;
+            g_hitWindow = k.hitWindow;
+            Fights::PutBack(k.seen);
+            g_outcomesOpen = k.outcomesOpen;
+            g_windowPlaces = k.places;
+            Choices::PutBack(k.events);
+            g_lookUp = k.lookUp;
+            g_lookUpTo = k.lookUpTo;
             g_skipMenu = k.skipMenu;
             g_menuKept = k.menuKept;
             g_skipOpen = k.skipOpen;
@@ -5423,6 +6306,177 @@ namespace Rewind
             return true;
         }
 
+        // ---- Ahead of a pause (AheadPass)
+
+        // The demo may run ahead from here: paused by the viewer in the run, its keyframe taken, and nothing of theirs under
+        // way (a window of Rewind's open, a question, a key held, a note shown, the controls sliding).
+        static bool MayRunAhead(uint32_t tick)
+        {
+            static int off = -1;
+            if (off < 0)
+            {
+                const std::string set = Config("prepare_ahead");
+                off = set == "off" ? 1 : 0;
+            }
+            if (off || g_ahead.off || !g_watching || !g_paused || g_seek != Seek::None || !Memory::Keyframes()) return false;
+            if (g_leaving || g_rewound || g_verifying || g_preparing || g_prepareBack || g_prepareAgain || g_prepareResume != Input::NO_ACTION ||
+                g_backPending || g_playOnOutOfStep)
+                return false;
+            if (g_lookUndo || g_lookWanted || g_rewindWanted || g_returnWanted || g_leaveWanted || g_askingLeave || g_askLeaveWanted || g_asking ||
+                g_clipAsking || g_watchOptions || g_watchMenu || g_watchMenuWanted || g_shipScreensWanted || g_mapWanted || g_previewWanted != NO_PREVIEW)
+                return false;
+            if (g_heldKey != 0 || g_ctrl || Speed::HeldSpeed() > 0.0 || Windows::IsOpen() || Browser::RunOverOpen()) return false;
+            if (!g_noteShown.empty() && RealMs() - g_noteSince < g_noteFor) return false;
+            if (RealMs() - g_slidSince < SLIDE_MS) return false;
+            return tick >= g_runStart && Memory::Position() == tick && !G_->GetCApp()->menu.bOpen;
+        }
+
+        // What a restore takes back of the window with the game's CApp, and drawing brings up to date: the viewer's mouse goes
+        // through these numbers into the game's coordinates, and nothing is drawn while the demo runs ahead.
+        struct WindowNow
+        {
+            int screenX, screenY, modifierX, modifierY, xBar, yBar;
+            float mouseX, mouseY;
+        };
+        static WindowNow KeptWindow()
+        {
+            const CApp *app = G_->GetCApp();
+            return WindowNow{app->screen_x, app->screen_y, app->modifier_x, app->modifier_y, app->x_bar, app->y_bar,
+                             app->mouseModifier_x, app->mouseModifier_y};
+        }
+        static void PutBackWindow(const WindowNow &window)
+        {
+            CApp *app = G_->GetCApp();
+            app->screen_x = window.screenX;
+            app->screen_y = window.screenY;
+            app->modifier_x = window.modifierX;
+            app->modifier_y = window.modifierY;
+            app->x_bar = window.xBar;
+            app->y_bar = window.yBar;
+            app->mouseModifier_x = window.mouseX;
+            app->mouseModifier_y = window.mouseY;
+        }
+
+        static void BeginAhead(uint32_t tick)
+        {
+            g_ahead.did = true;   // (whatever comes of it: once for this pause)
+            const uint32_t end = std::min(LastTick(), tick + AHEAD_TICKS), newest = Memory::KeyframeAtOrBefore(Input::NO_ACTION - 1);
+            if (newest == Memory::NO_KEYFRAME || newest + AHEAD_LEAST > end) return;
+            const double started = RealMs();
+            g_ahead.state = Hash::Now();
+            if (!Memory::SetAside()) return;
+            const WindowNow window = KeptWindow();
+            const bool looking = g_looking;
+            const uint32_t target = g_seekTarget;
+            g_ahead.on = true;
+            g_ahead.over = g_ahead.drop = false;
+            g_ahead.from = tick;
+            g_ahead.started = started;
+            g_ahead.seekTo = Input::NO_ACTION;
+            g_looking = false;
+            g_seek = Seek::Running;
+            g_seekTarget = end;
+            Keep player = Kept();
+            Tick::Keep ticks = Tick::Kept();
+            if (!Memory::GoTo(end))
+            {
+                // (No memory for it; nothing changed.)
+                Memory::DropAside();
+                g_ahead.on = false;
+                g_looking = looking;
+                g_seek = Seek::None;
+                g_seekTarget = target;
+                return;
+            }
+            PutBack(player);
+            Tick::PutBack(ticks);
+            PutBackWindow(window);
+            g_seekFrom = Input::RunTick();
+            Tick::SetFast(true);
+            Tick::SetHeadless(true);
+            Log("Player: paused at tick %u: the demo runs ahead from tick %u, unseen, to %u at most (set aside in %.1f ms)", tick, g_seekFrom, end,
+                RealMs() - started);
+        }
+
+        void StillFrame()
+        {
+            if (g_ahead.on) return;
+            const uint32_t tick = Input::RunTick();
+            if (!MayRunAhead(tick))
+            {
+                g_ahead.still = 0.0;
+                return;
+            }
+            if (g_ahead.stillTick != tick)
+            {
+                g_ahead.stillTick = tick;
+                g_ahead.did = false;
+                g_ahead.still = 0.0;
+            }
+            if (g_ahead.still == 0.0) g_ahead.still = RealMs();
+            else if (!g_ahead.did && RealMs() - g_ahead.still >= AHEAD_STILL) BeginAhead(tick);
+        }
+
+        void Stirred()
+        {
+            g_ahead.still = 0.0;
+            g_ahead.did = false;
+            StopAhead("the viewer");
+        }
+
+        bool Moved(int x, int y) { return x != g_pointerX || y != g_pointerY; }
+
+        void AheadFrame()
+        {
+            if (!g_ahead.on || !g_ahead.over) return;
+            const AheadPass was = g_ahead;
+            const uint32_t from = g_seekFrom, to = Input::RunTick();
+            const uint64_t state = Hash::Now();
+            const Keep player = Kept();
+            const Tick::Keep ticks = Tick::Kept();
+            const Input::HeldBack input = Input::TakeHeldBack();
+            const Sound::Track track = Sound::TrackNow();
+            const double ended = RealMs();
+            const int back = Memory::BackFromAside();
+            if (back == 2)
+            {
+                // (Rewind's own state came back with the game's. What is known for good now stays, and what the page and
+                // the system were told.)
+                Web::PutBack(player.web);
+                Cursor::PutBack(player.cursor);
+                g_hits = player.hits;
+                g_arrivals = player.arrivals;
+            }
+            else
+            {
+                PutBack(player);
+                Tick::PutBack(ticks);
+                g_seek = Seek::None;
+                Tick::SetHeadless(false);
+            }
+            Sound::PutTrack(track);
+            Tick::SetFast(false);   // (the frames' clock anew: the time gone by is no play's)
+            g_ahead = was;
+            g_ahead.on = g_ahead.over = g_ahead.drop = false;
+            g_ahead.still = 0.0;
+            if (back != 2) ApplyRate();
+            if (was.drop) Memory::DropAhead("the demo goes out of step there");
+            const uint64_t now = Hash::Now();
+            const double took = ended - was.started;
+            Log("Player: ran ahead of the pause from tick %u to %u, state %016llx (%u ticks in %.0f ms, %.0f a second; over: %s); %s tick %u, state "
+                "%016llx (%.0f ms; %d of the viewer's inputs waited; %s)", from, to, (unsigned long long)state, to > from ? to - from : 0, took,
+                took > 0.0 && to > from ? (to - from) * 1000.0 / took : 0.0, was.why,
+                back == 2 ? (now == was.state ? "back as it was at" : "back, NOT AS IT WAS, at") : back == 1 ? "back at the keyframe at" : "NO WAY BACK from",
+                Input::RunTick(), (unsigned long long)now, RealMs() - ended, input.count, Memory::KeyframeSummary().c_str());
+            if (!back)
+            {
+                SeekTo(was.from);   // (the keyframes went, the pause's too: through the demo's save. The viewer's input is lost.)
+                return;
+            }
+            Input::GiveBack(input);
+            if (was.seekTo != Input::NO_ACTION) SeekTo(was.seekTo);
+        }
+
         static bool ShipJumping()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
@@ -5519,8 +6573,10 @@ namespace Rewind
 
         // FTL's pause menu, opened as its button opens it (CommandGui::LButtonDown: MenuScreen::Open), its buttons then
         // CONTINUE WATCHING and MAIN MENU only (in FTL's first two slots, where Open put them), its box cut to them
-        // (TwoButtonMenuBox). The others stay as Open made them, undone with the look. In the web player the second
-        // is OPTIONS: MAIN MENU's button, in its slot, with the label and the command (3) of FTL's Options.
+        // (TwoButtonMenuBox). The others stay as Open made them, undone with the look. Between the two: OPTIONS, and SOUND
+        // AND KEYS (in the game another of FTL's buttons, with a command of its own that only WatchMenuClick reads; in the
+        // web player MAIN MENU's, as there is no main menu to go to).
+        static const int FTL_OPTIONS = 100;
         static void OpenWatchMenu()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
@@ -5538,15 +6594,19 @@ namespace Rewind
             menu.Open();
             const bool web = Web::ViewOnly();
             TextButton *resume = nullptr, *mainMenu = nullptr, *options = nullptr;   // (CommandGui::GetCommand's 4, 5, 3)
+            TextButton *keys = nullptr, *spare = nullptr;
             for (size_t i = 0; i < menu.buttons.size() && i < menu.commands.size(); ++i)
             {
                 if (!menu.buttons[i]) continue;
                 if (menu.commands[i] == 4) resume = menu.buttons[i];
                 else if (menu.commands[i] == 5) mainMenu = menu.buttons[i];
                 else if (menu.commands[i] == 3) options = menu.buttons[i];
+                else if (menu.commands[i] == FTL_OPTIONS) keys = menu.buttons[i];
+                else if (!spare) spare = menu.buttons[i];
             }
             // (Open keeps the menu's lists of buttons: opened again in the same look, after an OPTIONS window closed,
-            // they are the three this made, found again by their commands.)
+            // they are those this made, found again by their commands.)
+            if (!keys && !web) keys = spare;
             TextButton *second = mainMenu;
             if (!resume || !second || (web && (!options || options == second)))
             {
@@ -5561,25 +6621,35 @@ namespace Rewind
             std::string text = resume->label.GetText();
             bool upper = std::none_of(text.begin(), text.end(), [](char c) { return c >= 'a' && c <= 'z'; });
             // (A third, OPTIONS, between them: FTL's Options button in the second slot, its command 3 Rewind's options
-            // for watching, Browser::OpenWatchOptions. In the web player, where there is no main menu to go to, MAIN
-            // MENU's button in the third slot is SOUND AND KEYS: FTL's own options, OpenWatchOptions, its command
-            // still 5.)
+            // for watching, Browser::OpenWatchOptions. After it FTL OPTIONS: FTL's own, OpenWatchOptions. In the web
+            // player, where there is no main menu to go to, that is MAIN MENU's button, its command still 5, and says SOUND
+            // AND KEYS: what can be set there.)
             const bool third = options && options != second;
+            if (!third) keys = nullptr;
             menu.buttons = third ? std::vector<TextButton *>{resume, options, second} : std::vector<TextButton *>{resume, second};
             menu.commands = third ? std::vector<int>{4, 3, 5} : std::vector<int>{4, 5};
+            if (keys)
+            {
+                menu.buttons.insert(menu.buttons.begin() + 2, keys);
+                menu.commands.insert(menu.commands.begin() + 2, FTL_OPTIONS);
+            }
             resume->label.data = upper ? "CONTINUE WATCHING" : "Continue Watching";
             resume->label.isLiteral = true;
-            if (web)
+            if (TextButton *own = web ? second : keys)
             {
-                second->label.data = upper ? "SOUND AND KEYS" : "Sound and Keys";
-                second->label.isLiteral = true;
+                own->label.data = web ? (upper ? "SOUND AND KEYS" : "Sound and Keys") : upper ? "FTL OPTIONS" : "FTL Options";
+                own->label.isLiteral = true;
+                own->bActive = true;
             }
-            const Point first = resume->position, slot2 = second->position;
+            // (The second slot: the button's that Open put there. MAIN MENU's in FTL's own list; OPTIONS's where the
+            // menu opens again in the same look with the three this made, MAIN MENU's being in the third then.)
+            const Point first = resume->position;
+            const Point slot2 = third && options->position.y < second->position.y ? options->position : second->position;
             menu.OnLanguageChange();
             if (third)
             {
                 // (Slots as Open laid them out, CONTINUE WATCHING's and MAIN MENU's first two (51 rows apart, a gap
-                // between them in the picture): OPTIONS in the second, MAIN MENU in the third.)
+                // between them in the picture): OPTIONS in the second, FTL OPTIONS and MAIN MENU in those after it.)
                 const int pitch = slot2.y - first.y;
                 auto place = [](TextButton *button, Point to)
                 {
@@ -5595,9 +6665,10 @@ namespace Rewind
                 };
                 const Point base = resume->position;   // (as OnLanguageChange left it)
                 place(options, Point(base.x, base.y + pitch));
-                place(second, Point(base.x, base.y + pitch + 37));   // (the picture's slots after its second: 37 rows apart)
+                if (keys) place(keys, Point(base.x, base.y + pitch + 37));   // (the picture's slots after its second: 37 rows apart)
+                place(second, Point(base.x, base.y + pitch + (keys ? 74 : 37)));
             }
-            TwoButtonMenuBox(menu, third ? 3 : 2);
+            TwoButtonMenuBox(menu, (int)menu.buttons.size());
             // (Nor the ship's achievements: the watching profile's, not the demo's player's (a demo holds nothing of
             // their profile). MenuScreen::OnRender draws their box, its label and each of them whatever there is, from
             // what Open and OnLanguageChange made, undone with the look.)
@@ -5608,12 +6679,12 @@ namespace Rewind
             menu.achLabel.clear();
             g_watchMenu = true;
             Log("Player: the pause menu opened while watching, tick %u (Continue Watching, %s)", Input::RunTick(),
-                third ? (web ? "Options, Sound and Keys" : "Options, Main Menu") : web ? "Sound and Keys" : "Main Menu");
+                third ? (web ? "Options, Sound and Keys" : keys ? "Options, FTL Options, Main Menu" : "Options, Main Menu")
+                      : web ? "Sound and Keys" : "Main Menu");
         }
 
         // A click while that menu is open: on MAIN MENU or CONTINUE WATCHING (CloseWatchMenu), on OPTIONS (Rewind's,
-        // Browser::OpenWatchOptions), in the web player on SOUND AND KEYS (FTL's, OpenWatchOptions); anywhere else,
-        // nothing.
+        // Browser::OpenWatchOptions), on FTL OPTIONS (FTL's, OpenWatchOptions); anywhere else, nothing.
         static void OpenWatchOptions();
         static bool WatchMenuClick(int x, int y)
         {
@@ -5623,7 +6694,7 @@ namespace Rewind
             for (size_t i = 0; i < menu.buttons.size() && i < menu.commands.size(); ++i)
             {
                 if (!menu.buttons[i] || !HudButtonAt(menu.buttons[i]->hitbox, x, y)) continue;
-                if (menu.commands[i] == 5 && Web::ViewOnly()) OpenWatchOptions();
+                if (menu.commands[i] == FTL_OPTIONS || (menu.commands[i] == 5 && Web::ViewOnly())) OpenWatchOptions();
                 else if (menu.commands[i] == 5) CloseWatchMenu(true);
                 else if (menu.commands[i] == 4) CloseWatchMenu(false);
                 else if (menu.commands[i] == 3)
@@ -5636,19 +6707,25 @@ namespace Rewind
             return false;
         }
 
-        // ---- The web player's SOUND AND KEYS
+        // ---- FTL OPTIONS (the web player's SOUND AND KEYS)
         // FTL's options screen, opened as FTL's pause menu opens it (OptionsScreen::Open, not the main menu's: no
         // profile to wipe), in the menu's look. The game takes the viewer's input there (LookClick, LookKey): the
-        // sound's and the music's volume, the hotkeys (their page whole), the close button; the other options are
-        // shown off (WatchOptionsTick): the window's (fullscreen, vsync, the frame limit) are the page's, the language
-        // and the dialog keys the recording's, and the rest would only last as long as the look. What the viewer set
-        // stays for the watch (TakeViewerOptions, ApplyViewerOptions); settings.ini gets none of it (SaveSettings is
-        // off while a demo plays).
+        // sound's and the music's volume, the hotkeys (their page whole, with Rewind's own pages, REWIND and SPEED,
+        // beside FTL's: RewindControls.cpp), what says how their game looks and runs (OwnChoice), the close button; the
+        // language and the way to answer an event are shown off (WatchOptionsTick): the recording's. In the web player the
+        // others are off too: the window is the page's. What the viewer set stays for the watch (the look's undo and every
+        // seek take back FTL's settings, not the window or BASS: TakeViewerOptions, ApplyViewerOptions, KeptWindowMode) and
+        // is theirs after it: settings.ini gets it as the playback ends (Input::StopPlayback; SaveSettings is off while a
+        // demo plays).
         static bool WatchOptionsOpen()
         {
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             return g_watchOptions && gui && gui->optionsBox.bOpen;
         }
+
+        bool OwnOptionsOpen() { return WatchOptionsOpen(); }
+        bool OwnMenuOpen() { return g_watchMenu || WatchOptionsOpen(); }
+        bool GameWindowOpen() { return WindowOpen(); }
 
         static void WatchOptionsTick();
 
@@ -5660,12 +6737,13 @@ namespace Rewind
             // command, CommandGui::GetCommand then opens them. Closed, the menu opens again: WatchOptionsTick.)
             gui->menuBox.Close();
             g_watchMenu = false;
+            if (!Web::ViewOnly()) Input::ShowPlayersLook();   // (theirs, not what the demo's player set in theirs)
             gui->optionsBox.Open(false);
             gui->optionsBox.OnInit();
             if (!gui->optionsBox.bOpen) return;
             g_watchOptions = true;
             WatchOptionsTick();
-            Log("Player: the options opened while watching, tick %u (the volumes and the viewer's own hotkeys)", Input::RunTick());
+            Log("Player: the options opened while watching, tick %u (what is the viewer's own there)", Input::RunTick());
         }
 
         // Each frame while they are open (paused: PausedFrame), and as they open: the options that are off greyed out
@@ -5677,17 +6755,20 @@ namespace Rewind
             CommandGui *gui = G_->GetWorld() ? G_->GetWorld()->commandGui : nullptr;
             if (!gui || !(g_looking || g_lookUndo)) return;   // (the look as it is until its undo)
             OptionsScreen &options = gui->optionsBox;
+            // (FTL takes the sliders' volumes over in its screen's step, and no step runs while the demo is paused.)
+            if (options.bOpen) options.OnLoop();
             TakeViewerOptions();
             if (!options.bOpen)
             {
                 g_watchOptions = false;
-                Log("Player: the options closed while watching, tick %u (sound %d, music %d)", Input::RunTick(), g_viewer.sound, g_viewer.music);
+                Log("Player: the options closed while watching, tick %u (sound %d, music %d)", Input::RunTick(), (int)(g_viewer.soundVolume * 100.f + 0.001f),
+                    (int)(g_viewer.musicVolume * 100.f + 0.001f));
                 if (g_looking) OpenWatchMenu();   // (the menu again, in the same look)
                 return;
             }
             for (int i = 0; i < (int)options.choices.size(); ++i)
             {
-                if (i != options.choiceControls) options.choices[i].type = 1;
+                if (!OwnChoice(options, i)) options.choices[i].type = 1;
             }
         }
 
@@ -5699,13 +6780,25 @@ namespace Rewind
             SettingValues *settings = G_->GetSettings();
             SoundControl *sound = G_->GetSoundControl();
             if (!gui || !settings || !(g_looking || g_lookUndo)) return;
+            const bool known = g_viewer.set;
             g_viewer.set = true;
             g_viewer.sound = settings->sound;
             g_viewer.music = settings->music;
-            g_viewer.soundVolume = sound ? sound->GetSoundVolume() : 0.f;
-            g_viewer.musicVolume = sound ? sound->GetMusicVolume() : 0.f;
+            const float loud = sound ? sound->GetSoundVolume() : 0.f, music = sound ? sound->GetMusicVolume() : 0.f;
+            if (known && (loud != g_viewer.soundVolume || music != g_viewer.musicVolume)) g_viewer.volumes = true;
+            g_viewer.soundVolume = loud;
+            g_viewer.musicVolume = music;
+            if (g_viewer.volumes) Input::OwnSet();
             g_viewer.hotkeys = g_lookHotkeys && Input::GameHotkeys(g_viewer.keys);
             Input::SetPlayersVolumes(g_viewer.sound, g_viewer.music);   // (theirs after the demo too)
+            if (Web::ViewOnly() || !gui->optionsBox.bOpen) return;
+            const Input::OwnLook look = Input::GameLook();
+            if (known && std::memcmp(&look, &g_viewer.look, sizeof look) != 0)
+                Log("Player: FTL's options set while watching: vsync %d, frame limit %d, low-end mode %d, colourblind mode %d, beacon paths %d, "
+                    "achievement popups %d, focus pause %d", look.vsync, look.frameLimit, look.lowend, look.colorblind, look.showPaths,
+                    look.achPopups, look.altPause);
+            g_viewer.look = look;
+            Input::SetPlayersLook(look);
         }
 
         // After a restore (PutBack): what the viewer set, over the keyframe's settings again. BASS's volumes are as the
@@ -5719,6 +6812,9 @@ namespace Rewind
             if (!settings) return;
             settings->sound = g_viewer.sound;
             settings->music = g_viewer.music;
+            Input::SetPlayersVolumes(g_viewer.sound, g_viewer.music);
+            if (g_viewer.volumes) Input::OwnSet();
+            if (!Web::ViewOnly()) Input::SetPlayersLook(g_viewer.look);
             if (sound && sound->GetSoundVolume() != g_viewer.soundVolume) sound->SetSoundVolume(g_viewer.soundVolume);
             if (sound && sound->GetMusicVolume() != g_viewer.musicVolume) sound->SetMusicVolume(g_viewer.musicVolume);
             if (g_viewer.hotkeys) Input::SetPlayersHotkeys(g_viewer.keys);
@@ -6154,21 +7250,19 @@ namespace Rewind
                 }
                 return true;
             }
-            // (Far from where it goes, a seek on keeps only a few on its way, eight or so: thinning would merge most of
-            // them again, and each costs a copy of what changed; near it, as when playing. rewind.cfg "seek_keyframes
-            // dense": one every 5 * KEYFRAME_TICKS on the way.)
+            // (A seek on, far from where it goes: every SEEK_KEYFRAME_TICKS; near it, as when playing.)
             uint32_t every = KEYFRAME_TICKS;
             if (g_seek == Seek::Running && g_seekTarget > tick + 10 * KEYFRAME_TICKS)
             {
-                static int dense = -1;
-                if (dense < 0) dense = Config("seek_keyframes") == "dense" ? 1 : 0;
-                uint32_t way = g_seekTarget > g_seekFrom ? g_seekTarget - g_seekFrom : 0;
-                every = dense ? 5 * KEYFRAME_TICKS : std::max<uint32_t>(5, way / 8 / KEYFRAME_TICKS) * KEYFRAME_TICKS;
+                every = SEEK_KEYFRAME_TICKS;
             }
+            // (A seek's load of one of the demo's saves dropped them all: the first as its run begins, for the stretch from there.)
+            const bool loaded = g_seek == Seek::Running && Memory::Position() == Memory::NO_KEYFRAME && !Input::Reloading() &&
+                                !G_->GetCApp()->menu.bOpen;
             // (None in a frozen idle stretch: nothing changes there, the keyframe before it serves the whole of it. At a
             // keyframe's tick ahead, Memory checks the play is its: the position moves on to it.)
             if (g_seek != Seek::ToRun && !g_leaving && !g_rewound && tick >= g_runStart &&
-                (tick == g_runStart || tick % every == 0 || tick == Memory::NextAhead()) && !Input::Frozen())
+                (tick == g_runStart || loaded || tick % every == 0 || tick == Memory::NextAhead()) && !Input::Frozen())
                 Memory::TakeKeyframe(tick);
             return true;
         }
@@ -6200,7 +7294,16 @@ namespace Rewind
                 NoteArrival();
             }
             if (g_preparing && Input::RunTick() > g_prepareFurthest) g_prepareFurthest = Input::RunTick();
-            if (Input::Desynced() && !g_playOnOutOfStep) OutOfStep();
+            if (Input::Desynced() && !g_playOnOutOfStep)
+            {
+                if (!g_ahead.on) OutOfStep();
+                else
+                {
+                    // (Ahead of a pause: nothing the viewer has seen yet. It is dealt with when their play gets there.)
+                    g_ahead.off = g_ahead.drop = true;
+                    StopAhead("out of step");
+                }
+            }
             SkipLostGame();
             if (g_askLeaveWanted && !g_looking && !g_lookUndo && g_seek == Seek::None) AskLeave();   // (PutBack's)
             if (g_seek != Seek::None)
@@ -6303,7 +7406,7 @@ HOOK_METHOD_PRIORITY(MouseControl, OnRender, -9000, () -> void)
 // one-shot sounds aren't started at all (no channel, as with FTL's sound off: nothing in the game depends on one, no
 // random number is drawn for a sound, and none of them is left to sound once the game shows again), the loops paused,
 // as FTL's own pause pauses them (SoundControl::OnLoop's argument is for that alone). In a seek, all of FTL's sound and
-// its music are silent besides (Player's UpdateSound); in a cut the music plays on.
+// its music are silent besides (Player's UpdateSound); in a cut and in one of OPTIONS' skips they sound on.
 HOOK_METHOD_PRIORITY(SoundControl, PlaySoundMix, -9000, (const std::string &soundName, float volume, bool loop) -> int)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> SoundControl::PlaySoundMix -> Begin (RewindPlayer.cpp)\n")
@@ -6338,7 +7441,7 @@ HOOK_METHOD_PRIORITY(SoundControl, SetMusicVolume, -9000, (float val) -> void)
 }
 
 // While the run is saved and loaded again in place (its demo's start, a checkpoint; recorded or played), the music
-// plays on: the main menu's own and the load's new playlist would start it over every two minutes.
+// plays on: the main menu's own and the load's new playlist would start it over every minute.
 HOOK_METHOD_PRIORITY(SoundControl, StartPlaylist, -9000, (std::vector<std::string> &playlist) -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> SoundControl::StartPlaylist -> Begin (RewindPlayer.cpp)\n")
@@ -6348,20 +7451,45 @@ HOOK_METHOD_PRIORITY(SoundControl, StartPlaylist, -9000, (std::vector<std::strin
         Rewind::Log("Player: the music: a playlist of %u, first %s%s", (unsigned)playlist.size(),
                     playlist.empty() ? "none" : playlist[0].c_str(), kept ? " (kept from starting: a load in place)" : "");
     }
-    if (kept) return;
+    if (kept || Rewind::Player::Ahead()) return;
     super(playlist);
 }
 
 HOOK_METHOD_PRIORITY(SoundControl, StopPlaylist, -9000, (int fadeOut) -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> SoundControl::StopPlaylist -> Begin (RewindPlayer.cpp)\n")
-    if (Rewind::Recorder::Reloading() || Rewind::Input::Reloading()) return;
+    if (Rewind::Recorder::Reloading() || Rewind::Input::Reloading() || Rewind::Player::Ahead()) return;
     super(fadeOut);
+}
+
+// While a watched demo runs ahead of a pause, unseen, the game there reaches none of the sound: the music and the paused
+// loops are the pause's, and SoundControl's own records come back with the game. (A track's end is BASS's to tell, from its
+// own thread: SwitchTracks goes on as under any pause, so nothing here stops it.)
+HOOK_METHOD_PRIORITY(SoundControl, UpdateSoundLoop, -9000, (const std::string &loopId, float count) -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> SoundControl::UpdateSoundLoop -> Begin (RewindPlayer.cpp)\n")
+    if (Rewind::Player::Ahead()) return;
+    super(loopId, count);
+}
+
+HOOK_METHOD_PRIORITY(SoundControl, Restart, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> SoundControl::Restart -> Begin (RewindPlayer.cpp)\n")
+    if (Rewind::Player::Ahead()) return;
+    super();
+}
+
+HOOK_METHOD_PRIORITY(WorldManager, CheckMusic, -9000, () -> void)
+{
+    LOG_HOOK("HOOK_METHOD_PRIORITY -> WorldManager::CheckMusic -> Begin (RewindPlayer.cpp)\n")
+    if (Rewind::Player::Ahead()) return;
+    super();
 }
 
 HOOK_METHOD_PRIORITY(SoundControl, OnLoop, -9000, (bool gamePaused) -> void)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> SoundControl::OnLoop -> Begin (RewindPlayer.cpp)\n")
+    if (Rewind::Player::Ahead()) return;
     super(gamePaused || Rewind::Player::Quiet());
 }
 

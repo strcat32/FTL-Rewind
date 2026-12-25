@@ -577,6 +577,11 @@ namespace Rewind
             uint32_t inserted, aheads, movedOn, movedOnSame, movedOnLarger, aheadDropped, mergedAhead;
             uint32_t spacing;                  // the prepared chain's (Prepare), which thinning keeps if it can (0: none)
             uint64_t apartPages;
+            // The game set aside (SetAside): its records are its pages against the position's keyframe then (those above
+            // that one's top: as they are), and the stretch of the shapes made since that keyframe.
+            Keyframe aside;
+            bool asideOn;
+            uint32_t asideStretch;
             // The shapes made while keyframes are kept (ShapeMade), by their graphics' id (SIL's, SHAPE_ID in FTL's
             // GL_Primitive): where each is in the arena, and in which stretch it was made. A stretch begins at each
             // keyframe of the play as it is (TakeKeyframe) and at each restore (GoTo): what was made in the current one
@@ -1936,6 +1941,14 @@ namespace Rewind
         static void FreeShapesLeft();
         static void FreeNewShapes();
 
+        static void AsideGone()
+        {
+            if (!M->asideOn) return;
+            FreeBlocks(M->aside.first);
+            M->aside = Keyframe{};
+            M->asideOn = false;
+        }
+
         // No keyframes at all (DropKeyframes, StopKeyframes).
         static void ReleaseAll()
         {
@@ -1945,6 +1958,7 @@ namespace Rewind
             M->keyBytes = 0;
             M->spacing = 0;
             ClearApart();
+            AsideGone();
             FreeSpare();
             FreeShapesLeft();   // (no keyframe holds a shape now)
         }
@@ -2065,9 +2079,10 @@ namespace Rewind
         // position's stay. With a prepared spacing (Prepare: the demo run through as it opened), one goes only if its
         // neighbours stay that close (one taken for a look, say); if none can, the one whose neighbours are closest,
         // the farthest from the position of those: the chain gets sparser evenly, not toward one end.
+        // While the game is set aside (the demo runs ahead of a pause), the player is at that one's keyframe: it stays.
         static void Thin()
         {
-            const uint32_t now = M->keys[M->keyAt].tick;
+            const uint32_t now = M->asideOn ? M->aside.tick : M->keys[M->keyAt].tick;
             while (M->keyCount > 2 && (M->keyCount >= MAX_KEYFRAMES || M->keyBytes > M->keyBudget))
             {
                 int pick = -1, even = -1;
@@ -2075,7 +2090,7 @@ namespace Rewind
                 uint32_t closest = ~0u, evenAway = 0;
                 for (int i = 1; i + 1 < M->keyCount; ++i)
                 {
-                    if (i == M->keyAt) continue;
+                    if (i == M->keyAt || (M->asideOn && M->keys[i].tick == M->aside.tick)) continue;
                     const uint32_t span = M->keys[i + 1].tick - M->keys[i - 1].tick, tick = M->keys[i].tick;
                     const uint32_t away = now > tick ? now - tick : tick - now;
                     if (span < closest || (span == closest && away > evenAway))
@@ -2433,11 +2448,11 @@ namespace Rewind
             budget = M ? M->keyBudget : 0;
         }
 
-        void DropAhead()
+        void DropAhead(const char *why)
         {
             if (!M || !Keyframes() || !M->keyCount) return;
             Lock lock;
-            DropAheadNow("no room for REWIND's keyframe among them");
+            DropAheadNow(why);
         }
 
         void DropKeyframes()
@@ -2660,6 +2675,131 @@ namespace Rewind
             std::memset(M->shapes, 0, SHAPES * sizeof(Machinery::Shape));
             M->shapeLive = M->shapeUsed = 0;
             M->shapesFull = false;
+        }
+
+        // ---- The game set aside
+        // While the viewer has paused, the demo runs on ahead, unseen (Player), and the game comes back as it was. Not to the
+        // pause's keyframe: what the viewer did since (a look, its windows, a tooltip under the mouse) would go. So the
+        // game is kept as it stands, apart from the chain: a record for each page that differs from the position's
+        // keyframe, as that keyframe's own would be. Back to it: to that keyframe, then its records.
+
+        // The shapes made between its keyframe and it: they are in the game again (`back`), as made since the position's
+        // keyframe; or they never will be, and their graphics go.
+        static void AsideShapes(bool back)
+        {
+            for (uint32_t i = 0; M->shapes && i < SHAPES; ++i)
+            {
+                Machinery::Shape &s = M->shapes[i];
+                if (s.id <= 0 || s.stretch != M->asideStretch) continue;
+                if (back)
+                {
+                    s.stretch = M->shapeStretch;
+                    continue;
+                }
+                FreeGraphics(s.id);
+                ++M->shapesFreedBack;
+            }
+        }
+
+        // The game as it is between two ticks, set aside, with the position's keyframe to go back to it through; false:
+        // it isn't (no keyframe, no memory), and nothing changed.
+        bool SetAside()
+        {
+            if (!Keyframes() || !M->keyCount || !M->globalShadow || M->asideOn) return false;
+            Lock lock;
+            // (The text cache's texts would be freed before the game is back here, GoTo: its entries go now.)
+            for (int i = 0; i < 3; ++i) freetype::ageCache();
+            freetype::clearCache();
+            const size_t before = M->keys[M->keyAt].top, committed = TheHeap()->committed - M->arena;
+            Keyframe k = {};
+            k.tick = M->keys[M->keyAt].tick;
+            k.top = committed;
+            bool ok = true;
+            // (The watch starts afresh as the pages are asked for: they are noted as apart again, for the next to ask.)
+            const size_t n = Unsynced(committed);
+            for (size_t i = 0; i < n; ++i)
+            {
+                const size_t at = (uint8_t *)M->dirty[i] - M->arena;
+                Mark(M->apart, (uint32_t)(at / PAGE));
+                if (ok && at < before && Encode((uint32_t)(at / PAGE), M->arena + at, M->shadow + at, M->record)) ok = Put(k, M->record);
+            }
+            for (size_t at = before; ok && at < committed; at += PAGE)
+            {
+                if (Encode((uint32_t)(at / PAGE), M->arena + at, M->zeros, M->record)) ok = Put(k, M->record);
+            }
+            CopyGlobalsTo(M->globalNow, false);
+            CopyEarlyTo(M->globalNow + M->globalBytes, false);
+            for (uint32_t p = 0; ok && p < M->globalPages; ++p)
+            {
+                const size_t at = (size_t)p * PAGE;
+                if (Encode(GLOBAL_PAGES + p, M->globalNow + at, M->globalShadow + at, M->record)) ok = Put(k, M->record);
+            }
+            if (!ok)
+            {
+                FreeBlocks(k.first);
+                Log("Memory: no memory to set the game aside at tick %u (%s)", k.tick, MemoryReport().c_str());
+                return false;
+            }
+            M->aside = k;
+            M->asideOn = true;
+            M->asideStretch = M->shapeStretch;
+            ++M->shapeStretch;   // (the next restore frees the shapes of the stretch under way: not these)
+            return true;
+        }
+
+        // The game never left (no way ahead): on as it is.
+        void DropAside()
+        {
+            if (!M || !M->asideOn) return;
+            Lock lock;
+            AsideShapes(true);
+            AsideGone();
+        }
+
+        // Back to the game set aside. 2: it is as it was, byte for byte; 1: only as at its keyframe (memory is short);
+        // 0: there is no way back (the keyframes went).
+        int BackFromAside()
+        {
+            if (!M || !M->asideOn) return 0;
+            const uint32_t tick = M->aside.tick;
+            const bool there = GoTo(tick) && M->keys[M->keyAt].tick == tick;
+            Lock lock;
+            if (!there)
+            {
+                AsideShapes(false);
+                AsideGone();
+                return 0;
+            }
+            const size_t base = M->keys[M->keyAt].top, top = M->aside.top;
+            size_t committed = TheHeap()->committed - M->arena;
+            // (The restore's end wrote to the arena again, the text cache forgotten: its pages as the keyframe's once more.)
+            const size_t n = Unsynced(committed);
+            for (size_t i = 0; i < n; ++i)
+            {
+                const size_t at = (uint8_t *)M->dirty[i] - M->arena;
+                if (at < base) std::memcpy(M->arena + at, M->shadow + at, PAGE);
+            }
+            ShrinkArena(base, committed);
+            if (top > base && !CommitPages(M->arena + base, top - base))
+            {
+                Log("Memory: no memory to bring back the game set aside at tick %u: as at its keyframe (%s)", tick, MemoryReport().c_str());
+                freetype::clearCache();
+                AsideShapes(false);
+                AsideGone();
+                return 1;
+            }
+            std::memcpy(M->globalNow, M->globalShadow, (size_t)M->globalPages * PAGE);
+            Records records(M->aside);
+            for (const uint8_t *record = records.Next(); record; record = records.Next())
+            {
+                const uint32_t page = Word(record);
+                Apply(record, page >= GLOBAL_PAGES ? M->globalNow + (size_t)(page - GLOBAL_PAGES) * PAGE : M->arena + (size_t)page * PAGE);
+            }
+            CopyGlobalsTo(M->globalNow, true);
+            CopyEarlyTo(M->globalNow + M->globalBytes, true);
+            AsideShapes(true);
+            AsideGone();
+            return 2;
         }
 
         void ShapeMade(const void *shape)

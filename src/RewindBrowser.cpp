@@ -985,7 +985,7 @@ namespace Rewind
 
         struct Details : Windows::Window
         {
-            enum Page { RUN, SECTORS, SHIP_PAGE, ITEMS, PAGES };
+            enum Page { RUN, SECTORS, SHIP_PAGE, ITEMS, SHOTS, MOMENTS, PAGES };
             typedef std::vector<std::pair<std::string, std::string>> Rows;
             struct Line
             {
@@ -994,17 +994,30 @@ namespace Rewind
                 int amount = 0, scrap = 0;
                 int tone = 0;            // 1: it came, -1: it went
             };
-            static const int SECTOR_COLUMNS = 13;
+            static const int SECTOR_COLUMNS = 14;
             const std::string file;
             Rows run, demo, counters, ship;
             std::string comment;         // the player's, whole
             std::vector<std::string> below;                  // under the counters: what the scrap went to, the fights, the dives
             std::vector<std::vector<std::string>> sectors;   // a row each, its cells
+            std::string ofCeiling;                           // how much of all its maps' scrap the run took
             std::string upgrades;
             std::vector<Line> lines;
+            // The fights' shots over the whole run (Fights, from the demo's log; since 0.73): what came at the player's ship
+            // [0] and at the enemies' [1] by weapon, and those that the ships shot, summed up. The close calls, a row each.
+            bool counted = false;
+            std::vector<Fights::Weapon> weapons[2];
+            Fights::Weapon shots[2];
+            struct Moment
+            {
+                uint32_t tick;
+                std::string time, sector, what, enemy;
+            };
+            std::vector<Moment> moments;
+            std::function<void(uint32_t)> watch;             // the demo, from a tick on
             int page = RUN;
             Style::Box tabs[PAGES];
-            Windows::List list;
+            Windows::List list, high;
 
             static void Add(Rows &rows, const std::string &label, const std::string &value)
             {
@@ -1129,9 +1142,57 @@ namespace Rewind
                 return paired;
             }
 
-            explicit Details(const Row &r) : file(r.s.file)
+            void ReadFights(const Library::Summary &s)
+            {
+                counted = std::atof(s.Head("rewind").c_str()) >= 0.73 - 1e-9;
+                const std::vector<Index::Mark> marks = Index::ReadMarks(s.path);
+                const uint32_t start = (uint32_t)std::max(0, std::atoi(s.Meta("timer_start").c_str()));
+                std::string enemy;
+                for (const Index::LogLine &line : Index::ReadLog(s.path))
+                {
+                    if (line.kind == Index::LOG_FOUGHT) enemy = line.text.substr(0, line.text.find('\n'));
+                    if (line.kind != Index::LOG_SHOTS && line.kind != Index::LOG_MOMENT) continue;
+                    counted = true;
+                    if (line.kind == Index::LOG_SHOTS)
+                    {
+                        for (const Fights::Weapon &w : Fights::Read(line.text))
+                        {
+                            Fights::Add(weapons[w.target], w);
+                            if (w.side == 1 - w.target) Fights::Add(shots[w.target], w);
+                        }
+                        continue;
+                    }
+                    Moment m;
+                    m.tick = line.tick - std::min(line.tick, Fights::Ago(line.text));
+                    m.time = Duration((m.tick - std::min(m.tick, start)) * 1000.0 / Tick::RATE);
+                    for (const Index::Mark &mark : marks)
+                    {
+                        if (mark.tick <= m.tick && mark.kind == Index::SECTOR) m.sector = std::to_string(mark.value);
+                    }
+                    m.what = Fights::Words(line.value, line.text);
+                    if (!enemy.empty()) m.enemy = Fights::EnemyTitle(enemy);
+                    moments.push_back(m);
+                }
+                for (std::vector<Fights::Weapon> &of : weapons)
+                {
+                    std::stable_sort(of.begin(), of.end(), [](const Fights::Weapon &a, const Fights::Weapon &b) {
+                        if ((a.side == 3) != (b.side == 3)) return b.side == 3;   // (what no shot did, last)
+                        return a.hull != b.hull ? a.hull > b.hull : a.shots > b.shots;
+                    });
+                }
+                high.name = "moment";
+                high.rowHeight = 24.f;
+                high.count = (int)moments.size();
+                Log("Browser: DETAILS: our shots %d, %d hits, %.1f expected, luck %d; the enemy's %d, %d hits, %.1f expected, luck %d; %d and %d weapons; %d highlights",
+                    shots[1].rolled, shots[1].rolled - shots[1].evaded, Fights::Expected(shots[1]), Fights::Luck(shots[1]), shots[0].rolled, shots[0].rolled - shots[0].evaded,
+                    Fights::Expected(shots[0]), Fights::Luck(shots[0]),
+                    (int)weapons[1].size(), (int)weapons[0].size(), (int)moments.size());
+            }
+
+            Details(const Row &r, std::function<void(uint32_t)> play) : file(r.s.file), watch(play)
             {
                 const Library::Summary &s = r.s;
+                ReadFights(s);
                 auto meta = [&s](const char *key) { return s.Meta(key); };
                 auto number = [&s](const char *key) { return std::atoi(s.Meta(key).c_str()); };
                 const bool fragment = meta("result") == "fragment", clip = fragment && meta("clip") == "1", summary = meta("summary") == "1";
@@ -1218,15 +1279,17 @@ namespace Rewind
                     for (const auto &c : COUNTERS)
                     {
                         const std::string key = c[0];
+                        // (An older demo's number has those dismissed in it: its log has them among the dead.)
+                        const char *name = key == "crew_lost" && !told && number(c[0]) - paired > 0 ? "Crew lost/dismissed" : c[1];
                         if (key == "scrap_spent" && lists) Add(counters, "Scrap spent", std::to_string(on[STORES] + on[UPGRADES] + on[REPAIRS] + on[EVENTS]));
-                        else if (paired > 0 && (key == "crew_gained" || key == "crew_lost")) Add(counters, c[1], std::to_string(number(c[0]) - paired));
+                        else if (paired > 0 && (key == "crew_gained" || key == "crew_lost")) Add(counters, name, std::to_string(number(c[0]) - paired));
                         else if (key == "crew_lost" && died + dismissed + taken > 0)
                         {
                             if (died > 0) Add(counters, "Crew died", std::to_string(died) + (cloned > 0 ? " (" + std::to_string(cloned) + " cloned)" : std::string()));
                             if (dismissed > 0) Add(counters, "Crew dismissed", std::to_string(dismissed));
                             if (taken > 0) Add(counters, "Crew lost in events", std::to_string(taken));
                         }
-                        else Add(counters, c[1], meta(c[0]));
+                        else Add(counters, name, key == "jumps" ? s.Jumps() : meta(c[0]));
                     }
                     static const char *const SUMS[][2] = {{"sector_damage", "Hull lost"}, {"sector_repaired", "Hull repaired"}};
                     for (const auto &sum : SUMS)
@@ -1240,9 +1303,15 @@ namespace Rewind
                                                           {"escaped", "got away"},    {"peace", "ended in peace"}, {"lost", "lost"}};
                     std::vector<std::pair<int, std::string>> ends;
                     for (const auto &end : ENDS) ends.emplace_back(0, end[1]);
+                    Index::Fight last = {};
                     for (const std::string &enemy : Parts(meta("enemies"), '\n'))
                     {
                         const std::vector<std::string> words = Parts(enemy, ' ');
+                        if (words.size() < 5) continue;
+                        const Index::Fight fight = {words[4], words[1], std::atoi(words[2].c_str()), std::atoi(words[3].c_str())};
+                        const bool twice = Index::LeftTwice(last, fight);   // (an older demo's second line for one fight)
+                        last = twice ? Index::Fight() : fight;
+                        if (twice) continue;
                         for (size_t i = 0; words.size() > 1 && i < ends.size(); ++i) ends[i].first += words[1] == ENDS[i][0] ? 1 : 0;
                     }
                     const std::string fights = Counted(ends);
@@ -1261,8 +1330,9 @@ namespace Rewind
                     auto column = [&s](const char *key) { return Parts(s.Meta(key), ','); };
                     auto cell = [](const std::vector<std::string> &of, size_t i) { return i < of.size() ? of[i] : std::string(); };
                     const std::vector<std::string> types = column("sector_types"), scrap = column("sector_scrap"), sold = column("sector_sold"),
-                                                   jumps = column("sector_jumps"), fights = column("sector_fights"), dived = column("sector_dives"),
-                                                   hull = column("sector_hull"), damage = column("sector_damage"), repaired = column("sector_repaired");
+                                                   jumps = s.SectorJumps(), fights = column("sector_fights"), dived = column("sector_dives"),
+                                                   hull = column("sector_hull"), damage = column("sector_damage"), repaired = column("sector_repaired"),
+                                                   ceilings = column("sector_ceiling");
                     std::vector<int> spent(at.size(), 0);
                     bool anySpent = false;
                     for (const char *key : {"sector_spent_upgrades", "sector_spent_reactor", "sector_spent_systems", "sector_spent_equipment",
@@ -1277,17 +1347,35 @@ namespace Rewind
                     // (The sectors' times are the demo's, from the timer's start: the last one ends where it stops.)
                     const double start = number("timer_start"), stop = meta("timer_stop").empty() ? number("ticks") : number("timer_stop");
                     const double end = !meta("timer_start").empty() && stop >= start ? stop - start : -1.0;
+                    int allHeld = 0, allTook = 0;
                     for (size_t i = 0; i < at.size(); ++i)
                     {
                         const double began = std::atof(at[i].c_str()), ended = i + 1 < at.size() ? std::atof(at[i + 1].c_str()) : end;
                         // (The first and the last are sectors of their own, whatever type the game gives them.)
                         const int which = first + (int)i;
+                        // (All the scrap the sector's map held, and how much of it the run took.)
+                        // (The sector that a run ended in isn't a whole one: not in the run's share, as on the site.)
+                        const int held = std::atoi(cell(ceilings, i).c_str());
+                        const bool whole = i + 1 < at.size() || meta("result") == "victory";
+                        if (held > 0 && whole)
+                        {
+                            allHeld += held;
+                            allTook += std::atoi(cell(scrap, i).c_str());
+                        }
+                        const std::string ceiling = held <= 0 ? std::string("-") : std::to_string(held) + " (" +
+                                                    std::to_string((int)std::lround(100.0 * std::atoi(cell(scrap, i).c_str()) / held)) + "%)";
                         const std::string name = which == 1 ? "Starting sector" : which == 8 ? "Last Stand"
                                                : cell(types, i).empty() ? std::string() : SectorTitle(cell(types, i));
                         sectors.push_back({std::to_string(which), name,
                                            Duration(began * 1000.0 / Tick::RATE), ended >= began ? Duration((ended - began) * 1000.0 / Tick::RATE) : std::string(),
-                                           cell(scrap, i), anySpent ? std::to_string(spent[i]) : std::string(), cell(sold, i), cell(jumps, i),
+                                           cell(scrap, i), ceiling, anySpent ? std::to_string(spent[i]) : std::string(), cell(sold, i), cell(jumps, i),
                                            cell(fights, i), cell(dived, i), cell(hull, i), cell(damage, i), cell(repaired, i)});
+                    }
+                    if (allHeld > 0)
+                    {
+                        ofCeiling = "The run took " + std::to_string(allTook) + " of the " + std::to_string(allHeld) + " scrap that its maps held (" +
+                                    std::to_string((int)std::lround(100.0 * allTook / allHeld)) + "%)" +
+                                    (meta("result") == "victory" ? "." : ", its last sector not counted.");
                     }
                 }
 
@@ -1403,13 +1491,64 @@ namespace Rewind
                 return y;
             }
 
+            // Green: good for the player; red: bad (the enemy's luck is the player's bad luck).
+            static GL_Color LuckColor(int luck, bool theirs)
+            {
+                if (luck < 0) return Rgb(178, 186, 196);
+                if (luck > 25 && luck < 75) return Rgb(255, 255, 255);
+                return (luck >= 75) != theirs ? Rgb(140, 255, 130) : Rgb(255, 140, 120);
+            }
+
+            // What came at a ship, by weapon.
+            void WeaponTable(float x, float y, const std::vector<Fights::Weapon> &of, float low) const
+            {
+                const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236), white = Rgb(255, 255, 255);
+                static const char *const HEADS[] = {"SHOTS", "EXPECTED", "REAL", "LUCK", "SHIELD", "HULL", "SYSTEMS"};
+                static const float COLS[] = {164.f, 210.f, 280.f, 320.f, 414.f, 464.f, 501.f};
+                if (of.empty())
+                {
+                    Text(x, y, "Nothing.", soft);
+                    return;
+                }
+                Text(x + COLS[5], y, "DAMAGE TO", soft);
+                y += 16.f;
+                Text(x, y, "WEAPON", soft);
+                for (int c = 0; c < 7; ++c) Text(x + COLS[c], y, HEADS[c], soft);
+                y += 21.f;
+                const auto row = [&](const std::string &name, const Fights::Weapon &w, const GL_Color &color) {
+                    FitText(x, y, name, (w.shots ? COLS[0] : COLS[4]) - 6.f, color);
+                    const auto number = [&](int c, int n, bool always) {
+                        if (n || always) Text(x + COLS[c], y, std::to_string(n), n ? white : soft);
+                    };
+                    const bool shot = w.shots > 0;
+                    const int luck = Fights::Luck(w);
+                    const Fights::Rates rates = Fights::RatesOf(w.rolled, w.evaded, w.chance, 0);
+                    number(0, w.shots, shot);
+                    if (shot) Text(x + COLS[1], y, w.rolled ? rates.expected : "-", w.rolled ? white : soft);
+                    if (shot) Text(x + COLS[2], y, w.rolled ? rates.real : "-", w.rolled ? white : soft);
+                    if (shot) Text(x + COLS[3], y, luck >= 0 ? Fights::LuckWord(luck) : !w.rolled && !w.missed ? "can't miss" : "-", LuckColor(luck, w.target == 0));
+                    number(4, w.shield, shot);
+                    number(5, w.hull, false);
+                    number(6, w.systems, false);
+                    y += 20.f;
+                };
+                const size_t room = (size_t)std::max(1.f, std::floor((low - y) / 20.f)), all = of.size() <= room ? of.size() : room - 1;
+                for (size_t i = 0; i < all; ++i) row(Fights::Title(of[i]), of[i], light);
+                if (all == of.size()) return;
+                Fights::Weapon rest;
+                rest.target = of[0].target;
+                for (size_t i = all; i < of.size(); ++i) Fights::Add(rest, of[i]);
+                row(std::to_string(of.size() - all) + " others", rest, soft);
+            }
+
             void Render() override
             {
                 const GL_Color soft = Rgb(178, 186, 196), light = Rgb(226, 230, 236), white = Rgb(255, 255, 255), gold = Rgb(255, 225, 140),
                                red = Rgb(255, 140, 120), green = Rgb(140, 255, 130);
                 const float w = 1200.f, h = 612.f, x = std::floor((1280.f - w) / 2.f), y = 54.f, left = x + 30.f, inner = w - 60.f, bottom = y + h - 84.f;
-                static const char *const TITLES[PAGES] = {"THE RUN", "SECTORS", "THE SHIP", "CAME AND WENT"};
-                static const char *const NAMES[PAGES] = {"run", "sectors", "ship", "items"};
+                static const char *const TITLES[PAGES] = {"RUN", "SECTORS", "SHIP", "CAME AND WENT", "FIGHTS", "HIGHLIGHTS"};
+                static const char *const NAMES[PAGES] = {"run", "sectors", "ship", "items", "fights", "highlights"};
+                const char *const notCounted = "The shots, the damage and the close calls of a run's fights are in demos recorded with FTL: Rewind 0.73 or later.";
                 Frame(x, y, w, h, "");
                 const float low = y + h - 58.f;   // (the file's name under it)
                 float tx = x;
@@ -1470,9 +1609,9 @@ namespace Rewind
                 }
                 else if (page == SECTORS)
                 {
-                    static const char *const HEADS[SECTOR_COLUMNS] = {"SECTOR", "TYPE", "REACHED AT", "TIME IN IT", "SCRAP", "SPENT", "SOLD", "JUMPS",
+                    static const char *const HEADS[SECTOR_COLUMNS] = {"SECTOR", "TYPE", "REACHED AT", "TIME IN IT", "SCRAP", "MAP CEILING", "SPENT", "SOLD", "JUMPS",
                                                                       "FIGHTS", "DIVES", "HULL", "HULL LOST", "REPAIRED"};
-                    static const float COLS[SECTOR_COLUMNS + 1] = {0.f, 70.f, 280.f, 380.f, 480.f, 545.f, 610.f, 675.f, 745.f, 815.f, 880.f, 940.f, 1040.f, 1140.f};
+                    static const float COLS[SECTOR_COLUMNS + 1] = {0.f, 62.f, 254.f, 346.f, 436.f, 496.f, 606.f, 666.f, 722.f, 784.f, 850.f, 910.f, 964.f, 1052.f, 1140.f};
                     if (sectors.empty()) Wrapped(left, row, inner, none, soft, low);
                     else
                     {
@@ -1487,9 +1626,15 @@ namespace Rewind
                             }
                             row += 21.f;
                         }
+                        if (!ofCeiling.empty() && row + 12.f <= bottom)
+                        {
+                            Text(left, row + 12.f, ofCeiling, light);
+                            row += 26.f;
+                        }
                         Wrapped(left, std::min(row + 12.f, bottom), inner,
-                                "Reached at: the demo's time when the sector began. Scrap: collected in it (stores and sales don't count). Spent: in stores, on "
-                                "upgrades and repairs, in events. Hull: when the sector was left.", soft, low);
+                                "Reached at: the demo's time when the sector began. Scrap: collected in it (stores and sales don't count). Map ceiling: all the "
+                                "scrap this sector's own map held, every beacon together, and how much of it the run took (demos recorded since 0.73). Spent: in "
+                                "stores, on upgrades and repairs, in events. Hull: when the sector was left.", soft, low);
                     }
                 }
                 else if (page == SHIP_PAGE)
@@ -1511,6 +1656,67 @@ namespace Rewind
                     {
                         Style::SectionLabel(left, row, "UPGRADES");
                         Wrapped(left, row + 32.f, inner, upgrades, white, low);
+                    }
+                }
+                else if (page == SHOTS)
+                {
+                    if (!counted) Wrapped(left, row, inner, notCounted, soft, low);
+                    else
+                    {
+                        // Each side for itself: how many of its shots should have hit, how many did, and how lucky that is; then what
+                        // each weapon did.
+                        static const char *const HEADS[] = {"EXPECTED HIT RATE", "REAL HIT RATE", "DIFFERENCE", "LUCK"};
+                        static const float COLS[] = {0.f, 165.f, 300.f, 415.f};
+                        const float notes = low - 44.f;
+                        for (int i = 0; i < 2; ++i)
+                        {
+                            const Fights::Weapon &all = shots[1 - i];
+                            const float sx = left + 580.f * (float)i;
+                            Style::SectionLabel(sx, row, i == 0 ? "OUR SHOTS" : "ENEMY SHOTS");
+                            const int luck = Fights::Luck(all), hits = all.rolled - all.evaded, more = (int)std::lround(hits - Fights::Expected(all));
+                            const Fights::Rates rates = Fights::RatesOf(all.rolled, all.evaded, all.chance, 1);
+                            const std::string values[] = {rates.expected, rates.real, rates.difference, luck < 0 ? "-" : Fights::LuckWord(luck)};
+                            for (int c = 0; c < 4; ++c)
+                            {
+                                Text(sx + COLS[c], row + 28.f, HEADS[c], soft);
+                                Text(sx + COLS[c], row + 48.f, all.rolled ? values[c] : "-", !all.rolled ? soft : c >= 2 ? LuckColor(luck, i == 1) : white);
+                            }
+                            if (all.rolled)
+                            {
+                                const std::string off = more == 0 ? "as many as expected" : std::to_string(std::abs(more)) + (more > 0 ? " more than expected" : " fewer than expected");
+                                Text(sx, row + 70.f, std::to_string(hits) + " of " + std::to_string(all.rolled) + " shots hit, " + off + ".", light);
+                                const bool close = Fights::AsExpected(all.rolled, all.evaded, all.chance);
+                                if (luck >= 0) Text(sx, row + 87.f, close ? "Less than 1% from the expected rate." : "Luckier than " + std::to_string(luck) + " of 100 tries with the same shots.", light);
+                            }
+                            WeaponTable(sx, row + 112.f, weapons[1 - i], notes - 6.f);
+                        }
+                        Wrapped(left, notes, inner,
+                                "Expected hit rate: a shot's chance to hit is 100% less the evasion that it met in that moment (engines, pilot, cloak); this is the average of all shots. A shot "
+                                "that the shields stop has hit. Beams can't miss, so the rates leave them out. Luck: how unusual the difference is for so many shots. Green is good for the "
+                                "player, red is bad.", soft, low);
+                    }
+                }
+                else if (page == MOMENTS)
+                {
+                    static const float COLS[] = {12.f, 110.f, 190.f, 800.f, 1050.f};
+                    static const char *const HEADS[] = {"TIME", "SECTOR", "WHAT", "AGAINST"};
+                    if (!counted) Wrapped(left, row, inner, notCounted, soft, low);
+                    else if (moments.empty()) Wrapped(left, row, inner, "No close calls: the hull and the crew were never nearly gone, and no enemy was about to jump away.", soft, low);
+                    else
+                    {
+                        for (int c = 0; c < 4; ++c) Text(left + COLS[c], row, HEADS[c], soft);
+                        high.Render(left, row + 20.f, inner, 24.f * 17 + 8.f, [&](int index, float rx, float ry, float rw, float rh) {
+                            const Moment &m = moments[index];
+                            Text(left + COLS[0], ry + 5.f, m.time, gold);
+                            Text(left + COLS[1], ry + 5.f, m.sector, light);
+                            FitText(left + COLS[2], ry + 5.f, m.what, COLS[3] - COLS[2] - 10.f, white);
+                            FitText(left + COLS[3], ry + 5.f, m.enemy, COLS[4] - COLS[3] - 10.f, light);
+                            if (watch) Text(left + COLS[4], ry + 5.f, "WATCH", gold);
+                            (void)rx;
+                            (void)rw;
+                            (void)rh;
+                        });
+                        if (watch) Text(left, low - 18.f, "A click on a line watches the demo from ten seconds before.", soft);
                     }
                 }
                 else
@@ -1549,7 +1755,7 @@ namespace Rewind
             {
                 if (to == page) return;
                 page = to;
-                static const char *const NAMES[PAGES] = {"the run", "the sectors", "the ship", "what came and went"};
+                static const char *const NAMES[PAGES] = {"the run", "the sectors", "the ship", "what came and went", "the fights", "the highlights"};
                 Log("Browser: DETAILS: %s", NAMES[page]);
             }
 
@@ -1560,16 +1766,25 @@ namespace Rewind
                     if (tabs[t].Contains(x, y)) return Switch(t);
                 }
                 if (page == ITEMS) list.Click(x, y);
+                const int row = page == MOMENTS ? high.Click(x, y) : -1;
+                if (row < 0 || row >= (int)moments.size() || !watch) return;
+                // (From ten seconds before; the fight went on then.)
+                const uint32_t before = 10 * Tick::RATE, tick = moments[row].tick;
+                Log("Browser: DETAILS: the highlight at tick %u to watch", tick);
+                Close();
+                watch(tick > before ? tick - before : 1);
             }
 
             void Wheel(int steps) override
             {
                 if (page == ITEMS) list.Wheel(steps);
+                if (page == MOMENTS) high.Wheel(steps);
             }
 
             void Key(int key) override
             {
                 if (page == ITEMS && list.Key(key)) return;
+                if (page == MOMENTS && high.Key(key)) return;
                 if (key == 27) Close();
             }
         };
@@ -3048,10 +3263,45 @@ namespace Rewind
                 const std::string unreported = Report::Problem(s);
                 items.push_back(Windows::MenuItem("menu:report", "Report...", unreported.empty(), unreported));
 #endif
+                const std::string once = Cycle::CantPlayAgain(s);
+                items.push_back(Windows::MenuItem("menu:again", "Play again...", once.empty(), once));
+                const std::string kept = CantUpload(s);
+                items.push_back(Windows::MenuItem("menu:upload", "Upload...", kept.empty(), kept));
                 items.push_back(Windows::MenuItem("menu:folder", "Open folder"));
                 items.push_back(Windows::MenuItem("menu:move", "Move to profile...", stays.empty(), stays));
                 items.push_back(Windows::MenuItem("menu:delete", "Delete...", busy.empty(), busy));
                 Windows::ShowMenu(x, y, items, [this](const std::string &item) { MenuChoice(item); });
+            }
+
+            // Why ftlrewind.link wouldn't take a demo ("" if it does): it lists runs of FTL's own rules.
+            static std::string CantUpload(const Library::Summary &s)
+            {
+                if (!s.error.empty()) return s.error;
+                if (s.path == Input::RecordingPath()) return "It is being recorded.";
+                const std::string data = s.Head("data");
+                return data.empty() || data == "vanilla" ? std::string() : "Its run was played with a mod that changes the rules: ftlrewind.link takes FTL's own only.";
+            }
+
+            // UPLOAD: the site's page and the demo's folder, side by side for the player to drag the demo over. (The game
+            // itself sends nothing.)
+            void Upload(const Library::Summary &s)
+            {
+                Log("Browser: UPLOAD for %s", s.file.c_str());
+                Windows::ShowNotice("UPLOAD",
+#ifdef _WIN32
+                                    "Two windows open: ftlrewind.link's upload page in your web browser, and this demo's folder with the "
+                                    "demo marked. Drag the demo from the folder onto the page's file field, then click Upload there.",
+#else
+                                    "Two windows open: ftlrewind.link's upload page in your web browser, and this demo's folder. Drag " + s.file +
+                                    " from the folder onto the page's file field, then click Upload there.",
+#endif
+                                    {"OPEN", "CANCEL"}, [this, s](int button) {
+                                        if (button != 0) return;
+                                        const std::string page = "https://ftlrewind.link/upload";
+                                        Log("Browser: UPLOAD: %s and the folder of %s", page.c_str(), s.file.c_str());
+                                        Files::ShowFile(s.path);
+                                        if (!Files::OpenLink(page)) message = "Your web browser didn't open: the page is ftlrewind.link/upload.";
+                                    });
             }
 
             void MenuChoice(const std::string &item)
@@ -3064,6 +3314,8 @@ namespace Rewind
 #ifdef REWIND_REPORTS
                 else if (item == "menu:report") OpenReport();
 #endif
+                else if (item == "menu:again") Cycle::PlayAgain(s, [this]() { Close(); });
+                else if (item == "menu:upload") Upload(s);
                 else if (item == "menu:folder")
                 {
                     Log("Browser: the folder of %s shown", s.path.c_str());
@@ -3091,10 +3343,11 @@ namespace Rewind
             {
                 const Row *picked = Picked();
                 if (!picked || !picked->s.error.empty() || picked->s.head.empty()) return;
-                Windows::Open(new Details(*picked));
+                const bool plays = picked->s.problem.empty() && !picked->s.otherData;
+                Windows::Open(new Details(*picked, plays ? std::function<void(uint32_t)>([this](uint32_t from) { Watch(from); }) : nullptr));
             }
 
-            void Watch()
+            void Watch(uint32_t from = 0)   // (from that tick on: a highlight's)
             {
                 const Row *picked = Picked();
                 if (picked && picked->s.otherData) return WatchOther(picked->s);
@@ -3103,6 +3356,7 @@ namespace Rewind
                 Log("Browser: watching %s", picked->s.file.c_str());
                 Close();
                 if (!Player::Open(path)) Windows::ShowNotice("DEMOS", "The demo didn't start: the log (rewind_log.txt) says why.", {"OK"});
+                else if (from) Player::SeekTo(from);   // (as the run begins)
             }
 
             // VERIFY: the picked demo played through and checked (Verify), its progress in place of the game; the
@@ -3452,7 +3706,7 @@ namespace Rewind
                 bool byDefault;
                 Section section;
             };
-            static const int COUNT = 20;
+            static const int COUNT = 22;
             const Option options[COUNT] = {
                 {"full_sensors", "Full sensors as a demo begins (F switches)", "Full sensors: the enemy ship's inside (F)", false, VIEW},
                 {"full_map", "The star map's full information as a demo begins (M switches)", "The star map's full information (M)", false, VIEW},
@@ -3482,6 +3736,10 @@ namespace Rewind
                 {"travel_bars", "Weapon timing: shot flight progress", "Weapon timing: shot flight progress", true, AUX},
                 {"room_oxygen", "Oxygen: each room's below full, in percent (O switches)",
                  "Oxygen: each room's below full, in percent (O)", true, AUX},
+                {"other_choices", "Events: what each choice brings, beside the box (E switches)",
+                 "Events: what each choice brings (E)", true, AUX},
+                {"hit_window", "Hit probabilities: a window with the shots of both sides (L switches)",
+                 "Hit probabilities: the shots of both sides (L)", false, AUX},
                 {"record", "Record every run (its demo, in DEMOS)", nullptr, true, PLAYING},
             };
             Windows::CheckBox checks[COUNT];
@@ -3599,7 +3857,7 @@ namespace Rewind
             bool WebSeeks(int i) const { return watching && Web::ViewOnly() && std::strcmp(options[i].key, "prepare_demos") == 0; }
 
             // A section's options, from `row` down (`pitch` px each); `row` after them.
-            void RenderSection(Section section, float x, float &row, float pitch = 34.f)
+            void RenderSection(Section section, float x, float &row, float pitch = 31.f)
             {
                 for (int i = 0; i < COUNT; ++i)
                 {
@@ -3650,7 +3908,7 @@ namespace Rewind
                     CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
                     return;
                 }
-                const float column = 560.f, w = 1200.f, h = 646.f, x = std::floor((1280.f - w) / 2.f), y = 37.f;
+                const float column = 560.f, w = 1200.f, h = 670.f, x = std::floor((1280.f - w) / 2.f), y = 37.f;
                 Frame(x, y, w, h, "OPTIONS");
                 const float left = x + 30.f, right = x + 30.f + column + 30.f;
                 float row = y + 34.f;
@@ -3773,7 +4031,12 @@ HOOK_METHOD_PRIORITY(Button, OnRender, -9000, () -> void)
 HOOK_METHOD_PRIORITY(MainMenu, Open, -9000, () -> bool)
 {
     LOG_HOOK("HOOK_METHOD_PRIORITY -> MainMenu::Open -> Begin (RewindBrowser.cpp)\n")
-    bool result = super();
+    bool result;
+    {
+        // (A load in line while a watched demo runs ahead of a pause: the fight's music under the pause plays on.)
+        Rewind::Sound::FightHeld held(Rewind::Player::Ahead());
+        result = super();
+    }
     Rewind::Menu::Place(*this);
     Rewind::Data::MenuOpened();   // (an incomplete ftl.dat: said once)
     return result;

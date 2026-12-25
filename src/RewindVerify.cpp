@@ -494,7 +494,7 @@ namespace Rewind
         static const char *const MARK_NAMES[] = {"sector", "beacon", "fight", "store", "event", "pause", "session", "outcome", "timer",
                                                  "restart", "idle", "dive", "away"};
         static const char *const LOG_NAMES[] = {"choice", "bought", "sold", "gained", "lost", "upgraded", "note", "died",
-                                                "dismissed", "cloned", "speed", "renamed", "left", "offered", "fought"};
+                                                "dismissed", "cloned", "speed", "renamed", "left", "offered", "fought", "shots", "moment", "gave"};
 
         static std::string MarkText(const Index::Mark &m)
         {
@@ -507,7 +507,7 @@ namespace Rewind
             std::string text = l.text;
             std::replace(text.begin(), text.end(), '\n', ' ');
             if (text.size() > 80) text = text.substr(0, 80) + "...";
-            return std::string(l.kind >= 0 && l.kind <= Index::LOG_FOUGHT ? LOG_NAMES[l.kind] : "?") + " " + std::to_string(l.value) +
+            return std::string(l.kind >= 0 && l.kind <= Index::LOG_GAVE ? LOG_NAMES[l.kind] : "?") + " " + std::to_string(l.value) +
                    " \"" + text + "\" at tick " + std::to_string(l.tick);
         }
 
@@ -675,7 +675,7 @@ namespace Rewind
                 // (Keys newer than the demo's FTL: Rewind, which its META doesn't have: 0.58's hull and kills, 0.72's fights,
                 // stores, pauses and levels.)
                 static const std::set<std::string> NEWER = {"sector_damage", "sector_repaired", "kills_hull", "kills_crew", "paused_fight",
-                                                            "paused_calm", "sector_hull_low", "systems_start", "levels", "offers", "enemies"};
+                                                            "paused_calm", "sector_hull_low", "sector_ceiling", "systems_start", "levels", "offers", "enemies"};
                 for (const auto &pair : Index::Summary())
                 {
                     if (NEWER.count(pair.first) && !HasKey(g_meta, pair.first)) continue;

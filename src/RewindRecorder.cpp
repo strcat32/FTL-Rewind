@@ -17,7 +17,7 @@
 // saved and loaded again in place there, as FTL's Main Menu command and Continue do it, and the demo begins with that
 // load, its save and seed in the demo. A playback loads the same save, as a Continue does: the hangar isn't in a demo,
 // nor the profile it would need. (Those two ticks aren't drawn, and are silent: the player sees nothing of it.)
-// Everything after is input, but for the checkpoints: at most every two minutes (rewind.cfg "checkpoint_minutes"),
+// Everything after is input, but for the checkpoints: at most every minute (rewind.cfg "checkpoint_minutes"),
 // at a moment FTL saves the run itself (a beacon reached, an event's end), once the game is calm, the run is saved
 // and loaded again in place the same way, unseen and silent, and the demo holds that save too (LEAVE 1, then LOAD): a
 // seek goes from the last one before its target instead of from the run's start. Demos go to the profile's "demos"
@@ -51,7 +51,7 @@ namespace Rewind
         static const uint32_t START_WAIT = 600; // a run without a first message: loaded again after this long anyway
         static const uint32_t STEP_WAIT = 30;   // a step that doesn't come: the start is given up (no demo of the run)
 
-        // A checkpoint's way: due (FTL saved the run, two minutes after the last), waiting for a calm moment, left for
+        // A checkpoint's way: due (FTL saved the run, a minute after the last), waiting for a calm moment, left for
         // the main menu (Leaving), loaded again (Loading); the recording goes on throughout.
         enum class Checkpoint { None, Due, Leaving, Loading };
         static Checkpoint g_checkpoint = Checkpoint::None;
@@ -78,16 +78,16 @@ namespace Rewind
         bool OwnReload() { return g_checkpoint == Checkpoint::Loading || g_start == Start::Loading || g_startLoad; }
         bool CheckpointPending() { return g_checkpoint != Checkpoint::None; }
 
-        // How often (in the demo's ticks): two minutes (rewind.cfg "checkpoint_minutes": another; 0: none).
+        // How often (in the demo's ticks): a minute (two up to 0.721; rewind.cfg "checkpoint_minutes": another; 0: none).
         static uint32_t CheckpointTicks()
         {
             std::string value = Config("checkpoint_minutes");
-            double minutes = value.empty() ? 2.0 : std::atof(value.c_str());
+            double minutes = value.empty() ? 1.0 : std::atof(value.c_str());
             return minutes <= 0.0 ? 0 : (uint32_t)(minutes * 60.0 * Tick::RATE);
         }
 
-        // FTL saved the run (a beacon reached, an event's end, a store left): a checkpoint is due if the last was two
-        // minutes ago.
+        // FTL saved the run (a beacon reached, an event's end, a store left): a checkpoint is due if the last was a
+        // minute ago.
         void NoteGameSave()
         {
             // (The run goes on from this save after a crash: the journal says so.)

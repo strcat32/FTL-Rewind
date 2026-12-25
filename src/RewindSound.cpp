@@ -111,6 +111,40 @@ namespace Rewind
             return channel && bass->isActive(channel) != STOPPED && !bass->isSliding(channel, VOLUME);
         }
 
+        Track TrackNow()
+        {
+            uint8_t *sound = Control();
+            if (!sound) return Track{false, 0, 0};
+            return Track{true, Field<int>(sound, CURRENT_MUSIC), Field<uint32_t>(sound, LAST_SYNC)};
+        }
+
+        void PutTrack(const Track &track)
+        {
+            uint8_t *sound = Control();
+            if (!track.known || !sound) return;
+            Field<int>(sound, CURRENT_MUSIC) = track.current;
+            Field<uint32_t>(sound, LAST_SYNC) = track.sync;
+        }
+
+        FightHeld::FightHeld(bool held) : flag(nullptr), was(false)
+        {
+#ifdef _WIN32
+            const int fight = COMBAT_MUSIC;
+#else
+            const int fight = 0x10;   // (FTL.amd64's SoundControl has no BASS fields before it)
+#endif
+            uint8_t *sound = held ? (uint8_t *)G_->GetSoundControl() : nullptr;
+            if (!sound) return;
+            flag = (bool *)(sound + fight);
+            was = *flag;
+            *flag = false;
+        }
+
+        FightHeld::~FightHeld()
+        {
+            if (flag) *flag = was;
+        }
+
         Keep Kept()
         {
             Keep keep;

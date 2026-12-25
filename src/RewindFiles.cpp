@@ -429,6 +429,45 @@ namespace Rewind
         }
 #endif
 
+#ifndef _WIN32
+        // The freedesktop trash that takes a path (the file managers' "Trash"): the data folder's, or, for a path on another drive
+        // than that, which a rename doesn't reach, its drive's own, .Trash-<the user's number> in the drive's top folder.
+        struct TrashPlace
+        {
+            std::string folder;   // with '/'; empty: there is none
+            std::string was;      // the path as its .trashinfo has it: whole, or in a drive's own from the drive's top folder on
+        };
+        static TrashPlace TrashOf(std::string path)
+        {
+            while (path.size() > 1 && path.back() == '/') path.pop_back();
+            const size_t slash = path.rfind('/');
+            char *real = realpath(slash == std::string::npos ? "." : path.substr(0, slash + 1).c_str(), nullptr);
+            if (!real) return {};
+            std::string at = real;
+            std::free(real);
+            const std::string whole = (at == "/" ? at : at + "/") + (slash == std::string::npos ? path : path.substr(slash + 1));
+            struct stat here = {}, there = {};
+            if (stat(at.c_str(), &here) != 0) return {};
+            if (!GamesFolder().empty())
+            {
+                const std::string home = GamesFolder() + "/Trash/";
+                if (MakeFolder(home + "files") && MakeFolder(home + "info") && stat(home.c_str(), &there) == 0 && there.st_dev == here.st_dev) return {home, whole};
+            }
+            while (at != "/")
+            {
+                const size_t last = at.rfind('/');
+                const std::string up = last ? at.substr(0, last) : "/";
+                if (stat(up.c_str(), &there) != 0 || there.st_dev != here.st_dev) break;
+                at = up;
+            }
+            if (at != "/") at += "/";
+            const std::string own = at + ".Trash-" + std::to_string((unsigned)getuid()) + "/";
+            mkdir(own.c_str(), 0700);
+            if (!MakeFolder(own + "files") || !MakeFolder(own + "info")) return {};
+            return {own, whole.substr(at.size())};
+        }
+#endif
+
         bool HasTrash(const std::string &folder)
         {
 #ifdef _WIN32
@@ -459,7 +498,7 @@ namespace Rewind
                 return true;
             return TreeSize(folder) < (uint64_t)megabytes * 1024 * 1024;
 #else
-            return !GamesFolder().empty();
+            return !TrashOf(folder).folder.empty();
 #endif
         }
 
@@ -486,11 +525,17 @@ namespace Rewind
             op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
             return SHFileOperationA(&op) == 0 && !op.fAnyOperationsAborted;
 #else
-            // The freedesktop trash in the data folder (the file managers' "Trash"): it is moved into
-            // Trash/files/, and a .trashinfo beside it in Trash/info/ saying where it was and when. A name taken there
-            // gets a number.
-            std::string trash = GamesFolder() + "/Trash/";
-            if (GamesFolder().empty() || !MakeFolder(trash + "files") || !MakeFolder(trash + "info")) return false;
+            // It is moved into the trash's files/, and a .trashinfo beside it in its info/ saying where it was and when. A
+            // name taken there gets a number.
+            const TrashPlace place = TrashOf(path);
+            const std::string &trash = place.folder;
+            if (trash.empty())
+            {
+                // (None on its drive: for good, as Windows does it. HasTrash is asked first, and the question says so.)
+                struct stat st = {};
+                if (lstat(path.c_str(), &st) != 0) return false;
+                return S_ISDIR(st.st_mode) ? RemoveTree(path + "/") : std::remove(path.c_str()) == 0;
+            }
             std::string name = path.substr(path.rfind('/') + 1), unique = name;
             for (int n = 2; Exists(trash + "files/" + unique) || Exists(trash + "info/" + unique + ".trashinfo"); ++n)
             {
@@ -500,7 +545,7 @@ namespace Rewind
             FILE *f = std::fopen(info.c_str(), "w");
             if (!f) return false;
             std::string encoded;
-            for (unsigned char c : path)
+            for (unsigned char c : place.was)
             {
                 char hex[4];
                 if (std::isalnum(c) || std::strchr("/-_.~", c)) encoded += (char)c;

@@ -419,11 +419,11 @@ namespace Rewind
             const float centre = warning.centerText ? (float)warning.position.x : (float)warning.position.x + size.x / 2.f;
             char text[80];
             if (e.charging) std::snprintf(text, sizeof(text), "Jumps away in %.1f s%s", e.Seconds(), e.jammed ? " (FTL Jammer)" : "");
-            else std::snprintf(text, sizeof(text), "Delayed: %.1f s of charging left%s", e.Seconds(), e.jammed ? " (FTL Jammer)" : "");
+            else std::snprintf(text, sizeof(text), "Delayed: %.1f s to charge%s", e.Seconds(), e.jammed ? " (FTL Jammer)" : "");
             const float H = 16.f, barW = 150.f, barH = 8.f, gap = 8.f;
             const float tw = (float)freetype::easy_measureWidth(12, text), total = barW + gap + tw;
-            // (Left of the paused demo's sign at the top right, x 1244 on.)
-            const float x = std::floor(std::max(6.f, std::min(1236.f - total, centre - total / 2.f)));
+            // (Left of the speeds and the paused demo's sign at the top right.)
+            const float x = std::floor(std::max(6.f, std::min(Speed::LinesFrom() - 12.f - total, centre - total / 2.f)));
             const float y = std::floor(std::max(2.f, (float)warning.position.y - H - 4.f));
             CSurface::GL_DrawRect(x - 4.f, y - 1.f, total + 8.f, H + 2.f, GL_Color(0.f, 0.f, 0.f, 0.6f));
             // (The track: the charging part dark, the imminent part dark red; the charge done over it, amber, red in the

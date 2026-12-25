@@ -5,7 +5,7 @@
 //                         Easy, Normal and Hard. The game counts the sectors of a player's other runs in them.
 REWIND_REPORT_TEXT(R"rewind_report(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-yjgxZ7WOFRPRVMM+vPS6JySnRSTWvLcTP4VurC8vw4M='; script-src 'sha256-VngUS2RFtIIH2YjBRZCSqODCEQ2Jgw5aYxPALmQqqfE='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-51k6mngDs1diZtKgJzqaNSYasSYlCr67Zf5fINtvYfs='; script-src 'sha256-rtqqxnYi2wp0c/OCzMkcUcrXVrxPZdl5f+2zmGSt5aY='; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><title>)rewind_report")
 REWIND_REPORT_TITLE()
 REWIND_REPORT_TEXT(R"rewind_report(</title>
@@ -32,6 +32,8 @@ h2, .panel > h2.tab { display: inline-block; margin: 2.2rem 0 0; padding: .2rem 
 h2 + * { margin-top: 0 !important; }
 .panel { position: relative; margin: 2.2rem 0 1.6rem; padding: 1.5rem 1.3rem 1.1rem; background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 2px solid var(--edge); border-radius: 3px; box-shadow: inset 0 0 0 1px #000a, 0 12px 40px #000a; }
 .panel > h2.tab { position: absolute; top: -1.15rem; left: 1rem; margin: 0; }
+h2 a { color: inherit; }
+h2 a:hover { color: #1f4e79; }
 .panel.empty p { margin: .6rem 0; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; }
@@ -64,6 +66,8 @@ button.bad { background: #ffb4ad; }
 .tabs a:last-child { border-radius: 0 3px 3px 0; }
 .tabs a:hover { color: var(--gold); border-color: var(--gold); position: relative; }
 .tabs a.on { background: var(--edge); border-color: var(--edge); color: #0b1018; position: relative; }
+.control { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin: .35rem 0; }
+.control .label { width: 6.5rem; color: var(--muted); font-size: .72rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 input { background: #05070a; color: var(--text); border: 1px solid var(--edge-dim); border-radius: 3px; padding: .35rem .55rem; font: inherit; font-size: .92rem; max-width: 100%; }
 input:focus { outline: 2px solid var(--gold); outline-offset: 0; }
 .banner { padding: .6rem 1rem; border: 2px solid var(--gold); background: #2a2614; border-radius: 3px; }
@@ -92,6 +96,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
   h1 { font-size: 1.8rem; }
   th, td { padding: .5rem .45rem; }
   .step.p1, .step.p2, .step.p3 { min-height: 0; }
+  .control .label { width: 100%; }
   header { position: static; }
   .chips { gap: .45rem .8rem; }
 }
@@ -104,6 +109,8 @@ table.list { font-size: .88rem; }
 .list th, .list td { padding: .5rem .55rem; }
 td a { text-decoration: none; }
 td a:hover { text-decoration: underline; }
+a[href*="/watch?tick="]:not(.button) { text-decoration: underline dotted; text-underline-offset: .2em; }
+a[href*="/watch?tick="]:not(.button):hover { text-decoration: underline; }
 .dash { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 2rem 1rem; margin: 2.2rem 0; }
 .dash > .panel { margin: 0; }
 .dash table.list { font-size: .85rem; }
@@ -127,6 +134,7 @@ ul.plain li { padding: .25rem 0; border-bottom: 1px solid var(--line); }
 tr.lost td { color: var(--muted); }
 td.note { white-space: normal; min-width: 16rem; }
 .dash .panel .scroll { margin: 0 -.2rem; }
+.control .options { display: flex; flex-direction: column; gap: .3rem; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.2rem; padding: .6rem 1rem; }
 .chip { padding: .1rem .6rem; border: 1px solid var(--edge-dim); border-radius: 999px; color: var(--muted); text-decoration: none; font-size: .74rem; font-weight: 700; letter-spacing: .04em; }
 .chip:hover { color: var(--gold); border-color: var(--gold); }
@@ -135,6 +143,8 @@ td.note { white-space: normal; min-width: 16rem; }
 .chart text { fill: var(--muted); font: 600 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .chart text.val { fill: var(--text); font-weight: 800; }
 .chart text.val.in { fill: #0b1018; }
+.chart text a { fill: var(--link); }
+.chart text a:hover { fill: var(--gold); text-decoration: underline; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart .axis { stroke: var(--edge-dim); stroke-width: 1; }
 .chart .s0 { fill: #8f9aa5; }
@@ -214,18 +224,21 @@ p.versus b { color: var(--text); }
   .panel p.vs { position: static; margin: .2rem 0 .6rem; border: 0; background: none; padding: 0; border-radius: 0; }
 }
 .dash .panel p.vs { position: static; margin: .2rem 0 .6rem; border: 0; background: none; padding: 0; border-radius: 0; }
-.yroot:not(.yon-short) .yl-short, .yroot:not(.yon-route) .yl-route, .yroot:not(.yon-ceiling) .yl-ceiling, .yroot.ytop-none .yany, .yroot .yt { display: none; }
-.yroot.ytop-none .yt-none, .yroot.ytop-short .yt-short, .yroot.ytop-route .yt-route, .yroot.ytop-ceiling .yt-ceiling { display: block; }
+.yroot:not(.yon-short) .yl-short, .yroot:not(.yon-route) .yl-route, .yroot:not(.yon-ceiling) .yl-ceiling, .yroot:not(.yon-map) .yl-map, .yroot.ytop-none .yany, .yroot .yt { display: none; }
+.yroot:not(.yon-short):not(.yon-route):not(.yon-ceiling) .ymeans { display: none; }
+.yroot.ytop-none .yt-none, .yroot.ytop-short .yt-short, .yroot.ytop-route .yt-route, .yroot.ytop-ceiling .yt-ceiling, .yroot.ytop-map .yt-map { display: block; }
 .chart .yard { fill: none; stroke-width: 2.5; }
 .chart .yard.case { stroke: var(--panel); stroke-width: 6; stroke-linecap: round; }
 .chart .ly-short { stroke: #d0803a; stroke-dasharray: 2 4; }
 .chart .ly-route { stroke: #00a888; stroke-dasharray: 8 4; }
 .chart .ly-ceiling { stroke: #d95fb0; }
+.chart .ly-map { stroke: #f4e04d; stroke-dasharray: 12 3 2 3; }
 i.ly-short { background: #d0803a; }
 i.ly-route { background: #00a888; }
 i.ly-ceiling { background: #d95fb0; }
+i.ly-map { background: #f4e04d; }
 .chart text.mval { fill: var(--text); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
-table.yards th.yl-short, table.yards th.yl-route, table.yards th.yl-ceiling { white-space: nowrap; }
+table.yards th.yl-short, table.yards th.yl-route, table.yards th.yl-ceiling, table.yards th.yl-map { white-space: nowrap; }
 .versus.yards th, .versus.yards td { padding-left: .45rem; padding-right: .45rem; }
 .versus.yards th.yl { white-space: normal; vertical-align: bottom; }
 table.versus { width: auto; min-width: min(30rem, 100%); margin-top: .7rem; font-size: .85rem; }
@@ -301,17 +314,40 @@ details.fold > summary:hover { color: var(--gold); }
 .tag.big { margin: .1rem .15rem .1rem 0; padding: .1rem .5rem; color: var(--text); font-size: .8rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
 td.plus { color: var(--green); }
 td.minus { color: var(--bad); }
+.book td { vertical-align: top; }
+.book p { margin: 0 0 .2rem; }
+.book td.wrap { min-width: 14rem; }
+@media (max-width: 46rem) {
+  .book, .book tbody, .book tr { display: block; }
+  .book thead { display: none; }
+  .book tr { padding: .45rem .1rem; border-bottom: 1px solid var(--edge-dim); }
+  .book td, .book td.wrap, .book tr:nth-child(even) td { display: block; min-width: 0; padding: .1rem 0; border: 0; background: none; }
+  .book tr td.num, .book tr:nth-child(even) td.num { display: inline-block; padding-right: .8rem; }
+  .book td.num + td.num::before { content: "sector "; }
+}
+span.plus { color: var(--green); }
+span.minus { color: var(--bad); }
 tr.sum td { border-top: 2px solid var(--edge-dim); font-weight: 800; }
 .dash.two { grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: .4rem 2rem; margin: 0; }
 .kindsrun { max-width: 36rem; }
 .cards.took { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }
 .cards .sub.delta.up { color: var(--green); }
 .cards .sub.delta.down { color: var(--bad); }
+.cards b.plus { color: var(--green); }
+.cards b.minus { color: var(--bad); }
+.cards.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 58rem) {
+  .cards.four { grid-template-columns: 1fr 1fr; }
+}
+th.side { text-align: center; }
 .cards.took div { text-transform: none; letter-spacing: .02em; font-size: .8rem; border-left-color: var(--text); }
 .cards.took .yl-short { border-left-color: #d0803a; }
 .cards.took .yl-route { border-left-color: #00a888; }
 .cards.took .yl-ceiling { border-left-color: #d95fb0; }
+.cards.took .yl-map { border-left-color: #f4e04d; }
 .dash.two h3 b { float: right; color: var(--text); font-size: 1rem; letter-spacing: 0; }
+.weapons table.list th, .weapons table.list td { padding-left: .3rem; padding-right: .3rem; }
+.weapons table.list th { letter-spacing: 0; }
 .keyed { margin-top: .5rem; }
 .sectors td:first-child b { display: inline-block; min-width: 1rem; color: var(--gold); }
 svg.sym { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -333,6 +369,7 @@ i.gap { align-self: stretch; width: 1px; margin: .4rem .5rem; background: var(--
 .stores { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .8rem; }
 .store { padding: .5rem .8rem; border: 1px solid var(--edge-dim); border-radius: 3px; background: #0a0d11; }
 .store h3 { margin: 0 0 .2rem; }
+.store h3 .at { float: right; }
 .store li { display: flex; justify-content: space-between; gap: 1rem; font-size: .85rem; }
 .store li.taken { color: var(--green); font-weight: 700; }
 .scroll.tall { max-height: 36rem; overflow-y: auto; }
@@ -648,42 +685,70 @@ const ENEMIES = {
     DEFAULT: "Rebel Rigger",
     FED_BOMBER: "Federation Bomber",
     FED_BOMBER_DLC: "Federation Hacker",
+    FED_BOMBER_P: "Pirate Bomber",
+    FED_BOMBER_P_DLC: "Pirate Hacker",
     FED_SCOUT: "Federation Scout",
     FED_SCOUT_DLC: "Federation Outrider",
+    FED_SCOUT_P: "Pirate Scout",
+    FED_SCOUT_P_DLC: "Pirate Outrider",
     IMPOSSIBLE_PIRATE: "Impossible Pirate",
     JELLY_BUTTON: "Slug Interceptor",
     JELLY_BUTTON_DLC: "Slug Scout",
+    JELLY_BUTTON_P: "Pirate Interceptor",
+    JELLY_BUTTON_P_DLC: "Pirate Scout",
     JELLY_CROISSANT: "Slug Light-Cruiser",
     JELLY_CROISSANT_DLC: "Slug Light-Surveyor",
+    JELLY_CROISSANT_P: "Pirate Light-Cruiser",
+    JELLY_CROISSANT_P_DLC: "Pirate Light-Surveyor",
     JELLY_TRUFFLE: "Slug Assault",
     JELLY_TRUFFLE_DLC: "Slug Instigator",
+    JELLY_TRUFFLE_P: "Pirate Assault",
+    JELLY_TRUFFLE_P_DLC: "Pirate Instigator",
     LONG_ELITE_HARD: "Rebel Elite",
     LONG_ELITE_MED: "Rebel Elite",
     MANTIS_BOMBER: "Mantis Bomber",
     MANTIS_BOMBER_DLC: "Mantis Aggressor",
+    MANTIS_BOMBER_P: "Pirate Bomber",
+    MANTIS_BOMBER_P_DLC: "Pirate Aggressor",
     MANTIS_FIGHTER: "Mantis Fighter",
     MANTIS_FIGHTER_DLC: "Mantis Assault",
+    MANTIS_FIGHTER_P: "Pirate Fighter",
+    MANTIS_FIGHTER_P_DLC: "Pirate Assault",
     MANTIS_SCOUT: "Mantis Scout",
     MANTIS_SCOUT_DLC: "Mantis Interceptor",
+    MANTIS_SCOUT_P: "Pirate Scout",
+    MANTIS_SCOUT_P_DLC: "Pirate Interceptor",
     REBEL_FAT: "Rebel Rigger",
     REBEL_FAT_DLC: "Rebel Disruptor",
+    REBEL_FAT_P: "Pirate Rigger",
+    REBEL_FAT_P_DLC: "Pirate Disruptor",
     REBEL_SKINNY: "Rebel Fighter",
     REBEL_SKINNY_DLC: "Rebel Invader",
     REBEL_SKINNY_ELITE: "Elite Fighter",
     REBEL_SKINNY_ELITE_DLC: "Elite Assault",
+    REBEL_SKINNY_P: "Pirate Fighter",
+    REBEL_SKINNY_P_DLC: "Pirate Invader",
     REBEL_TRANSPORT: "Rebel Transport",
     ROCK_ASSAULT: "Rock Assault",
     ROCK_ASSAULT_DLC: "Rock Aggressor",
     ROCK_ASSAULT_ELITE: "Rock Assault",
     ROCK_FIGHT: "Rock Fighter",
     ROCK_FIGHT_DLC: "Rock Interceptor",
+    ROCK_FIGHT_P: "Pirate Fighter",
+    ROCK_FIGHT_P_DLC: "Pirate Interceptor",
     ROCK_SCOUT: "Rock Scout",
     ROCK_SCOUT_DLC: "Rock Investigator",
+    ROCK_SCOUT_P: "Pirate Scout",
+    ROCK_SCOUT_P_DLC: "Pirate Investigator",
     TUTORIAL_PIRATE: "Pirate",
     ZOLTAN_BOMBER: "Energy Bomber",
     ZOLTAN_BOMBER_DLC: "Energy Hacker",
+    ZOLTAN_BOMBER_P: "Pirate Bomber",
+    ZOLTAN_BOMBER_P_DLC: "Pirate Hacker",
     ZOLTAN_FIGHTER: "Energy Fighter",
     ZOLTAN_FIGHTER_DLC: "Energy Instigator",
+    ZOLTAN_FIGHTER_P: "Pirate Fighter",
+    ZOLTAN_FIGHTER_P_DLC: "Pirate Instigator",
     ZOLTAN_PEACE: "Energy Fighter",
 };
 const SPECIES = {
@@ -790,15 +855,16 @@ const { REWARDS, middle } = rewardsModule;
 const M = { sector: 0, beacon: 1, fight: 2, store: 3, event: 4, pause: 5, session: 6, outcome: 7, timer: 8, restart: 9, idle: 10, dive: 11, away: 12 };
 // (died, cloned: a crew member's, since Rewind 0.55. Before, one gone was "lost" whatever took it. dismissed: from 0.55 to
 // 0.71 only the old name of a renamed one; since 0.72 one sent away. speed: the speed keys, since 0.70. renamed, left
-// (an item that found no room), offered (a store's things) and fought (a fight's end): since 0.72.)
+// (an item that found no room), offered (a store's things) and fought (a fight's end): since 0.72. shots and moment (a
+// fight's shots and its close calls, battles.ts): since 0.73.)
 const L = { choice: 0, bought: 1, sold: 2, gained: 3, lost: 4, upgraded: 5, note: 6, died: 7, dismissed: 8, cloned: 9, speed: 10,
-    renamed: 11, left: 12, offered: 13, fought: 14 };
+    renamed: 11, left: 12, offered: 13, fought: 14, shots: 15, moment: 16, gave: 17 };
 const ITEM_KINDS = ["bought", "sold", "gained", "lost", "died", "dismissed", "cloned", "renamed", "left"];
 const KIND_OF = { 1: "bought", 2: "sold", 3: "gained", 4: "lost", 7: "died", 8: "dismissed", 9: "cloned", 11: "renamed", 12: "left" };
 // What scrap is spent on, as the sector_spent_<kind> keys name it. STORE_KINDS: what is paid in stores.
 const SPENT_KINDS = ["upgrades", "reactor", "systems", "equipment", "crew", "supplies", "repair", "events"];
 const STORE_KINDS = ["systems", "equipment", "crew", "supplies", "repair"];
-// An enemy ship fought: how the fight ended, the hull it cost, how long it took.
+// An enemy ship fought: how the fight ended, the hull it cost, how long it took. (at: when it began, as an offer's.)
 const FIGHT_ENDS = ["destroyed", "crew", "fled", "escaped", "peace", "lost"];
 const MAX_ITEMS = 400;
 // What a summary keeps at most, whatever the demo holds (a real run has 8 sectors and a dozen systems): the pages and
@@ -895,6 +961,19 @@ function sectorAt(sectors, at) {
     return n;
 }
 const last = (xs) => xs[xs.length - 1];
+// How many of these ticks, in order, are at or before `tick`. (By halves: a demo made to be large has a hundred thousand
+// markers and fifty thousand lines, and going through all of the ones for each of the others would stop a page.)
+function countTo(ticks, tick) {
+    let a = 0, b = ticks.length;
+    while (a < b) {
+        const half = (a + b) >> 1;
+        if (ticks[half] <= tick)
+            a = half + 1;
+        else
+            b = half;
+    }
+    return a;
+}
 // FTL's Restart begins a new run in the same demo: the last run's markers and entries, and its timer's start.
 function lastRun(marks, log) {
     const restart = marks.reduce((t, m) => (m.kind === M.restart ? m.tick : t), -1);
@@ -921,8 +1000,10 @@ function summarizeMarks(allMarks, allLog) {
     const { marks, log, timer } = lastRun(allMarks, allLog);
     const s = { beacons: 0, fights: 0, stores: 0, events: 0, choices: 0, scrap_spent: 0, scrap_sold: 0,
         crew_gained: 0, crew_lost: 0, sectors: [], upgrades: {}, items: [] };
-    // A run's or session's start marks its sector and beacon again: count changes only.
-    let sector = 0, beacon = -2, fight = 0, store = 0;
+    // A run's or session's start marks its sector and beacon again: count changes only. A jump to the next sector marks two
+    // beacons: one in the sector's own tick, which is none of the new sector's (the ship is still on its way), and about two
+    // seconds later the one it arrives at. The first isn't counted.
+    let sector = 0, beacon = -2, fight = 0, store = 0, entered = -1;
     const visited = new Set(); // store visits: one a beacon, however often the store is opened there
     const sectorFrom = []; // tick, sector: for the items
     for (const m of marks) {
@@ -933,6 +1014,10 @@ function summarizeMarks(allMarks, allLog) {
                 sectorFrom.push([m.tick, sector]);
             }
             beacon = -2;
+            entered = s.sectors.length > 1 ? m.tick : -1;
+        }
+        else if (m.kind === M.beacon && m.tick === entered) {
+            continue;
         }
         else if (m.kind === M.beacon && m.value !== beacon) {
             if (beacon !== -2 || s.sectors.length > 1)
@@ -997,6 +1082,64 @@ function summarizeMarks(allMarks, allLog) {
         s.scrap_sold += Math.max(0, v);
     return s;
 }
+// The summary with the moments that META doesn't say, from the demo's own markers and log: when each fight began and each
+// store was opened. (Before 0.72 a demo names no enemies: its fights alone, by their markers.)
+function withMoments(s, allMarks, allLog) {
+    const { marks, log, timer } = lastRun(allMarks, allLog), at = (tick) => Math.max(0, tick - timer);
+    // (What a marker of this kind said last, up to a tick.)
+    const said = (kind, tick) => { let v = -1; for (const m of marks)
+        if (m.tick <= tick && m.kind === kind)
+            v = m.value; return v; };
+    const out = { ...s };
+    if (s.enemies) {
+        // (META has a line for each of the log's, in order; the two are matched by the ship and the length.)
+        const fought = log.filter((e) => e.kind === L.fought).map((e) => { const [ship, rest] = (e.text ?? "").split("\n"); return { tick: e.tick, ship, ticks: Number((rest ?? "").split(" ")[1]) }; });
+        let next = 0;
+        out.enemies = s.enemies.map((e) => {
+            const i = fought.findIndex((f, k) => k >= next && f.ship === e.ship && f.ticks === e.ticks);
+            if (i < 0)
+                return e;
+            next = i + 1;
+            return { ...e, at: at(fought[i].tick - e.ticks) };
+        });
+    }
+    else {
+        const fights = [];
+        let from = -1;
+        for (const m of marks) {
+            if (m.kind !== M.fight)
+                continue;
+            if (m.value === 1) {
+                if (from < 0)
+                    from = m.tick;
+            }
+            else if (from >= 0) {
+                if (fights.length < MAX_ENEMIES)
+                    fights.push({ sector: sectorAt(s.sectors, at(from)), at: at(from), ticks: m.tick - from });
+                from = -1;
+            }
+        }
+        // (The one the run ended in: up to its end.)
+        if (from >= 0 && fights.length < MAX_ENEMIES)
+            fights.push({ sector: sectorAt(s.sectors, at(from)), at: at(from), ticks: Math.max(0, last(marks).tick - from) });
+        out.fought = fights;
+    }
+    if (s.offers) {
+        // (META has a line for each beacon's store, as it was first opened: RewindIndex.cpp.)
+        const opened = [], seen = new Set();
+        for (const e of log) {
+            if (e.kind !== L.offered)
+                continue;
+            const sector = said(M.sector, e.tick), key = `${sector}:${said(M.beacon, e.tick)}`;
+            if (!seen.has(key)) {
+                seen.add(key);
+                opened.push({ sector, at: at(e.tick) });
+            }
+        }
+        out.offers = s.offers.map((o) => (opened[o.store]?.sector === o.sector ? { ...o, at: opened[o.store].at } : o));
+    }
+    return out;
+}
 // A map of levels, "shields=4,reactor=12": a system's name and a small number each.
 function levelMap(text) {
     const out = {};
@@ -1051,12 +1194,24 @@ function offersOf(text, items) {
     });
     return out;
 }
+const leftTwice = (was, e) => was?.how === "fled" && e.how === "fled" && e.ship === was.ship && e.hull === 0 && e.ticks >= 115 && e.ticks <= 130;
 function enemiesOf(text) {
     const out = [];
+    let was;
     for (const line of (text ?? "").split("\n")) {
         const x = /^(\d{1,2}) (destroyed|crew|fled|escaped|peace|lost) (\d{1,4}) (\d{1,9}) ([A-Za-z0-9_]{1,60})$/.exec(line);
-        if (x && out.length < MAX_ENEMIES)
-            out.push({ sector: Number(x[1]), how: x[2], hull: Number(x[3]), ticks: Number(x[4]), ship: x[5] });
+        if (!x)
+            continue;
+        const e = { sector: Number(x[1]), how: x[2], hull: Number(x[3]), ticks: Number(x[4]), ship: x[5] };
+        // (The fight itself is noted under the sector that was jumped to, but in a run played on from such a demo: it was the one before.)
+        if (leftTwice(was, e) && (was.sector === e.sector || was.sector === e.sector - 1)) {
+            was.sector = Math.max(1, e.sector - 1);
+            was = undefined;
+            continue;
+        }
+        was = e;
+        if (out.length < MAX_ENEMIES)
+            out.push(e);
     }
     return out;
 }
@@ -1152,15 +1307,21 @@ function fromMeta(m, more = {}) {
     const per = (k) => (m[k] ?? "").split(",").map((x) => (/^\d{1,6}$/.test(x) ? Number(x) : undefined));
     const spentLists = SPENT_KINDS.map((k) => [k, per(`sector_spent_${k}`)]).filter(([k]) => m[`sector_spent_${k}`] !== undefined);
     const sold = per("sector_sold"), jumps = per("sector_jumps"), fights = per("sector_fights"), hull = per("sector_hull");
-    const dives = per("sector_dives"), damage = per("sector_damage"), repaired = per("sector_repaired"), low = per("sector_hull_low");
+    const dives = per("sector_dives"), damage = per("sector_damage"), repaired = per("sector_repaired"), low = per("sector_hull_low"), ceiling = per("sector_ceiling");
     // The lists end with the sector the run was last in (a demo that begins with a continued session starts later).
     const first = Math.min(MAX_SECTOR, Math.max(1, (int("sector") ?? ats.length) - ats.length + 1));
+    // Up to Rewind 0.721 a jump to the next sector counted twice (summarizeMarks says why): one too many in each sector after
+    // the list's first. META's jumps_rule says that it doesn't.
+    const twice = m.jumps_rule === undefined;
     const upgrades = levelMap(m.upgrades);
     const held = list("equipment").slice(0, 100).map((e) => e.slice(0, 80).trim()).filter(Boolean);
     let items = [];
+    const crew = {}; // the crew's lines by kind, every one: a long run has more than MAX_ITEMS
     for (const line of (m.items ?? "").split("\n")) {
         const x = /^(\d{1,2}) (bought|sold|gained|lost|died|dismissed|cloned|renamed|left) (-?\d{1,6}) (.+)$/.exec(line);
         const what = x ? x[4].slice(0, 120).trim() : "";
+        if (x && what.startsWith("crew "))
+            crew[x[2]] = (crew[x[2]] ?? 0) + 1;
         if (x && what && items.length < MAX_ITEMS)
             items.push({ sector: Number(x[1]), kind: x[2], scrap: Number(x[3]), name: what });
     }
@@ -1172,6 +1333,9 @@ function fromMeta(m, more = {}) {
         items = paired;
     }
     const n0 = (k) => int(k) ?? 0;
+    // (META's crew_lost has those dismissed in it. Since 0.72 the items tell them from the dead; a fragment of an older demo
+    // has that demo's log up to where it was taken: log_rules.)
+    const dismissed = m.systems_start === undefined || m.log_rules !== undefined ? undefined : crew.dismissed ?? 0;
     const kept = ats.map((at, i) => [at, i]).filter(([at]) => Number.isSafeInteger(at) && at >= 0).slice(0, MAX_SECTORS);
     // The run's last moment in the demo, counted as the sectors are: its timer's stop, or the demo's end.
     const end = (int("timer_stop") ?? int("ticks") ?? 0) - (int("timer_start") ?? 0);
@@ -1189,8 +1353,8 @@ function fromMeta(m, more = {}) {
         return {
             n, at, time: Math.max(0, next - at), type: types[i]?.slice(0, 40), scrap: /^\d{1,6}$/.test(scrap[i] ?? "") ? Number(scrap[i]) : undefined,
             spent: spentLists.length ? Object.fromEntries(spentLists.map(([key, l]) => [key, l[i] ?? 0])) : undefined,
-            sold: brought(i, here), jumps: jumps[i], fights: fights[i], hull: hull[i], dives: m.sector_dives === undefined ? undefined : dives[i] ?? 0,
-            damage: damage[i], repaired: repaired[i], low: low[i],
+            sold: brought(i, here), jumps: twice && i > 0 && jumps[i] ? jumps[i] - 1 : jumps[i], fights: fights[i], hull: hull[i], dives: m.sector_dives === undefined ? undefined : dives[i] ?? 0,
+            damage: damage[i], repaired: repaired[i], low: low[i], ceiling: ceiling[i],
             found: m.items === undefined ? undefined : { weapon: free("weapon"), drone: free("drone"), augment: free("augment") },
             scanners: !knows || scans.some((it) => it.sector === n) ? undefined : before ? ["gained", "bought"].includes(before.kind) : startScan,
         };
@@ -1198,8 +1362,9 @@ function fromMeta(m, more = {}) {
     const spentAll = sectors.some((x) => x.spent) ? sectors.reduce((a, x) => a + Object.values(x.spent ?? {}).reduce((b, v) => b + (v ?? 0), 0), 0) : undefined;
     const fought = int("paused_fight"), calm = int("paused_calm");
     return {
-        beacons: n0("jumps"), fights: n0("fights"), stores: n0("stores"), events: n0("events"), choices: n0("choices"),
-        scrap_spent: n0("scrap_spent"), scrap_sold: n0("scrap_sold"), crew_gained: Math.max(0, n0("crew_gained") - renamed), crew_lost: Math.max(0, n0("crew_lost") - renamed),
+        beacons: Math.max(0, n0("jumps") - (twice ? Math.max(0, ats.length - 1) : 0)), fights: n0("fights"), stores: n0("stores"), events: n0("events"), choices: n0("choices"),
+        scrap_spent: n0("scrap_spent"), scrap_sold: n0("scrap_sold"), crew_gained: Math.max(0, n0("crew_gained") - renamed), crew_lost: Math.max(0, n0("crew_lost") - renamed - (dismissed ?? 0)),
+        crew_dismissed: dismissed, crew_how: dismissed === undefined ? undefined : { died: Math.max(0, (crew.died ?? 0) - (crew.cloned ?? 0)), taken: crew.lost ?? 0 },
         sectors, upgrades, items, held,
         end: {
             beacons_explored: int("beacons_explored"), ships_defeated: int("ships_defeated"), scrap_collected: int("scrap_collected"),
@@ -1219,7 +1384,7 @@ function fromMeta(m, more = {}) {
         paused: fought === null && calm === null ? undefined : { fight: fought ?? 0, calm: calm ?? 0 },
     };
 }
-return { M, L, SPENT_KINDS, payout, renamesPaired, lastRun, lostAt, runTicks, summarizeMarks, itemClass, itemBare, levelsAfter, MILESTONES, milestonesOf, fromMeta };
+return { M, L, SPENT_KINDS, payout, varint, renamesPaired, countTo, lastRun, lostAt, runTicks, summarizeMarks, withMoments, itemClass, itemBare, leftTwice, levelsAfter, MILESTONES, milestonesOf, fromMeta };
 })();
 )rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report(const namesModule = (() => {
@@ -1298,7 +1463,7 @@ return { systemName, supplyName, speciesName, itemName, enemyName, sectorKind, s
 )rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report(const runlogModule = (() => {
 const { html, clock, num } = markupModule;
-const { L, M, itemClass, itemBare, lastRun, renamesPaired } = runsumModule;
+const { L, M, itemClass, itemBare, lastRun, renamesPaired, leftTwice } = runsumModule;
 const { itemName, supplyName, systemName, speciesName, enemyName, sectorTitle } = namesModule;
 // A run's log as lines to read: what came and went, upgrades, fights, choices, the speed keys. From the demo's markers and
 // annotation log (with the time of each line), or from META's items alone (with the sector, no times). The words are the
@@ -1358,6 +1523,8 @@ function speedLine(e) {
 // (The log has an event's first 160 bytes: a text cut there ends with its last whole word.)
 const utf8 = new TextEncoder();
 const told = (text) => (utf8.encode(text).length < 157 || /[.!?"”…]$/.test(text) ? text : `${text.replace(/\s+\S*$/, "")} …`);
+// (A box that only goes on: FTL's "Continue...", a single word and three dots in every language.)
+const goesOn = (chosen) => /^\S+ ?(\.\.\.|…)$/.test(chosen);
 const FIGHT = { destroyed: "destroyed", crew: "its crew killed", fled: "left by a jump", escaped: "got away", peace: "ended in peace", lost: "the run lost" };
 // The last run's whole log, in order.
 function logLines(allMarks, allLog, sectors) {
@@ -1365,9 +1532,11 @@ function logLines(allMarks, allLog, sectors) {
     const fought = log.some((e) => e.kind === L.fought);
     // (Markers and entries on one line of time. A note counts from the moment its box opened.)
     const all = [...marks.map((e) => ({ ...e, mark: true })), ...renamesPaired(log).map((e) => ({ ...e, mark: false, tick: e.kind === L.note ? e.value : e.tick }))];
-    all.sort((a, b) => a.tick - b.tick);
+    // (A fight that a jump ended comes before the arrival in the same tick: it belongs to the sector that was left.)
+    const place = (e) => (!e.mark && e.kind === L.fought ? e.tick - 0.5 : e.tick);
+    all.sort((a, b) => place(a) - place(b));
     const out = [];
-    let sector = sectors[0]?.n ?? 1, fight = -1, seen = 0;
+    let sector = sectors[0]?.n ?? 1, fight = -1, seen = 0, was;
     for (const e of all) {
         const at = Math.max(0, e.tick - timer), base = { at, tick: e.tick, sector };
         if (e.mark) {
@@ -1400,7 +1569,7 @@ function logLines(allMarks, allLog, sectors) {
         const text = e.text ?? "";
         if (e.kind === L.choice) {
             const cut = text.lastIndexOf("\n"), chosen = (cut < 0 ? text : text.slice(cut + 1)).trim(), event = cut < 0 ? "" : told(text.slice(0, cut).trim());
-            if (chosen && chosen !== "Continue...")
+            if (chosen && !goesOn(chosen))
                 out.push({ ...base, group: "events", tag: "choice", cls: "info", type: "", what: chosen, more: event || undefined });
         }
         else if (e.kind === L.upgraded)
@@ -1416,6 +1585,12 @@ function logLines(allMarks, allLog, sectors) {
         }
         else if (e.kind === L.fought) {
             const [ship, rest] = text.split("\n"), [how, long] = (rest ?? "").split(" ");
+            const one = { ship, how: how, hull: e.value, ticks: Number(long), tick: e.tick };
+            if (leftTwice(was, one) && e.tick - one.ticks === was.tick) {
+                was = undefined;
+                continue;
+            }
+            was = one;
             out.push({ ...base, group: "fights", tag: "fight", cls: e.value > 0 ? "bad" : "ok", type: "", what: `${enemyName(ship)}: ${FIGHT[how] ?? "over"}`,
                 more: `${e.value > 0 ? `${num(e.value)} hull lost` : "no hull lost"}${Number(long) > 0 ? `, ${clock(Number(long))}` : ""}` });
         }
@@ -1428,13 +1603,16 @@ function logLines(allMarks, allLog, sectors) {
     }
     return out;
 }
+// A moment of a demo, as a link that opens the web player there (`tick`: the demo's own). Without the player, or the
+// tick, its text alone.
+const momentLink = (text, pub, tick) => (pub && typeof tick === "number" && Number.isSafeInteger(tick) && tick >= 0 ? html `<a href="/demo/${pub}/watch?tick=${tick}" target="_blank" rel="noopener" title="Watch from here">${text}</a>` : html `${text}`);
 // The lines as a table; `pub`: each time links to that moment in the web player.
 function logTable(lines, o = {}) {
     if (!lines.length)
         return html `<p class="muted">Nothing.</p>`;
     const timed = lines.some((l) => l.at !== undefined), paid = lines.some((l) => l.scrap), typed = lines.some((l) => l.type);
     return html `<div class="scroll${lines.length > 15 ? " tall" : ""}"><table class="list runlines"><thead><tr>${timed ? html `<th class="num">Time</th>` : ""}${o.sector === false ? "" : html `<th class="num">Sector</th>`}<th></th>${typed ? html `<th>Type</th>` : ""}<th>What</th>${paid ? html `<th class="num">Scrap</th>` : ""}</tr></thead><tbody>
-    ${lines.map((l) => html `<tr class="g-${l.group}">${timed ? html `<td class="num muted">${o.pub && l.tick !== undefined ? html `<a href="/demo/${o.pub}/watch?tick=${l.tick}" target="_blank" rel="noopener" title="Watch from here">${clock(l.at)}</a>` : clock(l.at)}</td>` : ""}${o.sector === false ? "" : html `<td class="num muted">${l.sector}</td>`}<td><span class="tag ${l.cls}">${l.tag}</span></td>${typed ? html `<td class="muted">${l.type}</td>` : ""}
+    ${lines.map((l) => html `<tr class="g-${l.group}">${timed ? html `<td class="num muted">${momentLink(clock(l.at), o.pub, l.tick)}</td>` : ""}${o.sector === false ? "" : html `<td class="num muted">${l.sector}</td>`}<td><span class="tag ${l.cls}">${l.tag}</span></td>${typed ? html `<td class="muted">${l.type}</td>` : ""}
       <td class="wrap">${l.what}${l.more ? html ` <span class="muted">${l.more}</span>` : ""}</td>${paid ? html `<td class="num ${l.scrap ? (l.scrap > 0 ? "plus" : "minus") : ""}">${l.scrap ? `${l.scrap > 0 ? "+" : "−"}${num(Math.abs(l.scrap))}` : ""}</td>` : ""}</tr>`)}
   </tbody></table></div>`;
 }
@@ -1447,7 +1625,7 @@ function totals(items) {
     const said = [["bought", "bought"], ["gained", "found"], ["sold", "sold"], ["lost", "lost"], ["left", "left behind"], ["died", "died"], ["cloned", "cloned"], ["dismissed", "dismissed"]];
     return said.filter(([k]) => n.get(k)).map(([k, w]) => `${n.get(k)} ${w}`).join(" · ");
 }
-return { GROUPS, itemLines, logLines, logTable, totals };
+return { GROUPS, itemLines, told, goesOn, logLines, momentLink, logTable, totals };
 })();
 )rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report(const compareModule = (() => {
@@ -1544,7 +1722,7 @@ const { kindKey } = namesModule;
 const RUN = [
     ["score", "score"], ["ships defeated", "ships_defeated"], ["beacons explored", "beacons_explored"], ["scrap collected", "scrap_collected"], ["scrap in rewards", "scrap_rewards"],
     ["jumps", "beacons"], ["fights", "fights"], ["stores", "stores"], ["events", "events"], ["dives", "dives"],
-    ["spent in stores", "scrap_spent"], ["scrap spent", "scrap_out"], ["scrap from sales", "scrap_sold"], ["crew gained", "crew_gained"], ["crew lost", "crew_lost"],
+    ["spent in stores", "scrap_spent"], ["scrap spent", "scrap_out"], ["scrap from sales", "scrap_sold"], ["crew gained", "crew_gained"], ["crew lost", "crew_lost"], ["crew dismissed", "crew_dismissed"],
     ["hull lost", "hull_damage"], ["hull repaired", "hull_repaired"], ["lowest hull", "hull_low"], ["hull left", ""],
     ["paused in fights", "paused_fight", true], ["paused outside", "paused_calm", true], ["time", "play_ticks", true],
 ];
@@ -1979,13 +2157,17 @@ function bars(label, labels, series, o = {}) {
         out.push(upright ? html `<text class="val" x="${r1(mid + 4)}" y="${at}" transform="rotate(-90 ${r1(mid + 4)} ${at})">${text}</text>`
             : html `<text class="val" x="${r1(mid)}" y="${at}" text-anchor="middle">${text}</text>`);
     }));
+    // (The lines first, then the numbers: no line crosses another's number.)
+    const said = [];
     labels.forEach((l, i) => marks.forEach((m) => {
         const v = m.values[i];
         if (v === null || v === undefined)
             return;
         const d = `M${r1(PAD.l + slot * (i + 0.04))} ${r1(y(v))}H${r1(PAD.l + slot * (i + 0.96))}`;
-        out.push(html `<g class="${m.layer}"><title>${nameOf(l)}: ${m.name} ${fmt(v)}</title><path class="yard case" d="${d}"/><path class="yard ${m.cls}" d="${d}"/><text class="mval" x="${r1(PAD.l + slot * (i + 0.96))}" y="${r1(y(v) - 4)}" text-anchor="end">${fmt(v)}</text></g>`);
+        out.push(html `<g class="${m.layer}"><title>${nameOf(l)}: ${m.name} ${fmt(v)}</title><path class="yard case" d="${d}"/><path class="yard ${m.cls}" d="${d}"/></g>`);
+        said.push(html `<g class="${m.layer}"><text class="mval" x="${r1(PAD.l + slot * (i + (m.left ? 0.04 : 0.96)))}" y="${r1(y(v) - 4)}"${m.left ? "" : html ` text-anchor="end"`}>${fmt(v)}</text></g>`);
     }));
+    out.push(...said);
     return svg(w, h, label, html `${frame(w, h, bottom, top, step, fmt, t)}${out}${xLabels(labels, w, h, bottom)}`);
 }
 // Bars stacked from the axis up, one segment per series (scrap spent on each kind of thing, say), a gap between them.
@@ -1996,7 +2178,7 @@ function stacked(label, labels, series, o = {}) {
     const max = Math.max(0, ...totals);
     if (!labels.length || !(max > 0))
         return nothing(o);
-    const { top, step } = scale(max);
+    const { top, step } = o.time ? timeScale(max) : scale(max);
     const inner = h - PAD.t - bottom, slot = (w - PAD.l - PAD.r) / labels.length, bw = Math.min(34, slot * 0.72);
     const out = [];
     labels.forEach((l, i) => {
@@ -2100,7 +2282,7 @@ function rows(label, all, o = {}) {
             taken.push(right ? [m.x + 3, m.x + 5 + tw] : [m.x - 5 - tw, m.x - 3]);
             said.set(m.layer, html `<text class="mval" x="${r1(right ? m.x + 5 : m.x - 5)}" y="${top + 15}"${right ? "" : html ` text-anchor="end"`}>${m.text}</text>`);
         }
-        return html `<g>${r.title ? html `<title>${r.title}</title>` : ""}<rect class="hit" x="0" y="${top}" width="${w}" height="${rowH}"/><text x="${lw - 8}" y="${top + 15}" text-anchor="end">${r.label}</text>
+        return html `<g>${r.title ? html `<title>${r.title}</title>` : ""}<rect class="hit" x="0" y="${top}" width="${w}" height="${rowH}"/>${r.at && o.ats ? html `<text class="at" x="${o.ats}" y="${top + 15}" text-anchor="end">${r.at}</text>` : ""}<text x="${lw - 8}" y="${top + 15}" text-anchor="end">${r.label}</text>
       ${bw > 0 ? html `<path class="bar ${r.cls ?? "s0"}" d="M${lw} ${top + 4}h${r1(bw - rr)}q${r1(rr)} 0 ${r1(rr)} ${r1(rr)}v${r1(14 - 2 * rr)}q0 ${r1(rr)} ${r1(-rr)} ${r1(rr)}h${r1(rr - bw)}z"/>` : ""}
       ${r.mark !== null && r.mark !== undefined ? html `<path class="mark solid" d="M${r1(lw + (cw * r.mark) / max)} ${top + 2}v18"/>${said.get("") ?? ""}` : ""}
       ${(r.marks ?? []).map((m) => {
@@ -2196,6 +2378,379 @@ function systemsView(levels, start, notes = {}) {
 return { systemsView };
 })();
 )rewind_report")
+REWIND_REPORT_TEXT(R"rewind_report(const paceModule = (() => {
+const { varint, M, L, lastRun, lostAt } = runsumModule;
+// Where a run's time went, and its player's hands on the keys, from the demo itself: its markers
+// (INDX) and its input (INPT). Every demo has both, whatever version wrote it. The demo's page works it out in the visitor's
+// browser (page-log.ts); a report has the input as the game picked it out of the demo (RewindReport.cpp, Acts).
+const I = { key: 0, keyUp: 1, move: 2, left: 3, right: 5, middle: 7, wheel: 9, text: 10, blur: 13, hotkey: 20 };
+const TIME_PARTS = ["fight", "pausedFight", "flying", "paused", "events", "stores", "away"];
+const MAX_ACTS = 2_000_000, MINUTE = 3600;
+const actsState = () => ({ x: 0, y: 0, way: 0, down: new Set(), seen: false });
+function acts(d, state, out) {
+    let [tick, at] = varint(d, 0), px = 0, py = 0;
+    const signed = () => { let n; [n, at] = varint(d, at); return n % 2 ? -(n + 1) / 2 : n / 2; };
+    const add = (act) => {
+        if (out.length >= MAX_ACTS)
+            throw new Error("too much input");
+        if (state.way >= 1 && act.kind !== I.hotkey) {
+            out.push({ tick: act.tick, kind: I.move, a: Math.round(state.way) });
+            state.way = 0;
+        }
+        out.push(act);
+    };
+    while (at < d.length) {
+        let delta, count;
+        [delta, at] = varint(d, at);
+        tick += delta;
+        const kind = d[at++];
+        [count, at] = varint(d, at);
+        const a = [];
+        for (let i = 0; i < count; i++)
+            a.push(signed());
+        if (kind === I.move) {
+            px += a[0];
+            py += a[1];
+            if (state.seen)
+                state.way += Math.hypot(px - state.x, py - state.y);
+            state.x = px;
+            state.y = py;
+            state.seen = true;
+        }
+        else if (kind === I.key) {
+            if (!state.down.has(a[0])) {
+                state.down.add(a[0]);
+                add({ tick, kind, a: a[0] });
+            }
+        }
+        else if (kind === I.keyUp)
+            state.down.delete(a[0]);
+        else if (kind === I.text) {
+            const typed = out[out.length - 1];
+            if (typed?.kind === I.key && typed.tick === tick)
+                typed.a = 0;
+        } // (a letter of a name: only that one was typed)
+        else if (kind === I.blur)
+            state.down.clear();
+        else if (kind === I.left || kind === I.right || kind === I.middle || kind === I.wheel)
+            add({ tick, kind, a: 0 });
+        else if (kind === I.hotkey && a.length === 3)
+            add({ tick, kind, a: a[0], b: a[1], c: a[2] });
+    }
+}
+// A report's: the same as the game wrote them (varints: the ticks since the one before, the kind, then a; a hotkey's a, b, c).
+function packActs(all) {
+    const out = [];
+    const put = (n) => { while (n >= 128) {
+        out.push((n % 128) | 128);
+        n = Math.floor(n / 128);
+    } out.push(n); };
+    let last = 0;
+    for (const act of all) {
+        put(Math.max(0, act.tick - last));
+        last = Math.max(last, act.tick);
+        put(act.kind);
+        put(act.a);
+        if (act.kind === I.hotkey) {
+            put(act.b);
+            put(act.c);
+        }
+    }
+    return Uint8Array.from(out);
+}
+function packedActs(d) {
+    const out = [];
+    let tick = 0, at = 0;
+    const next = () => { let n; [n, at] = varint(d, at); return n; };
+    while (at < d.length && out.length < MAX_ACTS) {
+        tick += next();
+        const kind = next(), a = next();
+        out.push(kind === I.hotkey ? { tick, kind, a, b: next(), c: next() } : { tick, kind, a });
+    }
+    return out;
+}
+const KEYS = { 8: "Backspace", 9: "Tab", 13: "Enter", 27: "Escape", 32: "Space", 127: "Delete", 266: "Keypad .", 267: "Keypad /", 268: "Keypad *",
+    269: "Keypad -", 270: "Keypad +", 271: "Keypad Enter", 273: "Up", 274: "Down", 275: "Right", 276: "Left", 277: "Insert", 278: "Home", 279: "End", 280: "Page Up", 281: "Page Down",
+    303: "Right Shift", 304: "Shift", 305: "Right Ctrl", 306: "Ctrl", 307: "Right Alt", 308: "Alt" };
+const keyName = (k) => (k === 0 ? "Typing" : "") || KEYS[k] || (k > 32 && k < 127 ? String.fromCharCode(k).toUpperCase() : k >= 256 && k <= 265 ? `Keypad ${k - 256}`
+    : k >= 282 && k <= 296 ? `F${k - 281}` : `Key ${k}`);
+// FTL's controls, in its own four lists' order (INPT's HK events name one by its list and its place there).
+const upTo = (n, name) => Array.from({ length: n }, (_, i) => name(i + 1));
+const SYSTEMS = ["shields", "engines", "oxygen", "medbay", "teleporter", "cloaking", "mind control", "hacking", "artillery", "weapons", "drones"];
+const CONTROLS = [
+    [...upTo(8, (i) => `crew ${i}`), "all crew", "crew to their stations", "save the stations", "lockdown", "pause", "jump", "upgrades", "equipment", "store", "crew", "options", "larger event text", "smaller event text"],
+    ["open all doors", "close all doors", "cloak", "teleport", "teleport back", "hack", "mind control", "battery", ...upTo(3, (i) => `drone ${i}`), ...upTo(4, (i) => `weapon ${i}`), "autofire", "autofire while held", "a note"],
+    [...SYSTEMS.map((s) => `power to ${s}`), ...SYSTEMS.map((s) => `power off ${s}`)],
+    [...upTo(8, (i) => `power to system ${i}`), ...upTo(8, (i) => `power off system ${i}`)],
+];
+// When an event's box was open: from its marker to the choice taken (the log's), and a box that follows on a choice at once,
+// which has no marker of its own, from that choice to its own. As markers of a kind the demo doesn't have.
+const BOX = -1;
+function boxes(marks, log) {
+    const out = [], opens = marks.filter((m) => m.kind === M.event), breaks = marks.filter((m) => m.kind === M.session || m.kind === M.beacon || m.kind === M.sector);
+    let k = 0, b = 0, opened = -1, broke = -1, before = -1;
+    for (const e of log) {
+        if (e.kind !== L.choice)
+            continue;
+        while (k < opens.length && opens[k].tick < e.tick)
+            opened = opens[k++].tick;
+        while (b < breaks.length && breaks[b].tick < e.tick)
+            broke = breaks[b++].tick;
+        const from = Math.max(opened, broke > opened ? broke : -1, before);
+        if (from >= 0)
+            out.push({ tick: from, kind: BOX, value: 1 }, { tick: e.tick, kind: BOX, value: 0 });
+        before = e.tick;
+    }
+    return out;
+}
+const nothing = () => Object.fromEntries(TIME_PARTS.map((p) => [p, 0]));
+const stretch = (n) => ({ n, went: nothing(), idle: 0, ticks: 0, acts: 0, fightTicks: 0, fightActs: 0 });
+// The run gone through from its timer's start to its end, its state changed by each marker; the acts counted in it.
+function paceOf(allMarks, allLog, meta, all) {
+    if (!allMarks.length)
+        return null;
+    const { marks, log, timer } = lastRun(allMarks, allLog), int = (k) => (/^\d{1,12}$/.test(meta[k] ?? "") ? Number(meta[k]) : null);
+    const end = int("timer_stop") ?? lostAt(marks) ?? int("ticks") ?? marks[marks.length - 1].tick;
+    const run = stretch(0), sectors = [];
+    // (The first sector from the timer's start on: its marker is a tick later.)
+    const first = marks.find((m) => m.kind === M.sector);
+    let here = null, at = timer, fight = false, store = false, event = false, pause = 0, idleFrom = -1;
+    if (first)
+        sectors.push((here = stretch(first.value)));
+    const both = (f) => { f(run); if (here)
+        f(here); };
+    // (The player's own pauses first, as the run's numbers count them: META paused_fight and paused_calm.)
+    const part = () => (store ? "stores" : pause === 1 ? (fight ? "pausedFight" : "paused") : event ? "events" : fight ? "fight" : "flying");
+    const upto = (tick) => {
+        const n = Math.min(tick, end) - at;
+        if (n <= 0)
+            return;
+        const p = part();
+        both((s) => { s.went[p] += n; s.ticks += n; if (fight)
+            s.fightTicks += n; });
+        at += n;
+    };
+    const idleTo = (tick) => { if (idleFrom >= 0)
+        both((s) => { s.idle += Math.max(0, Math.min(tick, end) - Math.max(idleFrom, timer)); }); idleFrom = -1; };
+    // The hands, as the walk comes past: which control a key has then; a number key while an event's box is open answers it.
+    const keyOf = new Map(), used = new Map(), times = [];
+    const hands = { keys: [], left: 0, right: 0, middle: 0, wheel: 0, way: 0, busiest: null };
+    const did = (act) => {
+        // (Only the controls there are: a demo made to be large can name any.)
+        if (act.kind === I.hotkey) {
+            if (CONTROLS[act.a]?.[act.b])
+                keyOf.set(`${act.a},${act.b}`, act.c);
+            return;
+        }
+        if (act.tick < timer || act.tick > end)
+            return;
+        if (act.kind === I.move) {
+            hands.way += act.a;
+            return;
+        }
+        both((s) => { s.acts++; if (fight)
+            s.fightActs++; });
+        times.push(act.tick);
+        if (act.kind === I.left)
+            hands.left++;
+        else if (act.kind === I.right)
+            hands.right++;
+        else if (act.kind === I.middle)
+            hands.middle++;
+        else if (act.kind === I.wheel)
+            hands.wheel++;
+        else {
+            const answers = event && act.a >= 49 && act.a <= 57;
+            const of = answers ? ["an event's choice"] : [...keyOf].filter(([, k]) => k === act.a && k > 0).map(([w]) => { const [l, i] = w.split(",").map(Number); return CONTROLS[l]?.[i]; }).filter(Boolean);
+            const control = of.length ? of.join(", ") : null, id = `${act.a} ${control ?? ""}`, was = used.get(id);
+            if (was)
+                was.n++;
+            else
+                used.set(id, { key: act.a, name: keyName(act.a), control, n: 1 });
+        }
+    };
+    let next = 0;
+    const actsTo = (tick) => { while (all && next < all.length && all[next].tick <= tick)
+        did(all[next++]); };
+    for (const m of [...marks, ...boxes(marks, log)].sort((a, b) => a.tick - b.tick)) {
+        // (An act of tick n reached the game before it; a marker of tick n was seen after n ticks.)
+        actsTo(m.tick - 1);
+        upto(m.tick);
+        if (m.kind === M.sector && m.value !== here?.n && sectors.length < 100) {
+            idleTo(m.tick);
+            sectors.push((here = stretch(m.value)));
+        }
+        else if (m.kind === M.fight)
+            fight = m.value !== 0;
+        else if (m.kind === M.store)
+            store = m.value !== 0;
+        else if (m.kind === BOX)
+            event = m.value !== 0;
+        else if (m.kind === M.pause)
+            pause = m.value;
+        else if (m.kind === M.session) {
+            pause = 0;
+            store = event = false;
+        }
+        else if (m.kind === M.away)
+            both((s) => { s.went.away += Math.max(0, m.value); });
+        else if (m.kind === M.idle) {
+            if (m.value > 0)
+                idleFrom = m.tick - m.value;
+            else
+                idleTo(m.tick);
+        }
+    }
+    actsTo(end);
+    upto(end);
+    idleTo(end);
+    if (run.ticks <= 0)
+        return null;
+    // The busiest minute: the most acts within any 60 seconds.
+    for (let from = 0, to = 0; to < times.length; to++) {
+        while (times[to] - times[from] >= MINUTE)
+            from++;
+        if (!hands.busiest || to - from + 1 > hands.busiest.n)
+            hands.busiest = { tick: times[from], n: to - from + 1 };
+    }
+    hands.keys = [...used.values()].sort((a, b) => b.n - a.n);
+    return { run, sectors, hands: all ? hands : null };
+}
+return { TIME_PARTS, packedActs, paceOf };
+})();
+)rewind_report")
+REWIND_REPORT_TEXT(R"rewind_report(const battlesModule = (() => {
+const { M, L, countTo, lastRun } = runsumModule;
+const { itemName, systemName, speciesName, enemyName } = namesModule;
+// The shots of a run's fights and how likely they were to hit, the damage by weapon, and the close calls,
+// from the demo's log: the two kinds of line that Rewind writes since 0.73 (RewindFights.cpp has what they hold and how
+// they are counted). A demo of before has neither.
+const none = (target, side, name = "") => ({ target, side, name, shots: 0, missed: 0, shield: 0, hit: 0, rolled: 0, evaded: 0, chance: 0, spread: 0, hull: 0, systems: 0 });
+const NUMBERS = ["shots", "missed", "shield", "hit", "rolled", "evaded", "chance", "spread", "hull", "systems"];
+const add = (to, w) => { for (const k of NUMBERS)
+    to[k] += w[k]; };
+function read(text) {
+    const out = [];
+    for (const line of text.split("\n").slice(0, 200)) {
+        const x = /^([01]) ([0-3]) (\S{1,60})((?: \d{1,8}){10})$/.exec(line);
+        if (!x)
+            continue;
+        const w = none(Number(x[1]), Number(x[2]), x[3]), n = x[4].trim().split(" ").map(Number);
+        NUMBERS.forEach((k, i) => { w[k] = n[i]; });
+        out.push(w);
+    }
+    return out;
+}
+const NAMES = { ASTEROID: "Asteroids", BATTERY: "Anti-ship battery", SHARDS: "Crystal shards", SURGE: "Power surge" };
+const shotsTitle = (w) => (w.side === 3 ? "Fires, boarders, other" : NAMES[w.name] ?? itemName(w.name));
+// How many would hit on average, from the evasion that each shot met, and how many did (a shot the shields stop has hit).
+const expected = (w) => w.chance / 100;
+const hits = (w) => w.rolled - w.evaded;
+// Whether the real rate is less than 1 % from the expected one: nobody's luck, however sure the shots were.
+const asExpected = (w) => Math.abs(100 * hits(w) - w.chance) < w.rolled;
+// How lucky the one who shot was: of 100 tries with the same shots, how many hit less often (just as often: half). 50 is
+// average, and what a rate close to the expected one gives; null: nothing was left to chance. (As RewindFights.cpp's Luck: the misses as those of so many equal throws that
+// have as many misses on average and the same spread, added up from the likeliest number outwards; many shots: a normal
+// distribution.)
+function luck(w) {
+    const misses = w.rolled - w.chance / 100, v = w.spread / 10000;
+    if (v <= 0 || misses <= v)
+        return null;
+    if (asExpected(w))
+        return 50;
+    const whole = (x) => Math.max(1, Math.min(99, Math.round(x)));
+    if (v >= 100)
+        return whole(50 * erfc((w.evaded - misses) / Math.sqrt(2 * v)));
+    const p = 1 - v / misses, n = misses / p, step = p / (1 - p), middle = Math.floor(misses);
+    let all = 0, worse = 0;
+    const add = (k, x) => { all += x; worse += k > w.evaded ? x : k === w.evaded ? x / 2 : 0; };
+    for (let k = middle, x = 1; x > 1e-15; k++) {
+        add(k, x);
+        if (n - k <= 0)
+            break;
+        x *= ((n - k) / (k + 1)) * step;
+    }
+    for (let k = middle, x = 1; k > 0; k--) {
+        x *= k / ((n - k + 1) * step);
+        if (x <= 1e-15)
+            break;
+        add(k - 1, x);
+    }
+    return whole((100 * worse) / all);
+}
+const luckWord = (of) => (of <= 5 ? "very unlucky" : of <= 25 ? "unlucky" : of < 75 ? "average" : of < 95 ? "lucky" : "very lucky");
+// (Abramowitz and Stegun 7.1.26: right to seven digits.)
+function erfc(x) {
+    const z = Math.abs(x), t = 1 / (1 + 0.3275911 * z);
+    const tail = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z);
+    return x >= 0 ? tail : 2 - tail;
+}
+// A close call in words, as the game says it (Fights::Words).
+function words(kind, text) {
+    const w = text.split(" "), air = (at) => (w[at] === "air" ? ", out of air" : "");
+    if (w.slice(0, kind === 4 ? 2 : 1).some((n) => !/^\d{1,6}$/.test(n)))
+        return null;
+    if (kind === 1)
+        return `Hull down to ${w[0]} of ${w[1]}`;
+    if (kind === 2)
+        return `Crew down to ${w[0]} of ${w[1]}, ${w[2]}% of their health left${air(3)}`;
+    if (kind === 3)
+        return `${w.slice(4).join(" ").trim() || speciesName(w[3] ?? "")} down to ${w[0]} of ${w[1]} health${air(2)}`;
+    if (kind === 4)
+        return `${w[0]} of ${w[1]} systems damaged at once: ${(w[2] ?? "").split(",").filter(Boolean).map((s) => systemName(s)).join(", ")}`;
+    if (kind === 5)
+        return `Enemy beaten ${(Number(w[0]) / 10).toFixed(1)} s before it jumped away`;
+    return null;
+}
+// (Weapons, fights, close calls: far more than a run can have. A demo made to be large stops here.)
+const MAX_ROWS = 500;
+function battlesOf(allMarks, allLog) {
+    const { marks, log } = lastRun(allMarks, allLog);
+    if (!log.some((e) => e.kind === L.shots || e.kind === L.moment))
+        return null;
+    const starts = marks.filter((m) => m.kind === M.sector), began = starts.map((m) => m.tick);
+    const sectorAt = (tick) => (starts[countTo(began, tick) - 1] ?? starts[0])?.value ?? 1;
+    const all = { ours: none(1, 0), theirs: none(0, 1), weapons: [], incoming: [], fights: [], moments: [] };
+    let enemy = null, long = 0, over = -1;
+    for (const e of log) {
+        const text = e.text ?? "", cut = text.indexOf("\n");
+        if (e.kind === L.fought) {
+            enemy = text.slice(0, cut < 0 ? undefined : cut) || null;
+            long = Number(/ (\d{1,9})$/.exec(text)?.[1] ?? 0);
+            over = e.tick;
+        }
+        else if (e.kind === L.shots) {
+            const fight = e.value === 1 && enemy && over === e.tick
+                ? { from: Math.max(0, e.tick - long), sector: sectorAt(e.tick - 1), enemy: enemyName(enemy), ours: none(1, 0), theirs: none(0, 1) } : null;
+            for (const w of read(text)) {
+                const list = w.target ? all.weapons : all.incoming, known = list.find((o) => o.side === w.side && o.name === w.name);
+                if (known)
+                    add(known, w);
+                else if (list.length < MAX_ROWS)
+                    list.push({ ...w });
+                if (w.side !== 1 - w.target)
+                    continue;
+                add(w.target ? all.ours : all.theirs, w);
+                if (fight)
+                    add(w.target ? fight.ours : fight.theirs, w);
+            }
+            if (fight && fight.ours.shots + fight.theirs.shots && all.fights.length < MAX_ROWS)
+                all.fights.push(fight);
+        }
+        else if (e.kind === L.moment) {
+            const tick = Math.max(0, e.tick - (cut < 0 ? 0 : Number(/^\d{1,9}$/.exec(text.slice(0, cut))?.[0] ?? 0))), what = words(e.value, text.slice(cut + 1));
+            if (what && all.moments.length < MAX_ROWS)
+                all.moments.push({ tick, sector: sectorAt(tick), kind: e.value, what, enemy: enemy && over === e.tick ? enemyName(enemy) : null });
+        }
+    }
+    const order = (a, b) => Number(a.side === 3) - Number(b.side === 3) || b.hull - a.hull || b.shots - a.shots;
+    all.weapons.sort(order);
+    all.incoming.sort(order);
+    return all;
+}
+return { shotsTitle, expected, hits, asExpected, luck, luckWord, battlesOf };
+})();
+)rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report(const yardlayersModule = (() => {
 // The game's yardsticks as layers of a page: any of them can be shown together, and a click shows or hides one
 // without loading the page again (public/compare.js; without scripts the switch's links load the page as it then is).
@@ -2205,11 +2760,12 @@ REWIND_REPORT_TEXT(R"rewind_report(const yardlayersModule = (() => {
 // chart is drawn once for each scale it can have (yardScaled) and the page shows the one that fits.
 //
 // Their order matters for that: YARD_KEYS has them from the lowest to the highest. In every sector the shortest
-// route takes no more than the best route, and that no more than the ceiling.
+// route takes no more than the best route, and that no more than the ceiling. (The run's own map is the last: it can
+// hold less than such maps do on average, so a chart with its line keeps the scale of all four.)
 //
 // (Apart from yardsticks.ts, which has the measured numbers: what draws a run needs the layers alone, and gets the
 // numbers from its page.)
-const YARD_KEYS = ["short", "route", "ceiling"];
+const YARD_KEYS = ["short", "route", "ceiling", "map"];
 // The classes of what one yardstick draws.
 const yardLayer = (key) => `yl yl-${key}`;
 // A yardstick's colour, as a line (a chart's mark, a legend's key).
@@ -2236,7 +2792,9 @@ const { itemName, speciesName, enemyName, sectorTitle, sectorKind, sectorKey } =
 const { rewardsUrl, METHOD_URL } = rewardsModule;
 const { DIFFICULTIES } = shipsModule;
 const { systemsView } = symbolsModule;
-const { itemLines, logTable, totals, GROUPS } = runlogModule;
+const { itemLines, logTable, momentLink, totals, GROUPS } = runlogModule;
+const { TIME_PARTS } = paceModule;
+const { asExpected, expected, hits, luck, luckWord, shotsTitle } = battlesModule;
 const { compares, MIN_LIKE } = compareModule;
 const { yardLayer, yardLine, yardScaled } = yardlayersModule;
 // A run as its demo page and its report (the HTML file the game writes) show it: one drawing for both. Everything comes
@@ -2247,6 +2805,11 @@ const SPENT_LABEL = { upgrades: "System upgrades", reactor: "Reactor", systems: 
     crew: "Crew", supplies: "Fuel, missiles, drone parts", repair: "Repairs", events: "Events" };
 const SPENT_CLS = { upgrades: "k0", reactor: "k1", systems: "k2", equipment: "k3", crew: "k4", supplies: "k5", repair: "k6", events: "k7" };
 const HOW = { hull: "Ship destroyed", crew: "Crew lost", base: "The flagship reached the base", unknown: "Not known" };
+// A moment of the run (counted from its timer's start, as a sector's), linked to the demo there.
+const watchAt = (r, at) => {
+    const from = /^\d{1,9}$/.test(r.meta.timer_start ?? "") ? Number(r.meta.timer_start) : null;
+    return momentLink(clock(at), r.pub, from === null || typeof at !== "number" ? null : from + at);
+};
 const whole = (x) => num(x);
 const sum = (xs) => xs.reduce((a, x) => a + (x ?? 0), 0);
 const spentIn = (x) => sum(Object.values(x.spent ?? {}));
@@ -2303,8 +2866,10 @@ function numbers(r) {
     const { s, cmp } = r, e = s.end, part = !!s.part, m = meansOf(cmp?.like);
     const per = (a, b) => (a !== null && a !== undefined && b ? a / b : null);
     const lows = s.sectors.filter((x) => x.low !== undefined), low = lows.length ? lows.reduce((a, b) => (b.low < a.low ? b : a)) : null;
-    const gone = (kind) => s.items.filter((i) => i.kind === kind && i.name.startsWith("crew ")).length;
-    const lostHow = [["died", "died"], ["dismissed", "dismissed"], ["lost", "taken by events"]].map(([k, w]) => [gone(k) - (k === "died" ? gone("cloned") : 0), w]).filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`).join(", ");
+    // (Before 0.72 the log has those dismissed among the dead: the number is of all of them, and says so.)
+    const told = s.crew_dismissed !== undefined;
+    const how = s.crew_how ?? { died: 0, taken: 0 };
+    const lostHow = !told ? (s.crew_lost > 0 ? "dismissed crew included" : "") : [how.died ? `${how.died} died` : "", how.taken ? `${how.taken} taken by events` : ""].filter(Boolean).join(", ");
     // (The whole run's counters come from FTL; what Rewind counts begins with the demo.)
     const collected = e?.scrap_collected ?? null, jumps = s.beacons || null, fights = s.fights || null;
     // The run's scrap in medium rewards: each sector's scrap divided by what a medium reward pays in a sector of that
@@ -2350,7 +2915,10 @@ function numbers(r) {
             ]],
         ["Crew", "g-cycle", [
                 { label: "crew gained", what: "Crew bought or found. The starting crew doesn't count.", value: s.crew_gained, mean: one("crew_gained"), digits: 0, part: true },
-                { label: "crew lost", what: "Crew lost for good. Dead and not cloned, dismissed, or taken by an event.", value: s.crew_lost, mean: one("crew_lost"), good: -1, part: true, sub: lostHow || undefined },
+                { label: "crew lost", what: told ? "Crew dead and not cloned, or taken by an event. Dismissed crew doesn't count."
+                        : "Crew dead and not cloned, dismissed, or taken by an event. Demos from before FTL: Rewind 0.72 don't tell dismissed crew from dead crew.",
+                    value: s.crew_lost, mean: one("crew_lost"), good: -1, part: true, sub: lostHow || undefined },
+                told ? { label: "crew dismissed", what: "Crew the player sent away. They don't count as lost.", value: s.crew_dismissed, mean: one("crew_dismissed"), part: true } : null,
             ]],
     ];
     // (The table has the score too, and the run's time: the page's first table says them, without a mean.)
@@ -2463,7 +3031,7 @@ function yardCols(r, yards, mode) {
     const xs = r.s.sectors, level = DIFFICULTIES[r.difficulty] ?? "this difficulty", far = mode === "far", pay = mode === "pay", unit = unitOf(r);
     const lostIn = endedIn(r);
     const took = (scrap, mean) => (typeof scrap === "number" && mean ? `${num((scrap / mean) * 100)} %` : "–");
-    const all = yards.flatMap((y) => y.cells).filter((c) => !!c), maps = all.length ? Math.min(...all.map((c) => c.maps)) : 0;
+    const all = yards.filter((y) => y.key !== "map").flatMap((y) => y.cells).filter((c) => !!c), maps = all.length ? Math.min(...all.map((c) => c.maps)) : 0;
     const lower = (y) => { const c = y.cells.filter((x) => !!x); return c.length ? 1 - sum(c.map((x) => x.plain)) / sum(c.map((x) => x.mean)) : 0; };
     const upTo = (vals) => { let t = 0, over = false; return vals.map((v) => ((over ||= v === null) ? null : (t += v))); };
     // (In rewards: every number of a sector divided by what a medium reward pays there.)
@@ -2483,14 +3051,16 @@ function yardCols(r, yards, mode) {
             return c.far[i] === null ? none(c.layer) : html `<td class="num muted ${c.layer}" title="${c.y.label}, added up from sector 1 to the end of sector ${x.n}: ${num(c.far[i])} scrap.">${num(c.far[i])}</td>${share(x, c.layer, took(ownFar[i], c.far[i]), `This run so far: ${num(ownFar[i])} scrap. ${c.y.label} so far: ${num(c.far[i])} scrap. ${num(ownFar[i])} ÷ ${num(c.far[i])} = ${took(ownFar[i], c.far[i])}.`)}`;
         if (!cell || !by[i])
             return none(c.layer);
-        return html `<td class="num muted ${c.layer}" title="${c.y.label} of a sector like this: ${num(cell.mean)} scrap.${pay ? ` That is ${say(of(cell.mean, i))} medium rewards.` : ""} It is the mean of ${num(cell.maps)} generated maps. A single map is typically ${say(of(cell.sd, i))} away. The median is ${say(of(cell.median, i))}.">${say(of(cell.mean, i))}</td>${share(x, c.layer, took(x.scrap, cell.mean), `This run: ${num(x.scrap)} scrap. ${c.y.label}: ${num(cell.mean)} scrap. ${num(x.scrap)} ÷ ${num(cell.mean)} = ${took(x.scrap, cell.mean)}.`)}`;
+        const inPay = pay ? ` That is ${say(of(cell.mean, i))} medium rewards.` : "";
+        return html `<td class="num muted ${c.layer}" title="${c.y.key === "map" ? `${c.y.label} of this sector: ${num(cell.mean)} scrap.${inPay} It is what the run's own map held, every beacon together.`
+            : `${c.y.label} of a sector like this: ${num(cell.mean)} scrap.${inPay} It is the mean of ${num(cell.maps)} generated maps. A single map is typically ${say(of(cell.sd, i))} away. The median is ${say(of(cell.median, i))}.`}">${say(of(cell.mean, i))}</td>${share(x, c.layer, took(x.scrap, cell.mean), `This run: ${num(x.scrap)} scrap. ${c.y.label}: ${num(cell.mean)} scrap. ${num(x.scrap)} ÷ ${num(cell.mean)} = ${took(x.scrap, cell.mean)}.`)}`;
     })}`;
     const head = html `${cols.map(({ y, layer }) => html `<th class="num ${layer}" title="${y.tip}${far ? " Here: added up to the end of this sector." : ""}">${y.label}</th><th class="num ${layer}" title="How much of it this run took. The run's scrap${far ? " so far" : ""} divided by the yardstick.">Run took</th>`)}`;
     const ownSum = sum(whole.map((i) => own[i]));
     const sums = html `${cols.map((c) => { const of_ = sum(whole.map((i) => of(c.y.cells[i]?.mean, i))); return html `<td class="num muted ${c.layer}" title="${c.y.label} of these sectors, added up.">${say(of_)}</td><td class="num ${c.layer}" title="This run: ${say(ownSum)}${pay ? " medium rewards" : " scrap"}. ${c.y.label}: ${say(of_)}. ${say(ownSum)} ÷ ${say(of_)} = ${took(ownSum, of_)}.">${took(ownSum, of_)}</td>`; })}`;
     const blank = html `${cols.map((c) => html `<td class="${c.layer}"></td><td class="${c.layer}"></td>`)}`;
-    const under = html `<div class="yany">${cols.map(({ y, layer }) => html `<p class="muted small versus ${layer}"><b>${y.label}</b>: ${y.what}. ${num(lower(y) * 100)} % lower without blue options and crew kills.</p>`)}
-  <p class="muted small versus">${far ? "Up to the end of each sector: the yardsticks of the run's sectors, added up. " : ""}Not from this run's maps or other players: the average of ${num(maps)} maps FTL generated for the same kind of sector, sector number and difficulty (${level}).${far ? "" : " Sums leave out The Last Stand and a sector the run ended in."}${r.docs ? html ` <a href="${r.docs}#yardsticks">How the yardsticks are made</a>.` : ""}</p></div>`;
+    const under = html `<div class="yany">${cols.map(({ y, layer }) => html `<p class="muted small versus ${layer}"><b>${y.label}</b>: ${y.what}.${y.key === "map" ? "" : ` ${num(lower(y) * 100)} % lower without blue options and crew kills.`}</p>`)}
+  <p class="muted small versus">${far ? "Up to the end of each sector: the yardsticks of the run's sectors, added up. " : ""}${!maps ? "" : html `<span class="ymeans">The means are not from this run's maps or other players: they are the average of ${num(maps)} maps FTL generated for the same kind of sector, sector number and difficulty (${level}).</span>`}${far ? "" : " Sums leave out The Last Stand and a sector the run ended in."}${r.docs ? html ` <a href="${r.docs}#yardsticks">How the yardsticks are made</a>.` : ""}</p></div>`;
     const left = (i) => (xs[i].n === lostIn ? ENDED_THERE : own[i] === null ? "no scrap counted" : `${sectorTitle(xs[i].n, xs[i].type)} isn't measured: no yardstick`);
     return { head, cells, blank, whole, sums, under, left };
 }
@@ -2537,7 +3107,7 @@ function kindsPanel(r) {
             const c = y.cells[i];
             if (c) {
                 (k.yard[y.key] ??= []).push(c.mean / u);
-                count(y.key, x.n, pay, c.mean / u);
+                count(y.key, x.n, y.key === "map" ? x.scrap : pay, y.key === "map" ? c.mean : c.mean / u);
             }
         }
     });
@@ -2555,18 +3125,19 @@ function kindsPanel(r) {
     const took = (own, of) => (of ? `${num((own / of) * 100)} %` : "–");
     // The whole run: one number for each thing it is compared with.
     // (Where the numbers have too few sectors of some of the run's kinds, theirs is of the other sectors only: said.)
-    const tile = (w, label, name, there, layer = "") => {
+    const tile = (w, label, name, there, layer = "", scrap = false) => {
         if (!w || w.ns.length < 1 || !(w.of > 0))
             return html ``;
         // (In plain words: how much of the usual the run got, the two numbers, the sectors that aren't in it, and for the
         // player's own runs how far above or below that is.)
         const where = sectorsSaid(w.ns), pct = took(w.run, w.of), out = r.s.sectors.map((x) => x.n).filter((n) => !w.ns.includes(n)).sort((a, b) => a - b);
-        const d = Math.round((w.run / w.of) * 100) - 100;
-        return html `<div${layer ? html ` class="${layer}"` : ""} title="This run: ${tenth(w.run)} medium rewards in ${where}. ${name}: ${tenth(w.of)}. ${tenth(w.run)} ÷ ${tenth(w.of)} = ${pct}."><b>${pct}</b>${label}
-    <span class="sub">${tenth(w.run)} rewards here, ${tenth(w.of)} ${there}${!out.length ? "" : out.length > w.ns.length ? ` · ${where} only` : ` · ${sectorsSaid(out)} not counted`}</span>${layer ? "" : html `<span class="sub delta ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? `▲ ${d} % more` : d < 0 ? `▼ ${-d} % less` : "the same"}</span>`}</div>`;
+        const d = Math.round((w.run / w.of) * 100) - 100, say = scrap ? num : tenth;
+        return html `<div${layer ? html ` class="${layer}"` : ""} title="This run: ${say(w.run)} ${scrap ? "scrap" : "medium rewards"} in ${where}. ${name}: ${say(w.of)}. ${say(w.run)} ÷ ${say(w.of)} = ${pct}."><b>${pct}</b>${label}
+    <span class="sub">${say(w.run)} ${scrap ? "scrap" : "rewards"} here, ${say(w.of)} ${there}${!out.length ? "" : out.length > w.ns.length ? ` · ${where} only` : ` · ${sectorsSaid(out)} not counted`}</span>${layer ? "" : html `<span class="sub delta ${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? `▲ ${d} % more` : d < 0 ? `▼ ${-d} % less` : "the same"}</span>`}</div>`;
     };
     const player = /^(.+?)(?:'s|s') other runs$/.exec(who)?.[1];
-    const tiles = html `${tile(whole.get("own"), player ? `of what ${player} usually gets` : `of what is usual in ${who}`, `The same kinds in ${who}, their medians added up`, player ? "in the other runs" : `in ${who}`)}${yards.map((y) => tile(whole.get(y.key), `of ${y.name}`, `${y.label} of the same sectors`, `for ${y.name}`, yardLayer(y.key)))}`;
+    const tiles = html `${tile(whole.get("own"), player ? `of what ${player} usually gets` : `of what is usual in ${who}`, `The same kinds in ${who}, their medians added up`, player ? "in the other runs" : `in ${who}`)}${yards.map((y) => (y.key === "map" ? tile(whole.get(y.key), `of ${y.name}`, y.label, "on its maps", yardLayer(y.key), true)
+        : tile(whole.get(y.key), `of ${y.name}`, `${y.label} of the same sectors`, `for ${y.name}`, yardLayer(y.key))))}`;
     const anyWhole = !!whole.get("own") || yards.some((y) => whole.get(y.key));
     return html `<div class="kindsrun">${yards.length ? html `${yardScaled(yards, chart).map((v) => html `<div class="${v.cls}">${v.chart}</div>`)}` : chart([])}
     <p class="legend"><span><i class="c-civilian"></i>civilian</span><span><i class="c-hostile"></i>hostile</span><span><i class="c-nebula"></i>nebula</span>${owned ? html `<span title="Sectors of the same kind in ${who}. The median of their scrap in medium rewards."><i class="markkey"></i>the same kind in ${who}, median</span>` : ""}${yards.map((y) => html `<span class="${yardLayer(y.key)}" title="${y.tip}"><i class="${yardLine(y.key)} line"></i>${y.name}</span>`)}</p></div>
@@ -2577,12 +3148,12 @@ function kindsPanel(r) {
             : html `<td class="num muted" title="Fewer than ${MIN_LIKE} sectors of this kind in ${who}. Not compared.">–</td><td class="num muted">–</td>`}${yards.map((y) => {
             const at = yardOfKind(k, y), layer = yardLayer(y.key);
             return at === null ? html `<td class="num muted ${layer}" title="This sector isn't measured. It has no yardstick.">–</td><td class="num ${layer}" title="This sector isn't measured. It has no yardstick.">–</td>`
-                : html `<td class="num muted ${layer}" title="${y.label} of ${several ? "sectors like these" : "a sector like this"}: ${tenth(at)} medium rewards.${several ? " The mean of them." : ""} From generated maps, not this run's map.">${tenth(at)}</td><td class="num ${layer}" title="This run: ${num(mine, 2)}. ${y.label}: ${tenth(at)}. ${num(mine, 2)} ÷ ${tenth(at)} = ${took(mine, at)}.">${took(mine, at)}</td>`;
+                : html `<td class="num muted ${layer}" title="${y.label} of ${several ? "sectors like these" : "a sector like this"}: ${tenth(at)} medium rewards.${several ? " The mean of them." : ""} ${y.key === "map" ? html `From the run's own map.` : html `From generated maps, not this run's map.`}">${tenth(at)}</td><td class="num ${layer}" title="This run: ${num(mine, 2)}. ${y.label}: ${tenth(at)}. ${num(mine, 2)} ÷ ${tenth(at)} = ${took(mine, at)}.">${took(mine, at)}</td>`;
         })}</tr>`;
     })}
     </tbody></table></div>
     ${anyWhole ? html `<div${whole.get("own") ? "" : html ` class="yany"`}><h3>The whole run</h3><div class="cards took">${tiles}</div></div>` : ""}
-    <p class="muted small">This run's scrap in each kind of sector, in medium rewards.${lostIn !== null ? " The sector the run ended in isn't a whole one: left out." : ""}${yards.length ? html `<span class="yany"> Coloured lines: what such a sector holds on average, on generated maps.</span>` : ""}</p>
+    <p class="muted small">This run's scrap in each kind of sector, in medium rewards.${lostIn !== null ? " The sector the run ended in isn't a whole one: left out." : ""}${yards.length ? html `<span class="ymeans"> Coloured lines: what such a sector holds on average, on generated maps.</span>` : ""}${yards.some((y) => y.key === "map") ? html `<span class="${yardLayer("map")}"> Map ceiling: what the run's own maps held.</span>` : ""}</p>
     ${cmp && owned ? versus(cmp, `each kind with the sectors of the same kind on ${cmp.level}.`)
         : cmp && cmp.runs ? html `<p class="muted small versus">No comparison: fewer than ${MIN_LIKE} sectors of each of these kinds in <b>${who}</b>${noteMark()}.</p>` : ""}`;
 }
@@ -2610,9 +3181,9 @@ function sectorPanel(r) {
     // The game's own yardsticks beside each sector (yardsticks.ts), every one the page has: a line across each
     // sector's bars in scrap and in medium rewards, and a line of its own added up. Each is a layer that the page shows
     // or hides, and a chart is drawn once for each scale that gives it (yardlayers.ts).
-    const yards = r.yards ?? [], yardScrap = (y) => sectors.map((_, i) => y.cells[i]?.mean ?? null), yardName = (y) => `${y.name} of FTL's maps`;
+    const yards = r.yards ?? [], yardScrap = (y) => sectors.map((_, i) => y.cells[i]?.mean ?? null), yardName = (y) => (y.key === "map" ? y.name : `${y.name} of FTL's maps`);
     const inPay = (vals) => sectors.map((x, i) => { const u = unit(x.n), v = vals[i]; return v !== null && u ? v / u : null; });
-    const marksOf = (ys, f = (v) => v) => ys.map((y) => ({ name: yardName(y), cls: yardLine(y.key), layer: yardLayer(y.key), values: f(yardScrap(y)) })).filter((m) => m.values.some((v) => v !== null));
+    const marksOf = (ys, f = (v) => v) => ys.map((y) => ({ name: yardName(y), cls: yardLine(y.key), layer: yardLayer(y.key), values: f(yardScrap(y)), left: y.key === "map" })).filter((m) => m.values.some((v) => v !== null));
     const linesOf = (ys) => ys.map((y) => ({ name: `${yardName(y)}, added up`, cls: yardLine(y.key), layer: yardLayer(y.key), values: total(yardScrap(y)) })).filter((x) => x.values.some((v) => v !== null));
     const scaled = (draw) => (yards.length ? html `${yardScaled(yards, draw).map((v) => html `<div class="${v.cls}">${v.chart}</div>`)}` : draw([]));
     // (The key under a chart: its own series, and each yardstick's line. With one series of its own, there only while a yardstick is shown.)
@@ -2658,7 +3229,7 @@ function sectorPanel(r) {
 function sectorTable(r) {
     const xs = r.s.sectors, any = (f) => xs.some((x) => f(x) !== undefined);
     const cols = [
-        ["Reached", "The run's time when it reached the sector.", (x) => clock(x.at), true],
+        ["Reached", "The run's time when it reached the sector.", (x) => watchAt(r, x.at), true],
         ["Time", "Time spent in the sector.", (x) => clock(x.time), any((x) => x.time)],
         ["Scrap", "Scrap collected in the sector. From fights and events, without sales.", (x) => num(x.scrap), any((x) => x.scrap)],
         ["In rewards", "The scrap divided by a medium reward in this sector. Deeper sectors pay more. This makes them comparable.", (x) => { const p = unitOf(r)(x.n); return x.scrap !== undefined && p ? (x.scrap / p).toFixed(1) : "–"; }, any((x) => x.scrap)],
@@ -2696,6 +3267,142 @@ function budget(r) {
     return perSector("budget", s, run, (x) => html `${inAndOut([{ name: "Collected", value: x.scrap ?? 0, cls: "s1" }, { name: "Sales", value: x.sold ?? 0, cls: "s2" }], out([x]))}`);
 }
 // ---------------------------------------------------------------------------------------------------------------
+// Where the time went, and the player's hands (pace.ts)
+const TIME_LABEL = {
+    fight: ["Fighting", "k7", "A fight on, the game running."], pausedFight: ["Paused in fights", "k6", "The player's own pauses while a fight was on."],
+    flying: ["Between fights", "k5", "No fight on: repairs, crew on their way, the map, upgrades, the drive charging."],
+    paused: ["Paused outside fights", "k0", "The player's own pauses without a fight."], events: ["Event boxes", "k2", "Reading an event and choosing."],
+    stores: ["Stores", "k3", "A store open."],
+    away: ["Away", "s0", "Between leaving the run and Continue."]
+};
+const whole60 = (x) => sum(TIME_PARTS.map((p) => x.went[p]));
+function timeSplit(x, title) {
+    const all = TIME_PARTS.map((p) => ({ name: TIME_LABEL[p][0], cls: TIME_LABEL[p][1], what: TIME_LABEL[p][2], value: x.went[p] })), total = whole60(x);
+    return html `<div><h3>${title} <b>${clock(total)}</b></h3>${parts("Where the time went", all, total, { w: 520, fmt: shortTime })}
+    <table class="list keyed"><tbody>${all.filter((p) => p.value > 0).map((p) => html `<tr title="${p.what}"><td><i class="key ${p.cls}"></i>${p.name}</td><td class="num">${clock(p.value)}</td><td class="num muted">${percent(p.value, total)}</td></tr>`)}</tbody></table>
+    ${x.idle >= 60 ? html `<p class="muted small">For ${clock(x.idle)} of it nothing was pressed and the mouse lay still for 10 seconds or longer at a time.</p>` : ""}</div>`;
+}
+function timePanel(r) {
+    const p = r.pace;
+    if (!p)
+        return html ``;
+    const type = (n) => r.s.sectors.find((x) => x.n === n)?.type;
+    const labels = p.sectors.map((x) => ({ top: String(x.n), sub: sectorTitle(x.n, type(x.n)), cls: `c-${sectorKind(type(x.n))}` }));
+    const run = html `<div class="dash two">${timeSplit(p.run, "The run")}<div><h3>Sector by sector</h3>${stacked("Time in each sector, by what it was spent on", labels, TIME_PARTS.map((k) => ({ name: TIME_LABEL[k][0], cls: TIME_LABEL[k][1], values: p.sectors.map((x) => x.went[k]) })), { fmt: shortTime, time: true })}</div></div>`;
+    return p.sectors.length > 1 ? switched("time", [["Run", run], ...p.sectors.slice(0, MAX_PANES - 1).map((x) => [String(x.n), timeSplit(x, `Sector ${x.n}`), sectorTitle(x.n, type(x.n))])]) : run;
+}
+const perMinute = (n, ticks) => (ticks >= 60 ? (n * 3600) / ticks : null);
+function handsPanel(r) {
+    const p = r.pace, h = p?.hands;
+    if (!p || !h || !p.run.acts)
+        return html ``;
+    const { run } = p, rate = (n, ticks) => num(perMinute(n, ticks) ?? 0), pressed = sum(h.keys.map((k) => k.n));
+    const calm = [run.acts - run.fightActs, run.ticks - run.fightTicks], times = (n, one, more) => `${num(n)} ${n === 1 ? one : more}`;
+    const from = /^\d{1,9}$/.test(r.meta.timer_start ?? "") ? Number(r.meta.timer_start) : 0;
+    const type = (n) => r.s.sectors.find((x) => x.n === n)?.type;
+    const top = h.keys.slice(0, 12), rest = sum(h.keys.slice(12).map((k) => k.n));
+    return html `<p><b>${rate(run.acts, run.ticks)} actions a minute</b>${run.fightActs ? html `: ${rate(run.fightActs, run.fightTicks)} in fights, ${rate(...calm)} outside them` : ""}.${h.busiest ? html ` The busiest minute had ${num(h.busiest.n)}, at ${watchAt(r, h.busiest.tick - from)}.` : ""}</p>
+    <p>${times(pressed, "key", "keys")} pressed, ${times(h.left, "left click", "left clicks")}, ${times(h.right, "right click", "right clicks")}${h.middle ? `, ${times(h.middle, "middle click", "middle clicks")}` : ""}${h.wheel ? `, ${times(h.wheel, "turn of the wheel", "turns of the wheel")}` : ""}. The mouse went as far as ${num(h.way / 1280)} times across the screen.</p>
+    <div class="dash two"><div><h3>The keys used most</h3>${rows("The keys used most", top.map((k) => ({ label: `${k.name}${k.control ? `: ${k.control}` : ""}`, value: k.n, cls: "s1", title: `${k.name}${k.control ? ` (${k.control})` : ""}: ${num(k.n)} times` })), { names: 250, notes: 10, fmt: whole, none: "No key was pressed." })}${rest ? html `<p class="muted small">Every other key together: ${num(rest)}.</p>` : ""}</div>
+    ${p.sectors.length > 1 ? html `<div><h3>Actions a minute in each sector</h3>${bars("Actions a minute in each sector", p.sectors.map((x) => ({ top: String(x.n), sub: sectorTitle(x.n, type(x.n)), cls: `c-${sectorKind(type(x.n))}` })), [{ name: "Actions a minute", cls: "s1", values: p.sectors.map((x) => perMinute(x.acts, x.ticks)) }], { fmt: whole })}</div>` : ""}</div>
+    <p class="muted small">An action is a key pressed, a mouse button clicked or a turn of the wheel. A key held down counts once.</p>`;
+}
+// ---------------------------------------------------------------------------------------------------------------
+// The highlights, and the fights' shots: how likely they were to hit, and the damage by weapon (battles.ts)
+// (From ten seconds before, so that one sees it coming.)
+const BEFORE = 600;
+function highlightsPanel(r) {
+    const xs = r.battles?.moments ?? [];
+    if (!xs.length)
+        return html ``;
+    const timer = /^\d{1,9}$/.test(r.meta.timer_start ?? "") ? Number(r.meta.timer_start) : 0;
+    return html `<div class="scroll${xs.length > 15 ? " tall" : ""}"><table class="list"><thead><tr><th class="num">Time</th><th class="num">Sector</th><th>What</th><th>Against</th>${r.pub ? html `<th></th>` : ""}</tr></thead><tbody>
+    ${xs.map((m) => {
+        const from = Math.max(1, m.tick - BEFORE);
+        return html `<tr><td class="num muted">${momentLink(clock(Math.max(0, m.tick - timer)), r.pub, from)}</td><td class="num muted">${m.sector}</td><td class="wrap">${m.what}</td><td class="muted">${m.enemy ?? ""}</td>${r.pub ? html `<td><a href="/demo/${r.pub}/watch?tick=${from}&amp;rewind" target="_blank" rel="noopener" title="Play on from here yourself, in the browser">Play from here</a></td>` : ""}</tr>`;
+    })}
+  </tbody></table></div><p class="muted small">Close calls: the hull or the crew nearly gone in a fight, many systems damaged at once, an enemy beaten as it was about to jump away.${r.pub ? " A time watches the demo from ten seconds before." : ""}</p>`;
+}
+// Each side for itself, in the same words everywhere (the game's window and its DETAILS too): how many of the shots should
+// have hit, how many did, the difference between the two numbers shown, and how unusual that is.
+const RATES = {
+    expected: "How many of the shots should have hit: 100 % less the evasion that each shot met in that moment, on average",
+    real: "How many of the shots did hit (a shot that the shields stop has hit)",
+    difference: "The real hit rate less the expected one",
+    luck: "How unusual the difference is for so many shots. Lucky: luckier than 3 of 4 tries with the same shots. Very lucky: luckier than 19 of 20. A difference of less than 1 % is average",
+};
+function rates(w, digits) {
+    if (!w.rolled)
+        return null;
+    const steps = 10 ** digits, of = (n) => Math.round((100 * steps * n) / w.rolled), should = of(expected(w)), did = of(hits(w)), off = did - should;
+    const say = (n) => `${(Math.abs(n) / steps).toFixed(digits)} %`;
+    return { expected: say(should), real: say(did), difference: `${off > 0 ? "+" : off < 0 ? "−" : ""}${say(off)}` };
+}
+// (Coloured where it is lucky or unlucky; the enemy's luck is this run's bad luck.)
+const luckCls = (w) => { const of = luck(w); return of === null || (of > 25 && of < 75) ? "" : of >= 75 === (w.target === 1) ? "plus" : "minus"; };
+function sideTiles(title, w, cls) {
+    const r = rates(w, 1), of = luck(w), off = Math.round(hits(w) - expected(w)), shots = `of ${num(w.rolled)} shots`;
+    const tile = (value, label, what, sub, color = "") => html `<div title="${what}"><b class="${color}">${value}</b>${label}<span class="sub">${sub}</span></div>`;
+    return html `<section class="cardgroup ${cls}"><h3>${title}</h3>${!r ? html `<p class="muted">None that could miss.</p>` : html `<div class="cards four">${tile(r.expected, "Expected hit rate", RATES.expected, `${num(expected(w))} ${shots}`)}${tile(r.real, "Real hit rate", RATES.real, `${num(hits(w))} ${shots}`)}${tile(r.difference, "Difference", RATES.difference, off ? `${num(Math.abs(off))} ${off > 0 ? "more" : "fewer"} ${Math.abs(off) === 1 ? "hit" : "hits"} than expected` : "as many hits as expected", luckCls(w))}${of === null ? "" : tile(luckWord(of), "Luck", RATES.luck, asExpected(w) ? "less than 1 % from the expected rate" : `luckier than ${of} of 100 tries with the same shots`, luckCls(w))}</div>`}</section>`;
+}
+const rateHeads = (long) => html `<th class="num" title="${RATES.expected}">Expected${long ? " hit rate" : ""}</th><th class="num" title="${RATES.real}">Real${long ? " hit rate" : ""}</th>${long ? html `<th class="num" title="${RATES.difference}">Difference</th>` : ""}<th class="num" title="${RATES.luck}">Luck</th>`;
+function rateCells(w, long) {
+    const r = rates(w, 0), of = luck(w), none = html `<td class="num muted">–</td>`;
+    if (!r)
+        return html `${none}${none}${long ? none : ""}<td class="num muted">${w.shots && !w.missed ? "can't miss" : "–"}</td>`;
+    return html `<td class="num">${r.expected}</td><td class="num">${r.real}</td>${long ? html `<td class="num ${luckCls(w)}">${r.difference}</td>` : ""}<td class="num ${luckCls(w)}">${of === null ? "–" : luckWord(of)}</td>`;
+}
+function shotsTable(xs, title) {
+    if (!xs.length)
+        return html `<h3>${title}</h3><p class="muted">Nothing.</p>`;
+    const n = (w, v, shot = true) => (v || (shot && w.shots) ? html `<td class="num">${num(v)}</td>` : html `<td></td>`);
+    return html `<h3>${title}</h3><div class="scroll${xs.length > 15 ? " tall" : ""}"><table class="list"><thead><tr><th>Weapon</th><th class="num" title="All shots, beams and flak gone wide of the ship too">Shots</th>${rateHeads(true)}<th class="num" title="Hits that the shields stopped">Hit the shields</th><th class="num" title="Hits that got through to the ship">Hit the ship</th><th class="num">Hull damage</th><th class="num">System damage</th></tr></thead><tbody>
+    ${xs.map((w) => html `<tr><td>${shotsTitle(w)}</td>${n(w, w.shots)}${w.shots ? rateCells(w, true) : html `<td></td><td></td><td></td><td></td>`}${n(w, w.shield)}${n(w, w.hit)}${n(w, w.hull, false)}${n(w, w.systems, false)}</tr>`)}</tbody></table></div>`;
+}
+function hitsPanel(r) {
+    const b = r.battles;
+    if (!b || !(b.weapons.length + b.incoming.length))
+        return html ``;
+    const timer = /^\d{1,9}$/.test(r.meta.timer_start ?? "") ? Number(r.meta.timer_start) : 0;
+    return html `<div class="cardgroups">${sideTiles("Our shots", b.ours, "g-run")}${sideTiles("Enemy shots", b.theirs, "g-win")}</div>
+    <p class="muted small">Expected hit rate: a shot's chance to hit is 100 % less the evasion that it met in that moment (engines, pilot, cloak); this is the average of all shots. A shot that the shields stop has hit. Beams can't miss, so the rates leave them out. Luck: how unusual the difference is for so many shots. Green is good for this run, red is bad.</p>
+    <div class="weapons">${shotsTable(b.weapons, "Our shots by weapon")}${shotsTable(b.incoming, "Enemy shots by weapon")}</div>
+    ${b.fights.length ? fold("Fight by fight", html `<div class="scroll${b.fights.length > 15 ? " tall" : ""}"><table class="list"><thead><tr><th colspan="3"></th><th class="side" colspan="4">Our shots</th><th class="side" colspan="4">Enemy shots</th></tr><tr><th class="num">Time</th><th class="num">Sector</th><th>Enemy</th><th class="num">Shots</th>${rateHeads(false)}<th class="num">Shots</th>${rateHeads(false)}</tr></thead><tbody>
+      ${b.fights.map((f) => html `<tr><td class="num muted">${momentLink(clock(Math.max(0, f.from - timer)), r.pub, f.from)}</td><td class="num muted">${f.sector}</td><td>${f.enemy}</td><td class="num">${num(f.ours.rolled)}</td>${rateCells(f.ours, false)}<td class="num">${num(f.theirs.rolled)}</td>${rateCells(f.theirs, false)}</tr>`)}</tbody></table></div>`) : ""}`;
+}
+// ---------------------------------------------------------------------------------------------------------------
+// The event book (eventbook.ts): the events with a choice, and folded below them those without
+const PAID = [["scrap", "scrap", "scrap"], ["fuel", "fuel", "fuel"], ["missiles", "missile", "missiles"],
+    ["drones", "drone part", "drone parts"], ["hull", "hull", "hull"]];
+const paid = (gave) => PAID.filter(([k]) => gave[k]).map(([k, one, many]) => html `<span class="${gave[k] > 0 ? "plus" : "minus"}">${gave[k] > 0 ? "+" : "−"}${num(Math.abs(gave[k]))} ${Math.abs(gave[k]) === 1 ? one : many}</span>`);
+const jumpsSaid = (n) => `${Math.abs(n)} ${Math.abs(n) === 1 ? "jump" : "jumps"}`;
+function eventsPanel(r) {
+    const all = r.events ?? [];
+    if (!all.length)
+        return html ``;
+    const timer = /^\d{1,9}$/.test(r.meta.timer_start ?? "") ? Number(r.meta.timer_start) : 0;
+    const chose = all.filter((e) => e.steps.some((s) => s.chosen !== null)), rest = all.filter((e) => !chose.includes(e));
+    const sums = {}, says = all.some((e) => e.gave);
+    for (const e of all)
+        for (const [k, n] of Object.entries(e.gave ?? {}))
+            sums[k] = (sums[k] ?? 0) + n;
+    const came = (e) => {
+        const g = e.gave ?? {}, sums = paid(g);
+        return [
+            ...e.lines.map((l) => (l.group === "fights" ? html `${l.what}${l.more && l.cls === "bad" ? html ` <span class="muted">${l.more}</span>` : ""}`
+                : html `<span class="tag ${l.cls}">${l.tag}</span> ${l.what}`)),
+            ...(sums.length ? [html `${sums.map((x, i) => html `${i ? ", " : ""}${x}`)}`] : []),
+            ...(g.fleet ? [html `The Rebel fleet ${g.fleet > 0 ? "gains" : "loses"} ${jumpsSaid(g.fleet)}`] : []),
+            ...(g.quest ? [html `A quest`] : []), ...(g.map ? [html `The sector's map`] : []), ...(e.store ? [html `A store`] : []),
+        ];
+    };
+    const table = (xs) => html `<div class="scroll${xs.length > 6 ? " tall" : ""}"><table class="list book"><thead><tr><th class="num">Time</th><th class="num">Sector</th><th>Event</th><th>What came of it</th></tr></thead><tbody>
+    ${xs.map((e) => html `<tr><td class="num muted">${momentLink(clock(Math.max(0, e.tick - timer)), r.pub, e.tick)}</td><td class="num muted">${e.sector}</td><td class="wrap">${e.steps.map((s) => html `${s.text ? html `<p class="muted"${s.name ? html ` title="In the game's data: ${s.name}"` : ""}>${s.text}</p>` : ""}${s.chosen === null ? "" : html `<p>→ <b>${s.chosen}</b></p>`}`)}</td><td class="wrap">${came(e).map((x) => html `<p>${x}</p>`)}</td></tr>`)}</tbody></table></div>`;
+    return html `<p>${num(all.length)} ${all.length === 1 ? "event" : "events"}, ${num(chose.length)} with a choice.${says && paid(sums).length ? html ` With their fights they brought ${paid(sums).map((x, i) => html `${i ? ", " : ""}${x}`)}.` : ""}</p>
+    ${chose.length ? table(chose) : ""}${rest.length ? fold(`${num(rest.length)} ${rest.length === 1 ? "event" : "events"} without a choice`, table(rest)) : ""}
+    <p class="muted small">An event: all that happened at one beacon, up to the jump away. A long text is cut.${says ? "" : " What an event paid (scrap, fuel and so on) is in demos recorded since FTL: Rewind 0.73."}</p>`;
+}
+// ---------------------------------------------------------------------------------------------------------------
 // The ship's systems
 function systemsPanel(r) {
     const sys = r.s.systems, known = Object.keys(sys.start).length > 0;
@@ -2717,11 +3424,20 @@ function systemsPanel(r) {
 // ---------------------------------------------------------------------------------------------------------------
 // Fights, stores, milestones
 const ENDS = { destroyed: ["destroyed", "ok"], crew: ["crew killed", "ok"], fled: ["left by a jump", ""], escaped: ["got away", ""], peace: ["ended in peace", "info"], lost: ["run lost", "bad"] };
-function enemyTable(xs, sector) {
+// (The moments, here and in the stores: once the demo's log was read, withMoments.)
+const FIGHT_AT = "The run's time when the fight began.";
+function enemyTable(r, xs, sector) {
     if (!xs.length)
         return html `<p class="muted">No fights.</p>`;
-    return html `<div class="scroll${xs.length > 12 ? " tall" : ""}"><table class="list"><thead><tr>${sector ? html `<th class="num">Sector</th>` : ""}<th>Enemy</th><th>End</th><th class="num">Hull lost</th><th class="num">Length</th></tr></thead><tbody>
-    ${xs.map((e) => html `<tr>${sector ? html `<td class="num muted">${e.sector}</td>` : ""}<td>${enemyName(e.ship)}</td><td><span class="tag ${ENDS[e.how][1]}">${ENDS[e.how][0]}</span></td><td class="num ${e.hull ? "minus" : ""}">${e.hull || "–"}</td><td class="num">${clock(e.ticks)}</td></tr>`)}
+    const timed = xs.some((e) => e.at !== undefined);
+    return html `<div class="scroll${xs.length > 12 ? " tall" : ""}"><table class="list"><thead><tr>${timed ? html `<th class="num" title="${FIGHT_AT}">Time</th>` : ""}${sector ? html `<th class="num">Sector</th>` : ""}<th>Enemy</th><th>End</th><th class="num">Hull lost</th><th class="num">Length</th></tr></thead><tbody>
+    ${xs.map((e) => html `<tr>${timed ? html `<td class="num muted">${watchAt(r, e.at)}</td>` : ""}${sector ? html `<td class="num muted">${e.sector}</td>` : ""}<td>${enemyName(e.ship)}</td><td><span class="tag ${ENDS[e.how][1]}">${ENDS[e.how][0]}</span></td><td class="num ${e.hull ? "minus" : ""}">${e.hull || "–"}</td><td class="num">${clock(e.ticks)}</td></tr>`)}
+  </tbody></table></div>`;
+}
+// (Before 0.72: when each fight began, and how long it was.)
+function foughtTable(r, xs) {
+    return html `<h3>Every fight</h3><div class="scroll${xs.length > 12 ? " tall" : ""}"><table class="list"><thead><tr><th class="num" title="${FIGHT_AT}">Time</th><th>Sector</th><th class="num">Length</th></tr></thead><tbody>
+    ${xs.map((f) => html `<tr><td class="num muted">${watchAt(r, f.at)}</td><td>${f.sector} ${sectorTitle(f.sector, r.s.sectors.find((x) => x.n === f.sector)?.type)}</td><td class="num">${clock(f.ticks)}</td></tr>`)}
   </tbody></table></div>`;
 }
 function fightsPanel(r) {
@@ -2729,8 +3445,9 @@ function fightsPanel(r) {
     if (enemies?.length) {
         const ends = Object.keys(ENDS).map((k) => [enemies.filter((e) => e.how === k).length, ENDS[k][0]]).filter(([n]) => n);
         const worst = enemies.slice().sort((a, b) => b.hull - a.hull)[0], longest = enemies.slice().sort((a, b) => b.ticks - a.ticks)[0];
-        const said = html `<p>${enemies.length} fights: ${ends.map(([n, w]) => `${n} ${w}`).join(", ")}.${worst.hull ? ` The costliest: ${enemyName(worst.ship)} in sector ${worst.sector}, ${worst.hull} hull.` : ""} The longest: ${enemyName(longest.ship)} in sector ${longest.sector}, ${clock(longest.ticks)}.</p>`;
-        return perSector("fights", s, html `${said}${enemyTable(enemies, true)}`, (x) => enemyTable(enemies.filter((e) => e.sector === x.n), false));
+        const when = (e) => (e.at === undefined ? "" : html ` at ${watchAt(r, e.at)}`);
+        const said = html `<p>${enemies.length} fights: ${ends.map(([n, w]) => `${n} ${w}`).join(", ")}.${worst.hull ? html ` The costliest: ${enemyName(worst.ship)} in sector ${worst.sector}${when(worst)}, ${worst.hull} hull.` : ""} The longest: ${enemyName(longest.ship)} in sector ${longest.sector}${when(longest)}, ${clock(longest.ticks)}.</p>`;
+        return perSector("fights", s, html `${said}${enemyTable(r, enemies, true)}`, (x) => enemyTable(r, enemies.filter((e) => e.sector === x.n), false));
     }
     // (Before 0.72 a demo doesn't name its enemies: hull and fights per sector are what it has.)
     const xs = s.sectors.filter((x) => x.damage !== undefined && x.fights !== undefined);
@@ -2739,7 +3456,7 @@ function fightsPanel(r) {
     const worst = xs.reduce((a, b) => (b.damage > a.damage ? b : a));
     return html `${rows("Hull lost per fight in each sector", xs.map((x) => ({ label: `${x.n} ${sectorTitle(x.n, x.type)}`, value: x.fights ? x.damage / x.fights : 0, cls: "s7", note: `${x.damage} in ${x.fights}`,
         title: `${sectorTitle(x.n, x.type)}: ${x.damage} hull lost in ${x.fights} fights` })), { names: 190, notes: 60, fmt: (v) => v.toFixed(1), none: "No hull was lost." })}
-    <p class="muted small">Hull points lost per fight. Demos of FTL: Rewind 0.72 on name every enemy.</p>`;
+    <p class="muted small">Hull points lost per fight. Demos of FTL: Rewind 0.72 on name every enemy.</p>${s.fought?.length ? foughtTable(r, s.fought) : ""}`;
 }
 function storesPanel(r) {
     const offers = r.s.offers, stores = [...new Set(offers.map((o) => o.store))];
@@ -2750,7 +3467,7 @@ function storesPanel(r) {
     return html `<p>${stores.length} ${stores.length === 1 ? "store" : "stores"} with ${offers.length} things: ${taken.length} taken for ${num(sum(taken.map((o) => o.price)))} scrap.</p>
     <div class="stores">${stores.map((n) => {
         const own = offers.filter((o) => o.store === n), sector = own[0].sector, x = r.s.sectors.find((y) => y.n === sector);
-        return html `<div class="store"><h3>${sector} ${sectorTitle(sector, x?.type)}</h3><ul class="plain">${own.map((o) => html `<li class="${o.taken ? "taken" : "muted"}"><span>${o.taken ? "✓ " : ""}${name(o)}</span><span class="num">${o.price}</span></li>`)}</ul></div>`;
+        return html `<div class="store"><h3>${sector} ${sectorTitle(sector, x?.type)}${own[0].at === undefined ? "" : html ` <span class="at">${watchAt(r, own[0].at)}</span>`}</h3><ul class="plain">${own.map((o) => html `<li class="${o.taken ? "taken" : "muted"}"><span>${o.taken ? "✓ " : ""}${name(o)}</span><span class="num">${o.price}</span></li>`)}</ul></div>`;
     })}</div><p class="muted small">What each store had for sale as it was opened, and what was bought (✓). Fuel, missiles, drone parts and repairs aren't listed.</p>`;
 }
 function milestonesPanel(r) {
@@ -2758,10 +3475,10 @@ function milestonesPanel(r) {
     const list = MILESTONES.filter(([k]) => own[k] || wins[k]);
     const pace = r.s.sectors.map((x) => ({ x, win: r.cmp?.wins.find((y) => y.n === x.n)?.time ?? null }));
     return html `${known && list.length ? html `<div class="scroll"><table class="list"><thead><tr><th>Milestone</th><th class="num">Sector</th><th class="num">Time</th>${Object.keys(wins).length ? html `<th class="num">Wins: sector</th><th class="num">Wins: time</th>` : ""}</tr></thead><tbody>
-      ${list.map(([k, label]) => html `<tr><td>${label}</td><td class="num">${own[k]?.sector ?? (r.s.part ? "–" : "not reached")}</td><td class="num">${own[k] ? clock(own[k].at) : "–"}</td>${Object.keys(wins).length ? html `<td class="num muted">${wins[k] ? num(wins[k].sector, wins[k].sector % 1 ? 1 : 0) : "–"}</td><td class="num muted">${wins[k] ? clock(wins[k].at) : "–"}</td>` : ""}</tr>`)}</tbody></table></div>` : ""}
-    ${pace.some((p) => p.win !== null) ? html `<h3>Pace against wins on ${r.cmp.level}</h3>${rows("Time in each sector", pace.map(({ x, win }) => ({ label: `${x.n} ${sectorTitle(x.n, x.type)}`, value: x.time ?? null, mark: win, cls: "s1",
-        note: win && x.time ? `${x.time > win ? "+" : "−"}${shortTime(Math.abs(x.time - win))}` : "", title: `${sectorTitle(x.n, x.type)}: ${clock(x.time)}${win ? `, wins ${clock(win)}` : ""}` })), { names: 190, notes: 80, fmt: shortTime })}
-      <p class="muted small">Bars: this run's time in each sector. The line: the mean of won runs${noteMark()}. At the right: how much longer or shorter.</p>` : ""}
+      ${list.map(([k, label]) => html `<tr><td>${label}</td><td class="num">${own[k]?.sector ?? (r.s.part ? "–" : "not reached")}</td><td class="num">${own[k] ? watchAt(r, own[k].at) : "–"}</td>${Object.keys(wins).length ? html `<td class="num muted">${wins[k] ? num(wins[k].sector, wins[k].sector % 1 ? 1 : 0) : "–"}</td><td class="num muted">${wins[k] ? clock(wins[k].at) : "–"}</td>` : ""}</tr>`)}</tbody></table></div>` : ""}
+    ${pace.some((p) => p.win !== null) ? html `<h3>Pace against wins on ${r.cmp.level}</h3>${rows("Time in each sector", pace.map(({ x, win }) => ({ label: `${x.n} ${sectorTitle(x.n, x.type)}`, value: x.time ?? null, mark: win, cls: "s1", at: watchAt(r, x.at),
+        note: win && x.time ? `${x.time > win ? "+" : "−"}${shortTime(Math.abs(x.time - win))}` : "", title: `${sectorTitle(x.n, x.type)}: ${clock(x.time)}${win ? `, wins ${clock(win)}` : ""}` })), { names: 240, notes: 70, ats: 52, fmt: shortTime })}
+      <p class="muted small">At the left: when it reached the sector. Bars: this run's time in it. The line: the mean of won runs${noteMark()}. At the right: how much longer or shorter.</p>` : ""}
     ${r.cmp && (Object.keys(wins).length || pace.some((p) => p.win !== null)) ? versus(r.cmp, `the won runs of every ship on ${r.cmp.level}: when they reached each milestone, and their time in each sector.`) : ""}${!(known && list.length) && !pace.some((p) => p.win !== null) ? html `<p class="muted">${r.cmp ? "Nothing to compare here: the numbers have no won runs." : "This demo's page doesn't know the run's milestones."}</p>` : ""}`;
 }
 // ---------------------------------------------------------------------------------------------------------------
@@ -2772,9 +3489,10 @@ function logPanel(r) {
     const linesOf = log ?? itemLines(s.items), has = (g) => linesOf.some((l) => l.group === g);
     const chips = log ? html `<div class="chips logkinds" hidden>${Object.keys(GROUPS).filter(has).map((g) => html `<button type="button" class="chip on" data-group="${g}">${GROUPS[g]}</button>`)}</div>` : "";
     const said = totals(s.items);
-    // (The button shows once the page's script runs: page-log.ts.)
-    const full = r.full && !log ? html `<p class="fulllog" hidden><button type="button" class="small" data-demo="${r.full.url}" data-watch="${r.pub ?? ""}">Show the full log</button>
-    <span class="muted small">Every line with its time, fights, choices and speed keys too, read from the demo (${fileSize(r.full.bytes)}).</span></p>` : "";
+    // (The page's script reads the whole log from the demo at once and draws it here: page-log.ts. This line shows while it
+    // does. Without scripts: what META has.)
+    const full = r.full && !log ? html `<p class="fulllog" data-demo="${r.full.url}"${r.full.again ? html ` data-log="${r.full.again}"` : ""} data-watch="${r.pub ?? ""}" hidden><span class="muted small">Reading the full log from the demo (${fileSize(r.full.bytes)}) …</span>
+    <button type="button" class="small" hidden>Try again</button></p>` : "";
     return html `${full}${said ? html `<p>${said}.</p>` : ""}${chips}${perSector("log", s, logTable(linesOf, { pub: r.pub }), (x) => logTable(linesOf.filter((l) => l.sector === x.n), { pub: r.pub, sector: false }))}`;
 }
 function endPanel(r) {
@@ -2812,7 +3530,7 @@ function howLost(s, sector) {
 // The notes at the page's end, which every box that compares leads to: whose numbers the run is compared with, where
 // they come from, and how they are read.
 const COUNTED = { score: "score", ships_defeated: "ships defeated", beacons_explored: "beacons explored", scrap_collected: "scrap collected", scrap_rewards: "scrap in rewards", beacons: "jumps", fights: "fights",
-    stores: "stores", events: "events", dives: "dives", scrap_spent: "scrap spent in stores", scrap_out: "scrap spent", scrap_sold: "scrap from sales", crew_gained: "crew gained", crew_lost: "crew lost",
+    stores: "stores", events: "events", dives: "dives", scrap_spent: "scrap spent in stores", scrap_out: "scrap spent", scrap_sold: "scrap from sales", crew_gained: "crew gained", crew_lost: "crew lost", crew_dismissed: "crew dismissed",
     hull_damage: "hull lost", hull_repaired: "hull repaired", hull_low: "lowest hull", paused_fight: "time paused in fights", paused_calm: "time paused outside", play_ticks: "play time" };
 // The page's second footnote: the mean rewards a sector's scrap is counted in, sector by sector, and their source. On
 // every page that has a sector's scrap, compared or not.
@@ -2867,17 +3585,24 @@ function runView(r) {
         const v = vs(o.id);
         return shown ? panel(title, guarded(() => html `${(v?.bar ?? "")}${draw()}`), v ? { ...o, cls: [o.cls, v.cls].filter(Boolean).join(" ") } : o) : "";
     };
+    // (A box made from the demo itself: where the page has only META yet, its place, which page-log.ts fills.)
+    const late = (title, id, known, draw) => (known ? box(title, true, draw, { id }) : r.full && !r.log ? html `<div class="panel" id="${id}" data-title="${title}" hidden></div>` : "");
     return html `
     ${box("The run in numbers", true, () => html `${numbers(of("numbers"))}${comparedWith(of("numbers"))}`, { id: "numbers" })}
+    ${late("Highlights", "highlights", r.battles?.moments.length, () => highlightsPanel(r))}
     ${box("Sector by sector", s.sectors.length, () => sectorPanel(of("sectors")), { id: "sectors" })}
     ${box("Kinds of sector", r.yards?.length && s.sectors.some((x) => typeof x.scrap === "number"), () => kindsPanel(of("kinds")), { id: "kinds" })}
     ${box("Ship systems", s.systems, () => systemsPanel(r), { id: "systems" })}
     ${box("Where the scrap went", s.sectors.some((x) => x.spent), () => budget(r), { id: "scrap" })}
+    ${late("Where the time went", "time", r.pace, () => timePanel(r))}
     <div class="dash">
       ${box("Fights", s.enemies?.length || s.sectors.some((x) => x.damage !== undefined && x.fights !== undefined), () => fightsPanel(r), { id: "fights" })}
       ${box("Milestones and pace", (s.systems?.changes && Object.keys(milestonesOf(s.systems)).length) || r.cmp?.wins.length || vs("milestones"), () => milestonesPanel(of("milestones")), { id: "milestones" })}
     </div>
+    ${late("Hits and damage", "hits", r.battles && r.battles.weapons.length + r.battles.incoming.length, () => hitsPanel(r))}
+    ${late("Event book", "events", r.events?.length, () => eventsPanel(r))}
     ${box("Stores", s.offers, () => storesPanel(r), { id: "stores" })}
+    ${late("Hands on the keys", "hands", r.pace?.hands, () => handsPanel(r))}
     ${box(r.log ? "Log" : "What came and went", r.log?.length || s.items.length || r.full, () => logPanel(r), { id: "log" })}
     ${box("The ship at the end", summed, () => endPanel(r), { id: "end" })}
     ${guarded(() => rewardsPanel(r))}
@@ -2980,7 +3705,7 @@ function summaryPanel(r, s) {
     <div class="cards">
       ${card(e?.ships_defeated, "ships defeated")}${card(e?.beacons_explored, "beacons explored")}${card(e?.scrap_collected, "scrap collected")}${card(e?.crew_hired, "crew hired")}
       ${card(s.beacons, "jumps")}${card(s.fights, "fights")}${card(s.stores, "stores")}${card(s.events, "events")}${card(s.scrap_spent, "scrap spent")}${card(s.scrap_sold, "scrap from sales")}
-      ${card(s.crew_gained, "crew gained")}${card(s.crew_lost, "crew lost")}${card(s.dives?.dives, "dives")}
+      ${card(s.crew_gained, "crew gained")}${card(s.crew_lost, s.crew_dismissed === undefined && s.crew_lost > 0 ? "crew lost or dismissed" : "crew lost")}${card(s.crew_dismissed, "crew dismissed")}${card(s.dives?.dives, "dives")}
       ${card(s.hull?.killsHull, "ships destroyed")}${card(s.hull?.killsCrew, "crews killed")}${card(s.hull?.damage, "hull lost")}${card(s.hull?.repaired, "hull repaired")}
     </div>
     ${s.dives?.dives ? html `<p>Dives into the rebels' beacons: ${s.dives.won} won, ${s.dives.fled} fled, ${s.dives.lost} lost${s.dives.streak > 1 ? `; at most ${s.dives.streak} in a row` : ""}.</p>` : ""}
@@ -3034,6 +3759,57 @@ function legacyView(r) {
     ${r.s ? guarded(() => summaryPanel(r, r.s)) : html `<p class="muted">The demo has no time line.</p>`}`;
 }
 return { legacyView };
+})();
+)rewind_report")
+REWIND_REPORT_TEXT(R"rewind_report(const eventbookModule = (() => {
+const { L, M, countTo, lastRun } = runsumModule;
+const { logLines, told, goesOn } = runlogModule;
+// A run's event book: every event it met, in order, with what was chosen and what came of it. Put together from the demo's
+// log alone (LOGS): the boxes answered (`choice`), which event of the game's each box was and what it paid (`gave`, since
+// 0.73), and the fights, crew and things that came or went before the next beacon. page-log.ts draws it on a run's page;
+// a report has it drawn.
+// (Far more than a run can have: a demo made to be large stops here.)
+const MAX_EVENTS = 1000, MAX_STEPS = 100;
+function bookOf(allMarks, allLog, sectors) {
+    const { marks, log } = lastRun(allMarks, allLog);
+    const jumps = marks.filter((m) => m.kind === M.beacon).map((m) => m.tick), starts = marks.filter((m) => m.kind === M.sector), began = starts.map((m) => m.tick);
+    const visit = (tick) => countTo(jumps, tick), sectorAt = (tick) => (starts[countTo(began, tick) - 1] ?? starts[0])?.value ?? 1;
+    const met = new Map();
+    let now = null;
+    for (const e of log) {
+        const text = e.text ?? "";
+        if (e.kind === L.choice) {
+            const at = visit(e.tick), cut = text.lastIndexOf("\n"), chosen = (cut < 0 ? text : text.slice(cut + 1)).trim();
+            now = met.get(at) ?? null;
+            if (!now && met.size >= MAX_EVENTS)
+                break;
+            if (!now)
+                met.set(at, now = { tick: jumps[at - 1] ?? e.tick, sector: sectorAt(e.tick), steps: [], gave: null, lines: [], store: false });
+            if (now.steps.length < MAX_STEPS)
+                now.steps.push({ text: cut < 0 ? "" : told(text.slice(0, cut).trim()), chosen: !chosen || goesOn(chosen) ? null : chosen, name: null });
+        }
+        else if (e.kind === L.gave && now) {
+            const [name, numbers] = text.split("\n"), sums = now.gave ??= {};
+            now.steps[now.steps.length - 1].name = name && name !== "-" ? name.slice(0, 80) : null;
+            for (const [, what, n] of (numbers ?? "").matchAll(/(?:^| )(scrap|fuel|missiles|drones|hull|fleet|boarders|map|quest)=(-?\d{1,6})(?= |$)/g))
+                sums[what] = (sums[what] ?? 0) + Number(n);
+        }
+    }
+    // (A fight that a jump ended has the tick of the next arrival: it belongs to the beacon that was left.)
+    for (const l of logLines(allMarks, allLog, sectors)) {
+        const event = l.tick === undefined ? undefined : met.get(visit(l.group === "fights" ? l.tick - 1 : l.tick));
+        if (!event)
+            continue;
+        if (l.group === "fights" || (l.group === "things" && ["got", "lost", "died", "left behind"].includes(l.tag))) {
+            if (event.lines.length < MAX_STEPS)
+                event.lines.push(l);
+        }
+        else if (l.group === "way" && l.tag === "store")
+            event.store = true;
+    }
+    return [...met.values()];
+}
+return { bookOf };
 })();
 )rewind_report")
 REWIND_REPORT_TEXT(R"rewind_report(const pageKindsModule = (() => {
@@ -3334,6 +4110,9 @@ const { YARD_KEYS, yardClasses, yardLayer, yardLine, yardScaled } = yardlayersMo
 //   the shortest route   the scrap on the way to the exit with the fewest jumps (the best-paying of the ways that short)
 // each the mean over the maps, with its standard deviation and median. The guide says how they are made
 // (docs/sector-numbers.md). A page shows any of them together, each a layer of its own (yardlayers.ts).
+//
+// And one of the run's own (since 0.73): the map ceiling, all the scrap that the very maps it played held. FTL: Rewind
+// counts it as the run arrives in a sector (META's sector_ceiling).
 // (Called "mean" everywhere, to make clear that a yardstick is not based on the demo itself. `what`: what the number
 // of one map is; `tip`: all of it in a tooltip.)
 const NOT_OWN = "This is not the map that was played. It is the mean of 1,000 maps that FTL generated for the same kind of sector, sector number and difficulty.";
@@ -3346,11 +4125,15 @@ const YARDS = {
         tip: `Mean best route. The most scrap a route from the start to the exit can take without a dive. It never jumps to a beacon the rebel fleet has taken. It visits about 13 of a sector's 23 beacons. ${NOT_OWN}` },
     ceiling: { label: "Mean ceiling", name: "the mean ceiling", what: "all the scrap the sector holds. More than any route can take",
         tip: `Mean ceiling. All the scrap a sector holds: every beacon's scrap added up. No route can take it all, because the rebel fleet is faster. ${NOT_OWN}` },
+    map: { label: "Map ceiling", name: "the map ceiling", what: "all the scrap that this run's own map held, every beacon together. More than any route can take",
+        tip: "Map ceiling. All the scrap that the map this run played held: every beacon's scrap added up. No route can take it all, because the rebel fleet is faster. What a fight pays is decided only when it ends, so it is counted as it is on average." },
 };
 // FTL's name of a sector's kind as the maps were measured: the first sector is always the starting kind, and a later
 // sector of that name is a civilian one.
 const kindOf = (n, type) => (n === 1 ? "STANDARD_SPACE" : !type || type === "STANDARD_SPACE" ? "CIVILIAN_SECTOR" : type);
 function yardCell(key, difficulty, n, type) {
+    if (key === "map")
+        return null; // (a run's own: yardOf)
     const id = `${difficulty}:${kindOf(n, type)}:${n}`;
     if (!Object.hasOwn(YARDSTICKS, id))
         return null;
@@ -3360,7 +4143,7 @@ function yardCell(key, difficulty, n, type) {
             : v.length > 13 ? { maps: v[0], mean: v[10], sd: v[11], median: v[12], plain: v[13] } : null;
 }
 function yardOf(key, difficulty, sectors) {
-    const cells = sectors.map((x) => yardCell(key, difficulty, x.n, x.type));
+    const cells = sectors.map((x) => key !== "map" ? yardCell(key, difficulty, x.n, x.type) : x.ceiling ? { maps: 1, mean: x.ceiling, sd: 0, median: x.ceiling, plain: x.ceiling } : null);
     return cells.some(Boolean) ? { key, ...YARDS[key], cells } : null;
 }
 // Every yardstick a run's sectors have, from the lowest to the highest.
@@ -3430,13 +4213,16 @@ return { vsOf, vsWith, vsHas, vsBoxes };
 REWIND_REPORT_TEXT(R"rewind_report({
 const { html, ticks, fileSize } = markupModule;
 const { shipLabel } = shipsModule;
-const { fromMeta, summarizeMarks, lastRun, lostAt, runTicks, L } = runsumModule;
+const { fromMeta, summarizeMarks, withMoments, lastRun, lostAt, runTicks, L } = runsumModule;
 const { logLines } = runlogModule;
 const { compareOf } = compareModule;
 const { readMeans } = meansfileModule;
 const { notesPanel } = notesModule;
 const { runView, factsView, howLost } = runModule;
 const { legacyView } = runLegacyModule;
+const { packedActs, paceOf } = paceModule;
+const { battlesOf } = battlesModule;
+const { bookOf } = eventbookModule;
 const { wireKinds } = pageKindsModule;
 const { yardsOf, YARDS } = yardsticksModule;
 const { yardClasses } = yardlayersModule;
@@ -3459,13 +4245,14 @@ const VS_LABEL = {
     short: [YARDS.short.label, YARDS.short.tip],
     route: [YARDS.route.label, YARDS.route.tip],
     ceiling: [YARDS.ceiling.label, YARDS.ceiling.tip],
+    map: [YARDS.map.label, YARDS.map.tip],
 };
 function page(d, demo) {
     const m = d.meta, head = d.head, int = (k) => (/^-?\d{1,12}$/.test(m[k] ?? "") ? Number(m[k]) : null);
     const marks = d.marks.map(([tick, kind, value]) => ({ tick, kind, value }));
     const log = d.log.map(([tick, kind, value, text]) => ({ tick, kind, value, text }));
     const own = lastRun(marks, log), modded = !!head.data && head.data !== "vanilla";
-    const s = fromMeta(m, { log: { entries: own.log, timer: own.timer }, modded }) ?? summarizeMarks(marks, log);
+    const read = fromMeta(m, { log: { entries: own.log, timer: own.timer }, modded }) ?? summarizeMarks(marks, log), s = read && withMoments(read, marks, log);
     const result = m.result ?? "unfinished", difficulty = int("difficulty") ?? 0, sector = int("sector"), play = runTicks(m, lostAt(marks));
     const how = result === "defeat" && s ? howLost(s, sector) : null;
     // (The notes' moments, where META has none: the log's, when it has one for each note of the run.)
@@ -3497,7 +4284,9 @@ function page(d, demo) {
     const mine = cmp ? ["player"] : [], game = yards.map((y) => y.key);
     const boxes = s ? { numbers: ["none", ...mine], sectors: ["none", ...mine, ...game], kinds: game.length ? ["none", ...mine, ...game] : [], milestones: ["none", ...mine] } : {};
     // (`whole`: with the full log, which is long. A box drawn anew for its switch needs none.)
-    const draw = !s ? null : (now, whole) => runView({ s, difficulty, result, sector, score: int("score"), play, meta: m,
+    const packed = d.acts ? packedActs(Uint8Array.from(atob(d.acts), (c) => c.charCodeAt(0))) : null, pace = s ? paceOf(marks, log, m, packed) : null;
+    const battles = s ? battlesOf(marks, log) : null, events = s ? bookOf(marks, log, s.sectors) : null;
+    const draw = !s ? null : (now, whole) => runView({ pace, battles, events, s, difficulty, result, sector, score: int("score"), play, meta: m,
         log: whole && d.fullLog ? logLines(marks, log, s.sectors) : null, cmp: Object.values(now).some((x) => x.player) ? cmp : null,
         vs: vsBoxes(now, boxes, VS_LABEL, (_vs, box) => `#${box}`), yards, docs: DOCS, credits: true });
     const now = vsOf(d.vs, boxes);

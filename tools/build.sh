@@ -91,5 +91,12 @@ else
     DLL="$MIRROR/$BUILD/dbghelp.dll"
     [ -f "$DLL" ] || { echo "Build finished but $DLL is missing" >&2; exit 1; }
     cp -f "$DLL" "$OUT/"
+    if [ "$PLATFORM" = windows ] && [ "${SYMBOLS:-}" != keep ]; then
+        # Nothing in the game reads the DLL's symbols, and they are a third of it: the DLL goes without them (SYMBOLS=keep leaves
+        # them in). The one that has them stays in symbols/, to read the addresses in a crash's log.
+        mkdir -p "$OUT/symbols" && cp -f "$DLL" "$OUT/symbols/"
+        docker run --rm --network none -v "$MIRROR/$BUILD:/build" "$IMAGE" i686-w64-mingw32-strip --strip-all -o /build/stripped.dll /build/dbghelp.dll
+        cp -f "$MIRROR/$BUILD/stripped.dll" "$OUT/dbghelp.dll"
+    fi
     sha256sum "$OUT/dbghelp.dll"
 fi

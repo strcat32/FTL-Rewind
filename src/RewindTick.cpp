@@ -26,6 +26,14 @@ namespace Rewind
         static const double TICK_MS = 1000.0 / RATE;
         static const int MAX_CATCH_UP = 8;           // ticks after one slow frame; beyond that the game falls behind
         static const double FAST_BUDGET_MS = 30.0;   // a fast frame's time for ticks
+        // ... and a frame's above normal speed (the speed keys, a watched demo's speeds) on a computer too slow for all the
+        // ticks such a speed asks for: three times what the frame before took besides its ticks (drawing), so the game has
+        // most of the time and is still drawn often. Without an end each frame that took too long owed the next one more
+        // ticks, which then took longer still, up to 256 at 32x, and the game was drawn a few times a second.
+        static double QuickBudgetMs(double drawing)
+        {
+            return std::max(25.0, std::min(3.0 * drawing, 100.0));
+        }
         // A seek's frame (Player::SeekScreen: its box redrawn ten times a second): more of it for ticks, less for the
         // frame itself (the platform's own loop, and the swap, which waits for the screen where vsync is on).
         static double SeekBudgetMs()
@@ -50,6 +58,7 @@ namespace Rewind
         static bool g_renderIsolation = true;
         static double g_lastFrameMs = -1.0;
         static double g_lastSleepMs = 0.0;           // ... by a clock the computer's sleep doesn't stop (SleepMs)
+        static double g_ticksEndMs = 0.0;            // when the last frame's ticks were done (its drawing comes after)
         static double g_accumulated = 0.0;           // real time not yet run as ticks, in [-TICK_MS/2, TICK_MS/2)
         static double g_rate = 1.0;                  // game time per real time (watching a demo: its speed, 0 paused)
 
@@ -85,11 +94,13 @@ namespace Rewind
             g_measureAsked = g_measureKnown = 0;
         }
 
+        bool Unseen() { return g_fast && g_headless && g_fixed > 0; }
+
         // While the ticks run fast and unseen. (Any other time forgets them: every drawn frame measures texts, so
         // none outlives a frame in which the language or a font could change.)
         bool RememberSizes()
         {
-            if (g_fast && g_headless && g_fixed > 0) return true;
+            if (Unseen()) return true;
             ForgetSizes();
             return false;
         }
@@ -275,9 +286,10 @@ namespace Rewind
 
         // Ticks due this frame in real time. Rounding (not flooring) keeps the ticks' phase in the middle of a frame:
         // at 60 frames a second, jitter of up to 8 ms still gives exactly one tick per frame. The remainder carries
-        // over, so the long-run rate is exactly 60 a second.
-        static int TicksDue(double now)
+        // over, so the long-run rate is exactly 60 a second. (`least`: as many as normal speed has, of them.)
+        static int TicksDue(double now, int &least)
         {
+            least = 1;
             if (g_lastFrameMs < 0.0)
             {
                 // (The first frame after a seek or a fast stretch: one tick; paused, none, or a seek that lands paused
@@ -298,6 +310,7 @@ namespace Rewind
                 // (Real time, not the speed keys': they run more ticks than it has, so it has fewer to make up for.)
                 Lost(std::floor(passed / TICK_MS + 0.5) - catchUp);
             }
+            least = (int)std::min((double)due, std::max(1.0, std::floor(passed / TICK_MS + 0.5)));
             due += g_steps;
             g_frameSteps = g_steps;
             g_steps = 0;
@@ -419,16 +432,19 @@ namespace Rewind
         // Runs the frame's ticks; `tick` is one CApp::OnLoop.
         template <class F> static void RunFrame(F tick)
         {
+            Player::AheadFrame(); // (the demo ran ahead of a pause, and is stopped: the game back as it was there)
             Player::HeldKeys();   // (a step on or back while Left or Right is held: a seek, which this frame begins)
             Speed::Frame();       // (the player's speed keys, while playing)
             double frameStart = RealMs();
             bool fastFrame = g_fast;   // (a fast frame ends by its budget, even if fast mode ends during it)
-            int due = fastFrame ? (g_drawEvery > 0 ? g_drawEvery : INT_MAX) : TicksDue(frameStart);
+            int least = 0;
+            int due = fastFrame ? (g_drawEvery > 0 ? g_drawEvery : INT_MAX) : TicksDue(frameStart, least);
             Input::PlaceLost();
             // (The run over, its demo's name and comment asked for: the demo stands still until the window closes.)
             if (!fastFrame && Browser::RunOverOpen()) due = 0;
             int ran = 0;
             double budget = fastFrame && Player::SeekScreen() ? SeekBudgetMs() : FAST_BUDGET_MS;
+            const double quickBudget = QuickBudgetMs(frameStart - g_ticksEndMs);
             g_slowed = false;
             while (ran < due)
             {
@@ -459,7 +475,9 @@ namespace Rewind
                 // (A frozen idle stretch, Input's FREEZE: the tick counts, the game's loop stands still.)
                 if (!Input::Frozen())
                 {
+                    Faster::BeforeTick();
                     tick();
+                    Faster::AfterTick();
                     RenderLogic::AfterTick();
                     UiLogic::AfterTick();
                     if (!fastFrame) NoteHover();   // (a seek's ticks: no beep left for the first draw after it)
@@ -476,13 +494,17 @@ namespace Rewind
                 if (!fastFrame && g_rate == 0.0 && ran >= g_frameSteps) break;
                 if (!fastFrame && g_slowed) break;   // (slowed down: the next frame's ticks at the new rate)
                 if (!fastFrame && Browser::RunOverOpen()) break;   // (the run just ended: as above)
-                bool budgetSpent = g_drawEvery == 0 && RealMs() - frameStart >= budget;
+                if (!fastFrame && g_rate > 1.0 && ran >= least && RealMs() - frameStart >= quickBudget) break;
+                // (The time is looked at after every eighth tick: in a browser asking for it takes a hundredth of a tick.)
+                bool budgetSpent = fastFrame && g_drawEvery == 0 && ran % 8 == 0 && RealMs() - frameStart >= budget;
                 if (fastFrame && (!g_fast || budgetSpent || Input::PlaybackEnded())) break;
             }
+            g_ticksEndMs = RealMs();
             if (ran == 0)
             {
                 Player::PausedFrame();
                 if (Player::Looking()) LookLoop(tick);
+                Player::StillFrame();
             }
         }
 
@@ -509,8 +531,8 @@ namespace Rewind
         template <class F> static void Render(F draw)
         {
             // (A new run's start saved and loaded again for its demo: those ticks aren't drawn, the window keeps the
-            // game as it was.)
-            if (Recorder::Reloading() || Input::Reloading()) return;
+            // game as it was. So it does while a watched demo runs ahead of a pause.)
+            if (Recorder::Reloading() || Input::Reloading() || Player::Ahead()) return;
             // While running fast without drawing, a frame is still drawn now and then, so the window stays alive: one
             // in 30; while a watched demo seeks, ten a second (the seek's box, not the game: Player::SeekScreen).
             if (g_fast && g_headless && g_drawEvery == 0)

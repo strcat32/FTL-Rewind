@@ -134,8 +134,10 @@ Every run is recorded on its own. You don't need to start or stop anything.
   Down below 1.25x: normal speed again); the keys' own speeds stay as you set them.
   SPEED and the factor show at the top right while it is on. The demo is the same at any speed, and the run's time is
   the game's own. The demo plays at normal speed when watched, or as fast as you played it (**Recorded speed** in
-  [OPTIONS](#options)): its log says which key was used when, and how fast. The speed keys don't work while a demo is
-  watched (the demo's player has its own speeds); they do after REWIND.
+  [OPTIONS](#options)): its log says which key was used when, and how fast.
+- **Speed keys while watching:** they work on a demo too, HOLD and TOGGLE, with the same keys and speeds. The demo then
+  plays at the key's speed, whatever speed it had: with a 2x key held, a part played at 32x runs at 2x. A key that
+  also steers the demo (S skips, for example) does only that while you watch.
 - **The run timer:** OPTIONS in the demo browser can show the run's time at the top of the screen, to the
   millisecond, for speedruns, in steady digits that don't shift as they count. It counts the same way while you play
   and while you watch. While you play, the pause menu (Escape) has HIDE TIMER or SHOW TIMER under its buttons, to
@@ -159,7 +161,8 @@ them as it goes. After a crash, Continue goes on from FTL's last save in the sam
 FTL: Rewind's own keys are on a page of their own in FTL's Options > Controls: the **REWIND** tab, left of FTL's
 pages 1 to 4. The controls are in groups, each under its heading: WATCHING A DEMO, PLAYING, MAIN MENU. Click a
 control's box and press its new key; a right click leaves it without a key. DEFAULTS, on this page, sets FTL: Rewind's
-keys back (not FTL's), after asking. The page is there in the main menu's options and in a run's, not while a demo is watched.
+keys back (not FTL's), after asking. The page is there in the main menu's options, in a run's, and while you watch a
+demo (Escape, then FTL OPTIONS).
 
 - **Watching:** the keys that steer a demo (see [Watching a demo](#watching-a-demo)). FTL's own controls don't act while
   a demo plays, so these may be the same keys as FTL's: M shows the whole map here and powers mind control in a game.
@@ -208,10 +211,14 @@ ends in "..." and shows whole under the mouse.
   comment, its notes and its file name.
 - **Watching:** click a row to pick it, then click WATCH, click the row again, or press Enter. A demo that can't be
   watched here is grey and says why when you pick it: for example, one recorded with another version of FTL: Rewind.
-- **Right-click a demo** for a menu: **Watch**, **Details**, **Report...**, **Open folder** (with the file marked),
-  **Move to profile...** and **Delete...**. Delete asks first and puts the file into the Recycle Bin (on Linux the
-  desktop's trash); where there is none, it says that the file is then gone for good. A demo that is still being
-  recorded, or whose run waits for Continue, can't be moved or deleted.
+- **Right-click a demo** for a menu: **Watch**, **Details**, **Report...**, **Play again...**, **Upload...**, **Open
+  folder** (with the file marked), **Move to profile...** and **Delete...**. Delete asks first and puts the file into
+  the Recycle Bin (on Linux the desktop's trash); where there is none, it says that the file is then gone for good. A
+  demo that is still being recorded, or whose run waits for Continue, can't be moved or deleted.
+- **Play again...** starts a new run with the demo's ship, difficulty and seed: it meets the same sectors, beacons and
+  stores. A ship your profile hasn't unlocked works too, and stays locked. The demo stays as it is.
+- **Upload...** opens [ftlrewind.link](https://ftlrewind.link)'s upload page in your web browser and the demo's folder
+  beside it: drag the demo onto the page. The game itself sends nothing.
 - **FROM:** a list that drops down: all demos (ALL), the demos from elsewhere (EXTERNAL), this profile's, then the
   other profiles'. With ALL and EXTERNAL, a SOURCE column says where each demo is from: `Profile: Ace`, `External:
   friend`. Sorted by it, the demos of one source are together, the newest first.
@@ -227,14 +234,19 @@ ends in "..." and shows whole under the mouse.
   [Exporting a run to FTL Hindsight](#exporting-a-run-to-ftl-hindsight)). Windows and Linux; not in the web player.
 - **REPORT:** writes the picked demo's run as one HTML file, a page to open in a web browser or to pass on (see
   [A run's report](#a-runs-report)). Windows and Linux; not in the web player.
-- **DETAILS:** what the picked demo says of its run, from the summary Rewind wrote into it, on four pages. **The run:**
-  ship, difficulty, result, score, times, the whole comment, seed, whether the speed keys were used, the run's counters
-  (ships defeated, jumps, fights, scrap spent and what it went into, ...), and the demo's file, version, game file,
-  rules (Vanilla, or Modded with their fingerprint) and mods. **Sectors:** each sector's type (the first is the Starting
-  sector, the eighth the Last Stand), when it was reached, the time in it, scrap, jumps, fights and hull. **The ship:**
-  what it had at the end (hull, supplies, systems, weapons, drones, augments, crew), everything it held during the run,
-  and the upgrades. **Came and went:** everything bought, sold, gained and lost, in order, and the crew renamed. A demo
-  of an unfinished run, or of an older FTL: Rewind, has less to show. Names are the ones your game's data has for them.
+- **DETAILS:** what the picked demo says of its run, from the summary Rewind wrote into it, on six pages. **Run:** ship,
+  difficulty, result, score, times, the whole comment, seed, whether the speed keys were used, the run's counters (ships
+  defeated, jumps, fights, scrap spent and what it went into, ...), and the demo's file, version, game file, rules
+  (Vanilla, or Modded with their fingerprint) and mods. **Sectors:** each sector's type (the first is the Starting
+  sector, the eighth the Last Stand), when it was reached, the time in it, scrap, jumps, fights and hull. **Ship:** what
+  it had at the end (hull, supplies, systems, weapons, drones, augments, crew), everything it held during the run, and
+  the upgrades. **Came and went:** everything bought, sold, gained and lost, in order, and the crew renamed. **Fights:**
+  our shots and the enemy's, each on their own: the expected hit rate, the real hit rate, the difference and how lucky
+  that is, then the same for every weapon, with what the shields stopped and the damage to hull and systems.
+  **Highlights:** the close calls of the run's fights, each with its time: the hull or the crew nearly gone, many
+  systems damaged at once, an enemy beaten in the last 5 seconds before it jumped away. A click on one watches the demo
+  from ten seconds before. These two pages need a demo recorded with 0.73 or later. A demo of an unfinished run, or of
+  an older FTL: Rewind, has less to show. Names are the ones your game's data has for them.
 
 A finished demo is never changed: nothing in the browser edits or rewrites it.
 
@@ -269,8 +281,12 @@ while watching too, from the menu (Escape).
 
 - **A shimmering frame** round the screen while you pause the demo (on at first).
 - **Recorded speed:** the demo plays as fast as its player played it with the speed keys (off at first: it plays at
-  normal speed). The speed you pick yourself counts until the player's next change. A demo recorded before 0.72 with
-  the speed keys doesn't say how fast it was, so the option is grey there.
+  normal speed). SPEED and the factor show at the top right then, as they did for the player. The player bar has one more
+  button for it, **=**, right of the speed button; it is lit while the demo plays as recorded. The speed button (1x
+  too), + and - and your speed keys set your own speed instead: at 1x the demo plays at 1x, however fast that part was
+  played. **=** goes back to the recorded speed. While your own speed counts, both show at the top right: yours in blue,
+  above it the recorded one in yellow, faded. A demo recorded before 0.72 with the speed keys doesn't say how fast it was, so the
+  option is grey there.
 
 **Autoskip and fast forward** (what a demo skips or fast forwards by itself as it comes to it; S skips by hand)
 
@@ -332,6 +348,7 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
 | Space | Pause or play |
 | + and - (or Up and Down) | Faster or slower: 1/4x, 1/2x, 1x, 2x, 4x, 8x, 16x |
 | . (period) | One tick on, while paused |
+| , (comma) | One tick back, while paused |
 | Right, Left | A step on, a step back: one second, or what OPTIONS sets (1 or 10 frames, 2 or 5 seconds). Held down, it goes on step by step until you let go |
 | Ctrl+Right, Ctrl+Left | The next or the previous beacon, as the ship arrives there |
 | Home | Back to the start of the run |
@@ -339,24 +356,31 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
 | F | Switch between your view and full sensors |
 | M | Switch the star map's full information on or off |
 | O | Show or hide the rooms' oxygen numbers |
+| E | Show or hide what the event's choices bring, or the last event's (the button **?**) |
+| L | Show or hide both sides' hit probabilities (the button **%**) |
 | T | Show or hide the run timer (if the demo's run has one) |
 | H | Slide the controls away or bring them back |
 | B | Hide the controls entirely, or show them again (keys only meanwhile) |
 | Enter | REWIND: take over and play on from here |
 | C | CLIP: begin a clip here; again: end it and keep it |
-| Escape | The menu: CONTINUE WATCHING, OPTIONS, MAIN MENU |
+| Escape | The menu: CONTINUE WATCHING, OPTIONS, FTL OPTIONS, MAIN MENU |
 
 - **The controls** sit along the bottom of the screen: the previous beacon, play/pause, the next beacon, a step
   back and a step on (-1S and +1S; with another step in OPTIONS, -1F and +1F, -10F and +10F, -2S and +2S, -5S and
-  +5S), the speed, SKIP, and the **time line**, with CLIP above them (see "Clips" below). Click anywhere on the time
+  +5S), the speed, SKIP, and the **time line**. CLIP is under the crew list (see "Clips" below). Click anywhere on the time
   line to go to that moment. Its clock is the demo's: it runs from 0:00 to the demo's length and never stands still.
+  Over the clock it says where the run is, "Sector 6 - Beacon 3": the beacons are counted as the ship jumps, and each
+  sector's first is 1. (A fragment or clip kept before 0.70 has no markers, so it doesn't say.)
   Stretches where nothing happened for ten seconds or more are grey. It also marks
   the beacons (white), stores (green), fights (a red band along the top), dives (red) and notes.
 - **Seeking** runs the game ahead without drawing it, as fast as it goes, and shows how far it has got. It's silent
   meanwhile. Seeking back starts from the nearest saved moment before the target, so it usually takes a moment, not
-  the whole run. With "Quick seeks" in OPTIONS (off unless you switch it on), a demo runs through once as it opens
-  (about a minute per hour of play), and then every seek is quick; the controls show once it is done. Escape, a
-  click or Space stops that pass early.
+  the whole run. The first jump far into a long fight takes longest, since the game never saves in a fight; once you
+  have been there, jumps within that fight are quick. While you pause the demo, it gets the next stretch ready, for up
+  to a minute: jumps into that stretch are quick too. One processor core is busy meanwhile; if you don't want that,
+  put the line `prepare_ahead off` in a text file `rewind.cfg` in the game's folder. With "Quick seeks" in OPTIONS
+  (off unless you switch it on), a demo runs through once as it opens (about a minute per hour of play), and then
+  every seek is quick; the controls show once it is done. Escape, a click or Space stops that pass early.
 - **Clicks:** where the demo's player clicks, a ring springs out and fades: blue for the left button, orange for the
   right. "Clicks" in OPTIONS switches the rings off.
 - **Full sensors:** the two buttons in the enemy window's header switch between what your sensors showed and the
@@ -369,6 +393,25 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
   speed, as the game does.) The
   rooms' oxygen shows only where the game draws the rooms: once a ship turns neutral, the game draws only its hull
   (unless your crew is aboard), and then no oxygen numbers either.
+- **Outcomes of the choices:** while an event's box is open, a window beside it says what each choice brings: scrap,
+  items, damage, a fight, a store, and what the next choices would bring. The one the run takes is marked. (What a won
+  fight pays isn't known until it ends.) Only while you watch, never while you play. The button **?** under the crew
+  list (or E) hides and shows it, its X hides it too; it stays so for the next demos. While no event is open, **?**
+  shows the last event's outcomes, until you close them. After a jump past an event only the choice taken is known:
+  SHOW ALL CHOICES looks the others up (the demo jumps there and back, which takes a moment).
+- **Hit probabilities:** the button **%** under the crew list (or L) shows and hides a window with this fight's shots,
+  ours and the enemy's, live; its X hides it too. Its first line names the enemy. Between fights it shows the last
+  one's. Green is good for the player, red is bad.
+  - **Expected hit rate:** how many of the shots should have hit. A shot's chance is 100% less the evasion that it met in
+    that moment (engines, pilot, cloak).
+  - **Real hit rate:** how many did hit. A shot that the shields stop has hit. Beams can't miss and aren't counted.
+  - **Difference:** the real hit rate less the expected one.
+  - **Luck:** how unusual the difference is for so many shots. Lucky is better than 3 of 4 tries with the same shots,
+    very lucky better than 19 of 20; unlucky and very unlucky likewise. A difference of less than 1% is average.
+- **Moving these two windows:** drag them with the mouse. They stay where you put them, for the next demos too. A
+  double-click puts a window back to its own place. The outcomes keep two places: one beside an open event, one for the
+  last event's. Both windows stay in front of everything, the ship's screens, a store and the map too. While one of
+  those is open, their buttons can't be used, but the X on each window still can.
 - **The star map:** FULL INFO shows every beacon's store, ship and distress signal, and names each hazard under its
   beacon: a sun, an ion storm, asteroids, a pulsar or anti-ship batteries. It draws every way between two beacons
   too: the ones the ship can't take from where it is as light solid lines, FTL's own dashed. On the sector map it
@@ -392,15 +435,17 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
   the ship jumps too, and their buttons and tabs work: from the moment the player clicked JUMP, the map shows the
   beacon the jump goes to. The game's pause menu, where the player had it open, is never shown: the game just stands
   still there, and your own menu (Escape) opens over it.
-- **The menu button** (or Escape) shows the run's seed and difficulty, with three buttons: CONTINUE WATCHING closes
+- **The menu button** (or Escape) shows the run's seed and difficulty, with four buttons: CONTINUE WATCHING closes
   the menu, OPTIONS changes how you watch on the spot (what you see, the logging, the paused frame, what is skipped
-  or fast forwarded), and MAIN MENU leaves the demo.
+  or fast forwarded), FTL OPTIONS opens FTL's own options (volumes, full screen, all your keys and so on; what you set
+  stays yours after the demo), and MAIN MENU leaves the demo. Only the language and the event choice selection are
+  greyed out there: a demo needs those as they were recorded.
 - **Following the demo's input:** while the demo plays, the game's cursor shows where the recorded mouse was, with a
-  ring where it clicked, and your own pointer is the small dot. Paused, there is one cursor, the game's, at your
-  pointer (the dot over the controls). The log panel lists the run's choices, store visits, equipment, crew,
-  upgrades and notes. With "Input log" in OPTIONS, it also lists every key, click and wheel turn as the demo plays
-  them, those in what OPTIONS skip too. Its lines stay while the demo is paused, and windows opened over them cover
-  them. The times on the controls and in the logs are the time line's.
+  ring where it clicked, and your own pointer is the small dot, which moves smoothly during a seek and at 32x too.
+  Paused, there is one cursor, the game's, at your pointer (the dot over the controls). The log panel lists the run's
+  choices, store visits, equipment, crew, upgrades and notes. With "Input log" in OPTIONS, it also lists every key,
+  click and wheel turn as the demo plays them, those in what OPTIONS skip too. Its lines stay while the demo is paused,
+  and windows opened over them cover them. The times on the controls and in the logs are the time line's.
 - **The end:** at its last tick the demo stops, paused. Seek back, or leave with the menu's MAIN MENU.
 - **Out of step:** every two seconds, the game being watched is checked against the demo. If they ever differ, the
   player goes there again by itself, from the demo's save before. If they differ again, it plays on, and a red OUT OF
@@ -424,7 +469,7 @@ everything is yours again. These keys steer it (they can be changed: see [Keys](
 A clip keeps a stretch of a demo as a fragment of its own, to watch again or to share: a fight, a close call, a
 store visit.
 
-1. While watching, click **CLIP** above the controls (or press **C**) where the clip should begin. CLIP turns red and
+1. While watching, click **CLIP** under the crew list (or press **C**) where the clip should begin. CLIP turns red and
    shows the clip's length; the time line marks it in red. The demo plays on, and you can pause and seek as usual.
 2. Click CLIP (or press C) again where it should end. The demo pauses, and you're asked for the clip's name and a
    comment:
@@ -611,8 +656,10 @@ demos of vanilla rules only. Modded data needn't replace the game's own: see [Ga
 **REPORT** in the demo browser writes the picked demo's run as one HTML file: a page like the run's page on
 [ftlrewind.link](https://ftlrewind.link), to open in any web browser or to pass on. It shows the run's numbers, each
 sector (scrap, what it was spent on, hull, time), the systems and when they were bought, where the scrap came from and
-went, the fights, the stores, the milestones and the log. Any demo of a run has one, also of a run that isn't over; a
-fragment or a clip has none. Right-click a demo and choose **Report...** for the same window.
+went, where the time went, the fights with their expected and real hit rates and damage, the highlights, the event book
+(every event met, what was chosen and what came of it), the keys and the mouse, the stores, the milestones and the log.
+Any demo of a run has one, also of a run that isn't over; a fragment or a clip has none. Right-click a demo and choose
+**Report...** for the same window.
 
 The window asks what goes into the file. The choices are kept for the next report:
 
@@ -631,7 +678,8 @@ again.
 
 - **Compare with:** on the page, each box that can compare has its own switch, as on the site. **Mean shortest
   route**, **Mean best route** and **Mean ceiling** are in every report: FTL's own numbers for "Sector by sector"
-  and "Kinds of sector" (see [Yardsticks](#yardsticks)). **This player's runs** is there when you ticked
+  and "Kinds of sector" (see [Yardsticks](#yardsticks)). **Map ceiling** is there for demos recorded since 0.73: all
+  the scrap that the run's own maps held. **This player's runs** is there when you ticked
   **Compare with my own runs**, and is switched on as the report opens. A click shows or hides one choice.
 - **Footnotes:** a small **[1]** leads to the mean rewards and their source. Where the page compares with your own
   runs, a **[2]** leads to its last box, "Compared with": how many runs they are, from where, and how they are read.
@@ -762,6 +810,7 @@ and a sector the run ended in isn't a whole one.
 - **At first, with nothing.** A page shows the run's own numbers.
 - **Mean shortest route**, **Mean best route** and **Mean ceiling**: three yardsticks from the game itself.
   [Yardsticks](#yardsticks) below says how they are made.
+- **Map ceiling**: all the scrap that the run's own maps held. In demos recorded since 0.73.
 - **This player's runs**: the same player's other runs of the same difficulty. On the site these are the runs the
   player uploaded. In a report they are the runs in your own demos, if you ticked
   [Compare with my own runs](#your-own-runs). Fewer than 3 runs or sectors say nothing and aren't used.
@@ -794,6 +843,11 @@ In every sector the shortest route is the lowest of the three and the ceiling th
 played. It shows the mean over 1,000 maps that FTL generated for the same kind of sector, at the same sector number
 and difficulty. So the site calls them **Mean shortest route**, **Mean best route** and **Mean ceiling**. A single
 map can hold clearly more or less than the mean.
+
+**The map ceiling is the run's own map.** Demos recorded since 0.73 say for every sector how much scrap its very map
+held, every beacon together. It is counted like the mean ceiling, as the run arrives in the sector: each beacon with
+the best its event can pay. What a fight pays is decided only when the fight ends, so it counts as it is on average.
+The table then says how much of that the run took. No run can take it all.
 
 A run's page shows each yardstick as a line across the sector's bar. The table below the chart has two columns for
 it: what the yardstick gives in that sector, and how much of it the run took, for example 57 %. Each tab has one

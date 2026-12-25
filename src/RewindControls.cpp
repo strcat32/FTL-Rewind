@@ -43,6 +43,7 @@ namespace Rewind
             {"watch_faster", "Faster", WATCH, '=', {'+', 270, 273}},
             {"watch_slower", "Slower", WATCH, '-', {269, 274, 0}},
             {"watch_frame", "One tick on", WATCH, '.', {0, 0, 0}},
+            {"watch_frame_back", "One tick back", WATCH, ',', {0, 0, 0}},
             {"watch_back", "A step back", WATCH, 276, {0, 0, 0}},
             {"watch_on", "A step on", WATCH, 275, {0, 0, 0}},
             {"watch_start", "To the start", WATCH, 278, {0, 0, 0}},
@@ -52,6 +53,8 @@ namespace Rewind
             {"watch_sensors", "Full sensors", WATCH, 'f', {0, 0, 0}},
             {"watch_map", "The whole map", WATCH, 'm', {0, 0, 0}},
             {"watch_oxygen", "Oxygen levels", WATCH, 'o', {0, 0, 0}},
+            {"watch_choices", "Outcomes of choices", WATCH, 'e', {0, 0, 0}},
+            {"watch_hits", "Hit probabilities", WATCH, 'l', {0, 0, 0}},
             {"watch_timer", "The run's timer", WATCH, 't', {0, 0, 0}},
             {"watch_clip", "Clip", WATCH, 'c', {0, 0, 0}},
             {"note", "Write a demo note", PLAY, 292, {0, 0, 0}},
@@ -69,6 +72,9 @@ namespace Rewind
             {"speed_8", "Speed key 8", PLAY, 0, {0, 0, 0}},
         };
 
+        // (The web player has no CLIP, and no main menu to use: their controls aren't on its page.)
+        static bool Offered(int action) { return !Web::ViewOnly() || (action != WATCH_CLIP && DEFS[action].group != MENU); }
+
         const char *Name(int action) { return action >= 0 && action < ACTIONS ? DEFS[action].name : ""; }
         const char *Label(int action) { return action >= 0 && action < ACTIONS ? DEFS[action].label : ""; }
         Group GroupOf(int action) { return action >= 0 && action < ACTIONS ? DEFS[action].group : MENU; }
@@ -81,13 +87,26 @@ namespace Rewind
             return action == SPEED_1 ? "key_speed_hold" : action == SPEED_2 ? "key_speed_toggle" : nullptr;
         }
 
+        // A control's default key that the player has given another control of its mode: theirs stays (a control that came
+        // with a later version finds the keys as the player has set them; Set takes a key from one itself).
+        static bool DefaultTaken(int action)
+        {
+            for (int other = 0; other < ACTIONS; ++other)
+            {
+                if (other == action || DEFS[other].group != DEFS[action].group) continue;
+                const std::string set = Setting(std::string("key_") + DEFS[other].name);
+                if (!set.empty() && std::atoi(set.c_str()) == DEFS[action].key) return true;
+            }
+            return false;
+        }
+
         // The key a control was given: set on the page, or its default.
         static int Bound(int action)
         {
             if (action < 0 || action >= ACTIONS) return 0;
             std::string set = Setting(std::string("key_") + DEFS[action].name);
             if (set.empty() && Before(action)) set = Setting(Before(action));
-            if (set.empty()) return DEFS[action].key;
+            if (set.empty()) return DEFS[action].key && DefaultTaken(action) ? 0 : DEFS[action].key;
             const int key = std::atoi(set.c_str());
             return key > 0 && key < 512 ? key : 0;
         }
@@ -96,6 +115,8 @@ namespace Rewind
         const char *FtlControl(int key)
         {
             if (key <= 0) return nullptr;
+            // (While a demo is watched FTL has the demo's player's controls: the viewer's own are the ones that count.)
+            if (Player::TakesSpeedKeys() && !Player::OwnOptionsOpen()) return Input::PlayersControl(key);
             for (const auto &page : G_->GetSettings()->hotkeys)
             {
                 for (const HotkeyDesc &hotkey : page)
@@ -167,7 +188,7 @@ namespace Rewind
             }
             for (int other = 0; key && other < ACTIONS; ++other)
             {
-                if (other == action || DEFS[other].group != DEFS[action].group || Key(other) != key) continue;
+                if (other == action || !Offered(other) || DEFS[other].group != DEFS[action].group || Key(other) != key) continue;
                 Store(other, 0);
                 note = std::string("\"") + DEFS[other].label + "\" had " + KeyName(key) + " and has no key now.";
                 Log("Controls: %s loses key %d to %s", DEFS[other].name, key, DEFS[action].name);
@@ -245,7 +266,8 @@ namespace Rewind
         // ControlsScreen::OnRender's hook below) and FTL's screen is never changed, not its page, its selection or its
         // tabs. What the player does on the page is taken before the game and the recorder see it (PageInput, from
         // Input::Allow), as Rewind's windows take theirs: a recording has none of it, and its replay, where the page
-        // never opens, shows FTL's page meanwhile. Not while a demo is watched: the options screen there is the demo's.
+        // never opens, shows FTL's page meanwhile. Not while a demo is watched: the options screen there is the demo's,
+        // but for those the viewer opens from the menu (Player::OwnOptionsOpen).
         //
         // Since 0.71 a second tab, SPEED, left of REWIND: the eight speed keys, a line each: the key's box, HOLD or
         // TOGGLE (a click changes it), and its speed, 1.25x to 32x in steps of 0.25: a slider to drag, - and + beside
@@ -265,10 +287,11 @@ namespace Rewind
             return app->gui && app->gui->optionsBox.bOpen && app->gui->optionsBox.bCustomizeControls ? &app->gui->optionsBox : nullptr;
         }
 
-        // The options screen whose controls page has Rewind's tab: the player's own (not a watched demo's).
+        // The options screen whose controls page has Rewind's tab: the player's own (not a watched demo's, but the
+        // viewer's own while watching one).
         static OptionsScreen *Usable()
         {
-            if (Input::GetMode() == Input::Mode::Play && !Input::TakenOver()) return nullptr;
+            if (Input::GetMode() == Input::Mode::Play && !Input::TakenOver() && !Player::OwnOptionsOpen()) return nullptr;
             return Options();
         }
 
@@ -287,13 +310,13 @@ namespace Rewind
         }
         static Style::Box FtlTab(int page) { return Style::Box(944.f + 66.f * page, TAB_Y, 64.f, TAB_H); }
 
-        // The page a control is on.
-        static int PageOf(int action) { return action >= SPEED_1 ? SPEED : REWIND; }
+        // The page a control is on (-1: on none).
+        static int PageOf(int action) { return !Offered(action) ? -1 : action >= SPEED_1 ? SPEED : REWIND; }
 
         // The controls' boxes, as FTL places its own: 105 x 25, 40 apart. REWIND's page in three columns, each group
-        // under its heading (in the first line): WATCHING A DEMO over the first two, eight controls each; PLAYING in
+        // under its heading (in the first line): WATCHING A DEMO over the first two, nine controls at most each; PLAYING in
         // the third and, below it, MAIN MENU. A speed key's box is at its line's start.
-        static const int WATCH_ROWS = 8, MENU_ROW = 5;
+        static const int WATCH_ROWS = 10, MENU_ROW = 5;
         static const float COLUMN_X[3] = {330.f, 650.f, 1010.f};
         static float RowY(int row) { return 150.f + 40.f * row; }
         static float SpeedY(int slot) { return 150.f + 40.f * slot; }
@@ -552,6 +575,8 @@ namespace Rewind
                 freetype::easy_print(13, 190.f, y, "HOLD: fast while the key is down. TOGGLE: a press switches the speed on, the next one off.");
                 freetype::easy_print(13, 190.f, y + 25.f, "The speed: drag the slider, click the boxes beside it, or turn the mouse wheel: 1.25x to 32x.");
                 freetype::easy_print(13, 190.f, y + 50.f, "\"Speed up\" and \"Speed down\" (REWIND page) double and halve the speed that is on.");
+                // (While a demo is watched the player's own speeds are used, and these keys do nothing.)
+                if (Web::ViewOnly()) freetype::easy_print(13, 190.f, y + 75.f, "These keys work after REWIND, while you play on from the demo yourself.");
             }
             if (g_page == REWIND)
             {
@@ -562,7 +587,7 @@ namespace Rewind
                 };
                 heading(175.f, COLUMN_X[1] + 105.f, 0, "WATCHING A DEMO");
                 heading(805.f, COLUMN_X[2] + 105.f, 0, "PLAYING");
-                heading(805.f, COLUMN_X[2] + 105.f, MENU_ROW, "MAIN MENU");
+                if (Offered(MENU_NEWEST)) heading(805.f, COLUMN_X[2] + 105.f, MENU_ROW, "MAIN MENU");
             }
             for (int action = 0; action < ACTIONS; ++action)
             {
@@ -680,6 +705,9 @@ namespace Rewind
         static int g_held[4][2] = {};        // the held keys down, in the order pressed: key (0: none), slot
         static int g_taken[8] = {};          // the keys whose key-down was taken here and that are still down
         static double g_set = 1.0;           // the rate set here (1: none)
+        // Whose the keys are: the play's, or the watcher's of a demo (Player: its rate, these are one of its speeds).
+        enum { NOWHERE = 0, PLAYED = 1, WATCHED = 2 };
+        static int g_where = NOWHERE;
         // The keys as the demo's log has them (NoteChanges): the held ones' speeds, a key each (0: not held), and the
         // speed switched on (0: none) with its key (-1: speed up's and down's).
         struct Noted
@@ -821,6 +849,28 @@ namespace Rewind
 
         double Factor() { return Playing() && !Player::RewindHeld() ? Wanted() : 1.0; }
 
+        double HeldSpeed() { return Held() >= 0 ? Value(Held()) : 0.0; }
+        double SwitchedSpeed() { return !g_on ? 0.0 : g_onSlot >= 0 ? Value(g_onSlot) : g_walked; }
+        void SwitchOff() { g_on = false; }
+
+        Keep Kept()
+        {
+            Keep k = {g_on, g_onSlot, g_where, g_walked, {}, {}};
+            for (int i = 0; i < 4; ++i) k.held[i][0] = g_held[i][0], k.held[i][1] = g_held[i][1];
+            for (int i = 0; i < 8; ++i) k.taken[i] = g_taken[i];
+            return k;
+        }
+
+        void PutBack(const Keep &k)
+        {
+            g_on = k.on;
+            g_onSlot = k.onSlot;
+            g_where = k.where;
+            g_walked = k.walked;
+            for (int i = 0; i < 4; ++i) g_held[i][0] = k.held[i][0], g_held[i][1] = k.held[i][1];
+            for (int i = 0; i < 8; ++i) g_taken[i] = k.taken[i];
+        }
+
         bool Key(int key, bool down)
         {
             if (!down)
@@ -836,7 +886,9 @@ namespace Rewind
                 }
                 return false;
             }
-            if (!Playing() || Typing()) return false;
+            // (While a demo is watched: the viewer's, once the watching keys had the key, Player::Key.)
+            const bool watched = Player::TakesSpeedKeys();
+            if (!watched && (!Playing() || Typing())) return false;
             const int action = Controls::Find(Controls::PLAY, key);
             const int slot = action >= Controls::SPEED_1 && action <= Controls::SPEED_8 ? action - Controls::SPEED_1 : -1;
             if (slot < 0 && action != Controls::SPEED_UP && action != Controls::SPEED_DOWN) return false;
@@ -862,6 +914,12 @@ namespace Rewind
                 // (A switch: its own speed off again; another's, or the walked one, becomes its.)
                 g_on = !(g_on && g_onSlot == slot);
                 g_onSlot = slot;
+                if (watched) Player::SpeedChosen();
+            }
+            else if (watched)
+            {
+                Player::StepSpeed(action == Controls::SPEED_UP ? 1 : -1);   // (as its own keys for faster and slower)
+                return true;
             }
             else
             {
@@ -872,7 +930,7 @@ namespace Rewind
                 g_onSlot = -1;
                 g_walked = g_on ? Rounded(next) : 2.0;
             }
-            Log("Speed: %s: %sx (%s)", Controls::Name(action), Text(Factor()).c_str(), Held() >= 0 ? "held" : g_on ? "on" : "off");
+            Log("Speed: %s: %sx (%s)", Controls::Name(action), Text(watched ? Wanted() : Factor()).c_str(), Held() >= 0 ? "held" : g_on ? "on" : "off");
             return true;
         }
 
@@ -918,11 +976,15 @@ namespace Rewind
         void Frame()
         {
             const bool playing = Playing();
-            if (!playing)
+            const int where = playing ? PLAYED : Player::TakesSpeedKeys() ? WATCHED : NOWHERE;
+            // (Not on from a watched demo into REWIND's play, nor back.)
+            if (where == NOWHERE || (g_where != NOWHERE && g_where != where))
             {
                 g_on = false;
                 for (auto &held : g_held) held[0] = held[1] = 0;
             }
+            g_where = where;
+            if (where == WATCHED) Player::FollowSpeedKeys();
             // (REWIND's question holds the game: the rate is the demo player's alone, or the game would run on behind
             // the question and its answer never come about. The hold key ends there: the question's window takes its
             // release. A speed switched on goes on after PLAY ON.)
@@ -949,13 +1011,42 @@ namespace Rewind
             g_set = want;
         }
 
+        GL_Color RunColor() { return GL_Color(1.f, 0.84f, 0.3f, 1.f); }
+        GL_Color OwnColor() { return GL_Color(0.45f, 0.8f, 1.f, 1.f); }
+
+        static const float LEFT_OF_SIGN = 1238.f;   // (a paused demo's sign, at the top right)
+        static std::string Line(double speed) { return "SPEED " + (speed == 0.25 ? "1/4" : speed == 0.5 ? "1/2" : Text(speed)) + "x"; }
+        static float LineWidth(double speed) { return (float)freetype::easy_measureWidth(12, Line(speed)) + 14.f; }
+
+        float LinesFrom()
+        {
+            static const float widest = [] {
+                float most = 0.f;
+                for (double speed = STEP; speed <= MOST; speed += STEP) most = std::max(most, LineWidth(speed));
+                return most;
+            }();
+            return LEFT_OF_SIGN - widest;
+        }
+
         void Render()
         {
-            const double factor = Factor();
-            if (factor <= 1.0) return;
-            const std::string text = "SPEED " + Text(factor) + "x";
-            const float w = (float)freetype::easy_measureWidth(12, text) + 14.f;
-            Style::Label(1280.f - w - 6.f, 4.f, 22.f, text, 12, GL_Color(1.f, 0.84f, 0.3f, 1.f));
+            // (A watched demo's: the speed it was played at, OPTIONS' recorded_speed, as while playing; under it, in another
+            // colour, the watcher's own that counts instead: the run's is faded then. Both lines end above the flagship's
+            // window's text, whose window begins at the screen's top; other enemies' windows begin below them.)
+            double run = 0.0, own = 0.0;
+            Player::SpeedsShown(run, own);
+            if (Factor() > 1.0) run = Factor();
+            const float right = Player::PausedForViewer() ? LEFT_OF_SIGN : 1274.f;
+            static const float LINE = 14.f;   // (two lines between the paused frame and FTL's warning over the enemy, y 4 to 32)
+            float y = 4.f;
+            auto label = [&](double speed, GL_Color color, bool counts) {
+                if (!(speed > 0.0)) return;
+                if (!counts) color.a = 0.4f;
+                Style::Label(right - LineWidth(speed), y, LINE, Line(speed), 12, color);
+                y += LINE;
+            };
+            label(run, RunColor(), !(own > 0.0));
+            label(own, OwnColor(), true);
             CSurface::GL_SetColor(GL_Color(1.f, 1.f, 1.f, 1.f));
         }
     }

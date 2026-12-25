@@ -18,7 +18,7 @@ struct MainMenu;
 // level of CApp's input handlers, and per-tick state hashes.
 namespace Rewind
 {
-    constexpr const char *VERSION = "0.721";  // in demos' HEAD
+    constexpr const char *VERSION = "0.73";  // in demos' HEAD
     extern const char *const BUILD;               // this repository's commit, "-modified" with changes (the build's)
     void RenderVersion();                         // at the top right of the loading screen (RewindCore.cpp)
     // Rewind's own texts for FTL's screens, by FTL's text name (English in every language), or null.
@@ -85,6 +85,7 @@ namespace Rewind
         void SetFast(bool on);           // as many ticks per frame as fit into the frame's budget
         bool Fast();
         void SetHeadless(bool on);       // no drawing while fast
+        bool Unseen();                   // fast and headless: nobody sees these ticks
         // Text sizes remembered while the ticks run fast and unseen (RewindTick.cpp's hook of FTL's measuring).
         bool RememberSizes();
         void ForgetTextSizes();          // the language changed: the sizes remembered were its font's
@@ -103,6 +104,13 @@ namespace Rewind
         };
         Keep Kept();
         void PutBack(const Keep &keep);
+    }
+
+    // FTL's slowest steps done quicker, with the same result, while a watched demo's ticks run unseen (RewindFaster.cpp).
+    namespace Faster
+    {
+        void BeforeTick();
+        void AfterTick();
     }
 
     // Every random number generator the game's logic uses (RewindRandom.cpp).
@@ -137,6 +145,14 @@ namespace Rewind
         void ResetEvents();              // the event generator alone
         void BeforeMap();                // a sector's map is made from what start-up left (StarMap::GenerateMap)...
         void AfterMap();                 // ...and the run's names, background and planet are put back
+    }
+
+    // The map ceiling (RewindCeiling.cpp): all the scrap a sector's map holds, every beacon's together. Reads only.
+    namespace Ceiling
+    {
+        int Of(StarMap *map);            // of a map just made (a beacon's event is gone once it was visited)
+        void NoteMap(StarMap *map, bool again);      // a sector's map was made (`again`: by a load)
+        void OfSector(int level, int &ceiling);      // a sector's number for the time line, once its map is made (-1 until then)
     }
 
     // A quest's event across Rewind's own loads (RewindQuests.cpp, issue #31): made anew only at the player's own
@@ -346,6 +362,7 @@ namespace Rewind
         bool KeepsUnsaved();             // the load about to come is Rewind's own and keeps that too
         bool CargoOverTwice();           // a demo of before 0.71 plays: its log has an over-capacity item twice
         bool LogBefore(double version);  // a demo whose log was made by the rules of before that version plays, here
+        bool JumpsTwice();               // a demo plays whose META counts a jump to the next sector twice (no jumps_rule)
         void MouseAsRecorded(long event);       // the game's mouse where the recording's was at that load (-1: the first)
         void ReleaseHeldButtons();              // the buttons the demo holds down let go, for a look (its undo: held again)
         // FTL's hotkeys as keys alone, list by list in FTL's order: the watching player's own, which a playback keeps
@@ -364,9 +381,10 @@ namespace Rewind
         bool GameHotkeys(HotkeyKeys &keys);
         void SetGameHotkeys(const HotkeyKeys &keys);
         int PlayersHotkey(const std::string &name);
+        const char *PlayersControl(int key);     // the watching player's own FTL control with this key, if any
         // The watching player's own options a playback keeps apart, where they set them anew while it runs: in
         // REWIND's play (FTL's options there are theirs: the keys, the event choice selection, the volumes; across
-        // RETURN's restore, which would take them back), and the web player's volumes.
+        // RETURN's restore, which would take them back), and in FTL's options while watching (the volumes, the keys, OwnLook).
         struct Own
         {
             bool changed;
@@ -377,6 +395,39 @@ namespace Rewind
         Own KeptOwn();
         void PutBackOwn(const Own &own);
         void SetPlayersVolumes(int sound, int music);
+        void OwnSet();                   // (another of theirs set while a demo is watched: saved as the playback ends)
+        // FTL's options that are the watching player's own besides, how the game looks and runs and nothing of what a run does:
+        // as its settings have them now; and set while a demo is watched, theirs after it too.
+        struct OwnLook
+        {
+            bool vsync, frameLimit, lowend, colorblind, showPaths, achPopups, altPause;
+        };
+        OwnLook GameLook();
+        void ShowPlayersLook();          // the settings as the player's own are, whatever the demo's clicks made of them (in a look)
+        void SetPlayersLook(const OwnLook &look);
+        // The window's mode (FTL's three values of full screen or a window) as FTL last applied it: kept over a restore, which
+        // takes back FTL's record of it and not the window.
+        struct WindowMode
+        {
+            int fullscreen = 0, current = 0, last = 0;
+            bool known = false;
+            bool own = false;            // (switched in FTL's options while watching: saved as theirs)
+        };
+        WindowMode KeptWindowMode();
+        void PutBackWindowMode(const WindowMode &mode);
+        // The viewer's input while the demo runs ahead of their pause (Player::Ahead), kept until the game is back there,
+        // then given to it as if it came then: in game coordinates, the mouse's moves one after another as one.
+        struct HeldBack
+        {
+            static const int MAX = 64;
+            struct
+            {
+                int kind, args[7];
+            } list[MAX];
+            int count;
+        };
+        HeldBack TakeHeldBack();         // (and none is kept any more)
+        void GiveBack(const HeldBack &held);
         // REWIND: the playback taken over at its tick (between ticks): the demo's input no longer played, the watching
         // player's played and kept (the fragment), the playback's sandbox as it was. False if it can't be.
         bool TakeOver();
@@ -532,6 +583,7 @@ namespace Rewind
         double VirtualTime();            // what the game's clock (time_now) says on the main thread
 
         void Seed(uint32_t seed);        // a new run's seed
+        void Key(int key);               // a key pressed for the player, down and up: an input like theirs, recorded like it
     }
 
     // The demo file (RewindDemo.cpp; docs/demo-format.md): a header, chunks with a CRC-32C each, a SHA-256 at the end.
@@ -656,9 +708,10 @@ namespace Rewind
         // The annotation log (LOGS): what the run did, for the player's log panel. Kinds as LOGS has them.
         // (LOG_SPEED, since 0.70: the speed keys were used from here on. The player's, as a note is: a replay has none.)
         // (Since 0.72: LOG_RENAMED, a crew member's new name; LOG_LEFT, an item left behind for want of room; LOG_OFFERED, what
-        // a store had for sale; LOG_FOUGHT, a fight that ended.)
+        // a store had for sale; LOG_FOUGHT, a fight that ended. Since 0.73: LOG_SHOTS, a fight's shots and damage by weapon;
+        // LOG_MOMENT, one of its close calls: Fights; LOG_GAVE, after a LOG_CHOICE, the box's event: Choices::Gave.)
         enum LogKind { LOG_CHOICE, LOG_BOUGHT, LOG_SOLD, LOG_GAINED, LOG_LOST, LOG_UPGRADED, LOG_NOTE, LOG_DIED, LOG_DISMISSED, LOG_CLONED, LOG_SPEED,
-                       LOG_RENAMED, LOG_LEFT, LOG_OFFERED, LOG_FOUGHT };
+                       LOG_RENAMED, LOG_LEFT, LOG_OFFERED, LOG_FOUGHT, LOG_SHOTS, LOG_MOMENT, LOG_GAVE };
         struct LogLine
         {
             uint32_t tick;               // (a note's: when its box opened)
@@ -668,6 +721,15 @@ namespace Rewind
         };
         std::vector<LogLine> ReadLog(const std::string &demo);
         std::vector<LogLine> Shown(const std::vector<LogLine> &log);   // ... as it is shown: a demo's of before 0.72 with its renames
+        // Whether a fight of a demo's log or META is the one before it once more: 0.72 and 0.721 logged a fight left by a jump to
+        // the next sector again, for the two seconds until the ship arrived. (The site: leftTwice, src/runsum.ts.)
+        struct Fight
+        {
+            std::string ship, how;
+            int hull, ticks;
+        };
+        Fight FightOf(const LogLine &line);   // a LOG_FOUGHT line's
+        bool LeftTwice(const Fight &was, const Fight &now);
         void AfterTick();                // recording or playing: what changed
         // What a playback worked out again: its markers and log so far (the demo's INDX and LOGS, but for its idle
         // stretches and notes, which only a recording sees), and the pauses it counted (the player's, the game's).
@@ -708,6 +770,26 @@ namespace Rewind
         // The watch over (the main menu): the run's loops (a fire, a breach, ...) stopped. FTL updates them only while
         // a run is played, so one left sounding at the way out sounded on in the main menu.
         void StopLoops();
+        // While the demo runs ahead of a pause, unseen (Player::Ahead), the music plays on and the game there is kept from
+        // it (Player's hooks). BASS changes one thing by itself meanwhile, at a track's end: the track, and what tells of
+        // its end. They stay over the way back.
+        struct Track
+        {
+            bool known;
+            int current;
+            uint32_t sync;
+        };
+        Track TrackNow();
+        void PutTrack(const Track &track);
+        // FTL's main menu ends a fight's music as it opens (SoundControl::StopCombat, nothing where the fight flag is off): the
+        // flag is off while this lives, if `held`, and as it was after.
+        struct FightHeld
+        {
+            explicit FightHeld(bool held);
+            ~FightHeld();
+            bool *flag;
+            bool was;
+        };
     }
 
     // The web player's build (RewindWeb.cpp): a demo opened from the page it is watched on.
@@ -719,7 +801,39 @@ namespace Rewind
         // A setting the viewer changed (the watching OPTIONS): told to the page, which keeps it with the viewer's
         // account or in the browser and starts the next demo with it (profiles.ini). Elsewhere nothing.
         void SettingChanged(const std::string &key, const std::string &value);
+        // What a keyframe's restore leaves as it is: what the page was told last (else it isn't told what changed since),
+        // and whether the link's PLAY FROM HERE is still to be asked (else RETURN, back at its moment, asks again).
+        struct Keep
+        {
+            uint32_t second, tick, step;
+            bool busy, play;
+        };
+        Keep Kept();
+        void PutBack(const Keep &keep);
+#ifdef REWIND_WEB
+        bool ShowsPointer();             // the page can show the watching player's pointer itself (RewindCursor.cpp)
+        void TellPointer(bool on);       // ... and does from now on, or no longer
+#endif
     }
+
+    // The watching player's own pointer as the system's cursor (RewindCursor.cpp): the system moves it, however long the
+    // game takes for a frame.
+    namespace Cursor
+    {
+        // Each drawn frame: whether the watching player's dot shows. True: the system's cursor is the dot, none to draw.
+        bool Follow(bool dot);
+        // What a keyframe's restore leaves as it is: what the system was told last.
+        struct Keep
+        {
+            bool shown;
+            int radius;
+            uintptr_t window, dot, none;
+        };
+        Keep Kept();
+        void PutBack(const Keep &keep);
+    }
+
+    namespace Style { struct Box; }   // (a place on the screen: below)
 
     // Watching a demo (RewindPlayer.cpp): a playback the player starts, steers and leaves.
     namespace Player
@@ -739,10 +853,17 @@ namespace Rewind
         void SeekTo(uint32_t tick);      // re-simulated: on from here, or from the demo's start
         uint32_t LineTick();             // the demo's tick now, or a seek's target (a link to a moment); NO_ACTION: no demo
         uint32_t LineNow();              // the time line's time there, in ticks
+        uint32_t LineOutOfStep();        // out of step and playing on: the time line's time it began at; NO_ACTION: in step
+        // A link that lets its reader play on from a moment (the web player's "-rewind"): Hold, before the demo goes
+        // there: it stands there as it arrives. Then, each frame until it says true: the question, PLAY or WATCH. PLAY
+        // is REWIND's click, and the play begins with FTL's own pause.
+        void HoldForPlay();
+        bool AskPlay();
         void SeekToLine(uint32_t time);  // a seek to a time of the time line
         void BackInStep();               // one of the demo's saves is loaded: out of step no longer (Input's)
         void Mouse(int x, int y);        // the watching player's mouse (game coordinates)
         bool Press(int x, int y);        // ... and its click: on the controls (the time line: a seek); false: not theirs
+        bool Release();                  // ... let go: true if it held one of the two windows
         bool LookAllows(bool key, bool down, bool left, int a, int b);   // a look's key or button: one to look with
         bool Look(bool begins, bool atPointer);   // paused: the watching player's input goes into the game, to look
                                          // around (true: it does)
@@ -752,11 +873,23 @@ namespace Rewind
         bool FullSensors();              // drawn as if the player's sensors showed everything
         bool TravelBars();               // OPTIONS' auxiliary info shown now: the enemy's shots in flight (RewindAux.cpp)
         bool RoomOxygen();               // ... each room's oxygen
+        bool OtherChoices();             // the window with what an event's choices bring is shown (RewindChoices.cpp)
+        bool HitWindow();               // ... the one with both sides' hit probabilities (RewindFights.cpp)
+        int ChoiceTaken(const ChoiceBox &box);   // the choice the run takes in this open box, from 1 (0: the demo doesn't say)
+        const Index::LogLine *AnswerBefore(uint32_t tick);   // the last choice the run made at or before a tick (nullptr: none)
+        std::string PlaceOf(uint32_t tick);   // "Sector 6 - Beacon 3"; "" where the demo doesn't say
         // An option of OPTIONS (its key) as the demo being watched has it now; false if it takes effect only as a demo
         // begins. SetWatchOption: changed for this watch at once.
         bool WatchOption(const std::string &key, bool &on);
         void SetWatchOption(const std::string &key, bool on);
         bool SpeedsUnsaid();             // the demo says that the speed keys were used, but not how fast (before 0.72)
+        // The top right's: the speed the run was played at (recorded_speed), and the watcher's own; 0: not shown.
+        void SpeedsShown(double &run, double &own);
+        bool TakesSpeedKeys();           // a demo is watched: the speed keys are its viewer's (Speed)
+        void SpeedChosen();              // ... one was switched: a fast forward under way ends
+        void StepSpeed(int step);        // ... Speed up (1), Speed down (-1)
+        void FollowSpeedKeys();          // ... each frame: the demo's speed as they have it
+        bool PausedForViewer();          // the viewer paused the demo: its sign is at the top right
         // An option of several choices (OPTIONS' drop-down lists: ff_speed, ff_lead), as the demo has it now; set at once.
         bool WatchChoice(const std::string &key, std::string &value);
         void SetWatchChoice(const std::string &key, const std::string &value);
@@ -777,6 +910,13 @@ namespace Rewind
         bool RewindHeld();               // ... and RETURN's question holds the game, or its answer is under way (no tick)
         void NoteInput(const std::string &text);   // a line of it: the demo's key, click or wheel as it plays
         float BarTop();                  // the controls' top edge (the enemy window ends above it)
+        // The hit probabilities' window or the outcomes': where it stands (its own place in x, y, or the one the viewer
+        // dragged it to, whole on the screen), and the X on its frame.
+        enum Pane { OUTCOMES, HITS, LAST_EVENT };   // (LAST_EVENT: the outcomes too, while no event's box is open; a place of its own)
+        void PlaceWindow(Pane window, float &x, float &y, float w, float h);
+        bool PointerIn(const Style::Box &box);   // the viewer's pointer
+        bool WindowMoved(Pane window);   // the viewer dragged it somewhere
+        void WindowClose(bool hits, float x, float y, float w);
         void RecordedClick(int x, int y, bool right);   // a click the demo plays: a ring where it is
         bool BeforeTick();               // a keyframe due, or one to go back to (Memory); false: no tick now
         void Render();                   // the controls and the rings, before the game's cursor
@@ -786,6 +926,12 @@ namespace Rewind
         bool HideGameCursor();           // paused, the pointer on Rewind's controls: FTL's cursor isn't theirs
         bool ViewerCursor(int &x, int &y);   // paused by the viewer: FTL's cursor drawn at their pointer (x, y)
         bool Quiet();                    // its sounds quiet: the game runs unseen (a seek)
+        // The demo runs ahead of the viewer's pause, unseen: nothing is drawn, the viewer's input ends it and waits.
+        bool Ahead();
+        void AheadFrame();               // each frame, before its ticks: it is over, the game back at the pause
+        void StillFrame();               // a frame without a tick, after PausedFrame: it begins once the viewer is still
+        void Stirred();                  // the viewer did something (Input's HoldBack)
+        bool Moved(int x, int y);        // ... the mouse, to elsewhere than it was
         void KeepQuiet();                // after FTL set a volume: silent again while it is quiet
         bool DemosVolume();              // FTL's options set the volume for the demo's player, not the watching one
         bool SeekScreen();               // a seek runs: its box is drawn in place of the game
@@ -808,6 +954,9 @@ namespace Rewind
         bool TimerSwitch(bool down, int x, int y);   // Input::Allow's: a click on the pause menu's HIDE/SHOW TIMER
         bool Seeking();
         bool Watching();
+        bool OwnOptionsOpen();           // FTL's options, opened by the viewer while watching (not the demo's)
+        bool OwnMenuOpen();              // ... or the menu they are opened from
+        bool GameWindowOpen();           // one of FTL's windows is open: an event's box, the ship's screens, a store, the map
         bool RewindButtonShown();        // REWIND under FTL's scrap box this frame (the hull warning goes under it)
         void RestoreProfile();          // the player's profile back from its file, as a playback ends
         bool LoadProfile(const std::string &path);   // a profile file into memory (nothing written)
@@ -887,7 +1036,122 @@ namespace Rewind
     }
 #endif
 
+    // What the fights were like (RewindFights.cpp): their shots against the odds, the damage by weapon, the close calls.
+    namespace Fights
+    {
+        struct Weapon
+        {
+            int target = 0;              // the ship it came at: 0 the player's, 1 the enemy's
+            int side = 0;                // who shot: 0 the player, 1 the enemy, 2 nobody (ASTEROID, BATTERY), 3 no shot ("-": fires, crew, ...)
+            std::string name;            // the weapon's or drone's blueprint; SHARDS a crystal ship's, SURGE the flagship's
+            int shots = 0;               // that came at the ship; of them:
+            int missed = 0, shield = 0, hit = 0;
+            int rolled = 0;              // ... those the evasion had its say on (not a beam: it can't miss; not flak gone wide)
+            int evaded = 0;              // of these: missed
+            int chance = 0;              // ... their chances to hit, added up, in percent: 100 less the evasion of that moment
+            int spread = 0;              // ... of each, the chance to hit x (100 - it)
+            int hull = 0, systems = 0;   // the damage done
+        };
+        struct Line
+        {
+            int kind, value;             // LOG_SHOTS: 1 a fight's, 0 what came outside one; LOG_MOMENT: which
+            std::string text;
+        };
+        enum Moment { HULL = 1, CREW, MEMBER, SYSTEMS, JUMP };
+        void Reset();
+        void Tick(ShipManager *own, ShipManager *enemy, const CompleteShip *enemyShip, bool fight, bool beaten);   // Index's, once a tick
+        void Begins(ShipManager *own, ShipManager *enemy);
+        std::vector<Line> Ends(ShipManager *own, ShipManager *enemy, bool lost);   // the log's lines of the fight that ends
+        std::vector<Line> Rest();        // ... of what came since
+        const std::vector<Weapon> &Current();                  // since the last line
+        std::vector<Weapon> Read(const std::string &text);     // a LOG_SHOTS line's
+        void Add(Weapon &to, const Weapon &w);                 // sums
+        void Add(std::vector<Weapon> &to, const Weapon &w);    // ... by weapon
+        std::string Title(const Weapon &w);                    // its name, as the game shows it
+        double Expected(const Weapon &w);                      // how many of its rolled shots hit on average (a shield's stop is a hit)
+        // How many of a side's shots should have hit, how many did, and the difference, in percent of the shots: as they are
+        // shown (the difference is the one between the two numbers shown).
+        struct Rates
+        {
+            std::string expected, real, difference;
+        };
+        Rates RatesOf(int shots, int evaded, int chance, int digits);   // (`digits`: after the point, 0 or 1)
+        // How lucky the one who shot was: of 100 tries with the same shots, how many hit less often (just as often: half).
+        // 50 is average, and what a rate close to the expected one gives; -1: nothing was left to chance.
+        int Luck(int shots, int evaded, int chance, int spread);
+        // Whether the real rate is less than 1% from the expected one: nobody's luck, however sure the shots were.
+        bool AsExpected(int shots, int evaded, int chance);
+        int Luck(const Weapon &w);
+        const char *LuckWord(int luck);                        // "very unlucky" up to 5, "unlucky" to 25, "average", "lucky" from 75, "very lucky" from 95
+        // While a demo is watched: both sides' hits in the fight at hand, or in the last one (the L key). A demo of 0.73
+        // on has every fight's numbers in its log; of an older one those of the fights it played through here are known
+        // (kept over the restores of the seeks: Player's Keep).
+        struct Count
+        {
+            int shots, missed, shield, hit, chance, spread;   // (of the rolled shots)
+        };
+        struct Fought
+        {
+            uint32_t from, until;        // the fight's ticks
+            bool known;
+            Count of[2];                 // the player's shots, the enemy's
+            char enemy[48];              // the enemy ship's blueprint ("": not known)
+        };
+        struct Seen
+        {
+            static const int MOST = 200;
+            int fights;
+            bool told;                   // from the demo's log: all of them
+            Fought fought[MOST];
+        };
+        void Open(const std::string &demo);   // a demo is watched from now on
+        const Seen &Kept();
+        void PutBack(const Seen &seen);
+        void Render();
+        float LeftTop();             // its top while it stands on the left, where the log is (the flagship's fight); else 0
+        std::string EnemyTitle(const std::string &blueprint);   // an enemy ship's name, from its blueprint's
+        std::string Words(int moment, const std::string &text);   // a LOG_MOMENT line, as it is shown
+        uint32_t Ago(const std::string &text);                 // ... and how many ticks before the line it was
+    }
+
     // Auxiliary info while a demo is watched (RewindAux.cpp): drawn from FTL's own drawing.
+    // What each choice of an event's box brings, while a demo is watched (RewindChoices.cpp).
+    namespace Choices
+    {
+        // An event answered as a demo played through it here: what the window said of it. Letters only: the last ones are
+        // kept over the restores of the seeks (Player's Keep).
+        struct Told
+        {
+            uint32_t tick;               // when (0: none)
+            char text[200], rows[1800];
+        };
+        struct Seen
+        {
+            static const int MOST = 10;
+            int next;
+            uint32_t looked;             // the answer looked up last (LookedUp)
+            static const int SINGLE = 40;
+            int nextSingle;
+            uint32_t single[SINGLE];     // answers in a box with one way on: no choice, whatever its words
+            Told told[MOST];
+        };
+        void Open();                     // a demo is watched from now on
+        const Seen &Kept();
+        void PutBack(const Seen &seen);
+        void Answered(const ChoiceBox &box, int choice);   // the demo's player picks a choice (from 0)
+        bool Room();                     // none of FTL's screens is in the window's way (an event's box may be open)
+        bool Offers();                   // an event's box with choices is open, nothing over it
+        void Render();                   // the outcomes: of the open box, else of the last event
+        uint32_t Asked(int x, int y);    // on the window's button that looks an event up: its answer's tick; else NO_ACTION
+        void LookedUp(uint32_t tick);    // ... it is, now (0: it wasn't, after all)
+        uint32_t Unknown(uint32_t now);  // the last event at a tick, neither played through here nor looked up: its answer's tick; else NO_ACTION
+        float LeftTop();                 // the window's top while it stands on the left, where the log is; else 0
+        // The event whose box is answered, for the log (LOG_GAVE): its name in the game's data, a line break, and in numbers
+        // what it brought or took ("scrap=23 fuel=2 hull=-5"), with the chosen event's where that has no box of its own.
+        // "": the box isn't an event's.
+        std::string Gave(const ChoiceBox &box, int choice);
+    }
+
     namespace Aux
     {
     }
@@ -898,6 +1162,9 @@ namespace Rewind
         // Why a demo of that HEAD can't be watched here ("" when it can): its game's rules (the game's data's
         // among them) or its version of Rewind. The demo list says it; the web player before it opens one.
         std::string HeadProblem(const std::vector<std::pair<std::string, std::string>> &head);
+        // That problem is the game data's rules alone (data/'s files, a mod's: this game's file, the demo's or
+        // both): the demo plays here all the same, out of step where the rules differ.
+        bool OtherData(const std::vector<std::pair<std::string, std::string>> &head);
         struct Summary
         {
             std::string file;            // its name in the demos folder
@@ -911,6 +1178,10 @@ namespace Rewind
             bool otherData = false;      // the problem: other game data's rules (a game file that has them plays it)
             std::string Head(const std::string &key) const;
             std::string Meta(const std::string &key) const;
+            // The run's jumps, and each sector's: META's, a jump to the next sector counted once in an older demo's too
+            // ("" and none: its META doesn't say).
+            std::string Jumps() const;
+            std::vector<std::string> SectorJumps() const;
         };
         std::vector<Summary> List();     // the demos folder's, from the cache where it is current
         std::vector<Summary> List(const std::string &folder);   // a folder's (its own cache)
@@ -1035,7 +1306,12 @@ namespace Rewind
         bool Decode(const std::string &typed, Code &code, std::string &text, std::string &problem);
         std::string ShipBlueprint(int ship);   // a code's ship (0-27): its blueprint ("" for none)
         std::string Describe(const Code &code);   // "Kestrel B, Hard, AE, seed 123456789, no pause"
+        // A demo's run once more, as a new one of the player's own (the demo browser's "Play again..."): why it can't be
+        // ("" if it can); and the window that asks, then starts it (`leave` closes what stands over the main menu).
+        std::string CantPlayAgain(const Library::Summary &demo);
+        void PlayAgain(const Library::Summary &demo, std::function<void()> leave);
         void HangarOpens();              // a new hangar: no code in it yet
+        void HangarTick();               // PLAY AGAIN's run starts, once nothing of Rewind's is open over the hangar
         // ...and open: never on a ship the profile hasn't unlocked (one a cycle run was played with, left in it)
         void HangarOpened();
         void RenderHangar();             // the hangar's RUN CODE button, and what it set
@@ -1088,7 +1364,12 @@ namespace Rewind
         uint32_t NextAhead();            // the tick of the next keyframe ahead (NO_KEYFRAME: none)
         size_t UndoBytes(uint32_t key);  // what going to that keyframe applies, back or ahead: records, in bytes
         bool GoTo(uint32_t tick);        // the game's memory as at the newest keyframe at or before it (the position)
-        void DropAhead();                // the keyframes ahead go (REWIND: no room for its keyframe among them)
+        void DropAhead(const char *why = "no room for REWIND's keyframe among them");   // the keyframes ahead go
+        // The game exactly as it is between two ticks, set aside while it runs on ahead unseen (Player: a pause's), and
+        // back to it: 2 as it was, 1 only as at the position's keyframe then, 0 no way back.
+        bool SetAside();
+        int BackFromAside();
+        void DropAside();                // (the game never left it)
         void Prepare(uint32_t spacing);  // the demo run through as it opens: thinning keeps that spacing if it can
         void KeyframeUse(size_t &bytes, size_t &budget);   // what the keyframes hold now, and may
         void DropKeyframes();            // (and keyframes on again, if memory had run out)
@@ -1427,7 +1708,7 @@ namespace Rewind
         std::string GameExecutable();    // FTLGame.exe's, FTL.amd64's path
         bool Trash(const std::string &path);   // a file, or a folder (with '/'), to the Recycle Bin, Linux's Trash
         // Trash keeps it there: Windows has no Recycle Bin on some drives (a network drive), or one switched off or
-        // smaller than it, where it is deleted for good.
+        // smaller than it, and Linux no trash on a drive the player can't write the top folder of; there Trash deletes for good.
         bool HasTrash(const std::string &path);
         void Explore(std::string path);  // a folder shown in the system's file manager
         void ShowFile(const std::string &file);   // a file's folder, with the file marked (Linux: the folder)
@@ -1496,8 +1777,9 @@ namespace Rewind
     {
         enum Action
         {
-            WATCH_PAUSE, WATCH_REWIND, WATCH_FASTER, WATCH_SLOWER, WATCH_FRAME, WATCH_BACK, WATCH_ON, WATCH_START,
-            WATCH_SKIP, WATCH_RETRACT, WATCH_BAR, WATCH_SENSORS, WATCH_MAP, WATCH_OXYGEN, WATCH_TIMER, WATCH_CLIP,
+            WATCH_PAUSE, WATCH_REWIND, WATCH_FASTER, WATCH_SLOWER, WATCH_FRAME, WATCH_FRAME_BACK, WATCH_BACK, WATCH_ON, WATCH_START,
+            WATCH_SKIP, WATCH_RETRACT, WATCH_BAR, WATCH_SENSORS, WATCH_MAP, WATCH_OXYGEN, WATCH_CHOICES, WATCH_HITS, WATCH_TIMER,
+            WATCH_CLIP,
             PLAY_NOTE, SPEED_UP, SPEED_DOWN, MENU_NEWEST,
             // (The speed keys, each with a speed of its own: on the SPEED page.)
             SPEED_1, SPEED_2, SPEED_3, SPEED_4, SPEED_5, SPEED_6, SPEED_7, SPEED_8, ACTIONS, NONE = -1
@@ -1553,12 +1835,30 @@ namespace Rewind
         void SetToggles(int slot, bool toggles);
         void Defaults();                 // every key's speed and kind as by default
         std::string Text(double value);  // "2", "2.5", "12.25"
+        // Where the place of Render's lines at the top right begins, as wide as any speed's, shown or not, the demo paused or
+        // not: what else stands up there ends left of it, and doesn't move as they come and go.
+        float LinesFrom();
         double Parse(const std::string &text);   // ... read back (0: no number)
-        bool Key(int key, bool down);    // Input::Allow's: one of the speed keys, taken, or not
+        bool Key(int key, bool down);    // Input::Allow's and Player::Key's: one of the speed keys, taken, or not
+        double HeldSpeed();              // the held key's speed (0: none), and that of the one switched on
+        double SwitchedSpeed();
+        void SwitchOff();
+        // What a keyframe's restore leaves as it is: the keys held and switched on while a demo is watched.
+        struct Keep
+        {
+            bool on;
+            int onSlot, where;
+            double walked;
+            int held[4][2], taken[8];
+        };
+        Keep Kept();
+        void PutBack(const Keep &keep);
         void LostFocus();                // (the held key's release won't come)
         void Frame();                    // each frame, before its ticks: the rate set
         double Factor();                 // now (1: normal)
-        void Render();                   // the factor at the top right, while it isn't 1
+        GL_Color RunColor();             // at the top right: the speed the run is (or was) played at
+        GL_Color OwnColor();             // ... and the watcher's own
+        void Render();                   // the factor at the top right, while it isn't 1; a watched demo's (Player::SpeedsShown)
     }
 
     // Rewind's buttons in FTL's main menu (RewindBrowser.cpp): DEMOS and PROFILES, after STATS.

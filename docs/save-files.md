@@ -16,6 +16,6 @@ How to tell which:
 - Rewind's own bytes (its seeds, the quests' dice and a few numbers FTL's save leaves out) follow the save at the end
   of the file; a reader can ignore them.
 - Continue deletes `continue.sav`, as in vanilla FTL, until the game saves again. Rewind's own checkpoints (about every
-  two minutes, the run saved and loaded again in place) keep it, since 0.72.
+  minute, the run saved and loaded again in place) keep it, since 0.72.
 - Watching a demo never writes `continue.sav`: a playback saves to `rewind_playback.sav` in
   `<Rewind folder>/profiles/<active>/`.

@@ -22,7 +22,7 @@ The buttons:
 | Button | What it does |
 |---|---|
 | WATCH | Plays the picked demo |
-| DETAILS | The run's summary: ship, result, times, sectors, equipment, and the demo's file, rules and mods |
+| DETAILS | The run's summary: ship, result, times, sectors, equipment, the hit probabilities and the damage of its fights, its highlights to click and watch, and the demo's file, rules and mods |
 | VERIFY | Checks that the demo is a real, unedited run |
 | HINDSIGHT | Adds the run to FTL Hindsight's database |
 | REPORT | Writes the run as one HTML file, to open in a web browser or to pass on: [A run's report](reports.md) |

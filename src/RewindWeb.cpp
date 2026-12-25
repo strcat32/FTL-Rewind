@@ -18,8 +18,11 @@ namespace Rewind
         static int g_menuFrames = 0;
         static uint32_t g_at = 0;                        // "-at": seconds of the time line to open at (0: the start)
         static uint32_t g_tick = 0;                      // "-tick": the demo's tick to open at (0: none)
+        static bool g_play = false;                      // "-rewind on": ... and the viewer may play on from there (Player::AskPlay)
         static long long g_clock = 0;                    // "-now": the viewer's clock ahead of the web player's own, in seconds
+        static bool g_pagePointer = false;               // "-pointer page": the page shows the viewer's own pointer
         static uint32_t g_toldAt = Input::NO_ACTION;     // the time last told to the page, in seconds
+        static uint32_t g_toldTick = Input::NO_ACTION;   // ... and the demo's tick told with it
 
         // The demo after "-watch" on the command line (Windows' quoting: quotes group), or none.
         static const std::string &Demo()
@@ -47,6 +50,10 @@ namespace Rewind
                 if (args[i] == "-at") g_at = (uint32_t)std::strtoul(args[i + 1].c_str(), nullptr, 10);
                 // "-tick <tick>": the demo's tick it opens at (a link to a note's moment)
                 if (args[i] == "-tick") g_tick = (uint32_t)std::strtoul(args[i + 1].c_str(), nullptr, 10);
+                // "-rewind on": the link offers the play from there on, not only the view
+                if (args[i] == "-rewind") g_play = args[i + 1] == "on";
+                // "-pointer page": the page shows the viewer's own pointer itself, when it is told to (RewindCursor.cpp)
+                if (args[i] == "-pointer") g_pagePointer = args[i + 1] == "page";
                 // "-now <seconds since 1970>": the viewer's clock (the web player's own starts at a fixed date)
                 if (args[i] == "-now")
                 {
@@ -89,6 +96,11 @@ namespace Rewind
             Tell(("fragment " + file).c_str());
         }
 
+        // "rewind-web: pointer on" and "pointer off": the viewer's own pointer, the dot, as the canvas's cursor (the
+        // browser moves it, however busy the game is), or the canvas without one.
+        bool ShowsPointer() { return Watching() && g_pagePointer; }
+        void TellPointer(bool on) { Tell(on ? "pointer on" : "pointer off"); }
+
         // "rewind-web: setting <key> <value>" (a key is a word; the value the rest of the line).
         void SettingChanged(const std::string &key, const std::string &value)
         {
@@ -101,24 +113,84 @@ namespace Rewind
         static bool g_told = false;
         // Once the demo is open: where the time line is, told each time its second changes ("rewind-web: at 9138
         // 548280": the second, and the demo's tick), for the page's link to this moment. (The link names the tick: what
-        // the time line counts has changed before.)
+        // the time line counts has changed before.) While the viewer has paused, each time its tick changes: the link
+        // is to what they see, a single tick on or back too.
         static bool g_isOpen = false;
         static void TellTime()
         {
             uint32_t now = Player::LineNow();
             if (now == Input::NO_ACTION) return;
-            uint32_t seconds = now / Tick::RATE;
-            if (seconds == g_toldAt) return;
+            const uint32_t seconds = now / Tick::RATE, tick = Player::LineTick();
+            if (seconds == g_toldAt && (tick == g_toldTick || !Player::PausedForViewer())) return;
             g_toldAt = seconds;
+            g_toldTick = tick;
             char text[32];
-            snprintf(text, sizeof(text), "at %u %u", seconds, Player::LineTick());
+            snprintf(text, sizeof(text), "at %u %u", seconds, tick);
             Tell(text);
+        }
+
+        // Out of step and playing on: "rewind-web: out of step <second>" (the time line's second it began at), and
+        // "rewind-web: in step" once one of the demo's saves has put the game right. Told when it changes: the page
+        // says so under the player where the rules differ (the game's own notice shows either way).
+        static uint32_t g_toldStep = Input::NO_ACTION;
+        static void TellStep()
+        {
+            const uint32_t since = Player::LineOutOfStep();
+            const uint32_t second = since == Input::NO_ACTION ? since : since / Tick::RATE;
+            if (second == g_toldStep) return;
+            g_toldStep = second;
+            if (second == Input::NO_ACTION)
+            {
+                Tell("in step");
+                return;
+            }
+            char text[40];
+            snprintf(text, sizeof(text), "out of step %u", second);
+            Tell(text);
+        }
+
+        // "rewind-web: busy on" while the game runs ticks nobody sees (a seek), "busy off" after: the page's worker then
+        // runs its frames one right after the other, instead of each at the screen's next picture (6% of a seek was
+        // waiting for one).
+        static bool g_toldBusy = false;
+        static void TellBusy()
+        {
+            const bool busy = Player::Quiet();
+            if (busy == g_toldBusy) return;
+            g_toldBusy = busy;
+            Tell(busy ? "busy on" : "busy off");
+        }
+
+        Keep Kept() { return Keep{g_toldAt, g_toldTick, g_toldStep, g_toldBusy, g_play}; }
+        void PutBack(const Keep &keep)
+        {
+            g_toldAt = keep.second;
+            g_toldTick = keep.tick;
+            g_toldStep = keep.step;
+            g_toldBusy = keep.busy;
+            g_play = keep.play;
         }
 
         static void AfterFrame()
         {
             if (!Watching()) return;
-            if (g_isOpen) TellTime();
+            if (g_isOpen)
+            {
+                TellTime();
+                TellStep();
+                TellBusy();
+                if (g_play && Player::AskPlay()) g_play = false;
+                // While the demo runs ahead of a pause nothing is drawn, and a drawn frame is where the page's worker takes
+                // its turn ("rewind-web: turn": it hands over the viewer's input and fetches the sound) and where the web
+                // player lets the game's other threads run (Sleep: FTL's window has one of its own, which takes the input).
+                // So after each of these frames (30 ms) both are asked for: the input that ends the pass would wait until
+                // the pass is over.
+                if (Player::Ahead())
+                {
+                    Tell("turn");
+                    Sleep(0);
+                }
+            }
             if (g_told) return;
             if (g_opened)
             {
@@ -128,6 +200,7 @@ namespace Rewind
                     g_told = true;
                     g_isOpen = true;
                     Tell("open");
+                    if (g_play) Player::HoldForPlay();
                     if (g_tick)
                     {
                         Log("Web: the link's moment: tick %u", g_tick);
@@ -155,8 +228,14 @@ namespace Rewind
             g_opened = true;
             Log("Web: watching %s", Demo().c_str());
             Tell("opening");
-            // (As the demo list does: a demo of other rules, such as another ftl.dat's modded data/ files, isn't
-            // opened, and the page says why. Modded images, sound or translations play FTL's own demos.)
+            // (As the demo list does: a demo of another game, or of a newer version, isn't opened, and the page says
+            // why. Modded images, sound or translations play FTL's own demos.)
+            // A demo of other rules in the game's data alone (data/'s files, a mod's: the viewer's ftl.dat's, the
+            // demo's, or both) plays all the same (since 2026-12-20; before, it wasn't opened and the page stood at FTL's
+            // main menu): the page has the viewer's one file, where the game has WATCH ANYWAY and other game files to
+            // start again with. It plays under this file's rules (Player::OtherRules: nothing is tried again where
+            // it goes out of step), and the page is told whose rules are modded ("other rules file|demo|both"), to
+            // say so and offer another ftl.dat. Most small mods never matter to a run: it stays in step.
             std::vector<Rewind::Demo::Chunk> chunks;
             std::string error;
             if (Rewind::Demo::ReadStart(Demo(), chunks, error))
@@ -167,7 +246,15 @@ namespace Rewind
                     if (c.tag == "HEAD") Rewind::Demo::ParsePairs(c.data, head);
                 }
                 const std::string problem = head.empty() ? std::string() : Library::HeadProblem(head);
-                if (!problem.empty())
+                if (!problem.empty() && Library::OtherData(head))
+                {
+                    const bool mine = Input::Rules(Input::Head()).find(" with ") != std::string::npos;
+                    const bool theirs = Input::Rules(head).find(" with ") != std::string::npos;
+                    Log("Web: %s is watched under other rules than its own: %s", Demo().c_str(), problem.c_str());
+                    Tell(mine && theirs ? "other rules both" : mine ? "other rules file" : "other rules demo");
+                    Player::OtherRules();
+                }
+                else if (!problem.empty())
                 {
                     Log("Web: %s isn't opened: %s", Demo().c_str(), problem.c_str());
                     g_told = true;
@@ -230,6 +317,8 @@ namespace Rewind
         std::time_t Now() { return std::time(nullptr); }
         void FragmentKept(const std::string &) {}
         void SettingChanged(const std::string &, const std::string &) {}
+        Keep Kept() { return Keep(); }
+        void PutBack(const Keep &) {}
     }
 }
 #endif

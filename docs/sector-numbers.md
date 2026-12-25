@@ -80,6 +80,7 @@ and a sector the run ended in isn't a whole one.
 - **At first, with nothing.** A page shows the run's own numbers.
 - **Mean shortest route**, **Mean best route** and **Mean ceiling**: three yardsticks from the game itself.
   [Yardsticks](#yardsticks) below says how they are made.
+- **Map ceiling**: all the scrap that the run's own maps held. In demos recorded since 0.73.
 - **This player's runs**: the same player's other runs of the same difficulty. On the site these are the runs the
   player uploaded. In a report they are the runs in your own demos, if you ticked
   [Compare with my own runs](reports.md#your-own-runs). Fewer than 3 runs or sectors say nothing and aren't used.
@@ -112,6 +113,11 @@ In every sector the shortest route is the lowest of the three and the ceiling th
 played. It shows the mean over 1,000 maps that FTL generated for the same kind of sector, at the same sector number
 and difficulty. So the site calls them **Mean shortest route**, **Mean best route** and **Mean ceiling**. A single
 map can hold clearly more or less than the mean.
+
+**The map ceiling is the run's own map.** Demos recorded since 0.73 say for every sector how much scrap its very map
+held, every beacon together. It is counted like the mean ceiling, as the run arrives in the sector: each beacon with
+the best its event can pay. What a fight pays is decided only when the fight ends, so it counts as it is on average.
+The table then says how much of that the run took. No run can take it all.
 
 A run's page shows each yardstick as a line across the sector's bar. The table below the chart has two columns for
 it: what the yardstick gives in that sector, and how much of it the run took, for example 57 %. Each tab has one

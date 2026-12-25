@@ -33,8 +33,10 @@ namespace Rewind
         // one back from the clone bay, or from boarding the enemy's ship, GAINED.)
         // (RENAMED, LEFT, OFFERED, FOUGHT: since 0.72. Before, a crew member renamed was one GAINED and one DISMISSED, one
         // sent away DIED, and an item left behind for want of room LOST.)
-        enum Log { CHOICE, BOUGHT, SOLD, GAINED, LOST, UPGRADED, NOTE, DIED, DISMISSED, CLONED, SPEED, RENAMED, LEFT, OFFERED, FOUGHT, LOG_COUNT };
+        enum Log { CHOICE, BOUGHT, SOLD, GAINED, LOST, UPGRADED, NOTE, DIED, DISMISSED, CLONED, SPEED, RENAMED, LEFT, OFFERED, FOUGHT, SHOTS, MOMENT, GAVE, LOG_COUNT };
         static const double LOG_FOLLOWS = 0.72;      // (the version these rules begin with: Input::LogBefore)
+        static const double FIGHTS_TOLD = 0.73;      // ... and SHOTS, MOMENT (Fights), GAVE
+        static const double LEFT_ONCE = 0.73;        // ... and a fight that a jump to the next sector ended is one: below, LeftTwice
 
         struct Entry
         {
@@ -53,20 +55,28 @@ namespace Rewind
             bool fight = false, store = false, event = false, bossDying = false, over = false;
             int pause = 0;                       // 1 the player's, 2 the game's own (bAutoPaused)
             int eventChoices = 0;
+            int reactor = 0, scrap = 0, fuel = 0, missiles = 0, droneParts = 0, hull = 0;
+            bool shipScreens = false;            // the ship's screens open (the upgrades among them)
+            int reactorTemp = 0;                 // the upgrade screen's reactor levels clicked, not accepted yet
+        };
+
+        // ... and what the ship had: lists, which cost far more to make than all the rest of a tick's look. They are made
+        // anew only in a tick that finds something they are made from changed (Tell).
+        struct Lists
+        {
             std::vector<std::string> items;      // weapons, drones, augments and cargo, "<type> <blueprint>", sorted
             std::vector<std::string> waiting;    // ... those of them over capacity, with no room in the hold yet
             std::vector<std::string> crew;       // each a Member, sorted: the player's crew alive, on either ship
             std::vector<std::string> away;       // ... those of them on the enemy's ship (boarding)
             std::vector<std::string> dead;       // ... and those dead, still in a ship's list (dying, or waiting for the clone bay)
             std::map<int, int> systems;          // system id: its power capacity
-            int reactor = 0, scrap = 0, fuel = 0, missiles = 0, droneParts = 0, hull = 0;
-            bool shipScreens = false;            // the ship's screens open (the upgrades among them)
-            int reactorTemp = 0;                 // the upgrade screen's reactor levels clicked, not accepted yet
         };
 
         static std::vector<Entry> g_markers, g_log;
         static size_t g_markersTaken = 0, g_logTaken = 0;
         static Seen g_seen;
+        static Lists g_lists;                        // g_seen's
+        static std::string g_told;                   // what they were made from (Tell)
         static bool g_timerStarted = false;
         static bool g_timerStopped = false;
         static int g_settle = 0;                     // ticks to leave alone after a load
@@ -76,7 +86,12 @@ namespace Rewind
         static uint64_t g_settled = 0;
         static bool g_idle = false;
         static const uint32_t SETTLED_EVERY = 30;    // ticks between looks at the game's state
-        static std::vector<std::pair<int, std::string>> g_choices;   // taken during the tick (ChoiceBox::GetChoice)
+        struct Taken
+        {
+            int number;                      // the choice's, from 1
+            std::string text, gave;          // the box's text and the choice's; the box's event (Choices::Gave)
+        };
+        static std::vector<Taken> g_choices;   // taken during the tick (ChoiceBox::GetChoice)
         static std::vector<std::string> g_cloning;   // crew who died with a clone bay aboard: back, they are CLONED
         static std::vector<std::string> g_missing;   // boarders gone from the enemy's list alive, its ship still there
         static std::map<const CrewMember *, int> g_members;   // the player's crew seen, numbered (Member)
@@ -123,12 +138,12 @@ namespace Rewind
         enum SectorList
         {
             SCRAP, SPENT_UPGRADES, SPENT_REACTOR, SPENT_SYSTEMS, SPENT_EQUIPMENT, SPENT_CREW, SPENT_SUPPLIES, SPENT_REPAIR,
-            SPENT_EVENTS, SALES, HULL, DAMAGE, REPAIRED, HULL_LOW, SECTOR_LISTS
+            SPENT_EVENTS, SALES, HULL, DAMAGE, REPAIRED, HULL_LOW, CEILING, SECTOR_LISTS
         };
         static const char *const SECTOR_KEYS[SECTOR_LISTS] = {
             "sector_scrap", "sector_spent_upgrades", "sector_spent_reactor", "sector_spent_systems",
             "sector_spent_equipment", "sector_spent_crew", "sector_spent_supplies", "sector_spent_repair",
-            "sector_spent_events", "sector_sold", "sector_hull", "sector_damage", "sector_repaired", "sector_hull_low"};
+            "sector_spent_events", "sector_sold", "sector_hull", "sector_damage", "sector_repaired", "sector_hull_low", "sector_ceiling"};
         static std::vector<std::string> g_sectorTypes;
         static std::string g_systemsStart;                // the systems' levels as the demo's run began (SystemsText)
         static std::vector<std::pair<uint32_t, std::string>> g_levels;   // ... and each change of one since: its tick, "shields=4"
@@ -215,6 +230,7 @@ namespace Rewind
             g_battle = Battle();
             g_offerSector = 0;
             g_offerBeacon = -1;
+            Fights::Reset();
         }
 
         void Reset()
@@ -224,6 +240,8 @@ namespace Rewind
             g_log.clear();
             g_markersTaken = g_logTaken = 0;
             g_seen = Seen();
+            g_lists = Lists();
+            std::string().swap(g_told);
             g_settle = 0;
             std::string started = Input::GetMeta("timer_start");
             g_timerStarted = !started.empty();
@@ -258,7 +276,7 @@ namespace Rewind
                 std::vector<int> &numbers = g_sector[list];
                 for (const std::string &n : Split(Input::GetMeta(SECTOR_KEYS[list]))) numbers.push_back(n.empty() ? -1 : std::atoi(n.c_str()));
                 if (numbers.size() < g_sectorTypes.size()) numbers.insert(numbers.begin(), g_sectorTypes.size() - numbers.size(), -1);
-                if (!numbers.empty() && numbers.back() < 0 && list != HULL_LOW) numbers.back() = 0;
+                if (!numbers.empty() && numbers.back() < 0 && list != HULL_LOW && list != CEILING) numbers.back() = 0;
             }
             g_flagship = std::atoi(Input::GetMeta("flagship_phase").c_str());
             g_killsHull = std::atoi(Input::GetMeta("kills_hull").c_str());
@@ -449,7 +467,8 @@ namespace Rewind
             if (Input::GetMode() == Input::Mode::Off || !Enabled() || !gui || box != &gui->choiceBox) return;
             std::string text = EventText(box->mainText);
             if (choice < (int)box->choices.size()) text += "\n" + box->choices[choice].text;
-            g_choices.emplace_back(choice + 1, text);
+            g_choices.push_back(Taken{choice + 1, text, Input::LogBefore(FIGHTS_TOLD) ? std::string() : Choices::Gave(*box, choice)});
+            if (Input::GetMode() == Input::Mode::Play) Choices::Answered(*box, choice);
         }
 
         void NoteSession(int session, bool mark)
@@ -471,6 +490,16 @@ namespace Rewind
         }
 
         static const char *TypeOf(const std::string &blueprint);
+
+        // An item waiting over capacity, by its box on the equipment screen (Holds): its blueprint's name, "" for none.
+        static std::string Waiting(Equipment &screen, EquipmentBox *over)
+        {
+            if (!over || std::find(screen.vEquipmentBoxes.begin(), screen.vEquipmentBoxes.end(), over) == screen.vEquipmentBoxes.end()) return "";
+            const EquipmentBoxItem &item = over->item;
+            return item.pWeapon && item.pWeapon->blueprint ? item.pWeapon->blueprint->name
+                 : item.pDrone && item.pDrone->blueprint   ? item.pDrone->blueprint->name
+                 : item.augment                            ? item.augment->name : std::string();
+        }
 
         static Held Holds(ShipManager *ship, CommandGui *gui)
         {
@@ -505,11 +534,7 @@ namespace Rewind
             Equipment &screen = gui->equipScreen;
             for (EquipmentBox *over : {screen.overcapacityBox, static_cast<EquipmentBox *>(screen.overAugBox)})
             {
-                if (!over || std::find(screen.vEquipmentBoxes.begin(), screen.vEquipmentBoxes.end(), over) == screen.vEquipmentBoxes.end()) continue;
-                const EquipmentBoxItem &item = over->item;
-                const std::string name = item.pWeapon && item.pWeapon->blueprint ? item.pWeapon->blueprint->name
-                                       : item.pDrone && item.pDrone->blueprint   ? item.pDrone->blueprint->name
-                                       : item.augment                            ? item.augment->name : std::string();
+                const std::string name = Waiting(screen, over);
                 if (name.empty()) continue;
                 held.waiting.push_back(std::string(TypeOf(name)) + " " + name);
                 if (Input::CargoOverTwice() || std::count(held.cargo.begin(), held.cargo.end(), name) < 2) continue;
@@ -575,7 +600,7 @@ namespace Rewind
         // The player's crew, each a Member, sorted: alive (on their ship, and on the enemy's, boarding: a
         // teleport there and back is no loss and no gain), those of them away, and the dead still listed (dying; with a
         // clone bay, until the clone is made). `species`: the living, in the ships' order.
-        static void Crew(ShipManager *ship, ShipManager *enemy, Seen &now, std::vector<std::string> &species)
+        static void Crew(ShipManager *ship, ShipManager *enemy, Lists &now, std::vector<std::string> &species)
         {
             for (ShipManager *aboard : {ship, enemy})
             {
@@ -600,6 +625,89 @@ namespace Rewind
                 std::sort(names->begin(), names->end());
                 names->erase(std::unique(names->begin(), names->end()), names->end());
             }
+        }
+
+        // Everything the lists are made from (Holds, Items, Crew, the systems), told to `say` piece by piece, each text
+        // with its length before it and each group with its end after it: the same told, the same lists. Making them in
+        // every tick, to find them as they were, was a twelfth of a jump's time in a browser.
+        template <class F> static void Tell(ShipManager *ship, ShipManager *enemy, CommandGui *gui, F say)
+        {
+            const uint32_t END = ~0u, NONE = ~0u - 1;
+            auto number = [&say](uint32_t n) { say(&n, sizeof n); };
+            auto text = [&say](const std::string &s) {
+                const uint32_t n = (uint32_t)s.size();
+                say(&n, sizeof n);
+                say(s.data(), n);
+            };
+            if (ship->weaponSystem)
+            {
+                for (ProjectileFactory *weapon : ship->weaponSystem->weapons)
+                {
+                    if (weapon && weapon->blueprint) text(weapon->blueprint->name);
+                }
+            }
+            number(END);
+            if (ship->droneSystem)
+            {
+                for (Drone *drone : ship->droneSystem->drones)
+                {
+                    if (drone && drone->blueprint) text(drone->blueprint->name);
+                }
+            }
+            number(END);
+            for (const auto &augment : G_->GetShipInfo()->augList)
+            {
+                text(augment.first);
+                number((uint32_t)augment.second);
+            }
+            number(END);
+            Equipment &screen = gui->equipScreen;
+            for (const std::string &name : screen.GetCargoHold()) text(name);
+            number(END);
+            for (EquipmentBox *over : {screen.overcapacityBox, static_cast<EquipmentBox *>(screen.overAugBox)}) text(Waiting(screen, over));
+            const BlueprintManager *blueprints = G_->GetBlueprints();   // (TypeOf looks in them)
+            number((uint32_t)blueprints->weaponBlueprints.size());
+            number((uint32_t)blueprints->droneBlueprints.size());
+            number((uint32_t)blueprints->augmentBlueprints.size());
+            for (ShipManager *aboard : {ship, enemy})
+            {
+                number(aboard ? 1 : 0);
+                if (!aboard) continue;
+                for (CrewMember *member : aboard->vCrewList)
+                {
+                    if (!member || member->iShipId != 0 || member->IsDrone()) continue;
+                    const auto known = g_members.find(member);
+                    number(known == g_members.end() ? NONE : (uint32_t)known->second);
+                    number(member->bDead ? 1 : 0);
+                    text(member->species);
+                    text(member->GetName());
+                }
+                number(END);
+            }
+            for (ShipSystem *system : ship->vSystemList)
+            {
+                if (!system) continue;
+                number((uint32_t)system->iSystemType);
+                number((uint32_t)system->powerState.second);
+            }
+        }
+
+        // Whether that is what was told when g_lists were made.
+        static bool SameTold(ShipManager *ship, ShipManager *enemy, CommandGui *gui)
+        {
+            bool same = true;
+            size_t at = 0;
+            Tell(ship, enemy, gui, [&](const void *data, size_t n) {
+                same = same && n <= g_told.size() - at && std::memcmp(g_told.data() + at, data, n) == 0;
+                if (same) at += n;
+            });
+            return same && at == g_told.size();
+        }
+
+        static void NoteTold(ShipManager *ship, ShipManager *enemy, CommandGui *gui)
+        {
+            g_told.clear();
+            Tell(ship, enemy, gui, [](const void *data, size_t n) { g_told.append((const char *)data, n); });
         }
 
         // An enemy ship's crew all dead (CompleteShip::DeadCrew, as FTL ends a fight by it): none of its own crew alive,
@@ -644,7 +752,7 @@ namespace Rewind
 
         // The same member under another name (the crew screen's rename): a line of its own, and `was` has it by its new
         // name from here on, so nobody came or went.
-        static void Renames(Seen &was, const Seen &now)
+        static void Renames(Lists &was, const Lists &now)
         {
             for (const std::string &member : Minus(now.crew, was.crew))
             {
@@ -705,6 +813,25 @@ namespace Rewind
             if (things) Note(OFFERED, things, text);
         }
 
+        static void Make(ShipManager *ship, ShipManager *enemy, CommandGui *gui, Lists &lists, Last &last)
+        {
+            Held held = Holds(ship, gui);
+            lists.items = Items(held);
+            lists.waiting = held.waiting;
+            std::vector<std::string> species;
+            Crew(ship, enemy, lists, species);
+            std::vector<std::pair<int, int>> systems;   // (in the ship's order, for the summary)
+            for (ShipSystem *system : ship->vSystemList)
+            {
+                if (!system) continue;
+                lists.systems[system->iSystemType] = system->powerState.second;
+                systems.emplace_back(system->iSystemType, system->powerState.second);
+            }
+            last.systems.swap(systems);
+            last.held = std::move(held);
+            last.species.swap(species);
+        }
+
         void AfterTick()
         {
             if (Input::GetMode() == Input::Mode::Off) return;
@@ -741,18 +868,15 @@ namespace Rewind
             now.bossDying = world->bossShip && world->bossShip->bDeathBegan;
             now.over = gui->gameOverScreen.bOpen;
             now.eventChoices = now.event ? (int)gui->choiceBox.choices.size() : 0;
-            Held held = Holds(ship, gui);
-            now.items = Items(held);
-            now.waiting = held.waiting;
-            std::vector<std::string> species;
-            Crew(ship, enemy, now, species);
-            std::vector<std::pair<int, int>> systems;   // (in the ship's order, for the summary)
-            for (ShipSystem *system : ship->vSystemList)
+            // What the ship has: as in the last tick, or made anew.
+            const bool same = g_seen.valid && g_last.valid && SameTold(ship, enemy, gui);
+            Lists made;
+            if (!same)
             {
-                if (!system) continue;
-                now.systems[system->iSystemType] = system->powerState.second;
-                systems.emplace_back(system->iSystemType, system->powerState.second);
+                Make(ship, enemy, gui, made, g_last);
+                NoteTold(ship, enemy, gui);
             }
+            const Lists &had = g_lists, &has = same ? g_lists : made;
             PowerManager *power = PowerManager::GetPowerManager(0);
             now.reactor = power ? power->currentPower.second : 0;
             now.scrap = ship->currentScrap;
@@ -774,16 +898,15 @@ namespace Rewind
             g_last.missiles = now.missiles;
             g_last.droneParts = now.droneParts;
             g_last.reactor = now.reactor;
-            g_last.systems.swap(systems);
-            g_last.held = std::move(held);
-            g_last.species.swap(species);
             if (now.sector != g_sectorSeen)
             {
                 g_sectorSeen = now.sector;
                 g_sectorTypes.push_back(map->currentSector ? map->currentSector->description.type : std::string());
                 for (std::vector<int> &numbers : g_sector) numbers.push_back(0);
                 g_sector[HULL_LOW].back() = now.hull;
+                g_sector[CEILING].back() = -1;
             }
+            if (!g_sector[CEILING].empty()) Ceiling::OfSector(map->worldLevel, g_sector[CEILING].back());
             if (g_systemsStart.empty()) g_systemsStart = SystemsText();
             int collected = g_last.stats[2];
             const int found = g_scrapSeen >= 0 ? collected - g_scrapSeen : 0;   // what the run found in this tick
@@ -808,14 +931,21 @@ namespace Rewind
                 g_battle.on = true;
                 g_battle.from = Input::RunTick();
                 if (enemy) g_battle.enemy = enemy->myBlueprint.blueprintName;
+                Fights::Begins(ship, enemy);
+            };
+            const auto told = [](const std::vector<Fights::Line> &lines) {
+                if (Input::LogBefore(FIGHTS_TOLD)) return;
+                for (const Fights::Line &line : lines) Note(line.kind, line.value, line.text);
             };
             if (!was.valid)
             {
+                if (!g_battle.on) told(Fights::Rest());   // (else they are of the fight, whose end is seen only now)
                 if (now.fight && !now.over) battle();   // (one that goes on from the run's save: from here)
                 // A run (or a session of one) begins here: where it is, no differences.
                 AddMark(SECTOR, now.sector);
                 AddMark(BEACON, beaconNow);
                 g_seen = now;
+                g_lists = std::move(made);
                 return;
             }
             if (now.sector != was.sector) AddMark(SECTOR, now.sector);
@@ -850,6 +980,7 @@ namespace Rewind
                 }
             }
             else if (enemy && enemy->ship.hullIntegrity.first <= 0) g_battle.destroyed = true;   // (the flagship, each of its fights)
+            Fights::Tick(ship, enemy, enemyShip, g_battle.on, g_battle.destroyed || g_battle.crewDead);
             // A fight's line, where it ends: how (the enemy destroyed, its crew killed, gone by itself, no enemy any more;
             // the player gone, or lost) and how many ticks it took. A jump from one fight into the next: two.
             const bool jumped = now.beacon != was.beacon;
@@ -858,9 +989,19 @@ namespace Rewind
                 const char *how = g_battle.destroyed ? "destroyed" : g_battle.crewDead ? "crew" : now.over && !gui->gameOverScreen.bVictory ? "lost"
                                 : jumped ? "fled" : !enemy ? "escaped" : "peace";
                 if (!byName) Note(FOUGHT, g_battle.hull, g_battle.enemy + "\n" + how + " " + std::to_string(Input::RunTick() - g_battle.from));
+                const std::vector<Fights::Line> lines = Fights::Ends(ship, enemy, std::strcmp(how, "lost") == 0);
+                told(lines);
                 g_battle = Battle();
             }
-            if (now.fight && !now.over && !g_battle.on && (!was.fight || jumped)) battle();
+            else if (jumped) told(Fights::Rest());
+            // (A jump to the next sector: the ship left behind stays in sight until this one arrives, two seconds later. No
+            // fight; up to 0.721 it was logged as one.)
+            const bool leaving = now.sector != was.sector && !Input::LogBefore(LEFT_ONCE);
+            if (now.fight && !now.over && !g_battle.on && (!was.fight || jumped) && !leaving)
+            {
+                told(Fights::Rest());
+                battle();
+            }
             if (now.store != was.store) AddMark(STORE, now.store ? 1 : 0);
             if (now.store && !was.store) Offers(gui, beaconNow, now.sector, !byName);
             if (now.event && !was.event) AddMark(EVENT, now.eventChoices);
@@ -879,9 +1020,11 @@ namespace Rewind
             }
 
             // The event choices taken in this tick: the choice's number from 1, the box's text and the choice's.
-            for (const auto &choice : g_choices)
+            // (And after it which event the box was, and what it brought or took.)
+            for (const Taken &choice : g_choices)
             {
-                Note(CHOICE, choice.first, choice.second);
+                Note(CHOICE, choice.number, choice.text);
+                if (!choice.gave.empty()) Note(GAVE, 0, choice.gave);
                 if (!g_timerStarted)
                 {
                     g_timerStarted = true;
@@ -894,12 +1037,15 @@ namespace Rewind
 
             // What came and went: in a store bought or sold (with the scrap it cost or brought), elsewhere gained or lost.
             int scrap = now.scrap - was.scrap;
-            for (const std::string &item : Minus(now.items, was.items)) Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, item);
-            for (const std::string &item : Minus(was.items, now.items))
+            if (!same)
             {
-                // (Left behind: it waited over capacity, and nothing was paid for it.)
-                if (!byName && scrap <= 0 && std::find(was.waiting.begin(), was.waiting.end(), item) != was.waiting.end()) Note(LEFT, 0, item);
-                else Note(now.store ? SOLD : LOST, now.store ? scrap : 0, item);
+                for (const std::string &item : Minus(has.items, had.items)) Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, item);
+                for (const std::string &item : Minus(had.items, has.items))
+                {
+                    // (Left behind: it waited over capacity, and nothing was paid for it.)
+                    if (!byName && scrap <= 0 && std::find(had.waiting.begin(), had.waiting.end(), item) != had.waiting.end()) Note(LEFT, 0, item);
+                    else Note(now.store ? SOLD : LOST, now.store ? scrap : 0, item);
+                }
             }
             // The crew: hired in a store or gained (an event's); back from the clone bay (CLONED: one who died with a
             // clone bay aboard). Gone: dead (DIED: dead in a ship's list, or gone with the enemy's ship while boarding
@@ -907,12 +1053,12 @@ namespace Rewind
             // of the enemy's list alive, its ship still there (FTL takes them out when that ship's own crew is dead,
             // until they are beamed back), is only missing: back, nothing is said; not back by the next beacon, dead.
             // (Each member followed by its object, a renamed one a line of its own; in a demo of before 0.72 by the name.)
-            if (!byName && (was.shipScreens || now.shipScreens)) Renames(g_seen, now);
+            if (!same && !byName && (was.shipScreens || now.shipScreens)) Renames(g_lists, has);
             std::vector<std::string> came, went;
-            if (now.crew != was.crew)
+            if (!same && has.crew != had.crew)
             {
-                came = byName ? Minus(Names(now.crew), Names(was.crew)) : Minus(now.crew, was.crew);
-                went = byName ? Minus(Names(was.crew), Names(now.crew)) : Minus(was.crew, now.crew);
+                came = byName ? Minus(Names(has.crew), Names(had.crew)) : Minus(has.crew, had.crew);
+                went = byName ? Minus(Names(had.crew), Names(has.crew)) : Minus(had.crew, has.crew);
             }
             auto among = [&](const std::vector<std::string> &members, const std::string &member) {
                 const std::vector<std::string> list = byName ? Names(members) : members;
@@ -943,16 +1089,16 @@ namespace Rewind
             for (const std::string &member : went)
             {
                 const std::string name = Called(member);
-                bool away = among(was.away, member);
+                bool away = among(had.away, member);
                 // (The ship's screens stop the game: nobody dies while they are open. FTL kills a crew member sent away.)
                 if (!byName && !away && was.shipScreens && now.shipScreens) Note(DISMISSED, 0, "crew " + name);
-                else if (among(now.dead, member)) died(name);
+                else if (among(has.dead, member)) died(name);
                 else if (away && enemy && !enemy->bDestroyed) g_missing.push_back(name);
                 else if (away) died(name);   // (with the enemy's ship)
                 else Note(was.shipScreens || now.shipScreens ? DISMISSED : LOST, 0, "crew " + name);
             }
             // (Missing, then dead in a list after all.)
-            const std::vector<std::string> dead = g_missing.empty() ? std::vector<std::string>() : Names(now.dead);
+            const std::vector<std::string> dead = g_missing.empty() ? std::vector<std::string>() : Names(has.dead);
             for (auto missing = g_missing.begin(); missing != g_missing.end();)
             {
                 if (!std::binary_search(dead.begin(), dead.end(), *missing))
@@ -963,17 +1109,20 @@ namespace Rewind
                 died(*missing);
                 missing = g_missing.erase(missing);
             }
-            for (const auto &system : now.systems)
+            if (!same)
             {
-                auto before = was.systems.find(system.first);
-                std::string name = ShipSystem::SystemIdToName(system.first);
-                if (before == was.systems.end()) Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, "system " + name);
-                else if (system.second > before->second) Note(UPGRADED, system.second, name);
-                if (before == was.systems.end() || system.second != before->second) NoteLevel(name, system.second);
-            }
-            for (const auto &system : was.systems)   // (a clone bay takes the medbay's place)
-            {
-                if (!now.systems.count(system.first)) NoteLevel(ShipSystem::SystemIdToName(system.first), 0);
+                for (const auto &system : has.systems)
+                {
+                    auto before = had.systems.find(system.first);
+                    std::string name = ShipSystem::SystemIdToName(system.first);
+                    if (before == had.systems.end()) Note(now.store ? BOUGHT : GAINED, now.store ? -scrap : 0, "system " + name);
+                    else if (system.second > before->second) Note(UPGRADED, system.second, name);
+                    if (before == had.systems.end() || system.second != before->second) NoteLevel(name, system.second);
+                }
+                for (const auto &system : had.systems)   // (a clone bay takes the medbay's place)
+                {
+                    if (!has.systems.count(system.first)) NoteLevel(ShipSystem::SystemIdToName(system.first), 0);
+                }
             }
             if (now.reactor > was.reactor) Note(UPGRADED, now.reactor, "reactor");
             if (now.reactor != was.reactor) NoteLevel("reactor", now.reactor);
@@ -1021,8 +1170,8 @@ namespace Rewind
             }
             else if (now.store && paid > 0)
             {
-                bool system = false, crew = !came.empty(), items = !Minus(now.items, was.items).empty();
-                for (const auto &s : now.systems) system = system || !was.systems.count(s.first);
+                bool system = false, crew = !came.empty(), items = !Minus(has.items, had.items).empty();
+                for (const auto &s : has.systems) system = system || !had.systems.count(s.first);
                 AddToSector(system ? SPENT_SYSTEMS : crew ? SPENT_CREW : items ? SPENT_EQUIPMENT : now.hull > was.hull ? SPENT_REPAIR
                             : now.fuel > was.fuel || now.missiles > was.missiles || now.droneParts > was.droneParts ? SPENT_SUPPLIES
                             : SECTOR_LISTS, paid);
@@ -1036,6 +1185,7 @@ namespace Rewind
             }
             else if ((now.event || was.event) && paid > 0) AddToSector(SPENT_EVENTS, paid);
             g_seen = now;
+            if (!same) g_lists = std::move(made);
         }
 
         // INDX: the first marker's tick (varint), then per marker the ticks since the one before (varint), the kind
@@ -1319,6 +1469,20 @@ namespace Rewind
             return out;
         }
 
+        Fight FightOf(const LogLine &line)
+        {
+            const size_t size = line.text.size(), end = std::min(line.text.find('\n'), size), space = std::min(line.text.find(' ', end), size);
+            Fight fight = {line.text.substr(0, end), std::string(), line.value, 0};
+            if (end < size) fight.how = line.text.substr(end + 1, space - end - 1);
+            if (space < size) fight.ticks = std::atoi(line.text.c_str() + space);
+            return fight;
+        }
+
+        bool LeftTwice(const Fight &was, const Fight &now)
+        {
+            return was.how == "fled" && now.how == "fled" && now.ship == was.ship && now.hull == 0 && now.ticks >= 115 && now.ticks <= 130;
+        }
+
         // Supplies as the log names them: "fuel 2", "missiles 3", "drone parts 1", "hull 5".
         static bool Supplies(const std::string &name)
         {
@@ -1360,6 +1524,11 @@ namespace Rewind
             }
             // A run's and a session's first markers name its sector and beacon again: changes count, not those.
             int jumps = 0, fights = 0, stores = 0, events = 0, sector = 0, beacon = -2, fight = 0, store = 0;
+            // A jump to the next sector marks two beacons: one in the sector's own tick, which is none of the new sector's
+            // (the ship is still on its way), and two seconds later the one it arrives at. The first is no jump; up to
+            // 0.721 it was counted too, and a playback of such a demo counts it as its META does.
+            const bool twice = Input::JumpsTwice();
+            uint32_t entered = Input::NO_ACTION;
             std::vector<std::string> sectorTicks;
             std::vector<int> sectorJumps, sectorFights, sectorDives;
             std::vector<std::pair<uint32_t, int>> sectorAt;   // tick, sector: the items'
@@ -1387,7 +1556,9 @@ namespace Rewind
                     sectorFights.push_back(0);
                     sectorDives.push_back(0);
                     beacon = -2;
+                    entered = sectorTicks.size() > 1 && !twice ? m->tick : Input::NO_ACTION;
                 }
+                else if (m->kind == BEACON && m->tick == entered) continue;
                 else if (m->kind == BEACON && m->value != beacon)
                 {
                     if (beacon != -2 || sectorTicks.size() > 1)   // (not the run's first beacon)
@@ -1453,7 +1624,8 @@ namespace Rewind
             }
 
             static const char *const KINDS[LOG_COUNT] = {"", "bought", "sold", "gained", "lost", "", "", "died", "dismissed", "cloned", "",
-                                                         "renamed", "left", "", ""};
+                                                         "renamed", "left", "", "", "", "", ""};
+            const bool nextSector = Input::LogBefore(LEFT_ONCE);
             std::vector<std::string> offers, enemies;
             std::set<std::pair<int, int>> offersAt;   // (sector, beacon: a store opened again in another session is one)
             int choices = 0, crewGained = 0, crewLost = 0;
@@ -1484,7 +1656,9 @@ namespace Rewind
                     const size_t line = std::min(e.text.find('\n'), e.text.size());
                     const std::string how = line < e.text.size() ? e.text.substr(line + 1) : std::string();
                     const size_t space = std::min(how.find(' '), how.size());
-                    enemies.push_back(std::to_string(sectorOf(e.tick)) + " " + how.substr(0, space) + " " + std::to_string(e.value) +
+                    // (Its sector: where it was fought. A jump to the next one ends it in that one's first tick, under
+                    // which it stood up to 0.721.)
+                    enemies.push_back(std::to_string(sectorOf(nextSector || !e.tick ? e.tick : e.tick - 1)) + " " + how.substr(0, space) + " " + std::to_string(e.value) +
                                       how.substr(space) + " " + e.text.substr(0, line));
                 }
                 else if ((e.kind >= BOUGHT && e.kind <= LOST) || (e.kind >= DIED && e.kind <= CLONED) || e.kind == RENAMED || e.kind == LEFT)
@@ -1529,6 +1703,7 @@ namespace Rewind
 
             const Last &l = g_last;   // (none: a session left before its first tick; META keeps the last session's)
             put("summary", "1");
+            if (!twice) put("jumps_rule", "2");
             if (l.valid)
             {
                 number("beacons_explored", l.stats[1]);
@@ -1562,6 +1737,7 @@ namespace Rewind
             put(SECTOR_KEYS[DAMAGE], Join(numbers[DAMAGE]));
             put(SECTOR_KEYS[REPAIRED], Join(numbers[REPAIRED]));
             put(SECTOR_KEYS[HULL_LOW], Join(numbers[HULL_LOW]));
+            if (std::any_of(g_sector[CEILING].begin(), g_sector[CEILING].end(), [](int n) { return n >= 0; })) put(SECTOR_KEYS[CEILING], Join(numbers[CEILING]));
             put("systems_start", g_systemsStart);
             std::vector<std::string> changes;   // (as the sectors' times: from where the run's time begins)
             for (const auto &change : g_levels) changes.push_back(std::to_string(change.first > timer ? change.first - timer : 0) + " " + change.second);

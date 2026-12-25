@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.73 (2026-12-25)
+
+### Enhancements and new features
+
+- **Outcomes window** while watching (**?** or E): what every choice of an event would have brought.
+- **Hit probabilities window** while watching (**%** or L): the expected and the real hit rate of a fight, yours and
+  the enemy's, and how lucky that was. Drag both windows where you want them.
+- **More in run reports:** highlights, hits and damage by weapon, an event book, where the time went, hands on the keys,
+  and the map ceiling of each sector.
+- **Play again:** right-click a demo for a new run with its ship, difficulty and seed.
+- **Faster jumps in demos:** the first jump into a long fight takes 10 to 20% less time, the next ones in that fight are
+  nearly instant. While you pause, the demo gets the next stretch ready.
+- **Speed keys while watching:** they work on demos too. The new **=** button goes back to the recorded speed.
+- **FTL's own options while watching:** Escape, then FTL OPTIONS. Volumes, full screen, keys and more.
+- **One tick back:** "," while paused, beside "." for one tick on.
+- **Smooth mouse pointer** during a jump and at high speeds.
+- **UPLOAD** in the demo browser opens the upload page, with the demo marked in its folder.
+- **New demos** hold a save every minute instead of every two, for shorter jumps. Their files are 5 to 9% larger.
+
+### Bugfixes
+
+- Dismissed crew counted as lost. It has a number of its own now.
+- The number of jumps was one too high for each new sector.
+- A fight left by a jump to the next sector stood in the log twice.
+- A held speed key could stay on when a window opened.
+- The music stuttered while watching with the skip options on, most of all at high speeds.
+- The countdown to the enemy's jump could lie under the speed display.
+- Linux: demos and profiles could not be deleted with the game on another drive than the home folder.
+
 ## 0.721 (2026-12-19)
 
 ### Enhancements and new features
